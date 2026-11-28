@@ -18,7 +18,7 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 	command := &cobra.Command{
 		Use:   "candidate --snapshot <assets-directory> --workspace <new-directory> -- <operation> [args...]",
 		Short: "Exercise a local candidate in an isolated authoring workspace",
-		Long:  "Exercise local snapshot assets without official publisher authority. Use list, show, get, export, install, verify, uninstall, update, activate, deactivate, or explicit snapshot transition. All lifecycle roots are disposable and owned by the workspace. Normal interactive approval is required for Apply; JSON is never consent. Host execution and personal project activation are unavailable.",
+		Long:  "Exercise local snapshot assets without official publisher authority. Use list, show, get, export, install, verify, uninstall, update, activate, deactivate, or explicit snapshot transition. All lifecycle roots are disposable and owned by the workspace. Apply requires interactive approval or an explicit --yes after --; JSON and piped input are never consent. Host execution and personal project activation are unavailable.",
 		Args: func(cmd *cobra.Command, args []string) error {
 			if cmd.ArgsLenAtDash() != 0 || len(args) == 0 {
 				return errors.New("candidate requires -- followed by a supported operation")

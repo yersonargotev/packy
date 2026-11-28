@@ -9,9 +9,53 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/term"
+	"github.com/spf13/cobra"
 )
 
-var errInteractiveRequired = errors.New("Apply requires an interactive terminal")
+var errInteractiveRequired = errors.New("Apply requires an interactive terminal or --yes")
+
+// approver answers the consent prompts of one lifecycle command. An explicit
+// --yes approves every prompt without reading input; otherwise an interactive
+// terminal asks.
+type approver struct {
+	terminal Terminal
+	in       io.Reader
+	out      io.Writer
+	yes      bool
+	echo     bool
+}
+
+func newApprover(cmd *cobra.Command, terminal Terminal) approver {
+	yes, _ := cmd.Flags().GetBool("yes")
+	jsonOutput, _ := cmd.Flags().GetBool("json")
+	return approver{terminal: terminal, in: cmd.InOrStdin(), out: cmd.OutOrStdout(), yes: yes, echo: !jsonOutput}
+}
+
+func addYesFlag(cmd *cobra.Command) {
+	cmd.Flags().BoolP("yes", "y", false, "Approve every consent prompt of the fresh plan without asking")
+}
+
+func (a approver) ready() error {
+	if a.yes || a.terminal.Interactive(a.in) {
+		return nil
+	}
+	return errInteractiveRequired
+}
+
+func (a approver) approve(prompt string) (bool, error) {
+	if err := a.ready(); err != nil {
+		return false, err
+	}
+	if !a.yes {
+		return a.terminal.Approve(a.in, a.out, prompt)
+	}
+	if a.echo {
+		if _, err := fmt.Fprintf(a.out, "%s yes (--yes)\n", prompt); err != nil {
+			return false, err
+		}
+	}
+	return true, nil
+}
 
 type Terminal interface {
 	Interactive(io.Reader) bool
