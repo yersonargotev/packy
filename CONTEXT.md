@@ -214,7 +214,8 @@ and explicitly authored references to other skills in the same Pack.
 ### Pack activation
 
 The user's explicit consent to a previewed global Pack operation on one CLI
-surface. Project installation and personal project activation are separate.
+surface, given at an interactive prompt or by an explicit `--yes` on that
+invocation. Project installation and personal project activation are separate.
 
 ### Pack lifecycle
 

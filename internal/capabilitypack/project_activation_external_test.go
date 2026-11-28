@@ -117,7 +117,7 @@ func TestProjectActivationIsNotRequiredForDeclarativeOnlyInstallation(t *testing
 	if err != nil || len(status.Packs) != 1 || status.Packs[0].Runtime != capabilitypack.ProjectRuntimeNotRequired || status.Packs[0].RequirementSatisfied || status.Packs[0].Readiness.Configured != capabilitypack.ReadinessTrue || status.Packs[0].Readiness.Authorized != capabilitypack.ReadinessUnknown || status.Packs[0].Readiness.Usable != capabilitypack.ReadinessUnknown {
 		t.Fatalf("declarative status = %+v, %v", status, err)
 	}
-	if _, err := fixture.facade.ApplyProjectActivation(context.Background(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Adapter: fixture.adapter, Interactive: true}); err == nil || !strings.Contains(err.Error(), "not-required") {
+	if _, err := fixture.facade.ApplyProjectActivation(context.Background(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Adapter: fixture.adapter}); err == nil || !strings.Contains(err.Error(), "not-required") {
 		t.Fatalf("empty activation error = %v", err)
 	}
 }

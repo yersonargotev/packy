@@ -163,7 +163,7 @@ func TestConflictingSelectionBlocksWithRolesChainsAndNoMutation(t *testing.T) {
 			t.Fatalf("conflict blocker omitted %q: %#v", want, conflict)
 		}
 	}
-	if _, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan, Interactive: true}); err == nil {
+	if _, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan}); err == nil {
 		t.Fatal("blocked conflict plan applied")
 	}
 	if len(adapter.applied) != 0 || len(store.saves) != 0 {

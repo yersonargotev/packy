@@ -15,11 +15,10 @@ import (
 )
 
 var (
-	ErrInteractiveRequired = errors.New("Apply requires an interactive terminal")
-	ErrApprovalMismatch    = errors.New("approval does not match the exact plan")
-	ErrStalePlan           = errors.New("reconciliation plan is stale")
-	ErrVerificationFailed  = errors.New("fresh verification did not match desired state")
-	ErrPlanNotActionable   = errors.New("lifecycle plan is not actionable")
+	ErrApprovalMismatch   = errors.New("approval does not match the exact plan")
+	ErrStalePlan          = errors.New("reconciliation plan is stale")
+	ErrVerificationFailed = errors.New("fresh verification did not match desired state")
+	ErrPlanNotActionable  = errors.New("lifecycle plan is not actionable")
 )
 
 type PlanDisposition string
@@ -569,9 +568,8 @@ type ApprovalReceipt struct {
 }
 
 type ApplyRequest struct {
-	Plan        ReconciliationPlan
-	Approvals   []ApprovalReceipt
-	Interactive bool
+	Plan      ReconciliationPlan
+	Approvals []ApprovalReceipt
 }
 
 type ApplyResult struct {
@@ -1169,9 +1167,6 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			return ApplyResult{}, err
 		}
 		return ApplyResult{Verified: true, PlanID: request.Plan.id, Projections: packOwnershipCount(preflight.state.Ownership, request.Plan.pack.ID, request.Plan.surface), Readiness: request.Plan.readiness, PendingHumanActions: request.Plan.PendingHumanActions()}, nil
-	}
-	if !request.Interactive {
-		return ApplyResult{}, ErrInteractiveRequired
 	}
 	for _, phase := range request.Plan.phases {
 		if !phase.ApprovalRequired {

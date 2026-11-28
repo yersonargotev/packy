@@ -16,7 +16,7 @@ Run `packy catalog refresh`, then `packy activate <pack> --surface agents` and, 
 
 ## Driving it with CLI
 
-Preconditions: Doctor passed and the controlled transport from [Catalog refresh](catalog-refresh.md) runs. Apply needs an interactive terminal, so give each `activate` and `install` its approval in a private PTY.
+Preconditions: Doctor passed and the controlled transport from [Catalog refresh](catalog-refresh.md) runs. Apply needs an interactive terminal or `--yes`, so pass `--yes` to each `activate` and `install` or give it its approval in a private PTY.
 
 - Refresh, activate, and install. Confirm that both files name `yersonargotev/packy-catalog` and the selected commit.
 - Point `PACKY_GITHUBFAKE_ADDR_FILE` at a missing file to block the network. Run `list --json`, `show <pack>`, `status`, `status --project`, `get skill <pack>:<skill> --surface agents`, and `export <pack> --surface agents --output <dir>`. Confirm exit 0 for each.

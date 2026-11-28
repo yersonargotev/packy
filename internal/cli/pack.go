@@ -82,8 +82,9 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if dryRun {
 				return nil
 			}
-			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return capabilitypack.ErrInteractiveRequired
+			approver := newApprover(cmd, opts.Terminal)
+			if err := approver.ready(); err != nil {
+				return err
 			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
@@ -94,7 +95,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 					return err
 				}
 			}
-			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)
+			approved, err := approver.approve(prompt)
 			if err != nil {
 				return err
 			}
@@ -115,6 +116,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 	cmd.Flags().StringVar(&surface, "surface", "", "Remove only one installed CLI surface (claude or agents)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview every exact removal without mutation")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
+	addYesFlag(cmd)
 	return cmd
 }
 
@@ -296,15 +298,16 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
 				return err
 			}
-			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return capabilitypack.ErrInteractiveRequired
+			approver := newApprover(cmd, opts.Terminal)
+			if err := approver.ready(); err != nil {
+				return err
 			}
 			if !jsonOutput {
 				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Approve project installation for exact preview %s?\n", report.Observation); err != nil {
 					return err
 				}
 			}
-			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), fmt.Sprintf("Approve project installation for exact preview %s?", report.Observation))
+			approved, err := approver.approve(fmt.Sprintf("Approve project installation for exact preview %s?", report.Observation))
 			if err != nil {
 				return err
 			}
@@ -341,6 +344,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 	cmd.Flags().StringArrayVar(&aliasValues, "alias", nil, "Set a project surface alias (<kind>:<logical-id>=<host-name>); repeatable")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one operational project resource (<kind>:<id>); repeatable")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
+	addYesFlag(cmd)
 	return cmd
 }
 
@@ -370,7 +374,7 @@ func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilityp
 	if err := renderProjectActivationPreview(cmd, preview); err != nil {
 		return err
 	}
-	approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), "Continue with the separately previewed personal project activation?")
+	approved, err := newApprover(cmd, opts.Terminal).approve("Continue with the separately previewed personal project activation?")
 	if err != nil {
 		return err
 	}
@@ -535,6 +539,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 	cmd.Flags().BoolVar(&project, "project", false, "Remove personal activation consent for the current project")
 	cmd.Flags().BoolVar(&force, "force", false, "Remove drifted paths proven to belong to this installed Pack receipt")
 	_ = cmd.MarkFlagRequired("surface")
+	addYesFlag(cmd)
 	return cmd
 }
 
@@ -554,8 +559,9 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 }
 
 func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, preview capabilitypack.JSONProjectDeactivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput bool) error {
-	if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-		return capabilitypack.ErrInteractiveRequired
+	approver := newApprover(cmd, opts.Terminal)
+	if err := approver.ready(); err != nil {
+		return err
 	}
 	prompt := fmt.Sprintf("Approve personal project deactivation for exact preview %s?", preview.Digest)
 	if !jsonOutput {
@@ -563,7 +569,7 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, previe
 			return err
 		}
 	}
-	approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)
+	approved, err := approver.approve(prompt)
 	if err != nil {
 		return err
 	}
@@ -634,6 +640,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
 	cmd.Flags().BoolVar(&project, "project", false, "Update the shared project installation for one CLI surface")
 	cmd.Flags().BoolVar(&force, "force", false, "Replace drifted paths proven to belong to this installed Pack receipt")
+	addYesFlag(cmd)
 	return cmd
 }
 
@@ -679,10 +686,8 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 		_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
 		return err
 	}
-	if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-		return capabilitypack.ErrInteractiveRequired
-	}
-	approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), fmt.Sprintf("Approve project update for exact preview %s?", report.Observation))
+	approver := newApprover(cmd, opts.Terminal)
+	approved, err := approver.approve(fmt.Sprintf("Approve project update for exact preview %s?", report.Observation))
 	if err != nil {
 		return err
 	}
@@ -691,7 +696,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	}
 	destructiveCleanupApproved := false
 	if len(report.Retirements) > 0 {
-		destructiveCleanupApproved, err = opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), fmt.Sprintf("Approve destructive-cleanup phase for exact project update preview %s?", report.Observation))
+		destructiveCleanupApproved, err = approver.approve(fmt.Sprintf("Approve destructive-cleanup phase for exact project update preview %s?", report.Observation))
 		if err != nil {
 			return err
 		}
@@ -717,20 +722,16 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 	if dryRun || plan.NoOp() {
 		return nil
 	}
-	interactive := opts.Terminal.Interactive(cmd.InOrStdin())
-	if !interactive {
-		_, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Interactive: false})
-		if err != nil {
-			return lifecycleFailure(cmd, jsonOutput, "apply-noninteractive", err, &plan)
-		}
-		return nil
+	approver := newApprover(cmd, opts.Terminal)
+	if err := approver.ready(); err != nil {
+		return lifecycleFailure(cmd, jsonOutput, "apply-noninteractive", err, &plan)
 	}
 	var receipts []capabilitypack.ApprovalReceipt
 	for _, phase := range plan.Phases() {
 		if !phase.ApprovalRequired {
 			continue
 		}
-		approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), fmt.Sprintf("Approve %s phase for exact plan %s?", phase.Kind, plan.ID()))
+		approved, err := approver.approve(fmt.Sprintf("Approve %s phase for exact plan %s?", phase.Kind, plan.ID()))
 		if err != nil {
 			return lifecycleFailure(cmd, jsonOutput, "approval", err, &plan)
 		}
@@ -743,7 +744,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 		}
 		receipts = append(receipts, facade.Approve(plan, phase.Kind))
 	}
-	result, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts, Interactive: true})
+	result, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts})
 	if err != nil {
 		return lifecycleFailure(cmd, jsonOutput, "apply", err, &plan)
 	}
@@ -845,8 +846,8 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if !preview.RuntimeRequired || dryRun || preview.Disposition == capabilitypack.ProjectActivationConverged || preview.Disposition == capabilitypack.ProjectActivationInheritedGlobal {
 					return nil
 				}
-				if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-					return capabilitypack.ErrInteractiveRequired
+				if err := newApprover(cmd, opts.Terminal).ready(); err != nil {
+					return err
 				}
 				return approveAndApplyProjectActivation(cmd, opts, facade, preview, adapter, jsonOutput, "project activation cancelled")
 			}
@@ -887,6 +888,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one operational resource root (<kind>:<id>); repeatable")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
 	_ = cmd.MarkFlagRequired("surface")
+	addYesFlag(cmd)
 	return cmd
 }
 
@@ -961,9 +963,10 @@ func registeredCatalogRepositories(snapshot workstation.Snapshot) ([]string, err
 }
 
 func approveAndApplyProjectActivation(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, preview capabilitypack.JSONProjectActivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput bool, cancellation string) error {
+	approver := newApprover(cmd, opts.Terminal)
 	approvals := make([]capabilitypack.ProjectActivationApproval, 0, len(preview.Categories))
 	for _, category := range preview.Categories {
-		approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), fmt.Sprintf("Approve project %s for exact activation %s?", category.Kind, preview.Digest))
+		approved, err := approver.approve(fmt.Sprintf("Approve project %s for exact activation %s?", category.Kind, preview.Digest))
 		if err != nil {
 			return err
 		}
@@ -972,7 +975,7 @@ func approveAndApplyProjectActivation(cmd *cobra.Command, opts Options, facade c
 		}
 		approvals = append(approvals, facade.ApproveProjectActivation(preview, category.Kind))
 	}
-	result, err := facade.ApplyProjectActivation(cmd.Context(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Approvals: approvals, Adapter: adapter, Interactive: true})
+	result, err := facade.ApplyProjectActivation(cmd.Context(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Approvals: approvals, Adapter: adapter})
 	if err != nil {
 		return err
 	}
@@ -1050,6 +1053,11 @@ func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, sta
 
 func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, jsonOutput, project bool, operation string) error {
 	err := validate(cmd, args)
+	if yes, _ := cmd.Flags().GetBool("yes"); err == nil && yes {
+		if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun {
+			err = errors.New("--yes is not accepted with --dry-run; a dry run applies nothing")
+		}
+	}
 	if err == nil {
 		if flag := cmd.Flags().Lookup("surface"); flag != nil && flag.Changed && flag.Value.String() != "" {
 			err = capabilitypack.ValidateSurface(capabilitypack.Surface(flag.Value.String()))
@@ -1497,7 +1505,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 				return nil
 			}
 			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return capabilitypack.ErrInteractiveRequired
+				return errors.New("recording a controlled runtime result requires an interactive terminal")
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
 			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)

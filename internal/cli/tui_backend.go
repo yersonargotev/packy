@@ -441,7 +441,7 @@ func (b *tuiBackend) Apply(ctx context.Context, request tui.ApplyRequest, progre
 		return tui.ApplyResult{Stage: "approval"}, fmt.Errorf("approved effect classes %v do not match required classes %v", request.ApprovedPhases, required)
 	}
 	progress(tui.ApplyProgress{Phase: "apply"})
-	applied, err := facade.Apply(ctx, capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts, Interactive: true})
+	applied, err := facade.Apply(ctx, capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts})
 	if err != nil {
 		return tui.ApplyResult{Stage: "apply", Summary: lifecyclePastTense(request.Preview.Operation) + " stopped before verification"}, err
 	}
@@ -585,7 +585,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			}
 		}
 		progress(tui.ApplyProgress{Phase: "apply"})
-		applied, applyErr := facade.ApplyProjectActivation(ctx, capabilitypack.ProjectActivationApplyRequest{Preview: fresh, Approvals: approvals, Adapter: adapter, Interactive: true})
+		applied, applyErr := facade.ApplyProjectActivation(ctx, capabilitypack.ProjectActivationApplyRequest{Preview: fresh, Approvals: approvals, Adapter: adapter})
 		if applyErr != nil {
 			return tui.ApplyResult{Stage: "apply", Summary: "Personal project activation stopped before verification"}, applyErr
 		}

@@ -123,7 +123,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 				t.Fatalf("activation = %#v, err=%v", activation.Blockers(), err)
 			}
 			assertClaudeGuideFact(t, activation.JSONReport(true).ResourceGraph.Resources)
-			activated, err := facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: activation, Approvals: approvalsFor(t, facade, activation), Interactive: true})
+			activated, err := facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: activation, Approvals: approvalsFor(t, facade, activation)})
 			if err != nil || !activated.Verified {
 				t.Fatalf("activation result = %#v, err=%v", activated, err)
 			}
@@ -147,7 +147,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			if err != nil || !update.Applicable() {
 				t.Fatalf("update = %#v, err=%v", update.Blockers(), err)
 			}
-			updated, err := updatedFacade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: update, Approvals: approvalsFor(t, updatedFacade, update), Interactive: true})
+			updated, err := updatedFacade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: update, Approvals: approvalsFor(t, updatedFacade, update)})
 			if err != nil || !updated.Verified {
 				t.Fatalf("update result = %#v, err=%v", updated, err)
 			}
@@ -172,7 +172,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			if err != nil || !deactivation.Applicable() {
 				t.Fatalf("deactivation = %#v, err=%v", deactivation.Blockers(), err)
 			}
-			deactivated, err := updatedFacade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: deactivation, Approvals: approvalsFor(t, updatedFacade, deactivation), Interactive: true})
+			deactivated, err := updatedFacade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: deactivation, Approvals: approvalsFor(t, updatedFacade, deactivation)})
 			if err != nil || !deactivated.Verified {
 				t.Fatalf("deactivation result = %#v, err=%v", deactivated, err)
 			}

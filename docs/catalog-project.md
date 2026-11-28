@@ -336,7 +336,7 @@ Every operation revalidates the captured ownership and retained sources.
 `list`, `show`, `get`, and `export` remain available when the owned project is outside Git
 or its Git metadata is damaged. Native lifecycle operations and explicit
 transitions additionally require the intact owned Git boundary, including after
-interactive approval; an enclosing repository never supplies that authority.
+approval; an enclosing repository never supplies that authority.
 Removing or editing the ownership marker during consent rejects Apply without
 lifecycle mutation.
 
@@ -408,8 +408,9 @@ actual host runtime usability.
 
 Arguments after `--` retain the ordinary operation's versioned JSON contract.
 Preview is read-only after workspace preparation. Every applicable lifecycle
-Apply requires normal interactive consent; JSON and piped `yes` are not
-consent. JSON reports go to stdout and candidate diagnostics go to stderr.
+Apply requires interactive consent or an explicit `--yes` after `--`; JSON
+and piped input are not consent. JSON reports go to stdout and candidate
+diagnostics go to stderr.
 Failures exit nonzero; workspace preparation failures before lifecycle dispatch
 have stderr diagnostics without a lifecycle report.
 
@@ -425,10 +426,11 @@ diagnostics. A failed transition report write restores the previous selection an
 newly retained candidate bytes.
 
 Callers must run bounded child processes with explicit disposable HOME and XDG
-environments. For Apply, attach a controlled PTY to stdin and approve the
-observed preview; keep stdout/stderr separate when reading structured reports.
-Use a timeout, terminate and reap the owned child on failure, close PTY handles,
-and clean up only the explicitly owned workspace after collecting evidence.
+environments. For Apply, pass `--yes` after `--` to approve the previewed
+plan, or attach a controlled PTY to stdin and approve the observed preview;
+keep stdout/stderr separate when reading structured reports. Use a timeout,
+terminate and reap the owned child on failure, close any PTY handles, and clean
+up only the explicitly owned workspace after collecting evidence.
 Do not concurrently edit or operate on a workspace. Candidate CLI operations
 serialize on the workspace parent directory; external edits still invalidate
 source/preview identity rather than granting consent. Packy retains snapshots

@@ -20,4 +20,4 @@ Preconditions: Doctor passed. Prepare a disposable Git worktree with a reviewed 
 
 ## Gotchas
 
-- An empty project is not a valid substitute for an installed contract. The selected snapshot and an interactive consent path are prerequisites for preparing one.
+- An empty project is not a valid substitute for an installed contract. The selected snapshot and a consent path, an interactive terminal or `--yes`, are prerequisites for preparing one.
