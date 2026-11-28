@@ -213,3 +213,39 @@ func TestIssue966YesIsOfferedOnLifecycleCommandsButNotCheck(t *testing.T) {
 		t.Fatal("check offers --yes; recording a runtime result needs a human observation")
 	}
 }
+
+func TestIssue966YesApprovesProjectUpdateDestructiveCleanup(t *testing.T) {
+	workflow := testsupport.ResourceIdentity{Kind: "skill", ID: "workflow"}
+	helper := testsupport.ResourceIdentity{Kind: "skill", ID: "helper"}
+	pack := testsupport.CapabilityRich("yes-retirement").WithRetainedRequirements(workflow, helper)
+	terminal := &fakeTerminal{interactive: true, approve: true}
+	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	project := t.TempDir()
+	writeTestGitWorktree(t, project)
+	fixture.options.Getwd = func() (string, error) { return project, nil }
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", pack.ID(), "--surface", "claude", "--resource", workflow.String()); err != nil {
+		t.Fatalf("install fixture: %v\n%s", err, out)
+	}
+	retiredPath := filepath.Join(project, ".claude", "skills", "helper", "SKILL.md")
+	if _, err := os.Stat(retiredPath); err != nil {
+		t.Fatalf("dependency was not installed: %v", err)
+	}
+	if err := pack.Candidate().WithRetainedRequirements(workflow).WriteCatalog(fixture.catalogRoot); err != nil {
+		t.Fatal(err)
+	}
+	terminal.interactive, terminal.calls = false, 0
+
+	out, err := executeCommand(t, NewRootCommand(fixture.options), "update", pack.ID(), "--surface", "claude", "--project", "--yes")
+	if err != nil {
+		t.Fatalf("update --yes: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "Approve destructive-cleanup phase") || !strings.Contains(out, "Verified project update") {
+		t.Fatalf("update --yes output:\n%s", out)
+	}
+	if _, err := os.Stat(retiredPath); !os.IsNotExist(err) {
+		t.Fatalf("update --yes retained the retired projection: %v", err)
+	}
+	if terminal.calls != 0 {
+		t.Fatalf("--yes asked the terminal %d times", terminal.calls)
+	}
+}
