@@ -83,7 +83,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return nil
 			}
 			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return capabilitypack.ErrInteractiveRequired
+				return errInteractiveRequired
 			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
@@ -297,7 +297,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				return err
 			}
 			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return capabilitypack.ErrInteractiveRequired
+				return errInteractiveRequired
 			}
 			if !jsonOutput {
 				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Approve project installation for exact preview %s?\n", report.Observation); err != nil {
@@ -555,7 +555,7 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 
 func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, preview capabilitypack.JSONProjectDeactivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput bool) error {
 	if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-		return capabilitypack.ErrInteractiveRequired
+		return errInteractiveRequired
 	}
 	prompt := fmt.Sprintf("Approve personal project deactivation for exact preview %s?", preview.Digest)
 	if !jsonOutput {
@@ -680,7 +680,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 		return err
 	}
 	if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-		return capabilitypack.ErrInteractiveRequired
+		return errInteractiveRequired
 	}
 	approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), fmt.Sprintf("Approve project update for exact preview %s?", report.Observation))
 	if err != nil {
@@ -717,13 +717,8 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 	if dryRun || plan.NoOp() {
 		return nil
 	}
-	interactive := opts.Terminal.Interactive(cmd.InOrStdin())
-	if !interactive {
-		_, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Interactive: false})
-		if err != nil {
-			return lifecycleFailure(cmd, jsonOutput, "apply-noninteractive", err, &plan)
-		}
-		return nil
+	if !opts.Terminal.Interactive(cmd.InOrStdin()) {
+		return lifecycleFailure(cmd, jsonOutput, "apply-noninteractive", errInteractiveRequired, &plan)
 	}
 	var receipts []capabilitypack.ApprovalReceipt
 	for _, phase := range plan.Phases() {
@@ -743,7 +738,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 		}
 		receipts = append(receipts, facade.Approve(plan, phase.Kind))
 	}
-	result, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts, Interactive: true})
+	result, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts})
 	if err != nil {
 		return lifecycleFailure(cmd, jsonOutput, "apply", err, &plan)
 	}
@@ -846,7 +841,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 					return nil
 				}
 				if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-					return capabilitypack.ErrInteractiveRequired
+					return errInteractiveRequired
 				}
 				return approveAndApplyProjectActivation(cmd, opts, facade, preview, adapter, jsonOutput, "project activation cancelled")
 			}
@@ -972,7 +967,7 @@ func approveAndApplyProjectActivation(cmd *cobra.Command, opts Options, facade c
 		}
 		approvals = append(approvals, facade.ApproveProjectActivation(preview, category.Kind))
 	}
-	result, err := facade.ApplyProjectActivation(cmd.Context(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Approvals: approvals, Adapter: adapter, Interactive: true})
+	result, err := facade.ApplyProjectActivation(cmd.Context(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Approvals: approvals, Adapter: adapter})
 	if err != nil {
 		return err
 	}
@@ -1497,7 +1492,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 				return nil
 			}
 			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return capabilitypack.ErrInteractiveRequired
+				return errInteractiveRequired
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
 			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -9,6 +10,8 @@ import (
 
 	"github.com/charmbracelet/x/term"
 )
+
+var errInteractiveRequired = errors.New("Apply requires an interactive terminal")
 
 type Terminal interface {
 	Interactive(io.Reader) bool
