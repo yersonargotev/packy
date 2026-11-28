@@ -85,10 +85,9 @@ type ProjectActivationApproval struct {
 }
 
 type ProjectActivationApplyRequest struct {
-	Preview     JSONProjectActivationPreview
-	Approvals   []ProjectActivationApproval
-	Adapter     SurfaceAdapter
-	Interactive bool
+	Preview   JSONProjectActivationPreview
+	Approvals []ProjectActivationApproval
+	Adapter   SurfaceAdapter
 }
 
 type ProjectActivationApplyResult struct {
@@ -230,9 +229,6 @@ func (f Facade) ApproveProjectActivation(preview JSONProjectActivationPreview, c
 
 func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActivationApplyRequest) (ProjectActivationApplyResult, error) {
 	preview := request.Preview
-	if !request.Interactive {
-		return ProjectActivationApplyResult{}, errors.New("project activation requires interactive explicit approvals")
-	}
 	if preview.projectRoot == "" || preview.packyHome == "" || request.Adapter == nil {
 		return ProjectActivationApplyResult{}, errors.New("project activation Apply requires the exact preview and surface adapter")
 	}

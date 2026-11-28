@@ -94,10 +94,12 @@ func NewRootCommand(opts Options) *cobra.Command {
 		Short: "Packy is an installer and configurator for reviewed capability Packs",
 		Long: `Packy is an installer and configurator for reviewed capability Packs on Claude Code and Agents.
 
-Lifecycle commands preview an immutable plan before interactive Apply. Approvals
-are requested separately for each consent kind. A verified Apply can succeed while
-login, trust, permissions, reload, or runtime loading remain pending; use targeted
-status with --require usable as the separate automation gate.
+Lifecycle commands preview an immutable plan before Apply. An interactive terminal
+asks for each consent kind separately; an explicit --yes approves every consent
+the fresh plan declares without asking. JSON and piped input are not consent.
+A verified Apply can succeed while login, trust, permissions, reload, or runtime
+loading remain pending; use targeted status with --require usable as the
+separate automation gate.
 
 After a stale plan, repeat the original lifecycle verb to inspect fresh state
 and receive a new Preview. Packy never retries it automatically.
@@ -123,6 +125,7 @@ and receive a new Preview. Packy never retries it automatically.
   packy deactivate example-pack --surface agents --resource skill:ask-matt --dry-run
   packy activate engram --surface claude --dry-run --json
   packy activate matty --surface agents
+  packy activate matty --surface agents --yes
   packy update matty --surface agents
   packy deactivate matty --surface agents`,
 		SilenceUsage:  true,

@@ -58,7 +58,7 @@ func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalCompositio
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result, err := facade.Apply(ctx, capabilitypack.ApplyRequest{Plan: global, Approvals: approvalsFor(t, facade, global), Interactive: true}); err != nil || !result.Verified {
+	if result, err := facade.Apply(ctx, capabilitypack.ApplyRequest{Plan: global, Approvals: approvalsFor(t, facade, global)}); err != nil || !result.Verified {
 		t.Fatalf("global activation: %+v %v", result, err)
 	}
 	install, err := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home}, adapter)
