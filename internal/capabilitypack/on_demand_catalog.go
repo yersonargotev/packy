@@ -5,7 +5,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 )
 
@@ -74,8 +73,18 @@ func resolveOnDemand(packs []Pack, qualified string, surface Surface, selectable
 			return fmt.Errorf("unsupported on-demand dependency %s", key)
 		}
 		result = append(result, AccessResource{Pack: pack, Resource: resource})
-		for _, dependency := range append(slices.Clone(resource.Requires), resource.Notices...) {
+		for _, dependency := range resource.Requires {
 			if err := visit(packID, dependency); err != nil {
+				return err
+			}
+		}
+		// Notices are legal references, not ordering edges, so a notice already
+		// in the closure (including one that lists itself) is satisfied.
+		for _, notice := range resource.Notices {
+			if state[packID+":"+notice] != 0 {
+				continue
+			}
+			if err := visit(packID, notice); err != nil {
 				return err
 			}
 		}
