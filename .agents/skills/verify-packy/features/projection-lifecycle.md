@@ -13,6 +13,7 @@ Use the [local Catalog candidate workflow](../../../../docs/catalog-project.md#e
 - Change a receipt-owned target and attempt the affected lifecycle operation. Capture the rejection and compare all projection bytes and state with the pre-attempt snapshot. Restore the fixture before continuing.
 - Transition the workspace to updated assets using the baseline archive digest. Apply `update --project` in a PTY. Inspect changed and unchanged projection bytes and the updated receipt. Run `verify` again.
 - Apply `uninstall` in a PTY. Check the removed owned paths, project intent, and receipts, and confirm unrelated files remain.
+- Apply one global and one project operation with `--yes` and stdin redirected from `/dev/null`. Confirm the preview prints, each prompt line ends in `yes (--yes)`, and the operation verifies without waiting. Confirm the same command without `--yes` exits 1 with `Apply requires an interactive terminal or --yes` and no state change, that `--yes --dry-run` exits 1 before any preview, and that `check` rejects `--yes`.
 - For global projection changes, also apply `activate`, `update`, and `deactivate` in an isolated candidate workspace. Inspect home and configuration state after each operation.
 - For staging, fingerprint, publication, or rollback changes, run [verify-projection-batches](../../verify-projection-batches/SKILL.md). Check its complete model and real-code replay, including the mutation self-test, and interpret every model result. Ordinary focused tests must cover fingerprint read and rollback failures outside the model.
 

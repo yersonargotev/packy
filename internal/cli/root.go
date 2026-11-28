@@ -97,9 +97,9 @@ func NewRootCommand(opts Options) *cobra.Command {
 Lifecycle commands preview an immutable plan before Apply. An interactive terminal
 asks for each consent kind separately; an explicit --yes approves every consent
 the fresh plan declares without asking. JSON and piped input are not consent.
-A verified Apply can succeed while
-login, trust, permissions, reload, or runtime loading remain pending; use targeted
-status with --require usable as the separate automation gate.
+A verified Apply can succeed while login, trust, permissions, reload, or runtime
+loading remain pending; use targeted status with --require usable as the
+separate automation gate.
 
 After a stale plan, repeat the original lifecycle verb to inspect fresh state
 and receive a new Preview. Packy never retries it automatically.

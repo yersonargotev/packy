@@ -53,8 +53,10 @@ packy activate matty --surface agents --project --dry-run
 packy activate matty --surface agents --project
 ```
 
-Non-interactive installation does not establish personal trust. Global and
-project activations remain explicit and independently inspectable.
+Installation without a terminal establishes no personal trust unless the
+invocation passes `--yes`, which also accepts the personal activation that
+`install` offers. Global and project activations remain explicit and
+independently inspectable.
 
 ## Update and status
 
@@ -113,6 +115,18 @@ does not alter another Pack's files or receipt. Changed or unrelated files are
 preserved.
 
 ## Automation
+
+Lifecycle Apply asks for consent at an interactive terminal. In automation,
+pass `--yes` (or `-y`) to approve every phase of the fresh plan without a
+prompt. Packy still prints the preview. Without a terminal and without
+`--yes`, Apply fails before any change. `--yes` is rejected with `--dry-run`,
+and JSON output, piped input, and environment variables are not consent:
+
+```sh
+packy install matty --surface agents --dry-run
+packy install matty --surface agents --yes
+packy activate matty --surface agents --project --yes
+```
 
 Project JSON reports use the checked-in `schemas/project/v1.0.0/` suite. CI can
 verify the committed contract without using personal state, PATH, runtime
