@@ -18,37 +18,98 @@ func skillTree(t *testing.T, content string) ([]TreeFile, string) {
 	return files, fingerprint
 }
 
-func TestReplaceTreeRemovesBackupLeftByAnInterruptedBatch(t *testing.T) {
+var errInterrupted = errors.New("interrupted")
+
+func interruptPublication(t *testing.T, target string, published bool, run func() error) {
+	t.Helper()
+	original := renameTreePath
+	renameTreePath = func(oldPath, newPath string) error {
+		if newPath == target && !strings.HasSuffix(oldPath, ".backup") {
+			if published {
+				if err := original(oldPath, newPath); err != nil {
+					return err
+				}
+			}
+			panic(errInterrupted)
+		}
+		return original(oldPath, newPath)
+	}
+	defer func() {
+		renameTreePath = original
+		if recovered := recover(); recovered != errInterrupted {
+			t.Fatalf("batch was not interrupted: %v", recovered)
+		}
+	}()
+	_ = run()
+}
+
+func assertOnlyEntry(t *testing.T, dir, name string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != name {
+			t.Errorf("residue %s remains beside the target", entry.Name())
+		}
+	}
+}
+
+func TestBatchRemovesTheStaleBackupAnInterruptedBatchLeftForItsTarget(t *testing.T) {
 	root := t.TempDir()
 	target := filepath.Join(root, "skills", "helper")
 	files, fingerprint := skillTree(t, "v1")
 	if err := ReplaceTree(target, files, fingerprint); err != nil {
 		t.Fatal(err)
 	}
-	residue := filepath.Join(filepath.Dir(target), ".packy-tree-stage-"+FingerprintBytes([]byte(target + "\x00" + target))[:12]+".backup")
-	if err := os.MkdirAll(residue, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(residue, "SKILL.md"), []byte("v0"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
 	files, fingerprint = skillTree(t, "v2")
-	if err := ReplaceTree(target, files, fingerprint); err != nil {
+	interruptPublication(t, target, true, func() error { return ReplaceTree(target, files, fingerprint) })
+
+	files, fingerprint = skillTree(t, "v3")
+	if err := ReplaceTrees([]TreeChange{{ID: "skill:helper", Target: target, Files: files, ExpectedFingerprint: fingerprint}}); err != nil {
 		t.Fatalf("replacement after an interrupted batch: %v", err)
 	}
 	if got, err := FingerprintExactTree(target); err != nil || got != fingerprint {
 		t.Fatalf("target = %q, want %q: %v", got, fingerprint, err)
 	}
-	entries, err := os.ReadDir(filepath.Dir(target))
+	assertOnlyEntry(t, filepath.Dir(target), "helper")
+}
+
+func TestBatchRestoresTheOnlyCopyAnInterruptedBatchLeftInItsBackup(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "skills", "helper")
+	files, fingerprint := skillTree(t, "v1")
+	if err := ReplaceTree(target, files, fingerprint); err != nil {
+		t.Fatal(err)
+	}
+	original, err := FingerprintExactTree(target)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, entry := range entries {
-		if entry.Name() != "helper" {
-			t.Errorf("residue %s remains beside the target", entry.Name())
-		}
+	files, fingerprint = skillTree(t, "v2")
+	interruptPublication(t, target, false, func() error { return ReplaceTree(target, files, fingerprint) })
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatalf("interrupted batch left the target in place: %v", err)
 	}
+
+	files, fingerprint = skillTree(t, "v3")
+	change := FilesystemChange{ID: "skill:helper", Target: target, TreeFiles: files, ExpectedTreeFingerprint: fingerprint, ExpectedTargetFingerprint: "missing"}
+	if err := ApplyFilesystemChanges([]FilesystemChange{change}); err == nil || !strings.Contains(err.Error(), "interrupted batch") {
+		t.Fatalf("error = %v, want a refusal naming the restored interrupted batch", err)
+	}
+	if got, err := FingerprintExactTree(target); err != nil || got != original {
+		t.Fatalf("target after the stale batch = %q, want the restored %q: %v", got, original, err)
+	}
+
+	change.ExpectedTargetFingerprint = original
+	if err := ApplyFilesystemChanges([]FilesystemChange{change}); err != nil {
+		t.Fatalf("replacement of the restored target: %v", err)
+	}
+	if got, err := FingerprintExactTree(target); err != nil || got != fingerprint {
+		t.Fatalf("target = %q, want %q: %v", got, fingerprint, err)
+	}
+	assertOnlyEntry(t, filepath.Dir(target), "helper")
 }
 
 func TestReplaceTreesRestoresEveryTargetWhenOneRestoreFails(t *testing.T) {
