@@ -101,7 +101,7 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 				if err := os.WriteFile(agentsPath, []byte(drifted), 0o640); err != nil {
 					t.Fatal(err)
 				}
-				blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: surface, ProjectRoot: project}, adapter)
+				blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -215,14 +215,14 @@ func projectInstructionAdapter(t *testing.T, bundle string, surface capabilitypa
 
 func uninstallProjectInstructionPack(t *testing.T, project, packyHome, packID string, surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter) {
 	t.Helper()
-	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: surface, ProjectRoot: project}, adapter)
+	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		t.Fatalf("%s uninstall disposition = %s, blockers = %#v", packID, preview.Disposition, preview.Blockers)
 	}
-	if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter}); err != nil {
+	if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter}}); err != nil {
 		t.Fatal(err)
 	}
 }
