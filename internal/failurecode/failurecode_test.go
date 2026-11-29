@@ -3,6 +3,10 @@ package failurecode
 import (
 	"errors"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"strconv"
 	"testing"
 )
 
@@ -54,5 +58,42 @@ func TestCodesAreUniqueAndEndWithUnclassified(t *testing.T) {
 	}
 	if codes[len(codes)-1] != Unclassified {
 		t.Fatalf("last code = %q", codes[len(codes)-1])
+	}
+}
+
+func TestCodesListsEveryCodeConstantOnce(t *testing.T) {
+	file, err := parser.ParseFile(token.NewFileSet(), "failurecode.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := map[Code]int{}
+	for _, code := range Codes() {
+		listed[code]++
+	}
+	declared := 0
+	for _, declaration := range file.Decls {
+		group, ok := declaration.(*ast.GenDecl)
+		if !ok || group.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range group.Specs {
+			value := spec.(*ast.ValueSpec)
+			if typ, ok := value.Type.(*ast.Ident); !ok || typ.Name != "Code" {
+				continue
+			}
+			for i, name := range value.Names {
+				literal, err := strconv.Unquote(value.Values[i].(*ast.BasicLit).Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				declared++
+				if count := listed[Code(literal)]; count != 1 {
+					t.Errorf("Codes() lists %s %d times, want once", name.Name, count)
+				}
+			}
+		}
+	}
+	if declared == 0 || declared != len(Codes()) {
+		t.Errorf("Codes() lists %d codes, failurecode.go declares %d", len(Codes()), declared)
 	}
 }
