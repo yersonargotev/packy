@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/reportredaction"
 )
 
@@ -715,7 +716,7 @@ type JSONLifecycleFailure struct {
 	SchemaVersion     int                `json:"schema_version"`
 	Report            string             `json:"report"`
 	Stage             string             `json:"stage"`
-	Error             string             `json:"error"`
+	Error             failurecode.Error  `json:"error"`
 	Plan              *JSONLifecyclePlan `json:"plan,omitempty"`
 	ActionsExecuted   *int               `json:"actions_executed,omitempty"`
 	ApprovalRequested *bool              `json:"approval_requested,omitempty"`
@@ -723,7 +724,7 @@ type JSONLifecycleFailure struct {
 
 func JSONFailureFor(stage string, err error, plan *ReconciliationPlan, dryRun bool, approvalRequested *bool, actionsExecuted *int) JSONLifecycleFailure {
 	err = ReportSafeError(err, plan)
-	result := JSONLifecycleFailure{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-failure", Stage: stage, Error: err.Error()}
+	result := JSONLifecycleFailure{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-failure", Stage: stage, Error: failurecode.For(err)}
 	result.ApprovalRequested, result.ActionsExecuted = approvalRequested, actionsExecuted
 	if plan != nil {
 		report := plan.JSONReport(dryRun)

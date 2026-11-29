@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/project/v2/project-failure.schema.json",
+  "title": "Packy project lifecycle failure report v2",
+  "type": "object",
+  "required": ["schema_version", "report", "operation", "stage", "error"],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "report": { "const": "project-lifecycle-failure" },
+    "operation": { "enum": ["install", "uninstall", "activate", "deactivate", "update", "status"] },
+    "stage": { "enum": ["command", "preview", "blocked", "approval", "apply"] },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "enum": [
+          "usage_error",
+          "invalid_arguments",
+          "invalid_identity",
+          "unsupported_surface",
+          "unknown_pack",
+          "ambiguous_pack",
+          "not_installed",
+          "unknown_skill",
+          "incompatible_resource",
+          "catalog_unavailable",
+          "snapshot_unavailable",
+          "catalog_registration_failed",
+          "plan_blocked",
+          "plan_stale",
+          "preparation_failed",
+          "export_failed",
+          "origin_setup_failed",
+          "validation_failed",
+          "build_failed",
+          "transition_failed",
+          "assets_invalid",
+          "transport_failed",
+          "publication_conflict",
+          "publication_failed",
+          "unclassified"
+          ]
+        },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    },
+    "actions_executed": { "type": "integer", "minimum": 0 },
+    "approval_requested": { "type": "boolean" }
+  },
+  "additionalProperties": false
+}
