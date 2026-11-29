@@ -109,7 +109,14 @@ func reportedWhen(jsonOutput bool, err error) error {
 // classifyUsageErrors gives the usage_error code to every flag, argument, and
 // required-flag error of a command tree that no domain code describes.
 func classifyUsageErrors(root *cobra.Command) {
-	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return classify(err, failurecode.UsageError) })
+	root.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		// Cobra falls back to the group for an unknown subcommand and parses
+		// flags before it reports the argument, so name the command instead.
+		if args := cmd.Flags().Args(); cmd.HasSubCommands() && len(args) > 0 {
+			return usageErrorf("unknown command %q for %q", args[0], cmd.CommandPath())
+		}
+		return classify(err, failurecode.UsageError)
+	})
 	var visit func(*cobra.Command)
 	visit = func(command *cobra.Command) {
 		validate := command.Args

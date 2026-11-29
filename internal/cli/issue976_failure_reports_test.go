@@ -203,6 +203,35 @@ func TestIssue976LifecycleFailuresBeforeAPlanUseTheirFamilyReport(t *testing.T) 
 	}
 }
 
+func TestIssue976UnknownCommandBeforeAFlagIsReportedAsTheCommand(t *testing.T) {
+	for _, test := range []struct {
+		args    []string
+		command string
+		message string
+	}{
+		{[]string{"bogus", "--json"}, "", `unknown command "bogus" for "packy"`},
+		{[]string{"bogus", "--foo", "--json"}, "", `unknown command "bogus" for "packy"`},
+		{[]string{"catalog", "bogus", "--json"}, "catalog", `unknown command "bogus" for "packy catalog"`},
+		{[]string{"get", "bogus", "--json"}, "get", `unknown command "bogus" for "packy get"`},
+		{[]string{"--bogus", "--json"}, "", "unknown flag: --bogus"},
+		{[]string{"catalog", "--bogus", "--json"}, "catalog", "unknown flag: --bogus"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if status := Execute(context.Background(), bareOptions(t), test.args, &stdout, &stderr); status != 1 || stderr.String() != test.message+"\n" {
+			t.Fatalf("%v: status=%d stderr=%q", test.args, status, stderr.String())
+		}
+		want := commandFailureReport{SchemaVersion: 1, Report: "command-failure", Command: test.command, Error: failurecode.Error{Code: failurecode.UsageError, Message: test.message}}
+		var got commandFailureReport
+		if err := json.Unmarshal(stdout.Bytes(), &got); err != nil || got != want {
+			t.Fatalf("%v: report = %s, want %+v", test.args, stdout.String(), want)
+		}
+	}
+	var stdout, stderr bytes.Buffer
+	if status := Execute(context.Background(), bareOptions(t), []string{"bogus", "--foo"}, &stdout, &stderr); status != 1 || stdout.Len() != 0 || stderr.String() != "unknown command \"bogus\" for \"packy\"\n" {
+		t.Fatalf("human unknown command: status=%d stdout=%q stderr=%q", status, stdout.String(), stderr.String())
+	}
+}
+
 func TestIssue976HumanFailureKeepsStdoutEmpty(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue976")
 	opts := newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options
