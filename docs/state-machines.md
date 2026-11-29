@@ -470,7 +470,7 @@ Persisted: global Claude skills, agent files, and `CLAUDE.md`.
 
 | Phase | Action | On failure | Code |
 |---|---|---|---|
-| 0 | project actions go to the executor, under the caller's project flock | filesystem batch rollback | `claudecode/surface.go:453-466` |
+| 0 | project actions and (after #1002) rollback restores go to the executor, under the caller's project flock; (after #1000) the host-effect lock is taken first for every batch, so global restores are serialized too | filesystem batch rollback | `claudecode/surface.go:453-466` |
 | 1 | validate actions | nothing written | `claudecode/surface.go:467`, `:564-651` |
 | 2 | take the host-effect lock | - | `claudecode/surface.go:470-474` |
 | 3 | observe ownership fresh | nothing written | `claudecode/surface.go:475-481` |
@@ -852,5 +852,7 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | LP-7 | Stage or backup residue beside a skill that is no longer desired still reports `host_discovery_conflict`, because discovery skips only the residue of desired targets. | low | code reading, #1000 spec review | none | — | open, not filed |
 | CAT-7 | Third-party snapshots retained before #999 have no trust record and fail until `catalog refresh` or `catalog restore`, and a dangling selected one also fails `catalog list`. Expected under the no-compatibility policy. | low | code reading, #999 | none | — | open, not filed |
 | LP-8 | A Claude global skill link change has no precondition, so it can replace a copy that batch recovery just restored, as before #1002. | low | code reading, #1000 tradeoff | none | — | open, not filed |
+| LP-9 | With #1002 and #1000 combined, a refused batch whose recovery restored the only copy of a target was rolled back to the pre-Apply "missing" state, deleting that copy. Found by the combined test run, never on `main`. | high | confirmed by test (combined branches) | none | #1000 | fixed in #1000 (open PR) |
+| LP-10 | A Claude global rollback restore ran on the executor path without the host-effect lock, so it could recover another process's in-flight backup. Found in review, never on `main`. | medium | code reading | none | #1000 | fixed in #1000 (open PR) |
 | CAT-8 | `writeDocument` temp files `.selected.json-*` and `.registration.json-*` in the catalog directory are not removed after a crash. | low | code reading, #999 review | none | — | open, not filed |
 | CAT-9 | `Selected` and `Resolve` read without the store lock and can race a byte replacement in `restoreSnapshot`. | low | code reading, #999 review | none | — | open, not filed |
