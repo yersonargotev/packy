@@ -105,7 +105,8 @@ packy activate <pack> --surface <surface> --project
 ```
 
 See the [project Pack lifecycle](docs/project-pack-lifecycle.md) for update,
-status, activation, deactivation, and removal.
+status, activation, deactivation, and removal. [Packy state machines](docs/state-machines.md)
+maps the lifecycle states, their invariants, and known invalid states.
 
 ## Resource selection
 
