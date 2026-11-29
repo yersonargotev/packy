@@ -198,6 +198,9 @@ func TestIssue976LifecycleFailuresBeforeAPlanUseTheirFamilyReport(t *testing.T) 
 	for _, args := range [][]string{{"uninstall"}, {"install", "matty", "--surface", "agents", "--yes", "--dry-run"}, {"activate", "matty", "--surface", "agents", "--project", "extra"}} {
 		assertFailureReport(t, failureTrigger{options: bareOptions, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, args[0])
 	}
+	for _, args := range [][]string{{"status", "--surface", "bogus"}, {"status", "matty", "--surface", "bogus"}} {
+		assertFailureReport(t, failureTrigger{options: bareOptions, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface}, args[0])
+	}
 }
 
 func TestIssue976HumanFailureKeepsStdoutEmpty(t *testing.T) {
