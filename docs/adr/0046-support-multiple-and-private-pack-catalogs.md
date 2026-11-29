@@ -141,10 +141,9 @@ current trust policy and replaces retained files that differ from it, which
 also brings a snapshot verified by an earlier registration under the current
 one. It never changes a selection, so it skips the Pack ID check. A Pack removed
 from a catalog's current snapshot can no longer be newly activated from that
-catalog, but existing installations stay
-inspectable and deactivatable. A defective Pack is corrected by a newer Pack
-version in a new Catalog Publication. Downgrades and automatic uninstall are out
-of scope.
+catalog, but existing installations stay inspectable and deactivatable. A
+defective Pack is corrected by a newer Pack version in a new Catalog
+Publication. Downgrades and automatic uninstall are out of scope.
 
 The TUI shows registered catalogs with their trust policy and selected snapshot,
 shows each Pack's catalog, and refreshes catalogs. Registration and removal are

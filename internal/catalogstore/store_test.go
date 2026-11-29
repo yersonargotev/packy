@@ -993,8 +993,14 @@ func TestFailedRegisterRemovesTheTrustPolicyRecordOfItsNewSnapshot(t *testing.T)
 			t.Fatalf("snapshots/%s after a failed Register() = %v; want it removed", name, err)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(directory, "snapshots", older+".registration.json")); err != nil {
-		t.Fatalf("failed Register() removed the record of an earlier snapshot: %v", err)
+	if err := os.RemoveAll(filepath.Join(directory, "selected.json")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Register(context.Background(), registration); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Resolve(acme, older); err != nil {
+		t.Fatalf("Resolve() of an earlier snapshot after a failed Register() = %v; want it still verified", err)
 	}
 }
 

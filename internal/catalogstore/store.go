@@ -457,7 +457,6 @@ func (s *Store) snapshot(repository Repository, id string) string {
 
 func verificationRecord(root string) string { return root + "." + registrationFile }
 
-// The official registration is built in and never changes.
 func recordsTrustPolicy(repository Repository) bool { return repository != Official().Repository }
 
 func (s *Store) lock(ctx context.Context) (*catalogtransaction.Guard, error) {
@@ -468,13 +467,17 @@ func (s *Store) lock(ctx context.Context) (*catalogtransaction.Guard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock catalog store: %w", err)
 	}
-	for _, pattern := range []string{".staging-*", ".discarded-*"} {
+	s.removeResidue()
+	return guard, nil
+}
+
+func (s *Store) removeResidue() {
+	for _, pattern := range []string{".staging-*", ".discarded-*", ".*." + registrationFile + "-*"} {
 		residue, _ := filepath.Glob(filepath.Join(s.layout(), "*", "*", "snapshots", pattern))
 		for _, path := range residue {
 			_ = os.RemoveAll(path)
 		}
 	}
-	return guard, nil
 }
 
 func (s *Store) registration(repository Repository) (Registration, error) {
@@ -518,7 +521,7 @@ type placement int
 
 const (
 	kept     placement = iota // the retained snapshot already held the release
-	replaced                  // the release replaced different retained files
+	replaced                  // the release replaced changed retained files
 	created                   // the release became a new retained snapshot
 )
 
@@ -568,26 +571,35 @@ func (s *Store) retain(ctx context.Context, registration Registration, commit st
 		}
 	}
 	destination := s.snapshot(repository, release.Commit)
+	placed, err := place(stage, destination, repository, release.Commit, index.CatalogSHA256)
+	if err != nil {
+		return Snapshot{}, kept, err
+	}
+	snapshot := snapshotFrom(index, release.Tag, destination)
 	if recordsTrustPolicy(repository) {
 		if err := writeDocument(snapshots, filepath.Base(verificationRecord(destination)), encodeRegistration(registration)); err != nil {
-			return Snapshot{}, kept, fmt.Errorf("record the trust policy of Catalog Snapshot %s of %s: %w", release.Commit, repository, err)
+			return snapshot, placed, fmt.Errorf("record the trust policy of Catalog Snapshot %s of %s: %w", release.Commit, repository, err)
 		}
 	}
-	if _, err := os.Lstat(destination); err == nil {
-		if retained, validationErr := validateSnapshot(destination, repository, release.Commit); validationErr == nil && retained.CatalogSHA256 == index.CatalogSHA256 {
-			return snapshotFrom(index, release.Tag, destination), kept, nil
+	return snapshot, placed, nil
+}
+
+func place(stage, destination string, repository Repository, commit, catalogSHA256 string) (placement, error) {
+	if _, err := os.Lstat(destination); errors.Is(err, fs.ErrNotExist) {
+		if err := os.Rename(stage, destination); err != nil {
+			return kept, fmt.Errorf("retain Catalog Snapshot: %w", err)
 		}
-		if err := restoreSnapshot(stage, destination); err != nil {
-			return Snapshot{}, kept, fmt.Errorf("restore retained Catalog Snapshot %s of %s: %w", release.Commit, repository, err)
-		}
-		return snapshotFrom(index, release.Tag, destination), replaced, nil
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return Snapshot{}, kept, fmt.Errorf("inspect retained Catalog Snapshot: %w", err)
+		return created, nil
+	} else if err != nil {
+		return kept, fmt.Errorf("inspect retained Catalog Snapshot: %w", err)
 	}
-	if err := os.Rename(stage, destination); err != nil {
-		return Snapshot{}, kept, fmt.Errorf("retain Catalog Snapshot: %w", err)
+	if retained, err := validateSnapshot(destination, repository, commit); err == nil && retained.CatalogSHA256 == catalogSHA256 {
+		return kept, nil
 	}
-	return snapshotFrom(index, release.Tag, destination), created, nil
+	if err := restoreSnapshot(stage, destination); err != nil {
+		return kept, fmt.Errorf("restore retained Catalog Snapshot %s of %s: %w", commit, repository, err)
+	}
+	return replaced, nil
 }
 
 // restorable names the command that restores a retained snapshot that fails
