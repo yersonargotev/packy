@@ -61,3 +61,10 @@ func TestClientValidationErrorsDeclareFailureCodes(t *testing.T) {
 		})
 	}
 }
+
+func TestUnsupportedSelectedClientIsInvalidArguments(t *testing.T) {
+	_, err := canonicalSelection(ResourceSelection{Client: "claude"})
+	if got := failurecode.Of(err); got != failurecode.InvalidArguments {
+		t.Fatalf("Of(%v) = %q, want %q", err, got, failurecode.InvalidArguments)
+	}
+}
