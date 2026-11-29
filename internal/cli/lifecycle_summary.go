@@ -220,8 +220,20 @@ func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.J
 }
 
 func renderProjectNoChange(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface, state string) error {
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s %s on %s is already %s in the project; no changes\n", pack.ID, pack.Version, surface, state)
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s is already %s in the project; no changes\n", projectPackName(pack), surface, state)
 	return err
+}
+
+func renderProjectRuntimeNotRequired(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface) error {
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s needs no runtime activation in the project; no changes\n", projectPackName(pack), surface)
+	return err
+}
+
+func projectPackName(pack capabilitypack.ProjectManifestPack) string {
+	if pack.Version == "" {
+		return pack.ID
+	}
+	return pack.ID + " " + pack.Version
 }
 
 func writeAuthorityOrigins(w io.Writer, origins []capabilitypack.SensitiveEffectOrigin) error {

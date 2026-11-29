@@ -81,6 +81,12 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	if !exists {
 		report.Pack = ProjectManifestPack{ID: request.PackID, Surfaces: []Surface{request.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}}
 		report.Runtime, report.Disposition = ProjectRuntimePending, ProjectDeactivationConverged
+		if version, runtimeRequired, installed := installedProjectSurface(request.ProjectRoot, request.PackID, request.Surface); installed {
+			report.Pack.Version = version
+			if !runtimeRequired {
+				report.Runtime = ProjectRuntimeNotRequired
+			}
+		}
 		report.Digest = sealProjectDeactivationPreview(report)
 		return report, nil
 	}
@@ -108,6 +114,27 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	}
 	report.Digest = sealProjectDeactivationPreview(report)
 	return report, nil
+}
+
+// installedProjectSurface reports the version that a valid project
+// installation declares for one Pack surface and whether that surface needs
+// personal runtime activation. Without a personal record, deactivation changes
+// nothing, so an unreadable contract only leaves these facts unknown.
+func installedProjectSurface(projectRoot, packID string, surface Surface) (version string, runtimeRequired, installed bool) {
+	installation, err := LoadProjectInstallation(projectRoot)
+	if err != nil {
+		return "", false, false
+	}
+	pack, found := findProjectManifestPack(installation.Manifest.Packs, packID)
+	if !found {
+		return "", false, false
+	}
+	for _, intent := range pack.SurfaceIntents {
+		if intent.Surface == surface {
+			return intent.Version, ProjectPackRequiresActivation(installation.Lock, packID, surface), true
+		}
+	}
+	return "", false, false
 }
 
 func ApplyProjectDeactivation(ctx context.Context, request ProjectDeactivationApplyRequest) (ProjectDeactivationApplyResult, error) {

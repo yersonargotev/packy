@@ -71,7 +71,10 @@ emit a preview and an apply result. Installation reports shared project state;
 activation reports personal runtime state. `uninstall` of a Pack that the
 project does not declare, including a project without `packy.json`, changes
 nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
-and exits 0, with or without `--dry-run`.
+and exits 0, with or without `--dry-run`. A converged
+`project-deactivation-preview` names the installed `pack.version`, and its
+`runtime` is `not-required` when the installed Pack needs no personal runtime
+activation on that surface.
 
 The Pack audit report is a deterministic, read-only composition of existing
 health meanings. Its checks retain their owning severity: informational

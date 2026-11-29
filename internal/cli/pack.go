@@ -568,6 +568,9 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 
 func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack.JSONProjectDeactivationPreview, dryRun, verbose bool) error {
 	if !verbose && preview.Disposition == capabilitypack.ProjectDeactivationConverged {
+		if preview.Runtime == capabilitypack.ProjectRuntimeNotRequired {
+			return renderProjectRuntimeNotRequired(cmd, preview.Pack, preview.Surface)
+		}
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "inactive")
 	}
 	header := "PERSONAL PROJECT DEACTIVATION PREVIEW"
