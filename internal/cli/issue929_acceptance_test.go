@@ -903,7 +903,7 @@ func testIssue929RefreshAllAndOne(t *testing.T, transport string) {
 		t.Fatalf("catalog refresh --json: %v\n%s", err, out)
 	}
 	assertStructuredOutput(t, filepath.Join("..", ".."), "catalog-refresh.schema.json", out)
-	if !strings.Contains(out, `{"repository":"yersonargotev/packy-catalog","result":"selected","snapshot_id":"`+strings.Repeat("b", 40)+`"},{"repository":"acme/packs","result":"selected","snapshot_id":"`+strings.Repeat("d", 40)+`"}`) {
+	if !strings.Contains(out, `{"repository":"yersonargotev/packy-catalog","result":"selected","snapshot_id":"`+strings.Repeat("b", 40)+`"},{"repository":"acme/packs","result":"unchanged","snapshot_id":"`+strings.Repeat("d", 40)+`"}`) {
 		t.Fatalf("catalog refresh --json:\n%s", out)
 	}
 	if packs := listIssue929Packs(t, transport, environment); packs != "acme@2.0.0,fixture@2.0.0" {
@@ -919,7 +919,7 @@ func testIssue929RefreshAllAndOne(t *testing.T, transport string) {
 		t.Fatalf("catalog refresh --json of an unregistered catalog: %v\n%s", err, out)
 	}
 	assertStructuredOutput(t, filepath.Join("..", ".."), "catalog-refresh.schema.json", report)
-	if report != `{"schema_version":2,"report":"catalog-refresh","catalogs":[{"repository":"nobody/packs","result":"failed","snapshot_id":null,"error":{"code":"catalog_registration_failed","message":"`+unregistered+`"}}]}` {
+	if report != `{"schema_version":3,"report":"catalog-refresh","catalogs":[{"repository":"nobody/packs","result":"failed","snapshot_id":null,"error":{"code":"catalog_registration_failed","message":"`+unregistered+`"}}]}` {
 		t.Fatalf("catalog refresh --json report of an unregistered catalog:\n%s", report)
 	}
 }
@@ -1268,7 +1268,7 @@ func testIssue929RegisterPrivateCatalog(t *testing.T, transport string) {
 	if out, err := runIssue929(t, transport, environment, "list"); err != nil || !regexp.MustCompile(`team\s+1\.0\.0\s+team/private-packs \(access-controlled\)`).MatchString(out) || !weaker.MatchString(out) {
 		t.Fatalf("list: %v\n%s", err, out)
 	}
-	if out, err := runIssue929(t, transport, withToken, "catalog", "refresh", issue929Private); err != nil || !strings.Contains(out, "selected Catalog Snapshot "+issue929PrivateSnapshot+" of "+issue929Private) {
+	if out, err := runIssue929(t, transport, withToken, "catalog", "refresh", issue929Private); err != nil || out != "packy catalog refresh: "+issue929Private+" unchanged at Catalog Snapshot "+issue929PrivateSnapshot+"\n" {
 		t.Fatalf("catalog refresh of the private catalog: %v\n%s", err, out)
 	}
 
@@ -1312,7 +1312,7 @@ func testIssue929MissingToken(t *testing.T, transport string) {
 	}
 	assertIssue929NoToken(t, filepath.Dir(issue929Home(t, withoutGH)), issue929PrivateToken)
 	out, err := runIssue929(t, transport, withoutGH, "catalog", "refresh")
-	if !issue929Exit(err, 1) || !strings.Contains(out, "selected Catalog Snapshot "+strings.Repeat("a", 40)+" of "+issue929OfficialCatalog) || !strings.Contains(out, "team/private-packs failed and keeps Catalog Snapshot "+issue929PrivateSnapshot) || !strings.Contains(out, "gh auth login") {
+	if !issue929Exit(err, 1) || !strings.Contains(out, issue929OfficialCatalog+" unchanged at Catalog Snapshot "+strings.Repeat("a", 40)) || !strings.Contains(out, "team/private-packs failed and keeps Catalog Snapshot "+issue929PrivateSnapshot) || !strings.Contains(out, "gh auth login") {
 		t.Fatalf("catalog refresh without a token: %v\n%s", err, out)
 	}
 	if selected := issue929Selected(t, withoutGH, issue929Private); selected != issue929PrivateSnapshot {

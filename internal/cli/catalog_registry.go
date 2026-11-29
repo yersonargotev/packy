@@ -235,7 +235,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				if err != nil {
 					if jsonOutput {
 						failure := failurecode.For(err)
-						report := catalogRefreshReport{SchemaVersion: 2, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{{Repository: repository.String(), Result: "failed", Error: &failure}}}
+						report := catalogRefreshReport{SchemaVersion: 3, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{{Repository: repository.String(), Result: "failed", Error: &failure}}}
 						if encodeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); encodeErr != nil {
 							return encodeErr
 						}
@@ -244,10 +244,13 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				}
 				registrations = registrations[index : index+1]
 			}
-			report := catalogRefreshReport{SchemaVersion: 2, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
+			report := catalogRefreshReport{SchemaVersion: 3, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
 			failed := 0
 			err = store.RefreshCatalogs(cmd.Context(), registrations, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
 				entry := catalogRefreshEntry{Repository: refresh.Repository.String(), Result: "selected"}
+				if !refresh.Changed {
+					entry.Result = "unchanged"
+				}
 				if refresh.SnapshotID != "" {
 					entry.SnapshotID = &refresh.SnapshotID
 				}
@@ -405,7 +408,11 @@ func renderAccessControlledNote(w io.Writer, shown bool) error {
 }
 
 func renderCatalogRefresh(w io.Writer, entry catalogRefreshEntry) error {
-	if entry.Error == nil {
+	switch {
+	case entry.Result == "unchanged":
+		_, err := fmt.Fprintf(w, "packy catalog refresh: %s unchanged at Catalog Snapshot %s\n", entry.Repository, *entry.SnapshotID)
+		return err
+	case entry.Error == nil:
 		_, err := fmt.Fprintf(w, "packy catalog refresh: selected Catalog Snapshot %s of %s\n", *entry.SnapshotID, entry.Repository)
 		return err
 	}

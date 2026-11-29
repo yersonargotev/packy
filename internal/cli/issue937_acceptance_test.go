@@ -103,7 +103,7 @@ func testIssue937RegisterPrivateAttestedCatalog(t *testing.T, transport string) 
 	if out, err := runIssue929(t, transport, environment, "catalog", "list"); err != nil || strings.Contains(out, "weaker trust level") {
 		t.Fatalf("catalog list marks the private attested catalog as weaker: %v\n%s", err, out)
 	}
-	if out, err := runIssue929(t, transport, withToken, "catalog", "refresh", issue937Private); err != nil || !strings.Contains(out, "selected Catalog Snapshot "+issue937Snapshot+" of "+issue937Private) {
+	if out, err := runIssue929(t, transport, withToken, "catalog", "refresh", issue937Private); err != nil || out != "packy catalog refresh: "+issue937Private+" unchanged at Catalog Snapshot "+issue937Snapshot+"\n" {
 		t.Fatalf("catalog refresh of the private attested catalog: %v\n%s", err, out)
 	}
 	out, err = runIssue929(t, transport, environment, "catalog", "refresh", issue937Private)

@@ -133,12 +133,14 @@ func (s *Store) selectLatest(ctx context.Context, repository Repository) (Snapsh
 }
 
 // Refresh is the outcome of refreshing one registered catalog. SnapshotID
-// names the selection after the refresh. A failed refresh keeps the previous
-// selection. SnapshotID is empty when the catalog had none or when Err reports
-// it unreadable.
+// names the selection after the refresh. Changed reports that a successful
+// refresh selected another Catalog Snapshot than the one selected before it,
+// or the first one. A failed refresh keeps the previous selection. SnapshotID
+// is empty when the catalog had none or when Err reports it unreadable.
 type Refresh struct {
 	Repository Repository
 	SnapshotID string
+	Changed    bool
 	Err        error
 }
 
@@ -150,9 +152,10 @@ func (s *Store) RefreshCatalogs(ctx context.Context, registrations []Registratio
 	for _, registration := range registrations {
 		acquiring(registration.Repository)
 		refresh := Refresh{Repository: registration.Repository}
+		before, _ := s.readSelection(registration.Repository)
 		snapshot, err := s.AcquireLatest(ctx, registration.Repository)
 		if err == nil {
-			refresh.SnapshotID = snapshot.ID
+			refresh.SnapshotID, refresh.Changed = snapshot.ID, snapshot.ID != before
 		} else {
 			if failurecode.Of(err) == failurecode.Unclassified {
 				err = failurecode.Wrap(failurecode.CatalogAcquisitionFailed, err)

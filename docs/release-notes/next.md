@@ -40,10 +40,13 @@ The previous stable release is `v0.2.39`.
   shared vocabulary, so a strict client of those reports can now see codes
   such as `unclassified` or `project_unavailable`. See
   [Failure Reports](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#failure-reports).
-- `packy catalog refresh --json` now writes `schema_version` 2: each failed
+- `packy catalog refresh --json` now writes `schema_version` 3: each failed
   catalog carries `error` as a `{code, message}` object instead of a string,
   and a catalog whose latest snapshot cannot be fetched or verified reports
-  the new code `catalog_acquisition_failed`.
+  the new code `catalog_acquisition_failed`. A catalog whose latest Catalog
+  Snapshot was already selected reports `result` `unchanged` instead of
+  `selected`, and the text output and the TUI say
+  `unchanged at Catalog Snapshot <id>`.
 - `packy catalog add --json` and `packy catalog remove --json` write the new
   `catalog-add` and `catalog-remove` reports. Removing a catalog that
   installed Packs still name reports the new code `catalog_in_use`, and
