@@ -7,7 +7,7 @@ store, and the TUI. Some machines are explicit, with an enum or a typed field.
 Others are implicit, spread across files on disk and the order of writes. Both
 kinds are listed.
 
-Every code reference was checked at commit `53c41862` on `main`. The repros ran
+Every code reference was checked at commit `53c41862` on `main`, and the `cli/pack.go` references again at `10f50c0c`. The repros ran
 at `825e38b0`. Between the two commits, only project reselection changed
 lifecycle code, in `capabilitypack/project_install.go` and `cli/pack.go`. Paths
 are relative to `internal/` unless they start with `cmd/`. A reference is
@@ -86,7 +86,7 @@ Invariants:
 | any | projection exists, differs from desired, not owned, no `--force` | - | `blocked` or `mixed` | `capabilitypack/activation.go:991-993` |
 | any | projection exists and equals desired, owned or not | - | no action, no blocker | `capabilitypack/activation.go:977-978` |
 | any | (after #1002) projection equals desired, no receipt or another Pack's receipt owns it | - | `blocked` with an `ownership` blocker that names the path to remove | `adoptionBlocker` |
-| `converged`, `noOp` | CLI apply | - | exit, no Apply | `cli/pack.go:777-779`, `cli/pack.go:1416-1418` |
+| `converged`, `noOp` | CLI apply | - | exit, no Apply | `cli/pack.go:777-779`, `cli/pack.go:1401-1403` |
 | `converged`, not `noOp` | CLI apply | no approval-required phase, so no prompt | Apply runs and writes ownership (ACT-1) | `cli/pack.go:785-802` |
 | `applicable` | approve each phase | receipts match phase digests | Global Apply | `capabilitypack/activation.go:1157-1394` |
 | any | Apply after a concurrent change | preflight mismatch | `StalePlanError`, nothing written | `capabilitypack/activation.go:1522-1651` |
@@ -119,7 +119,7 @@ Invariants:
 - After a failure in P2 to P7, disk matches the last committed receipts.
   Violated by ACT-2: nothing rolls back P1. (after #1002) Holds except after
   SIGKILL. A target another writer changed is skipped and reported. (after
-  #1000) Targets in `ProjectionActionError.Recovered` keep the recovered copy.
+  #1000) Targets in `ProjectionActionError.RestoredFromInterruptedBatch` keep the recovered copy.
 - A receipt-owned path belongs to one Pack and changes owner only with consent.
   Violated by ACT-1: P6 finds the previous record by path and overwrites its
   `PackID` (`capabilitypack/activation.go:1368-1377`).
@@ -221,6 +221,7 @@ States (`ProjectRuntimeState`, `capabilitypack/project_status.go:34-44`):
 | `active` or `orphaned` | `deactivate --project` | digest fresh | `pending`, document removed | `capabilitypack/project_deactivation.go:111-136` |
 | `active` | CLI `uninstall` | - | `pending` before the uninstall is approved (PRJ-5) | `cli/pack.go:63`, `cli/pack.go:124-173` |
 | `active` | (after #997) CLI `uninstall` | every preview unblocked, every approval given | uninstall first, then `orphaned` re-previewed and deactivated to `pending`; a decline or blocker changes nothing | `ApplyProjectDeactivationAfterUninstall` |
+| `active` | (after #997) CLI `uninstall`, deactivation fails after the verified uninstall | - | `orphaned`, exit non-zero naming the pending deactivation; `deactivate --project` recovers | `cli/pack.go` `uninstallProjectPack`, `capabilitypack.ApplyProjectDeactivationAfterUninstall` |
 | `active` | TUI uninstall | - | uninstall first, then deactivate, `partial` on failure | `capabilitypack/project_pack_uninstall.go:107-158`, (after #997) `ApplyProjectDeactivationAfterUninstall` |
 
 `--require usable` should mean the same online and offline. ACT-6 violates
@@ -414,7 +415,7 @@ stateDiagram-v2
 | start | validate each change | unique id and target, one payload kind | validating | `localprojection/localprojection.go:459-474` |
 | validating | remove S, Lstat T | sets `hadTarget` | P0 | `localprojection/localprojection.go:494-503` |
 | validating | (after #1000) remove S, B present | - | B removed if T exists, else renamed to T and the item marked restored, then P0 | `recoverInterruptedBatch` |
-| P1 | (after #1000) precondition re-check on a restored item | fingerprint differs | roll back, fail with "restored the copy ... preview the change again", target in `Recovered` | `ApplyFilesystemChanges` |
+| P1 | (after #1000) precondition re-check on a restored item | fingerprint differs | roll back, fail with "restored the copy ... preview the change again", target in `RestoredFromInterruptedBatch` | `ApplyFilesystemChanges` |
 | P0 | stage symlink, file, or tree | payload fingerprint equals the sealed one | P1 | `localprojection/localprojection.go:504-541` |
 | P1 | staging error | - | fail, all S removed, no target touched | `localprojection/localprojection.go:446-458` |
 | P1 | precondition re-check | observed fingerprint differs from expected | roll back earlier items, fail | `localprojection/localprojection.go:546-557` |
@@ -448,7 +449,7 @@ batch for T, which discovery no longer blocks. LP-6, LP-7, and LP-8 remain.
 
 Persisted: `$PACKY_HOME/claude-host-effect.lock`, created with `O_CREATE|O_EXCL`
 (`claudecode/surface.go:1026-1040`). The state root is the directory of the
-state file (`cli/pack.go:1188-1190`).
+state file (`cli/pack.go:1173-1175`).
 
 (after #1000) `filelock.Hold` flocks `claude-host-effect` or `agents-host-effect`
 under the state root, and the kernel releases it when the holder dies.
@@ -819,10 +820,10 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | ACT-1 | A `converged` activation of Pack B takes ownership of Pack A's byte-identical files, or of a user's lookalike, with no approval, and deactivating B deletes them. | high | confirmed by test | #990 | #1002 | fixed in #1002 (open PR) |
 | PRJ-1 | A crash between the non-lock writes and the lock write of a first project install leaves projections, `packy.json`, and notices with no lock, and install and uninstall both refuse to proceed. | high | confirmed by test, real binary | #992 | — | needs design (#992) |
 | PRJ-2 | A crash before the lock write of a second-Pack install, an update, or a partial uninstall leaves `packy.json` and the lock out of step, which blocks every Pack in the project. | high | confirmed by test (install), code reading (update, uninstall) | #992 | — | needs design (#992) |
-| LP-1 | A killed Claude global Apply leaves `claude-host-effect.lock`, and every later Claude global Apply fails until the user deletes the file. | high | real binary | #991 | #1000 | fixed in #1000 (open PR) |
+| LP-1 | A killed Claude global Apply leaves `claude-host-effect.lock`, and every later Claude global Apply fails until the user deletes the file. After #1000 the lock is a directory flock; an old `claude-host-effect.lock` file is ignored and left in place. | high | real binary | #991 | #1000 | fixed in #1000 (open PR) |
 | TUI-1 | Keys pressed while a preview loads reopen the action menu over the arriving preview, so further Enter presses approve and apply a plan the user cannot see. | high | confirmed by test | #989 | #998 | fixed in #998 (open PR) |
 | TUI-2 | A second preview result replaces the preview during consent, which crashes the TUI or applies one Pack with approvals given on another Pack's screen. | high | confirmed by test | #989 | #998 | fixed in #998 (open PR) |
-| ACT-2 | A failure after the local projection writes and before the receipt save leaves files with no receipt, which status calls `inactive-clean` while deactivate is blocked. | medium | confirmed by test | #990 | #1002 | fixed in #1002 (open PR) |
+| ACT-2 | A failure after the local projection writes and before the receipt save leaves files with no receipt, which status calls `inactive-clean` while deactivate is blocked. The #1002 rollback restores local files only; an external command that already succeeded, such as a tool install, is not undone. | medium | confirmed by test | #990 | #1002 | fixed in #1002 (open PR) |
 | LP-3 | Claude global Apply commits skills before it writes agent files and `CLAUDE.md`, and a failure in the second step leaves live skills with no receipt. | medium | real binary | #990 | #1002 | fixed in #1002 (open PR) |
 | LP-2 | A crash after a tree replacement and before cleanup leaves `.packy-stage-*.backup` in a skills directory, which blocks later installs and the documented drift repair with `host_discovery_conflict` and makes the next tree replacement fail. | medium | real binary, confirmed by test | #991 | #1000 | fixed in #1000 (open PR) |
 | PRJ-3 | A crash during the last-Pack uninstall leaves only `packy.lock.json`, which blocks install, uninstall, and status. | medium | confirmed by test | #992 | — | needs design (#992) |
