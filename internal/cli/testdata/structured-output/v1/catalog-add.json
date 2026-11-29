@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "report": "catalog-add",
+  "catalog": {
+    "repository": "acme/packs",
+    "official": false,
+    "trust": "attested",
+    "workflow": ".github/workflows/publish.yml",
+    "snapshot_id": "cccccccccccccccccccccccccccccccccccccccc"
+  }
+}

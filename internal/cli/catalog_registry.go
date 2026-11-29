@@ -31,6 +31,18 @@ type catalogListEntry struct {
 	SnapshotID *string `json:"snapshot_id"`
 }
 
+type catalogAddReport struct {
+	SchemaVersion int              `json:"schema_version"`
+	Report        string           `json:"report"`
+	Catalog       catalogListEntry `json:"catalog"`
+}
+
+type catalogRemoveReport struct {
+	SchemaVersion int    `json:"schema_version"`
+	Report        string `json:"report"`
+	Repository    string `json:"repository"`
+}
+
 type catalogRefreshReport struct {
 	SchemaVersion int                   `json:"schema_version"`
 	Report        string                `json:"report"`
@@ -46,10 +58,11 @@ type catalogRefreshEntry struct {
 
 func newCatalogAddCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
 	var trust, workflow string
+	var jsonOutput bool
 	command := &cobra.Command{
 		Use: "add <owner/repo>", Short: "Register a GitHub catalog and select its first Catalog Snapshot", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := addCatalog(cmd, opts, resolver, args[0], trust, workflow); err != nil {
+			if err := addCatalog(cmd, opts, resolver, args[0], trust, workflow, jsonOutput); err != nil {
 				return fmt.Errorf("packy catalog add: %w", err)
 			}
 			return nil
@@ -57,17 +70,18 @@ func newCatalogAddCommand(opts Options, resolver *workstation.Resolver) *cobra.C
 	}
 	command.Flags().StringVar(&trust, "trust", "attested", "trust policy of the catalog: attested, or access-controlled for a private repository without artifact attestations")
 	command.Flags().StringVar(&workflow, "workflow", "", "publication workflow that must sign attested Catalog Snapshots (default "+catalogstore.DefaultWorkflow+")")
+	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned catalog-add JSON")
 	return command
 }
 
-func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver, name, trust, workflow string) error {
+func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver, name, trust, workflow string, jsonOutput bool) error {
 	repository, err := catalogstore.ParseRepository(name)
 	if err != nil {
-		return err
+		return classify(err, failurecode.InvalidArguments)
 	}
 	policy, err := catalogstore.ParseTrustPolicy(trust, workflow)
 	if err != nil {
-		return err
+		return classify(err, failurecode.InvalidArguments)
 	}
 	registration := catalogstore.Registration{Repository: repository, Trust: policy}
 	store, _, err := registryStore(opts, resolver)
@@ -78,10 +92,17 @@ func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver
 	var rejected *catalogstore.AttestationRejectedError
 	if errors.As(err, &rejected) && rejected.Repository == repository.String() {
 		_, publication := catalogstore.TrustPolicyName(policy)
-		return fmt.Errorf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`\ncause: %w", repository, publication, repository, repository, rejected.Err)
+		return classify(fmt.Errorf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`\ncause: %w", repository, publication, repository, repository, rejected.Err), failurecode.CatalogRegistrationFailed)
 	}
 	if err != nil {
-		return err
+		return classify(err, failurecode.CatalogRegistrationFailed)
+	}
+	if jsonOutput {
+		entry, err := catalogEntry(store, registration)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(catalogAddReport{SchemaVersion: 1, Report: "catalog-add", Catalog: entry})
 	}
 	var evidence string
 	switch policy := policy.(type) {
@@ -95,12 +116,13 @@ func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver
 }
 
 func newCatalogRemoveCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
-	return &cobra.Command{
+	var jsonOutput bool
+	command := &cobra.Command{
 		Use: "remove <owner/repo>", Short: "Unregister a catalog that no receipt, personal project activation, or lock of the current project names; retained Catalog Snapshots stay", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repository, err := catalogstore.ParseRepository(args[0])
 			if err != nil {
-				return err
+				return classify(err, failurecode.InvalidArguments)
 			}
 			store, station, err := registryStore(opts, resolver)
 			if err != nil {
@@ -142,10 +164,15 @@ func newCatalogRemoveCommand(opts Options, resolver *workstation.Resolver) *cobr
 			if err := store.Unregister(cmd.Context(), repository, inUse); err != nil {
 				return err
 			}
+			if jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(catalogRemoveReport{SchemaVersion: 1, Report: "catalog-remove", Repository: repository.String()})
+			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "packy catalog remove: removed catalog %s; its retained Catalog Snapshots stay on disk\n", repository)
 			return err
 		},
 	}
+	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned catalog-remove JSON")
+	return command
 }
 
 func newCatalogListCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
@@ -163,14 +190,9 @@ func newCatalogListCommand(opts Options, resolver *workstation.Resolver) *cobra.
 			}
 			report := catalogListReport{SchemaVersion: 1, Report: "catalog-list", Catalogs: []catalogListEntry{}}
 			for _, registration := range registrations {
-				entry := catalogListEntry{Repository: registration.Repository.String(), Official: registration.Repository == catalogstore.Official().Repository}
-				entry.Trust, entry.Workflow = catalogstore.TrustPolicyName(registration.Trust)
-				id, err := store.SelectedID(registration.Repository)
+				entry, err := catalogEntry(store, registration)
 				if err != nil {
 					return err
-				}
-				if id != "" {
-					entry.SnapshotID = &id
 				}
 				report.Catalogs = append(report.Catalogs, entry)
 			}
@@ -282,6 +304,19 @@ func newCatalogRestoreCommand(opts Options, resolver *workstation.Resolver) *cob
 			return err
 		},
 	}
+}
+
+func catalogEntry(store *catalogstore.Store, registration catalogstore.Registration) (catalogListEntry, error) {
+	entry := catalogListEntry{Repository: registration.Repository.String(), Official: registration.Repository == catalogstore.Official().Repository}
+	entry.Trust, entry.Workflow = catalogstore.TrustPolicyName(registration.Trust)
+	id, err := store.SelectedID(registration.Repository)
+	if err != nil {
+		return catalogListEntry{}, err
+	}
+	if id != "" {
+		entry.SnapshotID = &id
+	}
+	return entry, nil
 }
 
 func registeredIndex(registrations []catalogstore.Registration, repository catalogstore.Repository) (int, error) {

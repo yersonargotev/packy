@@ -19,6 +19,8 @@ var structuredOutputFixtures = []struct {
 }{
 	{"v1", "pack-audit.json", "pack-audit.schema.json"},
 	{"v1", "catalog-list.json", "catalog-list.schema.json"},
+	{"v1", "catalog-add.json", "catalog-add.schema.json"},
+	{"v1", "catalog-remove.json", "catalog-remove.schema.json"},
 	{"v2", "catalog-refresh.json", "catalog-refresh.schema.json"},
 	{"v2", "pack-list.json", "pack-list.schema.json"},
 	{"v3", "doctor.json", "doctor.schema.json"},
