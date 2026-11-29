@@ -52,7 +52,7 @@ func TestLifecycleVerboseTextMatchesGoldens(t *testing.T) {
 		{"deactivate-preview", []string{"deactivate", id, "--surface", "agents", "--dry-run"}},
 		{"project-install-apply", []string{"install", id, "--surface", "agents", "--yes"}},
 	} {
-		out, err := executeCommand(t, NewRootCommand(opts), step.args...)
+		out, err := executeCommand(t, NewRootCommand(opts), append(step.args, "--verbose")...)
 		if err != nil {
 			t.Fatalf("%v: %v\n%s", step.args, err, out)
 		}

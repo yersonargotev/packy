@@ -28,6 +28,8 @@ import (
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
+const verboseLifecycleUsage = "Print the complete lifecycle evidence instead of the Lifecycle summary"
+
 const projectLifecycleHelp = `Project installation writes the shared, version-controlled project contract.
 Personal runtime activation is a separate phase selected with --project; cloning
 or installing never transfers personal trust, credentials, or runtime consent.`
@@ -35,7 +37,7 @@ or installing never transfers personal trust, credentials, or runtime consent.`
 func newPackUninstallCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var surface string
 	var dryRun, force bool
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	cmd := &cobra.Command{
 		Use:   "uninstall <pack>",
 		Short: "Uninstall exact owned projections from the current Git project",
@@ -133,6 +135,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview every exact removal without mutation")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
 	cmd.Flags().BoolVar(&force, "force", false, "Remove drifted paths proven to belong to this installed Pack receipt")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
 	addYesFlag(cmd)
 	return cmd
 }
@@ -241,7 +244,7 @@ func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSO
 func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var surface, client string
 	var dryRun bool
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	var aliasValues []string
 	var resourceValues []string
 	cmd := &cobra.Command{
@@ -349,6 +352,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 	cmd.Flags().StringArrayVar(&aliasValues, "alias", nil, "Set a project surface alias (<kind>:<logical-id>=<host-name>); repeatable")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one operational project resource (<kind>:<id>); repeatable")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
 	addYesFlag(cmd)
 	return cmd
 }
@@ -479,7 +483,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 	var surface string
 	var dryRun bool
 	var resourceValues []string
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	var project bool
 	var force bool
 	cmd := &cobra.Command{Use: "deactivate <pack>", Short: "Deactivate a capability pack on one CLI surface", Args: func(cmd *cobra.Command, args []string) error {
@@ -554,6 +558,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
 	cmd.Flags().BoolVar(&project, "project", false, "Remove personal activation consent for the current project")
 	cmd.Flags().BoolVar(&force, "force", false, "Remove drifted paths proven to belong to this installed Pack receipt")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
 	_ = cmd.MarkFlagRequired("surface")
 	addYesFlag(cmd)
 	return cmd
@@ -620,7 +625,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	var aliasValues []string
 	var resourceValues []string
 	var allResources bool
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	var project bool
 	var force bool
 	cmd := &cobra.Command{
@@ -678,6 +683,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
 	cmd.Flags().BoolVar(&project, "project", false, "Update the shared project installation for one CLI surface")
 	cmd.Flags().BoolVar(&force, "force", false, "Replace drifted paths proven to belong to this installed Pack receipt")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
 	addYesFlag(cmd)
 	return cmd
 }
@@ -848,7 +854,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 	var project bool
 	var aliasValues []string
 	var resourceValues []string
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	cmd := &cobra.Command{
 		Use: "activate <pack>", Short: "Activate a capability pack on one CLI surface", Args: func(cmd *cobra.Command, args []string) error {
 			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), jsonOutput, project, "activate")
@@ -942,6 +948,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 	cmd.Flags().StringArrayVar(&aliasValues, "alias", nil, "Set a surface-local alias (<kind>:<logical-id>=<host-name>); repeatable")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one operational resource root (<kind>:<id>); repeatable")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
 	_ = cmd.MarkFlagRequired("surface")
 	addYesFlag(cmd)
 	return cmd
@@ -1133,6 +1140,13 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 	if yes, _ := cmd.Flags().GetBool("yes"); err == nil && yes {
 		if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun {
 			err = usageErrorf("--yes is not accepted with --dry-run; a dry run applies nothing")
+		}
+	}
+	if verbose, _ := cmd.Flags().GetBool("verbose"); err == nil && verbose {
+		if jsonOutput {
+			err = usageErrorf("--verbose is not accepted with --json; JSON already carries the complete evidence")
+		} else if operation == "status" && (len(args) == 0 || project) {
+			err = usageErrorf("--verbose is valid only for status of one pack without --project")
 		}
 	}
 	if err == nil {
@@ -1637,7 +1651,7 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 	var surface string
 	var resource string
 	var require string
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	var project bool
 	cmd := &cobra.Command{
 		Use: "status [pack]", Short: "Inspect capability pack status",
@@ -1769,6 +1783,7 @@ packy check on this workstation.`,
 	cmd.Flags().StringVar(&require, "require", "", "Require a readiness dimension (usable)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
 	cmd.Flags().BoolVar(&project, "project", false, "Inspect the shared project installation and personal runtime axes")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, "Print the complete status evidence for one pack instead of its Lifecycle summary")
 	return cmd
 }
 
