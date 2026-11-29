@@ -1260,3 +1260,12 @@ func digestFileIndex(files []cataloglayout.FileRecord) string {
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
+
+func TestMissingSelectionNamesTheCatalogWithoutItsPath(t *testing.T) {
+	root := t.TempDir()
+	_, err := catalogstore.New(root, nil).Selected(catalogstore.Official().Repository)
+	want := "no Catalog Snapshot of yersonargotev/packy-catalog is selected"
+	if err == nil || err.Error() != want || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Selected() = %v, want %q that is fs.ErrNotExist", err, want)
+	}
+}

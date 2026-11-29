@@ -229,7 +229,7 @@ func LoadProjectInstallation(projectRoot string) (ProjectInstallation, error) {
 	manifestPath := filepath.Join(projectRoot, "packy.json")
 	manifestInfo, err := os.Lstat(manifestPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return ProjectInstallation{}, failurecode.Wrap(failurecode.NotInstalled, fmt.Errorf("inspect project manifest: %w", err))
+		return ProjectInstallation{}, failurecode.Error{Code: failurecode.NotInstalled, Message: "project has no packy.json"}
 	}
 	if err != nil {
 		return ProjectInstallation{}, fmt.Errorf("inspect project manifest: %w", err)

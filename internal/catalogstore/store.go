@@ -676,6 +676,9 @@ func newSelection(repository Repository, id string) selectionDocument {
 
 func (s *Store) readSelection(repository Repository) (string, error) {
 	data, err := os.ReadFile(filepath.Join(s.catalog(repository), selectionFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return "", unselectedError{repository}
+	}
 	if err != nil {
 		return "", fmt.Errorf("read selected Catalog Snapshot of %s: %w", repository, err)
 	}
@@ -688,6 +691,14 @@ func (s *Store) readSelection(repository Repository) (string, error) {
 	}
 	return selection.SnapshotID, nil
 }
+
+type unselectedError struct{ repository Repository }
+
+func (e unselectedError) Error() string {
+	return fmt.Sprintf("no Catalog Snapshot of %s is selected", e.repository)
+}
+
+func (unselectedError) Unwrap() error { return fs.ErrNotExist }
 
 func readRegistration(path string) (Registration, error) {
 	data, err := os.ReadFile(path)
