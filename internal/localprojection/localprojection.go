@@ -454,7 +454,8 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 				_ = os.Remove(createdDirs[i])
 			}
 		}
-		if actionErr, ok := err.(capabilitypack.ProjectionActionError); ok {
+		var actionErr capabilitypack.ProjectionActionError
+		if errors.As(err, &actionErr) {
 			for _, item := range items {
 				if item.restored {
 					actionErr.RestoredFromInterruptedBatch = append(actionErr.RestoredFromInterruptedBatch, item.change.Target)
