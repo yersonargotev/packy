@@ -349,9 +349,11 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	}
 	defer unlock()
 	executor := localprojection.Executor{
-		Host:      "Agents",
-		TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true},
+		Host:         "Agents",
+		SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true},
+		TreeKinds:    map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true, capabilitypack.ActionRestoreTree: true},
 		FileKinds: map[capabilitypack.ProjectionActionKind]bool{
+			capabilitypack.ActionRestoreFile:         true,
 			capabilitypack.ActionInstructionFile:     true,
 			capabilitypack.ActionProjectManifestFile: true,
 			capabilitypack.ActionProjectLockFile:     true,
