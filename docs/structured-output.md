@@ -62,7 +62,7 @@ live producer examples, and reject the checked-in negative project fixtures.
 | global Pack preview | `pack-lifecycle-preview` |
 | successful global Pack apply | `pack-lifecycle-apply` |
 | global Pack failure | `pack-lifecycle-failure` |
-| `packy status --json` | `pack-status-overview` |
+| `packy status [--surface HOST] --json` | `pack-status-overview` |
 | targeted global status | `pack-status` |
 | any other failing command | `command-failure` |
 

@@ -425,10 +425,16 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 			knownPacks[pack.ID] = true
 		}
 		packs = []Pack{pack}
-	} else if request.Surface != "" {
-		return StatusReport{}, fmt.Errorf("a pack is required when --surface is specified")
 	} else {
+		if request.Surface != "" {
+			if err := ValidateSurface(request.Surface); err != nil {
+				return StatusReport{}, err
+			}
+		}
 		for _, surface := range statusSurfaces() {
+			if request.Surface != "" && request.Surface != surface {
+				continue
+			}
 			state, err := loadState(surface)
 			if err != nil {
 				return StatusReport{}, fmt.Errorf("inspect installed packs on %s: %w", surface, err)
@@ -490,7 +496,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 			report.Entries = append(report.Entries, entry)
 		}
 	}
-	if request.Surface != "" && len(report.Entries) == 0 {
+	if request.PackID != "" && len(report.Entries) == 0 {
 		return StatusReport{}, fmt.Errorf("pack %q does not support CLI surface %q", request.PackID, request.Surface)
 	}
 	if request.Resource != "" {
