@@ -2,6 +2,8 @@ package cli
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -51,5 +53,25 @@ func TestIssue1021AdditiveActivationRetainsActiveResources(t *testing.T) {
 	want := "Contract diff: added=" + strings.Join(diff["added"], ", ") + " changed=none removed=none retained=" + strings.Join(diff["retained"], ", ")
 	if !strings.Contains(verbose, want) {
 		t.Fatalf("text contract diff disagrees with JSON; want %q in:\n%s", want, verbose)
+	}
+}
+
+func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) {
+	alpha := testsupport.CapabilityRich("alpha")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha)
+	helper := filepath.Join(fixture.home, ".agents", "skills", "helper")
+	if err := os.MkdirAll(helper, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(helper, "SKILL.md"), []byte("---\nname: helper\ndescription: Mine.\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", alpha.ID(), "--surface", "agents", "--resource", "skill:helper", "--yes")
+	if err == nil || !strings.Contains(out, "unmanaged or drifted") {
+		t.Fatalf("activation did not block on the unmanaged target: err=%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "content at "+helper+"; move or remove it, then activate again") {
+		t.Fatalf("blocker does not name the target and its remediation:\n%s", out)
 	}
 }
