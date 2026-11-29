@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -140,12 +140,10 @@ type lockCheckingProvider struct {
 
 func (p *lockCheckingProvider) ObserveOwnership(context.Context) (OwnershipSnapshot, error) {
 	p.calls++
-	lock, err := os.Open(p.lock)
-	if err != nil {
-		return OwnershipSnapshot{}, err
-	}
-	defer lock.Close()
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); !errors.Is(err, syscall.EWOULDBLOCK) {
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	if guard, err := filelock.Acquire(expired, p.lock); err == nil {
+		guard.Release()
 		return OwnershipSnapshot{}, errors.New("ownership observed outside host-effect lock")
 	}
 	return p.snapshot, nil

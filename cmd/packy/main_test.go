@@ -76,7 +76,6 @@ func TestTerminationSignalsCancelTheRunningCommand(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() { done <- command.Wait() }()
-			time.Sleep(200 * time.Millisecond)
 			ticker := time.NewTicker(100 * time.Millisecond)
 			defer ticker.Stop()
 			deadline := time.After(10 * time.Second)
