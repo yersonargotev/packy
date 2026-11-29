@@ -125,6 +125,13 @@ packy check thermos --surface agents --client codex --dry-run
 packy status thermos --surface agents
 ```
 
+Automation can read the same preview as a versioned `controlled-check-preview`
+report without recording anything:
+
+```sh
+packy check thermos --surface agents --client codex --dry-run --json
+```
+
 The installed activation intent retains the selected roots, client, Pack
 version, and Catalog Snapshot. The check uses that installed closure even
 without repeating `--resource`; status inspects the same installation. Keep it

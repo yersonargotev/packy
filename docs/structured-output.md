@@ -21,6 +21,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
 | `packy doctor --json` | `schemas/cli/v3/doctor.schema.json` |
+| `packy check PACK --surface HOST --json` | `schemas/cli/v1/controlled-check.schema.json` |
 | `packy show PACK --json` | `schemas/cli/v7/pack-show.schema.json` |
 | global Pack status | `schemas/cli/v13/pack-status.schema.json` |
 | global Pack lifecycle | `schemas/cli/v14/pack-lifecycle.schema.json` |
@@ -50,6 +51,8 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy get skill PACK:SKILL --surface HOST --json` | `skill-access` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `plugin-export` |
 | `packy doctor --json` | `doctor` |
+| `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
+| `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy show PACK --json` | `pack-show` |
 | global Pack preview | `pack-lifecycle-preview` |
 | successful global Pack apply | `pack-lifecycle-apply` |
@@ -163,6 +166,16 @@ Status reports expose controlled runtime evidence as `unknown`, `current`, or
 `stale`. Current evidence carries only its positive or negative result,
 observation time, and validity identity; raw host output, credentials, and
 secret material are never recorded or emitted.
+
+The controlled check v1 reports carry the same facts as the human preview: Pack
+and version, surface, scope, `project_digest` for project scope, selected
+resource closure, projection revision, adapter version, observable host
+version, check instructions, validity identity, and `current_evidence`. A
+`controlled-check-record` adds `recorded_evidence`, the result a person
+approved, its observation time, and its validity identity. Recording still
+requires an interactive terminal; with `--json`, the human preview and the
+approval prompt go to stderr, so stdout holds only the report. Neither report
+includes raw host output, credentials, or secret material.
 
 Arrays representing sets use their schema-defined deterministic order. Arrays
 representing work preserve execution order.

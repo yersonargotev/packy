@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/cli/v1/controlled-check.schema.json",
+  "title": "Packy controlled runtime check v1",
+  "description": "A controlled-check-preview from packy check --dry-run --json, or a controlled-check-record after a person approved recording a result. Neither carries raw host output, credentials, or secret material.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "report",
+    "pack",
+    "pack_version",
+    "surface",
+    "scope",
+    "resources",
+    "projection_revision",
+    "adapter_version",
+    "host_version",
+    "instructions",
+    "validity_identity",
+    "current_evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "report": {
+      "enum": [
+        "controlled-check-preview",
+        "controlled-check-record"
+      ]
+    },
+    "pack": {
+      "type": "string",
+      "minLength": 1
+    },
+    "pack_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "surface": {
+      "enum": [
+        "agents",
+        "claude"
+      ]
+    },
+    "scope": {
+      "enum": [
+        "global",
+        "project"
+      ]
+    },
+    "project_digest": {
+      "type": "string",
+      "minLength": 1
+    },
+    "resources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/resource_identity"
+      },
+      "uniqueItems": true
+    },
+    "projection_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adapter_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "host_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instructions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "validity_identity": {
+      "type": "string",
+      "minLength": 1
+    },
+    "current_evidence": {
+      "$ref": "#/$defs/evidence"
+    },
+    "recorded_evidence": {
+      "$ref": "#/$defs/recorded_evidence"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "report": {
+            "const": "controlled-check-record"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "recorded_evidence"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "recorded_evidence"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "scope": {
+            "const": "project"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "project_digest"
+        ]
+      },
+      "else": {
+        "not": {
+          "required": [
+            "project_digest"
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "resource_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "skill",
+            "instruction",
+            "agent",
+            "asset",
+            "notice"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "validity_identity"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "unknown",
+            "current",
+            "stale"
+          ]
+        },
+        "result": {
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "validity_identity": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "recorded_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "result",
+        "observed_at",
+        "validity_identity"
+      ],
+      "properties": {
+        "state": {
+          "const": "current"
+        },
+        "result": {
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "validity_identity": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

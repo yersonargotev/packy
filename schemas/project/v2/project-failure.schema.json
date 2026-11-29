@@ -7,7 +7,7 @@
   "properties": {
     "schema_version": { "const": 2 },
     "report": { "const": "project-lifecycle-failure" },
-    "operation": { "enum": ["install", "uninstall", "activate", "deactivate", "update", "status"] },
+    "operation": { "enum": ["install", "uninstall", "activate", "deactivate", "update", "status", "check"] },
     "stage": { "enum": ["command", "preview", "blocked", "approval", "apply"] },
     "error": {
       "type": "object",

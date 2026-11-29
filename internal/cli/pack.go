@@ -1505,7 +1505,7 @@ func (e runnerExternalExecutor) Execute(ctx context.Context, action capabilitypa
 
 func newControlledCheckCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var surface, result, client string
-	var project, dryRun bool
+	var project, dryRun, jsonOutput bool
 	var resourceValues []string
 	cmd := &cobra.Command{
 		Use:   "check <pack>",
@@ -1516,11 +1516,20 @@ record the result a person observed after performing its instructions.
 Recording with --result needs an interactive terminal and explicit approval.
 --yes is not accepted: the evidence is a human observation, kept only in this
 workstation's Packy Home. Automation can read it with status --require usable
-but cannot record it.`,
+but cannot record it.
+
+With --json, stdout holds one controlled-check-preview report for --dry-run, or
+one controlled-check-record report after recording. The human preview and the
+approval prompt then go to stderr.`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), false, false, "check")
+			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), jsonOutput, project, "check")
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
+			defer func() {
+				if project && jsonOutput && runErr != nil {
+					runErr = projectLifecycleFailure(cmd, jsonOutput, "check", "command", runErr)
+				}
+			}()
 			if len(resourceValues) > 0 && project {
 				return usageErrorf("--resource is not supported with --project; the installed project closure is checked exactly")
 			}
@@ -1555,7 +1564,14 @@ but cannot record it.`,
 			if err != nil {
 				return err
 			}
-			if err := renderControlledCheckPreview(cmd.OutOrStdout(), preview, dryRun); err != nil {
+			if dryRun && jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(preview)
+			}
+			human := cmd.OutOrStdout()
+			if jsonOutput {
+				human = cmd.ErrOrStderr()
+			}
+			if err := renderControlledCheckPreview(human, preview, dryRun); err != nil {
 				return err
 			}
 			if dryRun {
@@ -1565,7 +1581,7 @@ but cannot record it.`,
 				return errControlledCheckInteractiveRequired
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
-			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)
+			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), human, prompt)
 			if err != nil {
 				return err
 			}
@@ -1580,6 +1596,11 @@ but cannot record it.`,
 			if err != nil {
 				return err
 			}
+			if jsonOutput {
+				report := controlledCheckRecordReport{ControlledCheckPreview: preview, RecordedEvidence: evidence}
+				report.Report = "controlled-check-record"
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(report)
+			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Recorded %s controlled runtime evidence at %s\n", result, evidence.ObservedAt)
 			return err
 		},
@@ -1589,9 +1610,17 @@ but cannot record it.`,
 	cmd.Flags().StringVar(&result, "result", "", "Observed result to record (positive or negative)")
 	cmd.Flags().BoolVar(&project, "project", false, "Check the current project's installed Pack closure")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the exact controlled check without recording evidence")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one Pack resource root (<kind>:<id>); repeatable")
 	_ = cmd.MarkFlagRequired("surface")
 	return cmd
+}
+
+// controlledCheckRecordReport is the preview a person approved and the
+// evidence recorded for it.
+type controlledCheckRecordReport struct {
+	capabilitypack.ControlledCheckPreview
+	RecordedEvidence capabilitypack.ControlledCheckStatus `json:"recorded_evidence"`
 }
 
 func renderControlledCheckPreview(w io.Writer, preview capabilitypack.ControlledCheckPreview, dryRun bool) error {

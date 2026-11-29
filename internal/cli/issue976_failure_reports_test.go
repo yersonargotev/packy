@@ -63,6 +63,7 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"show":             {options: catalog, args: []string{"show", "nonexistent"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"search":           {options: catalog, args: []string{"search", "guide", "--surface", "opencode"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface},
 		"status":           {options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
+		"check":            {options: catalog, args: []string{"check", "nonexistent", "--surface", "agents", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"install":          {options: catalog, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.UnknownPack},
 		"uninstall":        {options: catalog, args: []string{"uninstall", "issue976"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.NotInstalled},
 		"activate":         {options: catalog, args: []string{"activate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
@@ -155,6 +156,7 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 		return opts
 	}
 	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "install")
+	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"check", "issue976", "--surface", "agents", "--project", "--dry-run"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "check")
 	inUninstalledProject := func(t *testing.T) Options {
 		opts := catalog(t)
 		project := filepath.Join(t.TempDir(), "project")

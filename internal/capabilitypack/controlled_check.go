@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const controlledCheckSchemaVersion = 1
+const (
+	controlledCheckStoreSchemaVersion  = 1
+	controlledCheckReportSchemaVersion = 1
+)
 
 type ControlledCheckScope string
 
@@ -166,7 +169,7 @@ func (p ControlledCheckPreview) identity() ControlledCheckIdentity {
 }
 
 func controlledCheckPreview(identity ControlledCheckIdentity, instructions []string, current ControlledCheckStatus, request ControlledCheckRequest) ControlledCheckPreview {
-	return ControlledCheckPreview{SchemaVersion: controlledCheckSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity(nil), identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string(nil), instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
+	return ControlledCheckPreview{SchemaVersion: controlledCheckReportSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
 }
 
 func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
@@ -402,7 +405,7 @@ func (s *FileControlledCheckStore) Load(context.Context) (controlledCheckDocumen
 func (s *FileControlledCheckStore) load() (controlledCheckDocument, error) {
 	info, err := os.Lstat(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return controlledCheckDocument{SchemaVersion: controlledCheckSchemaVersion, Entries: []controlledCheckEvidence{}}, nil
+		return controlledCheckDocument{SchemaVersion: controlledCheckStoreSchemaVersion, Entries: []controlledCheckEvidence{}}, nil
 	}
 	if err != nil {
 		return controlledCheckDocument{}, fmt.Errorf("inspect controlled checks: %w", err)
@@ -425,7 +428,7 @@ func (s *FileControlledCheckStore) load() (controlledCheckDocument, error) {
 }
 
 func canonicalizeControlledCheckDocument(document *controlledCheckDocument) error {
-	if document.SchemaVersion != controlledCheckSchemaVersion {
+	if document.SchemaVersion != controlledCheckStoreSchemaVersion {
 		return fmt.Errorf("unsupported schema_version %d", document.SchemaVersion)
 	}
 	if document.Entries == nil {

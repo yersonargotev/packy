@@ -119,6 +119,7 @@ and receive a new Preview. Packy never retries it automatically.
   packy status engram --surface agents
   packy status engram --surface agents --require usable
   packy check orchestrate --surface agents --client codex --dry-run
+  packy check orchestrate --surface agents --client codex --dry-run --json
   packy check orchestrate --surface agents --client codex --result positive
   packy install matty --surface agents --dry-run
   packy uninstall matty --dry-run

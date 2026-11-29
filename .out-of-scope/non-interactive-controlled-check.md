@@ -25,7 +25,7 @@ recorded there never applies to another workstation.
 Automation can read the gate and can inspect the check without recording it:
 
 ```sh
-packy check thermos --surface agents --client codex --dry-run
+packy check thermos --surface agents --client codex --dry-run --json
 packy status thermos --surface agents --require usable --json
 ```
 

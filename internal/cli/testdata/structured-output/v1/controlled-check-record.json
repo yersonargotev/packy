@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "report": "controlled-check-record",
+  "pack": "thermos",
+  "pack_version": "1.4.0",
+  "surface": "agents",
+  "scope": "global",
+  "resources": [
+    {
+      "kind": "agent",
+      "id": "thermos-reviewer"
+    },
+    {
+      "kind": "notice",
+      "id": "mit"
+    },
+    {
+      "kind": "skill",
+      "id": "thermos"
+    }
+  ],
+  "projection_revision": "c8260191a02e8a728df2da2ec873f0cfae98f6eb2f33c9b9061535cdf37cd7d4",
+  "adapter_version": "agents-adapter/v1",
+  "host_version": "agents/0.98.0",
+  "instructions": [
+    "Ask Codex to run the thermos workflow and confirm it delegates to thermos-reviewer."
+  ],
+  "validity_identity": "ee4847ca36779ba90616ffb72fdbd20cd71a59ea12d3565abc60413c1e9ff49a",
+  "current_evidence": {
+    "state": "unknown",
+    "validity_identity": "ee4847ca36779ba90616ffb72fdbd20cd71a59ea12d3565abc60413c1e9ff49a"
+  },
+  "recorded_evidence": {
+    "state": "current",
+    "result": "true",
+    "observed_at": "2026-11-29T20:32:26Z",
+    "validity_identity": "ee4847ca36779ba90616ffb72fdbd20cd71a59ea12d3565abc60413c1e9ff49a"
+  }
+}

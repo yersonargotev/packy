@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -361,6 +362,7 @@ type fakeTerminal struct {
 	onApprove   func()
 	answers     []bool
 	prompts     []string
+	echo        bool // write each prompt to the approval writer, as a real terminal does
 }
 
 type versionOutputRunner struct{ output string }
@@ -385,8 +387,11 @@ func TestObservableSurfaceVersionUsesSanitizedHostVersion(t *testing.T) {
 
 func (f *fakeTerminal) Interactive(io.Reader) bool                   { return f.interactive }
 func (f *fakeTerminal) InteractiveSession(io.Reader, io.Writer) bool { return f.interactive }
-func (f *fakeTerminal) Approve(_ io.Reader, _ io.Writer, prompt string) (bool, error) {
+func (f *fakeTerminal) Approve(_ io.Reader, out io.Writer, prompt string) (bool, error) {
 	f.calls++
+	if f.echo {
+		fmt.Fprintln(out, prompt)
+	}
 	f.prompts = append(f.prompts, prompt)
 	if f.onApprove != nil {
 		f.onApprove()
