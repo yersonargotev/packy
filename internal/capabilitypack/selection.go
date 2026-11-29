@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 type SelectionMode string
@@ -48,7 +50,7 @@ func cloneSelection(selection ResourceSelection) ResourceSelection {
 
 func canonicalSelection(selection ResourceSelection) (ResourceSelection, error) {
 	if selection.Client != "" && selection.Client != "codex" {
-		return ResourceSelection{}, fmt.Errorf("unsupported selected client %q; use codex for reviewed native roles", selection.Client)
+		return ResourceSelection{}, failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("unsupported selected client %q; use codex for reviewed native roles", selection.Client)}
 	}
 	if selection.Mode == "" && len(selection.Roots) == 0 {
 		return ResourceSelection{Client: selection.Client, Mode: SelectionAll, Roots: []ResourceIdentity{}}, nil

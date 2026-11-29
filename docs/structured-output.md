@@ -16,7 +16,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy show PACK --surface HOST --json` | `schemas/cli/v1/skill-discovery.schema.json` |
 | `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
-| `packy catalog refresh --json` | `schemas/cli/v1/catalog-refresh.schema.json` |
+| `packy catalog refresh --json` | `schemas/cli/v2/catalog-refresh.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
@@ -127,10 +127,11 @@ without parsing the message:
 | `ambiguous_pack` | Several registered catalogs provide the Pack. |
 | `not_installed` | The Pack is not active or installed where the command needs it. |
 | `unknown_skill` | The Pack has no such skill. |
-| `incompatible_resource` | The skill has no reviewed standalone on-demand tree for the surface. |
+| `incompatible_resource` | The selected resources cannot be used as requested: a skill has no reviewed standalone on-demand tree for the surface, a role or instruction does not support the scope or client, or an installed receipt is retired or inconsistent. |
 | `catalog_unavailable` | No usable Catalog Snapshot; run `packy init` or `packy catalog refresh`. |
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
+| `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
@@ -146,8 +147,9 @@ without parsing the message:
 | `publication_failed` | An unexpected publication error. |
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
-Global lifecycle v14 and project lifecycle v2 carry this error object. The
-earlier project lifecycle failure generation `project/v1.0.0` stays immutable.
+Global lifecycle v14, project lifecycle v2, and each failed entry of catalog
+refresh v2 carry this error object. The earlier generations
+`project/v1.0.0` and `cli/v1` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
 
 ## Current-state contract

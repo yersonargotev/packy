@@ -5,7 +5,16 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
+
+func TestIssue877ClientRejectionReportsItsCode(t *testing.T) {
+	catalog := func(t *testing.T) Options {
+		return newSyntheticCLIFixture(t, &fakeTerminal{}, testsupport.SkillVariants("shared-only")).options
+	}
+	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "agents", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.InvalidArguments}, "activate")
+	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "claude", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnsupportedSurface}, "activate")
+}
 
 func TestIssue877SharedSkillsRejectClientBeforeMutation(t *testing.T) {
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, testsupport.SkillVariants("shared-only"))

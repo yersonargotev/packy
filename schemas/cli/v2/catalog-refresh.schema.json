@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/cli/v2/catalog-refresh.schema.json",
+  "title": "Packy catalog refresh report v2",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "report",
+    "catalogs"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "report": {
+      "const": "catalog-refresh"
+    },
+    "catalogs": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "repository",
+          "result",
+          "snapshot_id"
+        ],
+        "properties": {
+          "repository": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*/[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*$"
+          },
+          "result": {
+            "enum": [
+              "selected",
+              "failed"
+            ]
+          },
+          "snapshot_id": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{40}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "enum": [
+                  "usage_error",
+                  "invalid_arguments",
+                  "invalid_identity",
+                  "unsupported_surface",
+                  "unknown_pack",
+                  "ambiguous_pack",
+                  "not_installed",
+                  "unknown_skill",
+                  "incompatible_resource",
+                  "catalog_unavailable",
+                  "snapshot_unavailable",
+                  "catalog_registration_failed",
+                  "catalog_acquisition_failed",
+                  "project_unavailable",
+                  "plan_blocked",
+                  "plan_stale",
+                  "preparation_failed",
+                  "export_failed",
+                  "origin_setup_failed",
+                  "validation_failed",
+                  "build_failed",
+                  "transition_failed",
+                  "assets_invalid",
+                  "transport_failed",
+                  "publication_conflict",
+                  "publication_failed",
+                  "unclassified"
+                ]
+              },
+              "message": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "result": {
+              "const": "failed"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "error"
+          ]
+        },
+        "else": {
+          "properties": {
+            "snapshot_id": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$"
+            }
+          },
+          "not": {
+            "required": [
+              "error"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -38,10 +38,10 @@ type catalogRefreshReport struct {
 }
 
 type catalogRefreshEntry struct {
-	Repository string  `json:"repository"`
-	Result     string  `json:"result"`
-	SnapshotID *string `json:"snapshot_id"`
-	Error      string  `json:"error,omitempty"`
+	Repository string             `json:"repository"`
+	Result     string             `json:"result"`
+	SnapshotID *string            `json:"snapshot_id"`
+	Error      *failurecode.Error `json:"error,omitempty"`
 }
 
 func newCatalogAddCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
@@ -205,7 +205,8 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				index, err := registeredIndex(registrations, repository)
 				if err != nil {
 					if jsonOutput {
-						report := catalogRefreshReport{SchemaVersion: 1, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{{Repository: repository.String(), Result: "failed", Error: err.Error()}}}
+						failure := failurecode.For(err)
+						report := catalogRefreshReport{SchemaVersion: 2, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{{Repository: repository.String(), Result: "failed", Error: &failure}}}
 						if encodeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); encodeErr != nil {
 							return encodeErr
 						}
@@ -214,7 +215,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				}
 				registrations = registrations[index : index+1]
 			}
-			report := catalogRefreshReport{SchemaVersion: 1, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
+			report := catalogRefreshReport{SchemaVersion: 2, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
 			failed := 0
 			err = store.RefreshCatalogs(cmd.Context(), registrations, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
 				entry := catalogRefreshEntry{Repository: refresh.Repository.String(), Result: "selected"}
@@ -223,7 +224,8 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				}
 				if refresh.Err != nil {
 					failed++
-					entry.Result, entry.Error = "failed", refresh.Err.Error()
+					failure := failurecode.For(refresh.Err)
+					entry.Result, entry.Error = "failed", &failure
 				}
 				report.Catalogs = append(report.Catalogs, entry)
 				if jsonOutput {
@@ -361,14 +363,14 @@ func renderAccessControlledNote(w io.Writer, shown bool) error {
 }
 
 func renderCatalogRefresh(w io.Writer, entry catalogRefreshEntry) error {
-	if entry.Error == "" {
+	if entry.Error == nil {
 		_, err := fmt.Fprintf(w, "packy catalog refresh: selected Catalog Snapshot %s of %s\n", *entry.SnapshotID, entry.Repository)
 		return err
 	}
 	if entry.SnapshotID == nil {
-		_, err := fmt.Fprintf(w, "packy catalog refresh: %s failed: %s\n", entry.Repository, entry.Error)
+		_, err := fmt.Fprintf(w, "packy catalog refresh: %s failed: %s\n", entry.Repository, entry.Error.Message)
 		return err
 	}
-	_, err := fmt.Fprintf(w, "packy catalog refresh: %s failed and keeps Catalog Snapshot %s: %s\n", entry.Repository, *entry.SnapshotID, entry.Error)
+	_, err := fmt.Fprintf(w, "packy catalog refresh: %s failed and keeps Catalog Snapshot %s: %s\n", entry.Repository, *entry.SnapshotID, entry.Error.Message)
 	return err
 }

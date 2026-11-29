@@ -26,9 +26,19 @@ The previous stable release is `v0.2.39`.
   with `usage_error` instead of their family report with `invalid_arguments`.
   The `cli/v1` family schemas widen their `error.code` enum in place to the
   shared vocabulary, so a strict client of those reports can now see codes
-  such as `unclassified` or `project_unavailable`. Output without `--json` is
-  unchanged. See
+  such as `unclassified` or `project_unavailable`. See
   [Failure Reports](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#failure-reports).
+- `packy catalog refresh --json` now writes `schema_version` 2: each failed
+  catalog carries `error` as a `{code, message}` object instead of a string,
+  and a catalog whose latest snapshot cannot be fetched or verified reports
+  the new code `catalog_acquisition_failed`.
+- Client selection errors report `unsupported_surface`, `invalid_arguments`, or
+  `incompatible_resource` instead of `unclassified`.
+- An unknown command followed by a flag, such as `packy bogus --json`, now
+  reports `unknown command "bogus" for "packy"` instead of an unknown flag.
+- Before `packy init`, commands say `no Catalog Snapshot of <repo> is
+  selected`, and a missing project manifest says `project has no packy.json`,
+  instead of printing the file path and system error.
 - On-demand resolution accepts a license notice that references itself. A
   Pack whose notice lists itself can declare `on_demand` skills, and catalog
   validation no longer reports an `on-demand dependency cycle` for it. Cycles
