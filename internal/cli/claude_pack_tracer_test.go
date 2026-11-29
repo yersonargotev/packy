@@ -33,7 +33,7 @@ func TestClaudeBlockedSyntheticActivationExecutesZeroEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := snapshotTree(t, fixture.home)
-	out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "claude", "--resource", resourceID.String())
+	out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "claude", "--resource", resourceID.String(), "--verbose")
 	if err == nil || !strings.Contains(out, "Compatibility: blocked") || !strings.Contains(out, "Expected readiness: configured=false") || !strings.Contains(out, "Cannot apply activation: 1 blockers") {
 		t.Fatalf("blocked Claude activation: err=%v\n%s", err, out)
 	}

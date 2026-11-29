@@ -28,6 +28,15 @@ The previous stable release is `v0.2.39`.
   only when the surface is observed configured, authorized, and usable, and
   usable needs evidence a person records interactively with `packy check`. See
   [controlled runtime checks](https://github.com/yersonargotev/packy/blob/main/docs/capability-packs.md#controlled-runtime-checks).
+- Lifecycle previews, Apply results, and `packy status <pack>` without
+  `--project` now print a short Lifecycle summary: the decision, the exact
+  actions, the blockers, and what you approve. A verified Apply ends with one line, such as
+  `Activated packy 1.2.0 on agents: 1 projections verified`, instead of
+  `Apply result facts:`, and an operation that changes nothing prints one
+  line. `--verbose` prints the complete previous output, including definitions,
+  readiness conditions, and every `Root selection`. `--verbose` with
+  `--json` is a `usage_error`; JSON output is unchanged. See
+  [ADR 0050](https://github.com/yersonargotev/packy/blob/main/docs/adr/0050-print-a-lifecycle-summary-by-default.md).
 - Every command run with `--json` that fails now writes exactly one Failure
   Report to stdout with a stable `error.code`, such as `unknown_pack`,
   `unsupported_surface`, or `usage_error`. Commands without their own failure

@@ -58,7 +58,7 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 				t.Fatalf("structured preview = %+v, %v", preview, err)
 			}
 
-			if out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", string(surface), "--project"); err != nil || !strings.Contains(out, "Verified personal project activation") {
+			if out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", string(surface), "--project"); err != nil || !strings.Contains(out, "personal runtime activation verified") {
 				t.Fatalf("activate: %v\n%s", err, out)
 			}
 			state := "state-" + packID + "-" + string(surface) + ".json"

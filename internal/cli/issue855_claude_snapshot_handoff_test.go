@@ -86,7 +86,7 @@ func TestIssue855ClaudeUpdateHandsOffByteIdenticalSkillToSelectedSnapshot(t *tes
 	if !strings.Contains(status, `"health":"verified"`) || !strings.Contains(status, `"configured":"true"`) || !strings.Contains(status, `"verified":1`) {
 		t.Fatalf("updated source identity was not verified and configured:\n%s", status)
 	}
-	if out := test.run(t, "update", pack.ID(), "--surface", "claude"); !strings.Contains(out, "Already converged") {
+	if out := test.run(t, "update", pack.ID(), "--surface", "claude"); !strings.Contains(out, "; no changes") {
 		t.Fatalf("same-snapshot update was not a no-op:\n%s", out)
 	}
 	resolvedAgain, err := filepath.EvalSymlinks(target)

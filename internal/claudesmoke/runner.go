@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -30,6 +31,9 @@ import (
 const ExactFloor = "2.1.203"
 const sensitiveFixtureValue = "PACKY_SMOKE_SECRET_7f6e5d4c3b2a"
 const syntheticSourceRef = "packy-smoke-proved-source"
+
+// The PTY transcript ends lines in CRLF.
+var activationResultLine = regexp.MustCompile(`(?m)^Activated addy \S+ on claude: \d+ projections verified\r?$`)
 
 type Config struct {
 	Packy, SourceRepo, SourceRef, ClaudeSelector, EvidencePath, NPM string
@@ -452,8 +456,7 @@ func executeSmoke(ctx context.Context, e Evidence, lc smokeContext) (Evidence, e
 				externalLogEmpty(lc.ExternalLog)
 		case phaseActivationApply:
 			e.Assertions.RepresentativePackActivated = addyProjectionMatchesInstalledSource(sandbox) &&
-				strings.Contains(ce.Stdout, "Verified plan") &&
-				strings.Contains(ce.Stdout, "Apply result facts: verified=yes projections=")
+				activationResultLine.MatchString(ce.Stdout)
 		case phasePackStatus:
 			e.Assertions.ReadinessInspectedSeparately = strings.Contains(ce.Stdout, "Readiness: configured=yes, authorized=unknown, usable=unknown")
 		}

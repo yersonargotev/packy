@@ -63,6 +63,9 @@ type ProjectUninstallApplyResult struct {
 	Report        string `json:"report"`
 	Status        string `json:"status"`
 	Observation   string `json:"observation"`
+	// Projections counts the projections whose removal this Apply verified. It
+	// is human-output evidence, not part of the JSON report.
+	Projections int `json:"-"`
 }
 
 type ProjectUninstallNotActionableError struct{ Disposition ProjectInstallDisposition }
@@ -557,7 +560,7 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	} else if err := verifyProjectRegularFile(lockAction.Target, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
 		return fail(err)
 	}
-	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation}, nil
+	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
 }
 
 func planProjectNoticeRemoval(projectRoot string, pack ProjectManifestPack, surface Surface, lock ProjectLockProposal) (ProjectionAction, []ProjectInstallBlocker, error) {

@@ -89,7 +89,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	instructions := filepath.Join(p.project, "CLAUDE.md")
 
 	out, err := p.update(t, "claude", "--resource", "skill:helper", "--resource", "instruction:guidance", "--yes")
-	if err != nil || !strings.Contains(out, "Verified project update") {
+	if err != nil || !strings.Contains(out, "Updated ") {
 		t.Fatalf("add a root: %v\n%s", err, out)
 	}
 	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[instruction:guidance,skill:helper]" {
@@ -117,7 +117,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	p.verify(t)
 
 	out, err = p.update(t, "claude", "--all-resources", "--yes")
-	if err != nil || !strings.Contains(out, "Verified project update") {
+	if err != nil || !strings.Contains(out, "Updated ") {
 		t.Fatalf("select the whole Pack: %v\n%s", err, out)
 	}
 	statusJSON, err := p.run(t, "status", p.packID, "--surface", "claude", "--project", "--json")
@@ -140,7 +140,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	p.verify(t)
 
 	out, err = p.update(t, "claude", "--all-resources", "--yes")
-	if err != nil || !strings.Contains(out, "Verified no-op") {
+	if err != nil || !strings.Contains(out, "; no changes") {
 		t.Fatalf("repeated reselection: %v\n%s", err, out)
 	}
 	out, err = p.update(t, "claude", "--all-resources", "--yes", "--json")
@@ -158,14 +158,14 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 func TestIssue973ProjectUpdateWithoutSelectionFlagsKeepsTheSelection(t *testing.T) {
 	p := newIssue973Project(t, testsupport.CapabilityRich("reselect-keep"), "--surface", "claude", "--resource", "skill:helper")
 	out, err := p.update(t, "claude", "--yes")
-	if err != nil || !strings.Contains(out, "Verified no-op") {
+	if err != nil || !strings.Contains(out, "; no changes") {
 		t.Fatalf("update without selection flags: %v\n%s", err, out)
 	}
 	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[skill:helper]" {
 		t.Fatalf("selection = %s", got)
 	}
 	out, err = p.update(t, "claude", "--resource", "skill:helper", "--yes")
-	if err != nil || !strings.Contains(out, "Verified no-op") {
+	if err != nil || !strings.Contains(out, "; no changes") {
 		t.Fatalf("identical reselection: %v\n%s", err, out)
 	}
 }
@@ -262,7 +262,7 @@ func TestIssue973InstallReportsADifferentSelectionOnAnIntactSurface(t *testing.T
 		t.Fatal("blocked install mutated the project")
 	}
 	out, err := p.run(t, "install", p.packID, "--surface", "claude", "--resource", "skill:helper", "--yes")
-	if err != nil || !strings.Contains(out, "Verified no-op") {
+	if err != nil || !strings.Contains(out, "; no changes") {
 		t.Fatalf("matching install: %v\n%s", err, out)
 	}
 }
@@ -320,7 +320,7 @@ func TestIssue973ProjectUpdateOffersActivationForAnAddedResource(t *testing.T) {
 		t.Fatalf("prompts = %q\n%s", p.terminal.prompts, out)
 	}
 	want := "activate later with `packy activate " + p.packID + " --surface agents --project`"
-	if !strings.Contains(out, "Verified project update") || !strings.Contains(out, "Project activation preview") || !strings.Contains(out, want) {
+	if !strings.Contains(out, "Updated ") || !strings.Contains(out, "Project activation preview") || !strings.Contains(out, want) {
 		t.Fatalf("update did not offer activation like install:\n%s", out)
 	}
 	p.verify(t)

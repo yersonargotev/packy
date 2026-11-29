@@ -65,7 +65,7 @@ func TestGlobalUpdateContractDiffPresentations(t *testing.T) {
 					t.Fatal(err)
 				}
 				assertStructuredOutput(t, root, "pack-lifecycle.schema.json", out)
-				human, err := executeCommand(t, NewRootCommand(opts), "update", pack.ID(), "--surface", surface, "--dry-run")
+				human, err := executeCommand(t, NewRootCommand(opts), "update", pack.ID(), "--surface", surface, "--dry-run", "--verbose")
 				if err != nil {
 					t.Fatalf("human preview: %v\n%s", err, human)
 				}

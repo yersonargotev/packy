@@ -184,7 +184,7 @@ func TestIssue975ForcedUninstallRemovesReceiptOwnedDrift(t *testing.T) {
 	}
 
 	out, err = p.run(t, "uninstall", p.packID, "--force", "--yes")
-	if err != nil || !strings.Contains(out, "Verified project uninstall") {
+	if err != nil || !strings.Contains(out, "Uninstalled ") {
 		t.Fatalf("forced uninstall: %v\n%s", err, out)
 	}
 	if _, err := os.Lstat(p.skill); !os.IsNotExist(err) {
@@ -232,7 +232,7 @@ func TestIssue975ForcedCompleteUninstallRemovesDriftOnOneOfSeveralSurfaces(t *te
 	}
 
 	out, err = p.run(t, "uninstall", p.packID, "--force", "--yes")
-	if err != nil || !strings.Contains(out, "Verified project uninstall") {
+	if err != nil || !strings.Contains(out, "Uninstalled ") {
 		t.Fatalf("forced complete uninstall: %v\n%s", err, out)
 	}
 	for _, target := range []string{p.skill, claudeSkill} {

@@ -146,7 +146,7 @@ func TestIssue453NamedInstallRestoresAuthorizedMissingBytes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconcile project: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Verified project installation") || terminal.calls != 1 {
+	if !strings.Contains(out, "Installed ") || terminal.calls != 1 {
 		t.Fatalf("reconcile result approvals=%d\n%s", terminal.calls, out)
 	}
 	if _, err := os.Stat(missing); err != nil {
