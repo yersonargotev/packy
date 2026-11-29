@@ -91,3 +91,26 @@ func TestIssue1021DoctorWithCatalogAndNoActivePackStaysHealthy(t *testing.T) {
 		t.Fatalf("doctor with a catalog: err=%v\n%s", err, human)
 	}
 }
+
+func TestIssue1021ProjectStatusWithoutContractSaysSo(t *testing.T) {
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, testsupport.PortableAllSurfaces("project-none"))
+
+	human, err := executeCommand(t, NewRootCommand(fixture.options), "status", "--project")
+	if err != nil {
+		t.Fatalf("status --project without a contract: %v\n%s", err, human)
+	}
+	for _, want := range []string{"project_contract_absent: the project has no installed Pack contract", "Remediation: run packy install for a Pack and surface"} {
+		if !strings.Contains(human, want) {
+			t.Fatalf("status --project without a contract missing %q:\n%s", want, human)
+		}
+	}
+
+	encoded, err := executeCommand(t, NewRootCommand(fixture.options), "status", "--project", "--json")
+	if err != nil {
+		t.Fatalf("status --project --json without a contract: %v\n%s", err, encoded)
+	}
+	var report capabilitypack.JSONProjectStatusReport
+	if err := json.Unmarshal([]byte(encoded), &report); err != nil || report.Report != "project-status" || len(report.Packs) != 0 {
+		t.Fatalf("project status JSON without a contract = %#v err=%v\n%s", report, err, encoded)
+	}
+}
