@@ -127,10 +127,11 @@ without parsing the message:
 | `ambiguous_pack` | Several registered catalogs provide the Pack. |
 | `not_installed` | The Pack is not active or installed where the command needs it. |
 | `unknown_skill` | The Pack has no such skill. |
-| `incompatible_resource` | The skill has no reviewed standalone on-demand tree for the surface. |
+| `incompatible_resource` | The selected resources cannot be used as requested: a skill has no reviewed standalone on-demand tree for the surface, a role or instruction does not support the scope or client, or an installed receipt is retired or inconsistent. |
 | `catalog_unavailable` | No usable Catalog Snapshot; run `packy init` or `packy catalog refresh`. |
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
+| `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
