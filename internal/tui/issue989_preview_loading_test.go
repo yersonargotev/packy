@@ -83,7 +83,7 @@ func TestIssue989KeysWhilePreviewLoadsNeitherActNorHideThePreview(t *testing.T) 
 		t.Fatalf("Enter on the preview did not show its consent:\n%s", view)
 	}
 	model, _ = pressKey(model, tea.KeyEscape)
-	model = runModelMessage(t, model, tea.KeyPressMsg(tea.Key{Code: 'r', Text: "r"}))
+	runModelMessage(t, model, tea.KeyPressMsg(tea.Key{Code: 'r', Text: "r"}))
 	if len(backend.previewRequests) != 2 || backend.previewRequests[1].PackID != "alpha" || backend.previewRequests[1].Operation != "update" {
 		t.Fatalf("regenerating alpha's update preview requested %#v", backend.previewRequests)
 	}
@@ -114,7 +114,7 @@ func TestIssue989EscCancelsALoadingPreviewAndKeepsProjectScope(t *testing.T) {
 	if view := screen(t, model); strings.Contains(view, "Immutable lifecycle preview") || !strings.Contains(view, "Current project · selected") {
 		t.Fatalf("canceled preview replaced the project dashboard:\n%s", view)
 	}
-	model = runModelMessage(t, model, tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	runModelMessage(t, model, tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	if len(backend.previewRequests) != 2 || backend.previewRequests[1].PackID != "projpack" || backend.previewRequests[1].Scope != "project" {
 		t.Fatalf("preview after canceling targeted %#v", backend.previewRequests)
 	}
