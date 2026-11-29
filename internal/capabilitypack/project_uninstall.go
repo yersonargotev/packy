@@ -197,7 +197,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		removed[key] = true
 		action := projection.Action
 		if projected, found := statuses[key]; found && projected.Health != "verified" {
-			repair := projectRepairCommand(pack.ID, projected.Surface)
+			repair := projectTargetRepair(request.ProjectRoot, projected.Target, projectRepairCommand(pack.ID, projected.Surface))
 			forceable, unsafe := forcedProjectRemoval(request.ProjectRoot, projected.Health, action)
 			if unsafe {
 				report.Blockers = append(report.Blockers, ProjectInstallBlocker{Code: "unsafe_path", Resource: projected.Resource, Target: projected.Target, Detail: "the drifted target or one of its ancestors is a link or another unsafe filesystem object", Remediation: "remove the unsafe link or non-directory project path before uninstalling"})
@@ -220,7 +220,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	}
 	for _, projection := range report.Projections {
 		if projection.Health != "verified" && !removed[projectionKey(projection.Surface, projection.Resource.String(), projection.Target)] {
-			report.Blockers = append(report.Blockers, projectUninstallDriftBlocker(projection, projectRepairCommand(pack.ID, projection.Surface)))
+			report.Blockers = append(report.Blockers, projectUninstallDriftBlocker(projection, projectTargetRepair(request.ProjectRoot, projection.Target, projectRepairCommand(pack.ID, projection.Surface))))
 		}
 	}
 	actions, err = coalesceProjectRemovalActions(actions)

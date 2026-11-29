@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -410,7 +411,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 					state = ProjectInstallationDrifted
 				}
 				if projection.Health != "verified" {
-					blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Resource: projection.Resource, Target: projection.Target, Detail: "the installed project projection is " + projection.Health, Remediation: repair})
+					blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Resource: projection.Resource, Target: projection.Target, Detail: "the installed project projection is " + projection.Health, Remediation: projectTargetRepair(request.ProjectRoot, projection.Target, repair)})
 				}
 			}
 			sort.Slice(blockers, func(i, j int) bool {
@@ -452,9 +453,9 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			case ProjectRuntimeBlocked:
 				status.PendingHumanActions = append(status.PendingHumanActions, fmt.Sprintf("packy deactivate %s --surface %s --project", pack.ID, surface))
 			}
-			for _, blocker := range blockers {
-				if blocker.Remediation == repair {
-					status.PendingHumanActions = append(status.PendingHumanActions, repair)
+			for _, action := range []string{unsafeProjectTargetRepair(repair), repair} {
+				if slices.ContainsFunc(blockers, func(blocker ProjectInstallBlocker) bool { return blocker.Remediation == action }) {
+					status.PendingHumanActions = append(status.PendingHumanActions, action)
 					break
 				}
 			}
@@ -817,7 +818,7 @@ func projectProjectionStatusesFromObservation(projectRoot string, lock ProjectLo
 				}
 				modeMatches = uint32(info.Mode().Perm()) == locked.FileMode
 			}
-			if projection.ObservedFingerprint == locked.DesiredFingerprint && modeMatches {
+			if projection.ObservedFingerprint == locked.DesiredFingerprint && modeMatches && validateProjectTargetPath(projectRoot, projection.Action.Target) == nil {
 				health = "verified"
 			}
 		}
@@ -1090,6 +1091,20 @@ func safeProjectContractTarget(target string) bool {
 
 func projectRepairCommand(packID string, surface Surface) string {
 	return fmt.Sprintf("packy update %s --surface %s --project --force --yes", packID, surface)
+}
+
+// projectTargetRepair names the repair for a drifted projection target. A
+// target that fails validateProjectTargetPath blocks the repair until the
+// unsafe path is removed.
+func projectTargetRepair(projectRoot, target, repair string) string {
+	if validateProjectTargetPath(projectRoot, filepath.Join(projectRoot, filepath.FromSlash(target))) != nil {
+		return unsafeProjectTargetRepair(repair)
+	}
+	return repair
+}
+
+func unsafeProjectTargetRepair(repair string) string {
+	return "remove the unsafe link or non-directory project path, then run " + repair
 }
 
 func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstallation, repair string) (bool, []ProjectInstallBlocker, error) {
