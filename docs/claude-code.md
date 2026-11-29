@@ -68,8 +68,8 @@ operations use the receipt to check exact ownership, drift, and collisions.
 ## Preservation and cleanup
 
 Packy preserves foreign, changed, or ambiguous skills, instructions, and agents.
-Ordinary update or deactivation stops before
-changing a drifted receipt-owned path. An explicit force option remains limited
+Ordinary update, deactivation, or uninstall stops
+before changing a drifted receipt-owned path. An explicit force option remains limited
 to the targeted receipt.
 
 `packy deactivate <pack> --surface claude` removes only unchanged

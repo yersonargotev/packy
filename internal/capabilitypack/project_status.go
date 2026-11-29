@@ -343,10 +343,6 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 	}
 	actualManifest, readErr := os.ReadFile(filepath.Join(request.ProjectRoot, "packy.json"))
 	manifestHealthy := readErr == nil && string(actualManifest) == string(manifestBytes)
-	contractHealthy, contractBlockers, err := inspectOfflineProjectFiles(request.ProjectRoot, installation)
-	if err != nil {
-		return report, err
-	}
 	for _, pack := range installation.Manifest.Packs {
 		packLock := projectLockForPack(installation.Lock, pack.ID)
 		for _, surface := range pack.Surfaces {
@@ -366,6 +362,11 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			adapter := request.Adapters[surface]
 			if adapter == nil {
 				return report, fmt.Errorf("project installation inspection does not support CLI surface %q", surface)
+			}
+			repair := projectRepairCommand(pack.ID, surface)
+			contractHealthy, contractBlockers, inspectErr := inspectOfflineProjectFiles(request.ProjectRoot, installation, repair)
+			if inspectErr != nil {
+				return report, inspectErr
 			}
 			scopedInstallation := projectInstallationForPack(installation, pack.ID)
 			readinessPack := projectReadinessPack(packLock, surface, surfacePack)
@@ -395,7 +396,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			state := ProjectInstallationInstalled
 			if !manifestHealthy {
 				state = ProjectInstallationBlocked
-				blockers = append(blockers, ProjectInstallBlocker{Code: "manifest_lock_mismatch", Target: "packy.json", Detail: "the human manifest does not match the exact generated lock", Remediation: "run the named Pack install again to refresh its receipt"})
+				blockers = append(blockers, ProjectInstallBlocker{Code: "manifest_lock_mismatch", Target: "packy.json", Detail: "the human manifest does not match the exact generated lock", Remediation: repair})
 			} else if !contractHealthy || !noticeHealthy {
 				state = ProjectInstallationDrifted
 			}
@@ -404,7 +405,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 					state = ProjectInstallationDrifted
 				}
 				if projection.Health != "verified" {
-					blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Resource: projection.Resource, Target: projection.Target, Detail: "the installed project projection is " + projection.Health, Remediation: "restore the exact locked projection with the named Pack install"})
+					blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Resource: projection.Resource, Target: projection.Target, Detail: "the installed project projection is " + projection.Health, Remediation: repair})
 				}
 			}
 			sort.Slice(blockers, func(i, j int) bool {
@@ -446,8 +447,11 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			case ProjectRuntimeBlocked:
 				status.PendingHumanActions = append(status.PendingHumanActions, fmt.Sprintf("packy deactivate %s --surface %s --project", pack.ID, surface))
 			}
-			if state != ProjectInstallationInstalled {
-				status.PendingHumanActions = append(status.PendingHumanActions, "packy install "+pack.ID+" --surface "+string(surface))
+			for _, blocker := range blockers {
+				if blocker.Remediation == repair {
+					status.PendingHumanActions = append(status.PendingHumanActions, repair)
+					break
+				}
 			}
 			status.PendingHumanActions = sortedUnique(status.PendingHumanActions)
 			if request.RequireInstalled {
@@ -1079,7 +1083,11 @@ func safeProjectContractTarget(target string) bool {
 	return target != "" && target != "." && !filepath.IsAbs(target) && !strings.Contains(target, "\\") && target != ".." && !strings.HasPrefix(target, "../") && filepath.ToSlash(filepath.Clean(filepath.FromSlash(target))) == target
 }
 
-func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstallation) (bool, []ProjectInstallBlocker, error) {
+func projectRepairCommand(packID string, surface Surface) string {
+	return fmt.Sprintf("packy update %s --surface %s --project --force --yes", packID, surface)
+}
+
+func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstallation, repair string) (bool, []ProjectInstallBlocker, error) {
 	healthy := true
 	var blockers []ProjectInstallBlocker
 	manifestPath := filepath.Join(projectRoot, "packy.json")
@@ -1096,9 +1104,12 @@ func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstalla
 	if err != nil {
 		return false, nil, err
 	}
-	if info, statErr := os.Lstat(lockPath); statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 || string(lockData) != string(canonicalLock) {
+	if info, statErr := os.Lstat(lockPath); statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 {
 		healthy = false
-		blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Target: "packy.lock.json", Detail: "the generated project lock bytes or mode have changed", Remediation: "rerun the named Pack install to regenerate its exact receipt"})
+		blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Target: "packy.lock.json", Detail: "the generated project lock type or mode has changed", Remediation: "restore packy.lock.json as a regular file with mode 0644"})
+	} else if string(lockData) != string(canonicalLock) {
+		healthy = false
+		blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Target: "packy.lock.json", Detail: "the generated project lock bytes have changed", Remediation: repair})
 	}
 	return healthy, blockers, nil
 }
