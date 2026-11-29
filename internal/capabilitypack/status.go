@@ -7,6 +7,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 type StatusRequest struct {
@@ -413,7 +415,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 			}
 			intent, installed := intentForPack(state, request.PackID, request.Surface)
 			if !installed || !intent.Active {
-				return StatusReport{}, fmt.Errorf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)
+				return StatusReport{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)}
 			}
 			pack, err = f.catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 			if err != nil {

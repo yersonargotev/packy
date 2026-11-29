@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 // SkillDiscovery describes a current catalog candidate, independently of native
@@ -41,7 +43,7 @@ const SkillDiscoveryLimitation = "Prerequisites are known declarations, not veri
 
 func validateDiscoverySurface(surface Surface) error {
 	if surface != SurfaceAgents && surface != SurfaceClaude {
-		return fmt.Errorf("unsupported on-demand discovery surface %q; use --surface agents or --surface claude", surface)
+		return failurecode.Error{Code: failurecode.UnsupportedSurface, Message: fmt.Sprintf("unsupported on-demand discovery surface %q; use --surface agents or --surface claude", surface)}
 	}
 	return nil
 }
@@ -61,7 +63,7 @@ func (c Catalog) DiscoverSkills(ctx context.Context, id string, surface Surface)
 			return SkillDiscoveryReport{PackID: pack.ID, PackVersion: pack.Version, Surface: surface, Skills: skillCandidates(packs, pack, surface), Limitation: SkillDiscoveryLimitation}, nil
 		}
 	}
-	return SkillDiscoveryReport{}, fmt.Errorf("unknown current capability pack %q; run `packy list` to see available packs", id)
+	return SkillDiscoveryReport{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown current capability pack %q; run `packy list` to see available packs", id)}
 }
 
 // skillCandidates describes every skill of pack on surface. On-demand

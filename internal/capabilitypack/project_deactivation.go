@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const ProjectDeactivationPreviewSchemaVersion = 3
@@ -117,7 +119,7 @@ func ApplyProjectDeactivation(ctx context.Context, request ProjectDeactivationAp
 		return ProjectDeactivationApplyResult{}, errors.New("project deactivation Apply requires the exact preview and surface adapter")
 	}
 	if preview.Disposition == ProjectDeactivationBlocked {
-		return ProjectDeactivationApplyResult{}, errors.New("project deactivation preview is blocked")
+		return ProjectDeactivationApplyResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project deactivation preview is blocked"}
 	}
 	if preview.Disposition == ProjectDeactivationConverged {
 		return ProjectDeactivationApplyResult{SchemaVersion: 2, Report: "project-deactivation-apply", Status: "inactive", Digest: preview.Digest}, nil
@@ -127,7 +129,7 @@ func ApplyProjectDeactivation(ctx context.Context, request ProjectDeactivationAp
 		return ProjectDeactivationApplyResult{}, err
 	}
 	if fresh.Digest != preview.Digest {
-		return ProjectDeactivationApplyResult{}, errors.New("project deactivation preview is stale; run the deactivation preview again")
+		return ProjectDeactivationApplyResult{}, failurecode.Error{Code: failurecode.PlanStale, Message: "project deactivation preview is stale; run the deactivation preview again"}
 	}
 	if err := removeProjectActivationRecord(preview.packyHome, preview.projectRoot, preview.Pack.ID, preview.Surface); err != nil {
 		return ProjectDeactivationApplyResult{}, err

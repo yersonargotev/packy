@@ -2,9 +2,10 @@ package capabilitypack
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 // SkillSearchCandidate is the compact identity and on-demand compatibility of
@@ -38,7 +39,7 @@ func NewSkillSearch(query []string, surface Surface) (SkillSearch, error) {
 	}
 	terms := strings.Fields(strings.Join(query, " "))
 	if len(terms) == 0 {
-		return SkillSearch{}, errors.New("search needs at least one query term; for example `packy search code review --surface agents`")
+		return SkillSearch{}, failurecode.Error{Code: failurecode.InvalidArguments, Message: "search needs at least one query term; for example `packy search code review --surface agents`"}
 	}
 	return SkillSearch{terms: terms, surface: surface}, nil
 }

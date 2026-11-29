@@ -22,6 +22,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/filelock"
 )
 
@@ -46,7 +47,7 @@ var (
 
 // ErrEarlierLayout reports a Catalog Store that holds only the layout that
 // predates catalog registrations.
-var ErrEarlierLayout = errors.New("the Catalog Store holds only the layout that predates catalog registrations, which this Packy does not read; follow " + capabilitypack.CatalogAdoptionGuide)
+var ErrEarlierLayout error = failurecode.Error{Code: failurecode.CatalogUnavailable, Message: "the Catalog Store holds only the layout that predates catalog registrations, which this Packy does not read; follow " + capabilitypack.CatalogAdoptionGuide}
 
 // Source is the network boundary used only by explicit acquisition.
 type Source interface {
@@ -287,7 +288,7 @@ func (s *Store) Registrations() ([]Registration, error) {
 			return nil, err
 		}
 		if registration.Repository == Official().Repository || path != filepath.Join(s.catalog(registration.Repository), registrationFile) {
-			return nil, fmt.Errorf("catalog registration %s does not match its location", path)
+			return nil, failurecode.Error{Code: failurecode.CatalogRegistrationFailed, Message: fmt.Sprintf("catalog registration %s does not match its location", path)}
 		}
 		result = append(result, registration)
 	}
@@ -351,7 +352,7 @@ func (s *Store) Resolve(repository Repository, snapshotID string) (string, error
 
 // ErrAmbiguousPack reports a Pack that more than one registered catalog
 // provides at the requested Catalog Snapshot.
-var ErrAmbiguousPack = errors.New("several registered catalogs provide the Pack")
+var ErrAmbiguousPack error = failurecode.Error{Code: failurecode.AmbiguousPack, Message: "several registered catalogs provide the Pack"}
 
 // Providing returns the Catalog Snapshot of a registered catalog whose index
 // lists packID, reading each catalog's selected snapshot, or its retained
@@ -489,7 +490,7 @@ func (s *Store) registration(repository Repository) (Registration, error) {
 	}
 	registration, err := readRegistration(filepath.Join(s.catalog(repository), registrationFile))
 	if errors.Is(err, fs.ErrNotExist) {
-		return Registration{}, fmt.Errorf("catalog %s is not registered", repository)
+		return Registration{}, failurecode.Error{Code: failurecode.CatalogRegistrationFailed, Message: fmt.Sprintf("catalog %s is not registered", repository)}
 	}
 	if err != nil {
 		return Registration{}, err
@@ -691,15 +692,15 @@ func (s *Store) readSelection(repository Repository) (string, error) {
 func readRegistration(path string) (Registration, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return Registration{}, fmt.Errorf("read catalog registration: %w", err)
+		return Registration{}, failurecode.Wrap(failurecode.CatalogRegistrationFailed, fmt.Errorf("read catalog registration: %w", err))
 	}
 	var document registrationDocument
 	if err := strictDecode(data, &document); err != nil {
-		return Registration{}, fmt.Errorf("decode catalog registration %s: %w", path, err)
+		return Registration{}, failurecode.Wrap(failurecode.CatalogRegistrationFailed, fmt.Errorf("decode catalog registration %s: %w", path, err))
 	}
 	registration, err := decodeRegistration(document)
 	if err != nil {
-		return Registration{}, fmt.Errorf("decode catalog registration %s: %w", path, err)
+		return Registration{}, failurecode.Wrap(failurecode.CatalogRegistrationFailed, fmt.Errorf("decode catalog registration %s: %w", path, err))
 	}
 	return registration, nil
 }

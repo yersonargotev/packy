@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const (
@@ -174,6 +175,10 @@ type ProjectInstallNotActionableError struct{ Disposition ProjectInstallDisposit
 
 func (e ProjectInstallNotActionableError) Error() string {
 	return fmt.Sprintf("project install preview is not actionable: %s", e.Disposition)
+}
+
+func (ProjectInstallNotActionableError) FailureCode() failurecode.Code {
+	return failurecode.PlanBlocked
 }
 
 type ProjectInstallFreshness struct {

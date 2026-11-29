@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
@@ -284,7 +285,7 @@ func newCatalogRestoreCommand(opts Options, resolver *workstation.Resolver) *cob
 func registeredIndex(registrations []catalogstore.Registration, repository catalogstore.Repository) (int, error) {
 	index := slices.IndexFunc(registrations, func(registration catalogstore.Registration) bool { return registration.Repository == repository })
 	if index < 0 {
-		return -1, fmt.Errorf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)
+		return -1, failurecode.Error{Code: failurecode.CatalogRegistrationFailed, Message: fmt.Sprintf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)}
 	}
 	return index, nil
 }

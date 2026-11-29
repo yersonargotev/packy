@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const ProjectActivationPreviewSchemaVersion = 3
@@ -151,7 +153,7 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 	}
 	pack, installed := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
 	if !installed || !projectSupportsSurface(pack.Surfaces, request.Surface) {
-		return report, fmt.Errorf("capability pack %q is not installed for CLI surface %q", request.PackID, request.Surface)
+		return report, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not installed for CLI surface %q", request.PackID, request.Surface)}
 	}
 	orphanBlockers, err := projectOrphanedActivationBlockers(request.PackyHome, request.ProjectRoot, pack.ID, installation, true)
 	if err != nil {
@@ -239,14 +241,14 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 		return ProjectActivationApplyResult{}, errors.New("project activation is inherited-global and cannot create redundant personal state")
 	}
 	if preview.Disposition == ProjectActivationBlocked {
-		return ProjectActivationApplyResult{}, errors.New("project activation preview is blocked")
+		return ProjectActivationApplyResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project activation preview is blocked"}
 	}
 	fresh, err := f.PreviewProjectActivation(ctx, ProjectActivationRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot, PackyHome: preview.packyHome, Adapter: request.Adapter})
 	if err != nil {
 		return ProjectActivationApplyResult{}, err
 	}
 	if fresh.Digest != preview.Digest {
-		return ProjectActivationApplyResult{}, errors.New("project activation preview is stale; run the activation preview again")
+		return ProjectActivationApplyResult{}, failurecode.Error{Code: failurecode.PlanStale, Message: "project activation preview is stale; run the activation preview again"}
 	}
 	if err := validateProjectActivationApprovals(preview, request.Approvals); err != nil {
 		return ProjectActivationApplyResult{}, err

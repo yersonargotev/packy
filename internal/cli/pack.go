@@ -154,7 +154,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 		}
 	}
 	if len(surfaces) == 0 {
-		return nil, fmt.Errorf("capability pack %q is not declared by this project installation", packID)
+		return nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not declared by this project installation", packID)}
 	}
 	if selected != "" {
 		surfaces = []capabilitypack.Surface{selected}
@@ -181,7 +181,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 			return nil, err
 		}
 		if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-			return nil, errors.New("personal project deactivation is blocked")
+			return nil, failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}
 		}
 		deactivations = append(deactivations, preview)
 	}
@@ -281,7 +281,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				return err
 			}
 			if surface == "" {
-				return errors.New("--surface is required when installing a pack")
+				return usageErrorf("--surface is required when installing a pack")
 			}
 			composition, err := resolvePackComposition(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -500,10 +500,10 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		}()
 		if project {
 			if force {
-				return errors.New("--force is accepted only for global deactivation")
+				return usageErrorf("--force is accepted only for global deactivation")
 			}
 			if len(resourceValues) > 0 {
-				return errors.New("--resource is not accepted with --project; personal project deactivation consumes exact receipts")
+				return usageErrorf("--resource is not accepted with --project; personal project deactivation consumes exact receipts")
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
@@ -532,7 +532,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 				return err
 			}
 			if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-				return errors.New("personal project deactivation is blocked")
+				return failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}
 			}
 			if dryRun || preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 				return nil
@@ -543,7 +543,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		for _, value := range resourceValues {
 			resource, err := capabilitypack.ParseResourceIdentity(value)
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return lifecycleFailure(cmd, jsonOutput, "preview", classify(err, failurecode.InvalidArguments), nil)
 			}
 			resources = append(resources, resource)
 		}
@@ -646,7 +646,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 				}
 			}()
 			if !project && (len(resourceValues) > 0 || allResources) {
-				return errors.New("--resource and --all-resources require --project; they change a project surface's resource selection")
+				return usageErrorf("--resource and --all-resources require --project; they change a project surface's resource selection")
 			}
 			if project {
 				selection, err := projectUpdateSelection(resourceValues, allResources)
@@ -654,15 +654,15 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 					return err
 				}
 				if surface == "" {
-					return errors.New("--surface is required for project update")
+					return usageErrorf("--surface is required for project update")
 				}
 				if len(aliasValues) > 0 {
-					return errors.New("--alias is not accepted for project update")
+					return usageErrorf("--alias is not accepted for project update")
 				}
 				return runProjectPackUpdate(cmd, opts, workstationResolver, args[0], capabilitypack.Surface(surface), selection, force, dryRun, jsonOutput)
 			}
 			if surface == "" {
-				return errors.New("--surface is required for global update")
+				return usageErrorf("--surface is required for global update")
 			}
 			aliases, err := parseSurfaceAliases(aliasValues)
 			if err != nil {
@@ -702,7 +702,7 @@ func parseResourceSelection(values []string, client string) (capabilitypack.Reso
 	for _, value := range values {
 		resource, err := capabilitypack.ParseResourceIdentity(value)
 		if err != nil {
-			return capabilitypack.ResourceSelection{}, err
+			return capabilitypack.ResourceSelection{}, classify(err, failurecode.InvalidArguments)
 		}
 		selection.Roots = append(selection.Roots, resource)
 	}
@@ -713,7 +713,7 @@ func parseResourceSelection(values []string, client string) (capabilitypack.Reso
 // update; nil keeps the installed selection.
 func projectUpdateSelection(resourceValues []string, allResources bool) (*capabilitypack.ResourceSelection, error) {
 	if allResources && len(resourceValues) > 0 {
-		return nil, errors.New("--resource and --all-resources are mutually exclusive")
+		return nil, usageErrorf("--resource and --all-resources are mutually exclusive")
 	}
 	if !allResources && len(resourceValues) == 0 {
 		return nil, nil
@@ -877,7 +877,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			}()
 			if project {
 				if len(aliasValues) > 0 || len(resourceValues) > 0 || client != "" {
-					return errors.New("--alias, --resource, and --client are not accepted with --project; project activation consumes the exact installed lock")
+					return usageErrorf("--alias, --resource, and --client are not accepted with --project; project activation consumes the exact installed lock")
 				}
 				snapshot, err := workstationResolver.Resolve(workstation.Options{})
 				if err != nil {
@@ -1171,12 +1171,12 @@ func parseSurfaceAliases(values []string) ([]capabilitypack.SurfaceAlias, error)
 	aliases := make([]capabilitypack.SurfaceAlias, 0, len(values))
 	for _, value := range values {
 		if strings.Count(value, "=") != 1 {
-			return nil, fmt.Errorf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)
+			return nil, failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)}
 		}
 		identity, name, _ := strings.Cut(value, "=")
 		kind, id, ok := strings.Cut(identity, ":")
 		if !ok || kind == "" || id == "" || name == "" {
-			return nil, fmt.Errorf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)
+			return nil, failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)}
 		}
 		aliases = append(aliases, capabilitypack.SurfaceAlias{Kind: kind, ID: id, Name: name})
 	}
@@ -1517,14 +1517,14 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(resourceValues) > 0 && project {
-				return errors.New("--resource is not supported with --project; the installed project closure is checked exactly")
+				return usageErrorf("--resource is not supported with --project; the installed project closure is checked exactly")
 			}
 			selection, err := parseResourceSelection(resourceValues, client)
 			if err != nil {
 				return err
 			}
 			if !dryRun && result != "positive" && result != "negative" {
-				return errors.New("--result must be positive or negative when recording a controlled runtime check")
+				return usageErrorf("--result must be positive or negative when recording a controlled runtime check")
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
@@ -1634,13 +1634,13 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 			}
 			if project {
 				if resource != "" {
-					return errors.New("--resource is not yet supported with --project")
+					return usageErrorf("--resource is not yet supported with --project")
 				}
 				if require != "" && require != "installed" && require != "usable" {
-					return errors.New("--require with --project accepts installed or usable")
+					return usageErrorf("--require with --project accepts installed or usable")
 				}
 				if require == "usable" && (packID == "" || surface == "") {
-					return errors.New("--require usable with --project requires one pack and --surface")
+					return usageErrorf("--require usable with --project requires one pack and --surface")
 				}
 				snapshot, err := workstationResolver.Resolve(workstation.Options{})
 				if err != nil {
@@ -1706,10 +1706,10 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 				return nil
 			}
 			if require != "" && (require != "usable" || packID == "" || surface == "") {
-				return fmt.Errorf("--require usable is valid only for status of one pack and surface")
+				return usageErrorf("--require usable is valid only for status of one pack and surface")
 			}
 			if resource != "" && (packID == "" || surface == "") {
-				return fmt.Errorf("--resource is valid only for status of one pack and surface")
+				return usageErrorf("--resource is valid only for status of one pack and surface")
 			}
 			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
 			if err != nil {

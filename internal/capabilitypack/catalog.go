@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/filelock"
 )
 
@@ -28,7 +29,7 @@ func SupportedSurfaces() []Surface {
 // ValidateSurface rejects contracts outside the current product surface set.
 func ValidateSurface(surface Surface) error {
 	if !slices.Contains(SupportedSurfaces(), surface) {
-		return fmt.Errorf("unsupported CLI surface %q; use claude or agents. Remove retired installations with the previous Packy binary before upgrading", surface)
+		return failurecode.Error{Code: failurecode.UnsupportedSurface, Message: fmt.Sprintf("unsupported CLI surface %q; use claude or agents. Remove retired installations with the previous Packy binary before upgrading", surface)}
 	}
 	return nil
 }
@@ -728,6 +729,8 @@ func (e UnregisteredCatalogError) Error() string {
 	return fmt.Sprintf("capability pack %q comes from catalog %s, which is not registered on this workstation; register it with `packy catalog add %s`", e.PackID, e.Repository, e.Repository)
 }
 
+func (UnregisteredCatalogError) FailureCode() failurecode.Code { return failurecode.CatalogUnavailable }
+
 func unregisteredCatalogError(id, repository string) error {
 	return UnregisteredCatalogError{PackID: id, Repository: repository}
 }
@@ -831,14 +834,14 @@ func (c Catalog) showUnlocked(id string) (Pack, error) {
 			return clonePack(pack), nil
 		}
 	}
-	return Pack{}, fmt.Errorf("unknown capability pack %q; run `packy list` to see available packs", id)
+	return Pack{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q; run `packy list` to see available packs", id)}
 }
 
 func (c Catalog) catalogMetadata(id string) (Pack, error) {
 	if pack, ok := c.catalogMetadataIfPresent(id); ok {
 		return pack, nil
 	}
-	return Pack{}, fmt.Errorf("unknown capability pack %q; run `packy list` to see available packs", id)
+	return Pack{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q; run `packy list` to see available packs", id)}
 }
 
 func (c Catalog) catalogMetadataIfPresent(id string) (Pack, bool) {

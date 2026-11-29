@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const ProjectUninstallPreviewSchemaVersion = 3
@@ -69,6 +71,10 @@ func (e ProjectUninstallNotActionableError) Error() string {
 	return fmt.Sprintf("project uninstall preview is not actionable: %s", e.Disposition)
 }
 
+func (ProjectUninstallNotActionableError) FailureCode() failurecode.Code {
+	return failurecode.PlanBlocked
+}
+
 func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallRequest, adapters map[Surface]SurfaceAdapter) (JSONProjectUninstallPreview, error) {
 	report := JSONProjectUninstallPreview{
 		SchemaVersion: ProjectUninstallPreviewSchemaVersion, Report: "project-uninstall-preview", DryRun: true,
@@ -98,7 +104,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		report.Scope = ProjectUninstallPack
 	} else {
 		if !projectSupportsSurface(pack.Surfaces, request.Surface) {
-			return report, fmt.Errorf("capability pack %q is not installed on CLI surface %q", request.PackID, request.Surface)
+			return report, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not installed on CLI surface %q", request.PackID, request.Surface)}
 		}
 		report.Scope, report.Surface = ProjectUninstallSurface, request.Surface
 		surfaces = []Surface{request.Surface}

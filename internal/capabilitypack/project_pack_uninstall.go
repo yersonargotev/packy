@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 // ProjectPackUninstallRequest composes shared project removal with every
@@ -117,7 +119,7 @@ func ApplyProjectPackUninstall(ctx context.Context, request ProjectPackUninstall
 		return ProjectPackUninstallApplyResult{Stage: "revalidation"}, err
 	}
 	if fresh.Observation != preview.Observation {
-		return ProjectPackUninstallApplyResult{Stage: "revalidation"}, errors.New("project Pack uninstall preview is stale; create a fresh preview before Apply")
+		return ProjectPackUninstallApplyResult{Stage: "revalidation"}, failurecode.Error{Code: failurecode.PlanStale, Message: "project Pack uninstall preview is stale; create a fresh preview before Apply"}
 	}
 	if fresh.Disposition != ProjectInstallPreviewable {
 		return ProjectPackUninstallApplyResult{Stage: "revalidation"}, ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
