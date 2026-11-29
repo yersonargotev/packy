@@ -69,3 +69,33 @@ func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
 	run("activate", pack.ID(), "--surface", "claude", "--project", "--yes")
 	assertApprovalsPrintedOnce(t, run("uninstall", pack.ID(), "--yes"))
 }
+
+func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
+	pack := testsupport.SkillVariants("issue1021-absent")
+	opts, project := issue1021Project(t, pack)
+	want := "missing is not installed in the project; no changes\n"
+	assertConverged := func(stage string) {
+		t.Helper()
+		for _, args := range [][]string{{"uninstall", "missing"}, {"uninstall", "missing", "--yes"}, {"uninstall", "missing", "--dry-run"}} {
+			out, err := executeCommand(t, NewRootCommand(opts), args...)
+			if err != nil || out != want {
+				t.Fatalf("%s %v: err=%v\ngot  %q\nwant %q", stage, args, err, out, want)
+			}
+		}
+		out, err := executeCommand(t, NewRootCommand(opts), "uninstall", "missing", "--yes", "--json")
+		var result capabilitypack.ProjectUninstallApplyResult
+		if err != nil || json.Unmarshal([]byte(out), &result) != nil || result.Report != "project-uninstall-apply" || result.Status != "no-op" {
+			t.Fatalf("%s --json: err=%v\n%s", stage, err, out)
+		}
+	}
+	assertConverged("without packy.json")
+
+	if out, err := executeCommand(t, NewRootCommand(opts), "install", pack.ID(), "--surface", "agents", "--yes"); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	before := snapshotTree(t, project)
+	assertConverged("with an undeclared Pack")
+	if snapshotTree(t, project) != before {
+		t.Fatal("uninstall of an undeclared Pack changed the project")
+	}
+}
