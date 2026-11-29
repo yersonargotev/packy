@@ -90,7 +90,10 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 	sort.Slice(roots, func(i, j int) bool { return roots[i].path < roots[j].path })
 	excluded := map[string]bool{}
 	for _, d := range desired {
-		excluded[targetKey(d.path)] = true
+		stage, backup := localprojection.StagePaths(d.path)
+		for _, path := range []string{d.path, stage, backup} {
+			excluded[targetKey(path)] = true
+		}
 	}
 	var facts []capabilitypack.SkillDiscoveryFact
 	for i, left := range desired {
