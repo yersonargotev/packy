@@ -165,3 +165,13 @@ func TestIssue1021ProjectDeactivationOfANotRequiredPackNamesItsVersion(t *testin
 		t.Fatalf("deactivate --json: err=%v\n%s", err, out)
 	}
 }
+
+func TestIssue1021ProjectActivationOfANotRequiredPackConverges(t *testing.T) {
+	opts, want := issue1021InstalledNotRequiredPack(t, "issue1021-activate")
+	for _, args := range [][]string{{"--yes"}, {}, {"--dry-run"}} {
+		out, err := executeCommand(t, NewRootCommand(opts), append([]string{"activate", "issue1021-activate", "--surface", "agents", "--project"}, args...)...)
+		if err != nil || out != want {
+			t.Fatalf("activate %v: err=%v\ngot  %q\nwant %q", args, err, out, want)
+		}
+	}
+}
