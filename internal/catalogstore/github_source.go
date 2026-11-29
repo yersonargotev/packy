@@ -32,9 +32,15 @@ type AttestationVerifier interface {
 // AttestationRejectedError reports that none of the attestation bundles of a
 // catalog's archive verified, as ErrNoAttestationVerified marks. A failure to
 // fetch the bundles or to load a Sigstore trust root is not a rejection.
+// ReleaseAttestationOnly reports that every bundle was GitHub's release
+// attestation, as ErrOnlyReleaseAttestation marks. Private reports that the
+// repository was read with a token because GitHub hid it from an anonymous
+// read.
 type AttestationRejectedError struct {
-	Repository string
-	Err        error
+	Repository             string
+	ReleaseAttestationOnly bool
+	Private                bool
+	Err                    error
 }
 
 func (e *AttestationRejectedError) Error() string {
@@ -174,7 +180,7 @@ func (source *gitHubSource) Release(ctx context.Context, registration Registrati
 	}
 	if err := source.verifier.Verify(ctx, bundles, repository, subject, repository+"/"+attested.Workflow); err != nil {
 		if errors.Is(err, ErrNoAttestationVerified) {
-			return Release{}, &AttestationRejectedError{Repository: repository, Err: err}
+			return Release{}, &AttestationRejectedError{Repository: repository, ReleaseAttestationOnly: errors.Is(err, ErrOnlyReleaseAttestation), Private: token != nil, Err: err}
 		}
 		return Release{}, fmt.Errorf("verify catalog %s artifact attestation: %w", repository, err)
 	}

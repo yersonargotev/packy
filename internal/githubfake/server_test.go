@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -286,6 +287,24 @@ func TestProductionGitHubSourceAcquiresThroughTheFake(t *testing.T) {
 	}
 	if _, err := source.Release(context.Background(), catalogstore.Official(), ""); err == nil || !strings.Contains(err.Error(), "attestation") {
 		t.Fatalf("Release() with a foreign signer workflow = %v", err)
+	}
+
+	for _, test := range []struct {
+		registration catalogstore.Registration
+		repository   githubfake.Repository
+		private      bool
+	}{
+		{catalogstore.Official(), githubfake.Repository{ReleaseAttestationOnly: true}, false},
+		{privateRegistration, githubfake.Repository{Token: "secret", ReleaseAttestationOnly: true}, true},
+	} {
+		if err := githubfake.WriteRepository(root, test.registration.Repository.String(), test.repository); err != nil {
+			t.Fatal(err)
+		}
+		_, err := source.Release(context.Background(), test.registration, "")
+		var rejected *catalogstore.AttestationRejectedError
+		if !errors.As(err, &rejected) || !rejected.ReleaseAttestationOnly || rejected.Private != test.private || !errors.Is(err, catalogstore.ErrOnlyReleaseAttestation) || !errors.Is(err, catalogstore.ErrNoAttestationVerified) {
+			t.Fatalf("Release() of %s with only a release attestation = %#v, %v", test.registration.Repository, rejected, err)
+		}
 	}
 
 	if err := githubfake.WriteRepository(root, official, githubfake.Repository{ReleaseStatus: http.StatusInternalServerError}); err != nil {

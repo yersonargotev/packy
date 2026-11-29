@@ -88,6 +88,17 @@ func TestGitHubSourceMarksOnlyUnverifiedAttestationsAsRejected(t *testing.T) {
 	if !errors.As(err, &rejected) || rejected.Repository != "acme/packs" || !strings.Contains(err.Error(), "verify catalog acme/packs artifact attestation: no catalog attestation verified: signed by another workflow") {
 		t.Fatalf("Release() error = %v", err)
 	}
+	if rejected.ReleaseAttestationOnly || rejected.Private {
+		t.Fatalf("a foreign workflow rejection = %#v", rejected)
+	}
+	releaseOnly := fmt.Errorf("%w: %w: certificate names the release identity", ErrNoAttestationVerified, ErrOnlyReleaseAttestation)
+	for _, private := range []bool{false, true} {
+		github := newFakeGitHub(t, "acme/packs", private)
+		_, err := NewGitHubSource(github.client(), &recordingVerifier{err: releaseOnly}, github.credential).Release(context.Background(), registration, "")
+		if !errors.As(err, &rejected) || !rejected.ReleaseAttestationOnly || rejected.Private != private {
+			t.Fatalf("Release() of a release-only catalog (private %t) = %#v, %v", private, rejected, err)
+		}
+	}
 	failure := fmt.Errorf("initialize Sigstore trust metadata: %w", context.DeadlineExceeded)
 	_, err = NewGitHubSource(newFakeGitHub(t, "acme/packs", false).client(), &recordingVerifier{err: failure}, nil).Release(context.Background(), registration, "")
 	if errors.As(err, &rejected) || !errors.Is(err, failure) || !strings.Contains(err.Error(), "verify catalog acme/packs artifact attestation") {

@@ -92,7 +92,14 @@ func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver
 	var rejected *catalogstore.AttestationRejectedError
 	if errors.As(err, &rejected) && rejected.Repository == repository.String() {
 		_, publication := catalogstore.TrustPolicyName(policy)
-		return classify(fmt.Errorf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`\ncause: %w", repository, publication, repository, repository, rejected.Err), failurecode.CatalogRegistrationFailed)
+		guidance := fmt.Sprintf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`", repository, publication, repository, repository)
+		switch {
+		case rejected.ReleaseAttestationOnly && rejected.Private:
+			guidance = fmt.Sprintf("catalog %s has only GitHub's release attestation, not a build-provenance attestation from publication workflow %s\nto trust GitHub access to the private repository instead, run `packy catalog add %s --trust access-controlled`", repository, publication, repository)
+		case rejected.ReleaseAttestationOnly:
+			guidance = fmt.Sprintf("catalog %s publishes only GitHub's release attestation\nan attested catalog needs a build-provenance attestation from its publication workflow %s", repository, publication)
+		}
+		return classify(fmt.Errorf("%s\ncause: %w", guidance, rejected.Err), failurecode.CatalogRegistrationFailed)
 	}
 	if err != nil {
 		return classify(err, failurecode.CatalogRegistrationFailed)
