@@ -525,25 +525,20 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	nonLock := append([]ProjectionAction(nil), fresh.actions[:lockIndex]...)
 	lockAction := fresh.actions[lockIndex]
 	forward := append(append([]ProjectionAction(nil), nonLock...), lockAction)
-	backupRoot, err := os.MkdirTemp("", "packy-project-rollback-")
-	if err != nil {
-		return ProjectUninstallApplyResult{}, err
-	}
-	defer os.RemoveAll(backupRoot)
-	reverse, err := captureProjectReverseActions(forward, backupRoot)
+	rollback, err := captureMutationRollback(forward)
 	if err != nil {
 		return ProjectUninstallApplyResult{}, err
 	}
 	fail := func(cause error) (ProjectUninstallApplyResult, error) {
-		return ProjectUninstallApplyResult{}, rollbackProjectMutation(ctx, adapter, reverse, cause)
+		return ProjectUninstallApplyResult{}, rollbackProjectMutation(ctx, adapter, rollback, cause)
 	}
-	if actionErr := adapter.ApplyProjections(ctx, nonLock); actionErr != nil {
+	if actionErr := rollback.apply(ctx, adapter, nonLock); actionErr != nil {
 		return fail(actionErr)
 	}
 	if err := verifyProjectUninstallActions(nonLock); err != nil {
 		return fail(err)
 	}
-	if actionErr := adapter.ApplyProjections(ctx, []ProjectionAction{lockAction}); actionErr != nil {
+	if actionErr := rollback.apply(ctx, adapter, []ProjectionAction{lockAction}); actionErr != nil {
 		return fail(actionErr)
 	}
 	if lockAction.Mode == ProjectionDeleteTarget {

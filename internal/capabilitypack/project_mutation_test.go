@@ -3,20 +3,70 @@ package capabilitypack
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
+func writtenRollback(t *testing.T) (*mutationRollback, string) {
+	t.Helper()
+	target := filepath.Join(t.TempDir(), "SKILL.md")
+	rollback, err := captureMutationRollback([]ProjectionAction{{ID: "skill", Target: target}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("written by Packy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rollback.observe()
+	return rollback, target
+}
+
 func TestProjectMutationErrorReportsOnlyADomainVerifiedRollback(t *testing.T) {
 	cause := errors.New("second project write failed")
-	err := rollbackProjectMutation(context.Background(), &fakeSurfaceAdapter{}, nil, cause)
+	err := rollbackProjectMutation(context.Background(), &fakeSurfaceAdapter{}, &mutationRollback{}, cause)
 	var mutationErr ProjectMutationError
 	if !errors.As(err, &mutationErr) || !mutationErr.RollbackVerified || !errors.Is(err, cause) {
 		t.Fatalf("verified rollback error = %#v", err)
 	}
 
-	failed := rollbackProjectMutation(context.Background(), &fakeSurfaceAdapter{applyErr: errors.New("restore failed")}, []ProjectionAction{{ID: "restore"}}, cause)
+	rollback, _ := writtenRollback(t)
+	failed := rollbackProjectMutation(context.Background(), &fakeSurfaceAdapter{applyErr: errors.New("restore failed")}, rollback, cause)
 	if errors.As(failed, &mutationErr) && mutationErr.RollbackVerified {
 		t.Fatalf("failed rollback reported verification: %v", failed)
+	}
+
+	rollback, _ = writtenRollback(t)
+	unverified := rollbackProjectMutation(context.Background(), &fakeSurfaceAdapter{}, rollback, cause)
+	if errors.As(unverified, &mutationErr) && mutationErr.RollbackVerified {
+		t.Fatalf("rollback the adapter did not perform reported verification: %v", unverified)
+	}
+}
+
+func TestMutationRollbackRestoresThroughAdapterWithPrecondition(t *testing.T) {
+	rollback, target := writtenRollback(t)
+	adapter := &fakeSurfaceAdapter{}
+	_ = rollback.restore(context.Background(), adapter)
+	if len(adapter.applied) != 1 || len(adapter.applied[0]) != 1 {
+		t.Fatalf("restore actions = %#v; want one adapter batch with one action", adapter.applied)
+	}
+	restore := adapter.applied[0][0]
+	if restore.Kind != ActionRestoreTree || restore.Mode != ProjectionDeleteTarget || restore.Target != target || restore.Precondition != fingerprintProjectBytes([]byte("written by Packy\n")) {
+		t.Fatalf("restore action = %#v; want a delete guarded by what Packy wrote", restore)
+	}
+}
+
+func TestMutationRollbackSkipsPathsChangedByAnotherWriter(t *testing.T) {
+	rollback, target := writtenRollback(t)
+	if err := os.WriteFile(target, []byte("edited during Apply\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	adapter := &fakeSurfaceAdapter{}
+	if err := rollback.restore(context.Background(), adapter); err == nil {
+		t.Fatal("rollback reported success over a concurrent change")
+	}
+	if len(adapter.applied) != 0 {
+		t.Fatalf("rollback sent %#v to the adapter; want nothing", adapter.applied)
 	}
 }
 
@@ -24,11 +74,11 @@ func TestProjectMutationRollbackOutlivesCanceledRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	adapter := &fakeSurfaceAdapter{}
+	rollback, _ := writtenRollback(t)
 
-	err := rollbackProjectMutation(ctx, adapter, nil, errors.New("write canceled"))
-	var mutationErr ProjectMutationError
-	if !errors.As(err, &mutationErr) || !mutationErr.RollbackVerified {
-		t.Fatalf("rollback error = %v; want independently verified rollback", err)
+	_ = rollbackProjectMutation(ctx, adapter, rollback, errors.New("write canceled"))
+	if len(adapter.applied) != 1 {
+		t.Fatalf("restore batches = %d; want 1", len(adapter.applied))
 	}
 	if adapter.applyContextErr != nil {
 		t.Fatalf("rollback context error = %v; want independent bounded context", adapter.applyContextErr)

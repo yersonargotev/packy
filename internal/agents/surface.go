@@ -339,9 +339,11 @@ func (a *SurfaceAdapter) inspectOwnedProjection(id string) (capabilitypack.Obser
 
 func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
 	executor := localprojection.Executor{
-		Host:      "Agents",
-		TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true},
+		Host:         "Agents",
+		SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true},
+		TreeKinds:    map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true, capabilitypack.ActionRestoreTree: true},
 		FileKinds: map[capabilitypack.ProjectionActionKind]bool{
+			capabilitypack.ActionRestoreFile:         true,
 			capabilitypack.ActionInstructionFile:     true,
 			capabilitypack.ActionProjectManifestFile: true,
 			capabilitypack.ActionProjectLockFile:     true,
