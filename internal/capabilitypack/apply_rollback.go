@@ -19,9 +19,10 @@ type mutationRollback struct {
 }
 
 type rollbackImage struct {
-	restore ProjectionAction
-	before  string
-	written string
+	restore      ProjectionAction
+	before       string
+	written      string
+	recaptureErr error
 }
 
 func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, error) {
@@ -93,8 +94,8 @@ func (r *mutationRollback) adoptRestoredAsBaseline(targets []string) {
 			}
 			kept, err := captureRollbackImage(ProjectionAction{ID: image.restore.ID, Surface: image.restore.Surface, Target: image.restore.Target, Description: image.restore.Description})
 			if err != nil {
-				kept = image
-				kept.before = image.written
+				r.images[i].recaptureErr = err
+				continue
 			}
 			kept.written = kept.before
 			r.images[i] = kept
@@ -119,6 +120,8 @@ func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) 
 		image := r.images[i]
 		current, err := rollbackFingerprint(image.restore)
 		switch {
+		case image.recaptureErr != nil:
+			failures = append(failures, fmt.Sprintf("%s: capture the copy an interrupted batch restored: %v", image.restore.Target, image.recaptureErr))
 		case err != nil:
 			failures = append(failures, fmt.Sprintf("%s: %v", image.restore.Target, err))
 		case current == image.before:
