@@ -172,6 +172,19 @@ func TestIssue985CatalogRemoveRefusalsAreCoded(t *testing.T) {
 	}
 }
 
+func TestIssue1008CatalogRefreshRejectsAMalformedRepository(t *testing.T) {
+	const message = `catalog repository "not-a-repository" is not a GitHub owner/repo`
+	report := assertFailureReport(t, failureTrigger{options: issue985WithAcme, args: []string{"catalog", "refresh", "not-a-repository"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments}, "catalog refresh")
+	var failure commandFailureReport
+	if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != message {
+		t.Fatalf("failure report %s does not carry %q", report, message)
+	}
+	stdout, stderr, status := runIssue985(t, issue985WithAcme(t), "catalog", "refresh", "not-a-repository")
+	if status != 1 || stdout != "" || stderr != message+"\n" {
+		t.Fatalf("human refusal: status=%d stdout=%q stderr=%q", status, stdout, stderr)
+	}
+}
+
 func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue985")
 	terminal := &fakeTerminal{interactive: true, approve: true}
