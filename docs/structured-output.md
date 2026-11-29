@@ -246,7 +246,10 @@ Human and TUI previews explain the same limitation. The update's target resource
 planned actions, and readiness remain available independently of the comparison.
 When the installed version matches the current catalog, Packy reconstructs the
 baseline using the receipt's selected resources. Available comparisons set
-`baseline_available` to true and omit `unavailable_reason`.
+`baseline_available` to true and omit `unavailable_reason`. An activation of
+an already active Pack compares against its active contract, so resources and
+notices that are already active are `retained` and `added` lists only new
+ones.
 
 ## Selected resource definitions
 
