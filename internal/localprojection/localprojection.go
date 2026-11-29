@@ -492,8 +492,12 @@ func ApplyFilesystemChanges(changes []FilesystemChange) error {
 		}
 		suffix := FingerprintBytes([]byte(key))[:12]
 		stage := filepath.Join(filepath.Dir(target), prefix+suffix)
-		_ = os.RemoveAll(stage)
 		item := stagedFilesystemChange{change: change, stage: stage, backup: stage + ".backup"}
+		for _, residue := range []string{item.stage, item.backup} {
+			if err := os.RemoveAll(residue); err != nil {
+				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("remove interrupted batch residue: %w", err)}
+			}
+		}
 		item.change.Target = target
 		if _, err := os.Lstat(target); err == nil {
 			item.hadTarget = true
@@ -611,17 +615,20 @@ func filesystemChangeTargetFingerprint(change FilesystemChange) (string, error) 
 }
 
 func rollbackFilesystemChanges(items []stagedFilesystemChange) error {
+	var errs []error
 	for i := len(items) - 1; i >= 0; i-- {
-		if err := os.RemoveAll(items[i].change.Target); err != nil {
-			return err
+		item := items[i]
+		if err := os.RemoveAll(item.change.Target); err != nil {
+			errs = append(errs, capabilitypack.ProjectionActionError{ID: item.change.ID, Err: err})
+			continue
 		}
-		if items[i].hadTarget {
-			if err := renameTreePath(items[i].backup, items[i].change.Target); err != nil {
-				return capabilitypack.ProjectionActionError{ID: items[i].change.ID, Err: err}
+		if item.hadTarget {
+			if err := renameTreePath(item.backup, item.change.Target); err != nil {
+				errs = append(errs, capabilitypack.ProjectionActionError{ID: item.change.ID, Err: err})
 			}
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func boolCount(values ...bool) int {

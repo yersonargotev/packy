@@ -232,16 +232,16 @@ func TestApplyFilesystemChangesRollsBackMixedCommitAndRecoversIncludingDeletion(
 		{ID: "skill:tree", Target: treeTarget, TreeFiles: treeFiles, ExpectedTreeFingerprint: treeFingerprint},
 		{ID: "skill:delete", Target: deleteTarget, Delete: true},
 	}
-	suffix := FingerprintBytes([]byte(changes[1].ID + "\x00" + treeTarget))[:12]
-	blocker := filepath.Join(filepath.Dir(treeTarget), ".packy-batch-stage-"+suffix+".backup")
-	if err := os.MkdirAll(blocker, 0o700); err != nil {
-		t.Fatal(err)
+	originalRename := renameTreePath
+	renameTreePath = func(oldPath, newPath string) error {
+		if oldPath == treeTarget {
+			return errors.New("injected second backup failure")
+		}
+		return originalRename(oldPath, newPath)
 	}
-	if err := os.WriteFile(filepath.Join(blocker, "operator"), []byte("keep"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	t.Cleanup(func() { renameTreePath = originalRename })
 	if err := ApplyFilesystemChanges(changes); err == nil {
-		t.Fatal("occupied second backup did not fail the mixed commit")
+		t.Fatal("failed second backup did not fail the mixed commit")
 	}
 	if got, err := os.Readlink(linkTarget); err != nil || got != oldSource {
 		t.Fatalf("earlier link rollback = %q, want %q: %v", got, oldSource, err)
@@ -252,9 +252,7 @@ func TestApplyFilesystemChangesRollsBackMixedCommitAndRecoversIncludingDeletion(
 	if got, err := os.ReadFile(deleteTarget); err != nil || string(got) != "owned" {
 		t.Fatalf("later deletion crossed failed commit = %q: %v", got, err)
 	}
-	if err := os.RemoveAll(blocker); err != nil {
-		t.Fatal(err)
-	}
+	renameTreePath = originalRename
 	if err := ApplyFilesystemChanges(changes); err != nil {
 		t.Fatal(err)
 	}
