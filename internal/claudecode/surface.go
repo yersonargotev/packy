@@ -451,8 +451,13 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 }
 
 func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+	unlock, err := a.lock(ctx)
+	if err != nil {
+		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
+	}
+	defer unlock()
 	if executorActions(actions) {
-		executor := localprojection.Executor{Host: "Claude project", SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true}, TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true, capabilitypack.ActionRestoreTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
+		executor := localprojection.Executor{Host: "Claude", SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true}, TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true, capabilitypack.ActionRestoreTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
 			capabilitypack.ActionClaudeProjectFile: true, capabilitypack.ActionClaudeProjectInstruction: true, capabilitypack.ActionRestoreFile: true,
 			capabilitypack.ActionProjectManifestFile: true, capabilitypack.ActionProjectLockFile: true, capabilitypack.ActionProjectNoticesFile: true,
 		}}
@@ -468,11 +473,6 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	if err := a.validateActions(actions); err != nil {
 		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
 	}
-	unlock, err := a.lock(ctx)
-	if err != nil {
-		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
-	}
-	defer unlock()
 	snapshot := OwnershipSnapshot{}
 	if a.ownership != nil {
 		snapshot, err = a.ownership.ObserveOwnership(ctx)
