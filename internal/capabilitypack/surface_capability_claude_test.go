@@ -78,18 +78,18 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if err := os.WriteFile(agentPath, append(agentBytes, []byte("local drift\n")...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, updatedAdapter)
+			blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
 			if err != nil || blocked.Disposition != capabilitypack.ProjectInstallBlocked {
 				t.Fatalf("drifted uninstall = %#v, err=%v", blocked, err)
 			}
 			if err := os.WriteFile(agentPath, agentBytes, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			uninstall, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, updatedAdapter)
+			uninstall, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
 			if err != nil || uninstall.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("uninstall = %#v, err=%v", uninstall, err)
 			}
-			if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: uninstall, PackyHome: packyHome, Adapter: updatedAdapter}); err != nil {
+			if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: uninstall, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter}}); err != nil {
 				t.Fatal(err)
 			}
 			for _, target := range []string{agentPath, filepath.Join(project, ".claude", "skills", "workflow"), filepath.Join(project, ".claude", "assets", "guide", "RESOURCE")} {
