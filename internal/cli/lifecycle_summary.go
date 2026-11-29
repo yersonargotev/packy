@@ -201,8 +201,11 @@ func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypa
 }
 
 func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.JSONProjectActivationPreview) error {
-	if preview.Disposition == capabilitypack.ProjectActivationConverged {
+	switch preview.Disposition {
+	case capabilitypack.ProjectActivationConverged:
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "active")
+	case capabilitypack.ProjectActivationNotRequired:
+		return renderProjectRuntimeNotRequired(cmd, preview.Pack, preview.Surface)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Project activation preview\nProject root: %s\nPack: %s %s\nSurface: %s\nRuntime activation: %s\n", preview.ProjectRoot, preview.Pack.ID, preview.Pack.Version, preview.Surface, preview.Disposition)
