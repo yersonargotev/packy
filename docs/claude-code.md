@@ -90,7 +90,10 @@ packy status matty --surface claude
 packy status matty --surface claude --require usable
 ```
 
-`--require usable` exits nonzero until required host observations are ready.
+`--require usable` is a gate automation can read. It exits nonzero until
+required host observations are ready, and it passes only with current positive
+evidence that a person records interactively with `packy check` on that
+workstation. See [controlled runtime checks](capability-packs.md#controlled-runtime-checks).
 
 ## No authentication or model calls
 

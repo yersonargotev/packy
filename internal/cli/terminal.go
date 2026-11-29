@@ -14,6 +14,8 @@ import (
 
 var errInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "Apply requires an interactive terminal or --yes"}
 
+var errControlledCheckInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "recording a controlled runtime result requires an interactive terminal; a person must run packy check on this workstation after observing the check, and --yes is not accepted"}
+
 // approver answers the consent prompts of one lifecycle command. An explicit
 // --yes approves every prompt without reading input; otherwise an interactive
 // terminal asks.

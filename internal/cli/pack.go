@@ -1510,6 +1510,13 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 	cmd := &cobra.Command{
 		Use:   "check <pack>",
 		Short: "Record a controlled runtime check separately from Pack activation",
+		Long: `Preview the exact controlled runtime check of an installed Pack closure, or
+record the result a person observed after performing its instructions.
+
+Recording with --result needs an interactive terminal and explicit approval.
+--yes is not accepted: the evidence is a human observation, kept only in this
+workstation's Packy Home. Automation can read it with status --require usable
+but cannot record it.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), false, false, "check")
 		},
@@ -1555,7 +1562,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 				return nil
 			}
 			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return errors.New("recording a controlled runtime result requires an interactive terminal")
+				return errControlledCheckInteractiveRequired
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
 			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)
@@ -1613,7 +1620,13 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 	var jsonOutput bool
 	var project bool
 	cmd := &cobra.Command{
-		Use: "status [pack]", Short: "Inspect capability pack status", Args: func(cmd *cobra.Command, args []string) error {
+		Use: "status [pack]", Short: "Inspect capability pack status",
+		Long: `Inspect capability pack status.
+
+--require usable is a gate automation can read. It exits non-zero unless the
+Pack has current positive controlled runtime evidence, which a person records
+interactively with packy check on this workstation.`,
+		Args: func(cmd *cobra.Command, args []string) error {
 			return projectLifecycleArgs(cmd, args, cobra.MaximumNArgs(1), jsonOutput, project, "status")
 		},
 		RunE: func(cmd *cobra.Command, args []string) (runErr error) {

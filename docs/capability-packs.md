@@ -163,7 +163,14 @@ packy status thermos --surface agents --require usable
 
 This exits non-zero for unknown or negative usability; a positive current result
 can satisfy strict usability. Recording usability does not establish unrelated
-host authorization. If the previewed validity identity changes, repeat the
+host authorization.
+
+`--require usable` is a gate automation can read. It passes only with current
+positive evidence, and a person records that evidence interactively with
+`packy check` on that workstation. `--result` requires an interactive terminal
+and explicit approval, and `check` accepts no `--yes`. Automation such as a CI
+job starts with its own Packy Home, so it has no evidence to read unless a
+person recorded it there. If the previewed validity identity changes, repeat the
 preview and runtime exercise before recording a result for the new identity.
 An identity change makes prior evidence stale; evidence has no time-to-live
 while its identity is unchanged.
