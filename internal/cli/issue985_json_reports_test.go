@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -170,5 +171,56 @@ func TestIssue985CatalogRemoveRefusalsAreCoded(t *testing.T) {
 				t.Fatalf("refused removal changed the registration: %v", err)
 			}
 		})
+	}
+}
+
+func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
+	pack := testsupport.PortableAllSurfaces("issue985")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	opts := fixture.options
+	project := t.TempDir()
+	writeTestGitWorktree(t, project)
+	opts.Getwd = func() (string, error) { return project, nil }
+	if stdout, stderr, status := runIssue985(t, opts, "install", "issue985", "--surface", "agents", "--resource", "instruction:guidance"); status != 0 {
+		t.Fatalf("install: status=%d stdout=%s stderr=%q", status, stdout, stderr)
+	}
+	for _, test := range []struct {
+		args  []string
+		scope capabilitypack.ControlledCheckScope
+	}{
+		{[]string{"check", "issue985", "--surface", "claude", "--dry-run"}, capabilitypack.ControlledCheckGlobal},
+		{[]string{"check", "issue985", "--surface", "agents", "--project", "--dry-run"}, capabilitypack.ControlledCheckProject},
+	} {
+		t.Run(string(test.scope), func(t *testing.T) {
+			stdout, stderr, status := runIssue985(t, opts, append(test.args, "--json")...)
+			if status != 0 || stderr != "" {
+				t.Fatalf("%v --json: status=%d stderr=%q stdout=%s", test.args, status, stderr, stdout)
+			}
+			document := issue985Document(t, stdout, "controlled-check-preview.schema.json")
+			var preview capabilitypack.ControlledCheckPreview
+			if err := json.Unmarshal([]byte(document), &preview); err != nil {
+				t.Fatal(err)
+			}
+			if preview.Report != "controlled-check-preview" || preview.Scope != test.scope || (preview.ProjectDigest != "") != (test.scope == capabilitypack.ControlledCheckProject) {
+				t.Fatalf("preview = %s", document)
+			}
+			human, stderr, status := runIssue985(t, opts, test.args...)
+			var want bytes.Buffer
+			if err := renderControlledCheckPreview(&want, preview, true); err != nil {
+				t.Fatal(err)
+			}
+			if status != 0 || stderr != "" || human != want.String() {
+				t.Fatalf("human dry run: status=%d stderr=%q\n%s\nwant:\n%s", status, stderr, human, want.String())
+			}
+		})
+	}
+	for _, args := range [][]string{
+		{"check", "issue985", "--surface", "claude", "--result", "positive"},
+		{"check", "issue985", "--surface", "agents", "--project", "--result", "negative"},
+	} {
+		assertFailureReport(t, failureTrigger{options: func(*testing.T) Options { return opts }, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "check")
+	}
+	if _, err := os.Stat(filepath.Join(fixture.home, ".packy", "controlled-checks.json")); !os.IsNotExist(err) {
+		t.Fatalf("check --result --json recorded evidence: %v", err)
 	}
 }

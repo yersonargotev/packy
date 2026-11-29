@@ -71,6 +71,7 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"verify":           {options: catalog, args: []string{"verify"}, report: "project-verification", schema: "project-verification.schema.json", project: true},
 		"get skill":        {options: bareOptions, args: []string{"get", "skill", "issue976:guide", "--surface", "agents"}, report: "skill-access", schema: "skill-access.schema.json", code: failurecode.CatalogUnavailable},
 		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(scratch, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
+		"check":            {options: catalog, args: []string{"check", "nonexistent", "--surface", "agents", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"catalog add":      {options: bareOptions, args: []string{"catalog", "add", "not-a-repository"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments},
 		"catalog remove":   {options: bareOptions, args: []string{"catalog", "remove", "acme/packs"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},
 		"catalog list":     {options: brokenRegistration, args: []string{"catalog", "list"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},

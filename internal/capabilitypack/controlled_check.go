@@ -15,7 +15,10 @@ import (
 	"time"
 )
 
-const controlledCheckSchemaVersion = 1
+const (
+	controlledCheckSchemaVersion        = 1
+	controlledCheckPreviewSchemaVersion = 1
+)
 
 type ControlledCheckScope string
 
@@ -166,7 +169,7 @@ func (p ControlledCheckPreview) identity() ControlledCheckIdentity {
 }
 
 func controlledCheckPreview(identity ControlledCheckIdentity, instructions []string, current ControlledCheckStatus, request ControlledCheckRequest) ControlledCheckPreview {
-	return ControlledCheckPreview{SchemaVersion: controlledCheckSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity(nil), identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string(nil), instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
+	return ControlledCheckPreview{SchemaVersion: controlledCheckPreviewSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity(nil), identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string(nil), instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
 }
 
 func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
