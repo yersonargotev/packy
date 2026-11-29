@@ -20,6 +20,7 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/githubauth"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
@@ -160,7 +161,7 @@ and receive a new Preview. Packy never retries it automatically.
 		newPackUpdateCommand(opts, workstationResolver),
 		newPackDeactivateCommand(opts, workstationResolver),
 	)
-
+	classifyUsageErrors(root)
 	return root
 }
 
@@ -410,7 +411,7 @@ func newDoctorCommand(opts Options, workstationResolver *workstation.Resolver) *
 			} else if err := renderSetupHealthHuman(cmd.OutOrStdout(), report); err != nil {
 				return err
 			}
-			return setupHealthError(report)
+			return reportedWhen(jsonOutput, setupHealthError(report))
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
@@ -527,7 +528,7 @@ func resolveInvocationSources(ctx context.Context, opts Options, snapshot workst
 		return invocationSources{}, err
 	}
 	if err != nil {
-		return invocationSources{}, fmt.Errorf("official Catalog Snapshot is unavailable; run `packy init`: %w", err)
+		return invocationSources{}, failurecode.Wrap(failurecode.CatalogUnavailable, fmt.Errorf("official Catalog Snapshot is unavailable; run `packy init`: %w", err))
 	}
 	registrations, err := store.Registrations()
 	if err != nil {
@@ -540,7 +541,7 @@ func resolveInvocationSources(ctx context.Context, opts Options, snapshot workst
 		}
 		other, err := store.Selected(registration.Repository)
 		if err != nil {
-			return invocationSources{}, fmt.Errorf("catalog %s has no usable Catalog Snapshot; run `packy catalog refresh %s`: %w", registration.Repository, registration.Repository, err)
+			return invocationSources{}, failurecode.Wrap(failurecode.CatalogUnavailable, fmt.Errorf("catalog %s has no usable Catalog Snapshot; run `packy catalog refresh %s`: %w", registration.Repository, registration.Repository, err))
 		}
 		others = append(others, other)
 	}

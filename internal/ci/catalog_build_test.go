@@ -106,8 +106,8 @@ func testCatalogBuildExecutable(t *testing.T, executable, builderCommit string) 
 			flags      []string
 			mutate     func(string, string)
 		}{
-			{name: "builder override", code: "invalid_arguments", flags: []string{"--builder", "example/other@" + strings.Repeat("b", 40)}},
-			{name: "positional argument", code: "invalid_arguments", flags: []string{"unexpected"}},
+			{name: "builder override", code: "usage_error", flags: []string{"--builder", "example/other@" + strings.Repeat("b", 40)}},
+			{name: "positional argument", code: "usage_error", flags: []string{"unexpected"}},
 			{name: "missing source", code: "build_failed", flags: []string{"--source-commit="}},
 			{name: "invalid repository", code: "build_failed", flags: []string{"--source-repository=example/catalog/extra"}},
 			{name: "invalid pack", code: "validation_failed", mutate: func(candidate, out string) { writePublicationCatalogPack(t, candidate, "zulu", "invalid", "bad\n") }},
@@ -161,7 +161,11 @@ func testCatalogBuildExecutable(t *testing.T, executable, builderCommit string) 
 				args := []string{"catalog", "build", "--json", "--project", candidate, "--source-repository", "example/catalog", "--source-commit", sourceCommit, "--out-dir", out}
 				args = append(args, tc.flags...)
 				stdout, stderr, err := runCatalogCLI(t, environment, directory, executable, args...)
-				assertCatalogBuildFailure(t, stdout, stderr, err, tc.code)
+				if tc.code == "usage_error" {
+					assertCommandFailure(t, stdout, stderr, err, "catalog build", tc.code)
+				} else {
+					assertCatalogBuildFailure(t, stdout, stderr, err, tc.code)
+				}
 				humanArgs := append([]string{"catalog", "build"}, args[3:]...)
 				humanOut, humanErr, humanRunErr := runCatalogCLI(t, environment, directory, executable, humanArgs...)
 				if humanRunErr == nil || len(humanOut) != 0 || len(humanErr) == 0 {

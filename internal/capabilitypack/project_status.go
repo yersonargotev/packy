@@ -11,6 +11,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const ProjectStatusSchemaVersion = 5
@@ -226,6 +228,9 @@ var projectDigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 func LoadProjectInstallation(projectRoot string) (ProjectInstallation, error) {
 	manifestPath := filepath.Join(projectRoot, "packy.json")
 	manifestInfo, err := os.Lstat(manifestPath)
+	if errors.Is(err, fs.ErrNotExist) {
+		return ProjectInstallation{}, failurecode.Wrap(failurecode.NotInstalled, fmt.Errorf("inspect project manifest: %w", err))
+	}
 	if err != nil {
 		return ProjectInstallation{}, fmt.Errorf("inspect project manifest: %w", err)
 	}

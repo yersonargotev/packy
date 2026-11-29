@@ -205,11 +205,11 @@ func testCatalogValidationExecutable(t *testing.T, executable string) {
 			{"unexpected"},
 		} {
 			stdout, stderr, err := runCatalogCLI(t, environment, directory, executable, append([]string{"catalog", "validate", "--json"}, args...)...)
-			code := "validation_failed"
 			if args[0] == "unexpected" {
-				code = "invalid_arguments"
+				assertCommandFailure(t, stdout, stderr, err, "catalog validate", "usage_error")
+			} else {
+				assertCatalogResult(t, stdout, stderr, err, false, "validation_failed")
 			}
-			assertCatalogResult(t, stdout, stderr, err, false, code)
 		}
 	})
 	t.Run("exact origin bytes", func(t *testing.T) {
@@ -308,6 +308,26 @@ func assertCatalogResult(t *testing.T, stdout, stderr []byte, runErr error, vali
 	}
 	if runErr == nil || result.Result != "invalid" || result.Error == nil || result.Error.Code != code || result.Error.Message == "" {
 		t.Fatalf("expected invalid: %v %s %s", runErr, stdout, stderr)
+	}
+}
+
+// assertCommandFailure checks that stdout is exactly one command-failure
+// report for command with code and that stderr carries the diagnostic.
+func assertCommandFailure(t *testing.T, stdout, stderr []byte, runErr error, command, code string) {
+	t.Helper()
+	validateCatalogCLISchema(t, "command-failure", stdout)
+	var result struct {
+		Report  string `json:"report"`
+		Command string `json:"command"`
+		Error   struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(stdout, &result); err != nil {
+		t.Fatalf("JSON: %v; run=%v stdout=%s stderr=%s", err, runErr, stdout, stderr)
+	}
+	if runErr == nil || len(stderr) == 0 || result.Report != "command-failure" || result.Command != command || result.Error.Code != code {
+		t.Fatalf("expected %s command-failure for %s: %v stdout=%s stderr=%s", code, command, runErr, stdout, stderr)
 	}
 }
 
@@ -444,16 +464,17 @@ func testCatalogArgumentOutput(t *testing.T, executable, command string) {
 	} {
 		t.Run("JSON "+strings.Join(args, " "), func(t *testing.T) {
 			stdout, stderr, err := runCatalogCLI(t, environment, directory, executable, append([]string{"catalog", command}, args...)...)
-			if command == "build" {
-				assertCatalogBuildFailure(t, stdout, stderr, err, "invalid_arguments")
-			} else {
-				assertCatalogResult(t, stdout, stderr, err, false, "invalid_arguments")
-			}
+			assertCommandFailure(t, stdout, stderr, err, "catalog "+command, "usage_error")
 		})
 	}
+	t.Run("JSON flag value --json", func(t *testing.T) {
+		// The command line names --json, so the failure is reported as JSON even
+		// though pflag reads it as the value of --project.
+		stdout, stderr, err := runCatalogCLI(t, environment, directory, executable, "catalog", command, "--project", "--json")
+		assertCommandFailure(t, stdout, stderr, err, "catalog "+command, "validation_failed")
+	})
 	for _, args := range [][]string{
 		{"--project"},
-		{"--project", "--json"},
 		{"--", "--json"},
 		{"---invalid", "--json=false"},
 		{"--json", "--unknown", "--json=false"},

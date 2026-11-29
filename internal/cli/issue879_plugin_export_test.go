@@ -15,6 +15,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -125,7 +126,13 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 			if err == nil {
 				t.Fatalf("invalid selection succeeded: %v %s", args, out)
 			}
-			assertReport(t, out)
+			if args[0] == "--wat" {
+				if code := assertCommandFailure(t, string(out), "catalog candidate export"); code != failurecode.UsageError {
+					t.Fatalf("unknown flag code = %q\n%s", code, out)
+				}
+			} else {
+				assertReport(t, out)
+			}
 			if _, err := os.Lstat(output); !os.IsNotExist(err) {
 				t.Fatal("failed export published output")
 			}

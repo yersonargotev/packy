@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
@@ -209,7 +210,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 							return encodeErr
 						}
 					}
-					return err
+					return reportedWhen(jsonOutput, err)
 				}
 				registrations = registrations[index : index+1]
 			}
@@ -239,7 +240,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				}
 			}
 			if failed > 0 {
-				return fmt.Errorf("%d of %d catalogs failed to refresh and keep their previous Catalog Snapshot", failed, len(registrations))
+				return reportedWhen(jsonOutput, fmt.Errorf("%d of %d catalogs failed to refresh and keep their previous Catalog Snapshot", failed, len(registrations)))
 			}
 			return nil
 		},
@@ -284,7 +285,7 @@ func newCatalogRestoreCommand(opts Options, resolver *workstation.Resolver) *cob
 func registeredIndex(registrations []catalogstore.Registration, repository catalogstore.Repository) (int, error) {
 	index := slices.IndexFunc(registrations, func(registration catalogstore.Registration) bool { return registration.Repository == repository })
 	if index < 0 {
-		return -1, fmt.Errorf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)
+		return -1, failurecode.Error{Code: failurecode.CatalogRegistrationFailed, Message: fmt.Sprintf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)}
 	}
 	return index, nil
 }
@@ -308,11 +309,7 @@ func accessControlledCatalogs(opts Options, resolver *workstation.Resolver) (map
 }
 
 func currentProjectLockFromCatalog(station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
-	cwd, err := station.CurrentDirectory()
-	if err != nil {
-		return nil, fmt.Errorf("resolve current directory: %w", err)
-	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+	projectRoot, err := currentProjectRoot(station)
 	if errors.As(err, new(capabilitypack.ProjectNotFoundError)) {
 		return nil, nil
 	}

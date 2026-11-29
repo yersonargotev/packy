@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bufio"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,9 +9,10 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
-var errInteractiveRequired = errors.New("Apply requires an interactive terminal or --yes")
+var errInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "Apply requires an interactive terminal or --yes"}
 
 // approver answers the consent prompts of one lifecycle command. An explicit
 // --yes approves every prompt without reading input; otherwise an interactive

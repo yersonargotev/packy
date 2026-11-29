@@ -19,6 +19,7 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/reportredaction"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
@@ -51,11 +52,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err != nil {
 				return err
 			}
-			cwd, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
-			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := currentProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -153,7 +150,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 		}
 	}
 	if len(surfaces) == 0 {
-		return nil, fmt.Errorf("capability pack %q is not declared by this project installation", packID)
+		return nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not declared by this project installation", packID)}
 	}
 	if selected != "" {
 		surfaces = []capabilitypack.Surface{selected}
@@ -180,7 +177,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 			return nil, err
 		}
 		if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-			return nil, errors.New("personal project deactivation is blocked")
+			return nil, failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}
 		}
 		deactivations = append(deactivations, preview)
 	}
@@ -271,16 +268,12 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			cwd, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
-			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := currentProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
 			if surface == "" {
-				return errors.New("--surface is required when installing a pack")
+				return usageErrorf("--surface is required when installing a pack")
 			}
 			composition, err := resolvePackComposition(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -493,26 +486,22 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), jsonOutput, project, "deactivate")
 	}, RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 		defer func() {
-			if project && runErr != nil {
-				runErr = projectLifecycleFailure(cmd, jsonOutput, "deactivate", "command", runErr)
+			if runErr != nil {
+				runErr = lifecycleCommandFailure(cmd, jsonOutput, project, "deactivate", runErr)
 			}
 		}()
 		if project {
 			if force {
-				return errors.New("--force is accepted only for global deactivation")
+				return usageErrorf("--force is accepted only for global deactivation")
 			}
 			if len(resourceValues) > 0 {
-				return errors.New("--resource is not accepted with --project; personal project deactivation consumes exact receipts")
+				return usageErrorf("--resource is not accepted with --project; personal project deactivation consumes exact receipts")
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
 				return err
 			}
-			cwd, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
-			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := currentProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -531,7 +520,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 				return err
 			}
 			if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-				return errors.New("personal project deactivation is blocked")
+				return failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}
 			}
 			if dryRun || preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 				return nil
@@ -542,7 +531,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		for _, value := range resourceValues {
 			resource, err := capabilitypack.ParseResourceIdentity(value)
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return classify(err, failurecode.InvalidArguments)
 			}
 			resources = append(resources, resource)
 		}
@@ -552,7 +541,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		}
 		plan, err := facade.PreviewDeactivate(cmd.Context(), capabilitypack.DeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Resources: resources, Force: force})
 		if err != nil {
-			return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+			return err
 		}
 		if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput); err != nil {
 			return err
@@ -640,12 +629,12 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 		},
 		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			defer func() {
-				if project && runErr != nil {
-					runErr = projectLifecycleFailure(cmd, jsonOutput, "update", "command", runErr)
+				if runErr != nil {
+					runErr = lifecycleCommandFailure(cmd, jsonOutput, project, "update", runErr)
 				}
 			}()
 			if !project && (len(resourceValues) > 0 || allResources) {
-				return errors.New("--resource and --all-resources require --project; they change a project surface's resource selection")
+				return usageErrorf("--resource and --all-resources require --project; they change a project surface's resource selection")
 			}
 			if project {
 				selection, err := projectUpdateSelection(resourceValues, allResources)
@@ -653,15 +642,15 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 					return err
 				}
 				if surface == "" {
-					return errors.New("--surface is required for project update")
+					return usageErrorf("--surface is required for project update")
 				}
 				if len(aliasValues) > 0 {
-					return errors.New("--alias is not accepted for project update")
+					return usageErrorf("--alias is not accepted for project update")
 				}
 				return runProjectPackUpdate(cmd, opts, workstationResolver, args[0], capabilitypack.Surface(surface), selection, force, dryRun, jsonOutput)
 			}
 			if surface == "" {
-				return errors.New("--surface is required for global update")
+				return usageErrorf("--surface is required for global update")
 			}
 			aliases, err := parseSurfaceAliases(aliasValues)
 			if err != nil {
@@ -673,7 +662,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 			}
 			plan, err := facade.PreviewUpdate(cmd.Context(), capabilitypack.UpdateRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Force: force})
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return err
 			}
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput); err != nil {
 				return err
@@ -701,7 +690,7 @@ func parseResourceSelection(values []string, client string) (capabilitypack.Reso
 	for _, value := range values {
 		resource, err := capabilitypack.ParseResourceIdentity(value)
 		if err != nil {
-			return capabilitypack.ResourceSelection{}, err
+			return capabilitypack.ResourceSelection{}, classify(err, failurecode.InvalidArguments)
 		}
 		selection.Roots = append(selection.Roots, resource)
 	}
@@ -712,7 +701,7 @@ func parseResourceSelection(values []string, client string) (capabilitypack.Reso
 // update; nil keeps the installed selection.
 func projectUpdateSelection(resourceValues []string, allResources bool) (*capabilitypack.ResourceSelection, error) {
 	if allResources && len(resourceValues) > 0 {
-		return nil, errors.New("--resource and --all-resources are mutually exclusive")
+		return nil, usageErrorf("--resource and --all-resources are mutually exclusive")
 	}
 	if !allResources && len(resourceValues) == 0 {
 		return nil, nil
@@ -729,11 +718,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if err != nil {
 		return err
 	}
-	cwd, err := snapshot.CurrentDirectory()
-	if err != nil {
-		return fmt.Errorf("resolve current directory: %w", err)
-	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+	projectRoot, err := currentProjectRoot(snapshot)
 	if err != nil {
 		return err
 	}
@@ -870,23 +855,19 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 		},
 		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			defer func() {
-				if project && runErr != nil {
-					runErr = projectLifecycleFailure(cmd, jsonOutput, "activate", "command", runErr)
+				if runErr != nil {
+					runErr = lifecycleCommandFailure(cmd, jsonOutput, project, "activate", runErr)
 				}
 			}()
 			if project {
 				if len(aliasValues) > 0 || len(resourceValues) > 0 || client != "" {
-					return errors.New("--alias, --resource, and --client are not accepted with --project; project activation consumes the exact installed lock")
+					return usageErrorf("--alias, --resource, and --client are not accepted with --project; project activation consumes the exact installed lock")
 				}
 				snapshot, err := workstationResolver.Resolve(workstation.Options{})
 				if err != nil {
 					return err
 				}
-				cwd, err := snapshot.CurrentDirectory()
-				if err != nil {
-					return fmt.Errorf("resolve current directory: %w", err)
-				}
-				projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+				projectRoot, err := currentProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -938,7 +919,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			}
 			selection, err := parseResourceSelection(resourceValues, client)
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return err
 			}
 			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -946,7 +927,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			}
 			plan, err := facade.Preview(cmd.Context(), capabilitypack.ActivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Selection: selection})
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return err
 			}
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput); err != nil {
 				return err
@@ -1024,6 +1005,14 @@ func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation
 	), nil
 }
 
+func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
+	cwd, err := snapshot.CurrentDirectory()
+	if err != nil {
+		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
+	}
+	return capabilitypack.DiscoverProjectRoot(cwd)
+}
+
 func registeredCatalogRepositories(snapshot workstation.Snapshot) ([]string, error) {
 	registrations, err := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), nil).Registrations()
 	if err != nil {
@@ -1089,7 +1078,17 @@ func renderProjectActivationPreview(cmd *cobra.Command, preview capabilitypack.J
 	return nil
 }
 
+func lifecycleCommandFailure(cmd *cobra.Command, jsonOutput, project bool, operation string, err error) error {
+	if project {
+		return projectLifecycleFailure(cmd, jsonOutput, operation, "command", err)
+	}
+	return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+}
+
 func lifecycleFailure(cmd *cobra.Command, jsonOutput bool, stage string, err error, plan *capabilitypack.ReconciliationPlan) error {
+	if isReported(err) {
+		return err
+	}
 	err = capabilitypack.ReportSafeError(err, plan)
 	if jsonOutput {
 		var approval *bool
@@ -1110,10 +1109,13 @@ func lifecycleFailure(cmd *cobra.Command, jsonOutput bool, stage string, err err
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
 		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONFailureFor(stage, err, plan, dryRun, approval, actions))
 	}
-	return err
+	return reportedWhen(jsonOutput, err)
 }
 
 func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, stage string, err error) error {
+	if isReported(err) {
+		return err
+	}
 	public := []string{capabilitypack.CatalogAdoptionGuide}
 	var unregistered capabilitypack.UnregisteredCatalogError
 	if errors.As(err, &unregistered) {
@@ -1123,14 +1125,14 @@ func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, sta
 	if jsonOutput {
 		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONProjectFailureFor(operation, stage, err))
 	}
-	return err
+	return reportedWhen(jsonOutput, err)
 }
 
 func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, jsonOutput, project bool, operation string) error {
-	err := validate(cmd, args)
+	err := classify(validate(cmd, args), failurecode.UsageError)
 	if yes, _ := cmd.Flags().GetBool("yes"); err == nil && yes {
 		if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun {
-			err = errors.New("--yes is not accepted with --dry-run; a dry run applies nothing")
+			err = usageErrorf("--yes is not accepted with --dry-run; a dry run applies nothing")
 		}
 	}
 	if err == nil {
@@ -1138,10 +1140,10 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 			err = capabilitypack.ValidateSurface(capabilitypack.Surface(flag.Value.String()))
 		}
 	}
-	if err == nil || !project {
+	if err == nil || failurecode.Of(err) == failurecode.UsageError || !project && (operation == "status" || operation == "check") {
 		return err
 	}
-	return projectLifecycleFailure(cmd, jsonOutput, operation, "command", err)
+	return lifecycleCommandFailure(cmd, jsonOutput, project, operation, err)
 }
 
 // projectAliasValues returns the --alias values a failure report redacts.
@@ -1167,12 +1169,12 @@ func parseSurfaceAliases(values []string) ([]capabilitypack.SurfaceAlias, error)
 	aliases := make([]capabilitypack.SurfaceAlias, 0, len(values))
 	for _, value := range values {
 		if strings.Count(value, "=") != 1 {
-			return nil, fmt.Errorf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)
+			return nil, failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)}
 		}
 		identity, name, _ := strings.Cut(value, "=")
 		kind, id, ok := strings.Cut(identity, ":")
 		if !ok || kind == "" || id == "" || name == "" {
-			return nil, fmt.Errorf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)
+			return nil, failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("invalid --alias %q: expected <kind>:<logical-id>=<host-name>", value)}
 		}
 		aliases = append(aliases, capabilitypack.SurfaceAlias{Kind: kind, ID: id, Name: name})
 	}
@@ -1513,14 +1515,14 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(resourceValues) > 0 && project {
-				return errors.New("--resource is not supported with --project; the installed project closure is checked exactly")
+				return usageErrorf("--resource is not supported with --project; the installed project closure is checked exactly")
 			}
 			selection, err := parseResourceSelection(resourceValues, client)
 			if err != nil {
 				return err
 			}
 			if !dryRun && result != "positive" && result != "negative" {
-				return errors.New("--result must be positive or negative when recording a controlled runtime check")
+				return usageErrorf("--result must be positive or negative when recording a controlled runtime check")
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
@@ -1529,11 +1531,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			projectRoot := ""
 			adapter := capabilitypack.SurfaceAdapter(nil)
 			if project {
-				cwd, cwdErr := snapshot.CurrentDirectory()
-				if cwdErr != nil {
-					return fmt.Errorf("resolve current directory: %w", cwdErr)
-				}
-				projectRoot, err = capabilitypack.DiscoverProjectRoot(cwd)
+				projectRoot, err = currentProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1630,23 +1628,19 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 			}
 			if project {
 				if resource != "" {
-					return errors.New("--resource is not yet supported with --project")
+					return usageErrorf("--resource is not yet supported with --project")
 				}
 				if require != "" && require != "installed" && require != "usable" {
-					return errors.New("--require with --project accepts installed or usable")
+					return usageErrorf("--require with --project accepts installed or usable")
 				}
 				if require == "usable" && (packID == "" || surface == "") {
-					return errors.New("--require usable with --project requires one pack and --surface")
+					return usageErrorf("--require usable with --project requires one pack and --surface")
 				}
 				snapshot, err := workstationResolver.Resolve(workstation.Options{})
 				if err != nil {
 					return err
 				}
-				cwd, err := snapshot.CurrentDirectory()
-				if err != nil {
-					return fmt.Errorf("resolve current directory: %w", err)
-				}
-				projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+				projectRoot, err := currentProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1702,10 +1696,10 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 				return nil
 			}
 			if require != "" && (require != "usable" || packID == "" || surface == "") {
-				return fmt.Errorf("--require usable is valid only for status of one pack and surface")
+				return usageErrorf("--require usable is valid only for status of one pack and surface")
 			}
 			if resource != "" && (packID == "" || surface == "") {
-				return fmt.Errorf("--resource is valid only for status of one pack and surface")
+				return usageErrorf("--resource is valid only for status of one pack and surface")
 			}
 			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -1729,9 +1723,9 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 			}
 			if report.Requirement != nil && !report.Requirement.Satisfied {
 				if report.Requirement.Resource.Kind != "" {
-					return fmt.Errorf("resource %q in pack %q on %s is not freshly observed usable", report.Requirement.Resource, packID, surface)
+					return reportedWhen(jsonOutput, fmt.Errorf("resource %q in pack %q on %s is not freshly observed usable", report.Requirement.Resource, packID, surface))
 				}
-				return fmt.Errorf("pack %q on %s is not freshly observed usable", packID, surface)
+				return reportedWhen(jsonOutput, fmt.Errorf("pack %q on %s is not freshly observed usable", packID, surface))
 			}
 			return nil
 		},
@@ -1754,7 +1748,7 @@ func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := getwd()
 			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
+				return failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
 			}
 			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
 			if err != nil {
@@ -1772,7 +1766,7 @@ func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
 				return err
 			}
 			if report.Result == capabilitypack.ProjectVerificationFailed {
-				return errors.New("project Pack verification failed")
+				return reportedWhen(jsonOutput, errors.New("project Pack verification failed"))
 			}
 			return nil
 		},

@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/catalogcandidate"
 	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/filelock"
 )
 
@@ -80,8 +81,8 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 			root.SetIn(cmd.InOrStdin())
 			root.SetOut(cmd.OutOrStdout())
 			root.SetErr(cmd.ErrOrStderr())
-			root.SetArgs(args)
-			return root.ExecuteContext(cmd.Context())
+			classifyUsageErrors(root)
+			return execute(cmd.Context(), root, args, commandPath("", cmd))
 		},
 	}
 	command.Flags().StringVar(&assetsRoot, "snapshot", "", "absolute directory containing catalog-snapshot.tar.gz and SHA256SUMS")
@@ -92,31 +93,32 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 }
 
 type candidateTransitionReport struct {
-	SchemaVersion         int                     `json:"schema_version"`
-	Report                string                  `json:"report"`
-	Result                string                  `json:"result"`
-	Provenance            string                  `json:"provenance"`
-	SnapshotID            string                  `json:"snapshot_id,omitempty"`
-	ArchiveSHA256         string                  `json:"archive_sha256,omitempty"`
-	PreviousArchiveSHA256 string                  `json:"previous_archive_sha256,omitempty"`
-	Error                 *catalogValidationError `json:"error,omitempty"`
+	SchemaVersion         int                `json:"schema_version"`
+	Report                string             `json:"report"`
+	Result                string             `json:"result"`
+	Provenance            string             `json:"provenance"`
+	SnapshotID            string             `json:"snapshot_id,omitempty"`
+	ArchiveSHA256         string             `json:"archive_sha256,omitempty"`
+	PreviousArchiveSHA256 string             `json:"previous_archive_sha256,omitempty"`
+	Error                 *failurecode.Error `json:"error,omitempty"`
 }
 
 func executeCandidateTransition(parent *cobra.Command, assetsRoot, workspaceRoot string, args []string) error {
 	var expected string
 	var jsonOutput bool
-	failure := func(cmd *cobra.Command, code string, err error) error {
+	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			report := candidateTransitionReport{SchemaVersion: 1, Report: "catalog-candidate-transition", Result: "failed", Provenance: "local-candidate", Error: &catalogValidationError{Code: code, Message: err.Error()}}
+			report := candidateTransitionReport{SchemaVersion: 1, Report: "catalog-candidate-transition", Result: "failed", Provenance: "local-candidate", Error: failureObject(err)}
 			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
-	command := &cobra.Command{Use: "transition", SilenceUsage: true, SilenceErrors: true, RunE: func(cmd *cobra.Command, _ []string) error {
+	command := &cobra.Command{Use: "transition", Args: cobra.NoArgs, SilenceUsage: true, SilenceErrors: true, RunE: func(cmd *cobra.Command, _ []string) error {
 		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "Local authoring candidate transition: source/builder labels are unauthenticated; not an official Catalog Publication"); err != nil {
-			return failure(cmd, "transition_failed", err)
+			return failure(cmd, failurecode.TransitionFailed, err)
 		}
 		_, err := catalogcandidate.Transition(cmd.Context(), assetsRoot, workspaceRoot, expected, func(workspace catalogcandidate.Workspace) error {
 			report := candidateTransitionReport{SchemaVersion: 1, Report: "catalog-candidate-transition", Result: "transitioned", Provenance: "local-candidate", SnapshotID: workspace.Snapshot.ID, ArchiveSHA256: workspace.ArchiveSHA256, PreviousArchiveSHA256: expected}
@@ -127,18 +129,17 @@ func executeCandidateTransition(parent *cobra.Command, assetsRoot, workspaceRoot
 			return err
 		})
 		if err != nil {
-			return failure(cmd, "transition_failed", err)
+			return failure(cmd, failurecode.TransitionFailed, err)
 		}
 		return nil
 	}}
 	command.Flags().StringVar(&expected, "expect-archive-sha256", "", "observed current candidate archive digest")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
-	configureCatalogArguments(command, &jsonOutput, failure)
 	command.SetIn(parent.InOrStdin())
 	command.SetOut(parent.OutOrStdout())
 	command.SetErr(parent.ErrOrStderr())
-	command.SetArgs(args)
-	return command.ExecuteContext(parent.Context())
+	classifyUsageErrors(command)
+	return execute(parent.Context(), command, args, commandPath("", parent)+" transition")
 }
 
 type candidateRunner struct{}

@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 var (
@@ -37,6 +39,8 @@ func (e PlanNotActionableError) Error() string {
 	return fmt.Sprintf("%s: %s", ErrPlanNotActionable, e.Disposition)
 }
 func (e PlanNotActionableError) Unwrap() error { return ErrPlanNotActionable }
+
+func (PlanNotActionableError) FailureCode() failurecode.Code { return failurecode.PlanBlocked }
 
 type ConsentKind string
 type Operation string
@@ -75,6 +79,8 @@ type StalePlanError struct{ Precondition string }
 
 func (e StalePlanError) Error() string { return fmt.Sprintf("%s: %s", ErrStalePlan, e.Precondition) }
 func (e StalePlanError) Unwrap() error { return ErrStalePlan }
+
+func (StalePlanError) FailureCode() failurecode.Code { return failurecode.PlanStale }
 
 type ActivationRequest struct {
 	PackID    string
@@ -605,7 +611,7 @@ func (f Facade) previewUpdate(ctx context.Context, request UpdateRequest) (Recon
 	}
 	intent, ok := intentForPack(state, request.PackID, request.Surface)
 	if !ok || !intent.Active {
-		return ReconciliationPlan{}, fmt.Errorf("capability pack %q is not active on %s", request.PackID, request.Surface)
+		return ReconciliationPlan{}, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not active on %s", request.PackID, request.Surface)}
 	}
 	current, err := f.catalog.catalogMetadata(request.PackID)
 	if err != nil {
@@ -1691,7 +1697,7 @@ func (f Facade) activationInputsForOperation(ctx context.Context, request Activa
 	}
 	pack, current := f.catalog.catalogMetadataIfPresent(request.PackID)
 	if !current {
-		return Pack{}, nil, ActivationState{}, fmt.Errorf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)
+		return Pack{}, nil, ActivationState{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)}
 	}
 	if hasIntent && intent.Active && f.catalog.bound() && intent.CatalogRef == (CatalogRef{}) {
 		return Pack{}, nil, ActivationState{}, unboundReceiptError(request.PackID)

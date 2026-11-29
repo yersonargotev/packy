@@ -650,7 +650,7 @@ func validateProjectStructuredOutput(t *testing.T, root, schemaName, instance st
 	switch {
 	case schemaName == "project-preview.schema.json" && versioned.SchemaVersion >= 4:
 		generation = fmt.Sprintf("v%d", versioned.SchemaVersion)
-	case schemaName == "project-lock.schema.json" && versioned.SchemaVersion == 2:
+	case (schemaName == "project-lock.schema.json" || schemaName == "project-failure.schema.json") && versioned.SchemaVersion == 2:
 		generation = "v2"
 	}
 	schema, err := compiler.Compile("https://yersonargotev.github.io/packy/schemas/project/" + generation + "/" + schemaName)

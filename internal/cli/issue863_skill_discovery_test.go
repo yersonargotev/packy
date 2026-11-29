@@ -12,6 +12,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -272,11 +273,25 @@ func checkIssue863Failures(t *testing.T, binary string) {
 			if test.name == "unreviewed" && report.Skills[0].OnDemand != nil {
 				t.Fatalf("unreviewed contract: %s", out)
 			}
-			for _, args := range [][]string{{"show", "reviewed", "--surface", "opencode", "--json"}, {"show", "reviewed", "--surface", "unknown", "--json"}, {"show", "reviewed", "--surface=", "--json"}, {"show", "absent", "--surface", "agents", "--json"}, {"show", "--surface", "agents", "--json"}, {"show", "reviewed", "--surface", "agents", "--unsupported", "--json"}} {
+			for _, request := range []struct {
+				args []string
+				code failurecode.Code
+			}{
+				{[]string{"show", "reviewed", "--surface", "opencode", "--json"}, failurecode.UnsupportedSurface},
+				{[]string{"show", "reviewed", "--surface", "unknown", "--json"}, failurecode.UnsupportedSurface},
+				{[]string{"show", "reviewed", "--surface=", "--json"}, failurecode.UnsupportedSurface},
+				{[]string{"show", "absent", "--surface", "agents", "--json"}, failurecode.UnknownPack},
+				{[]string{"show", "--surface", "agents", "--json"}, failurecode.UsageError},
+				{[]string{"show", "reviewed", "--surface", "agents", "--unsupported", "--json"}, failurecode.UsageError},
+			} {
+				args := request.args
 				command := append([]string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--"}, args...)
 				stdout, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), env, command...)
-				if err == nil || len(stdout) != 0 || stderr == "" {
+				if err == nil || stderr == "" {
 					t.Fatalf("invalid request %v: %v %s %s", args, err, stdout, stderr)
+				}
+				if code := assertCommandFailure(t, string(stdout), "catalog candidate show"); code != request.code {
+					t.Fatalf("invalid request %v: code = %q, want %q", args, code, request.code)
 				}
 				if len(args) > 3 && (args[3] == "opencode" || args[3] == "unknown") && !strings.Contains(stderr, "--surface agents") {
 					t.Fatalf("host remediation: %s", stderr)
@@ -286,8 +301,11 @@ func checkIssue863Failures(t *testing.T, binary string) {
 	}
 	for _, args := range [][]string{{"list", "--json"}, {"show", "reviewed", "--surface", "agents", "--json"}} {
 		out, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), args...)
-		if err == nil || len(out) != 0 || !strings.Contains(stderr, "packy init") {
+		if err == nil || !strings.Contains(stderr, "packy init") {
 			t.Fatalf("missing catalog: %v %s %s", err, out, stderr)
+		}
+		if code := assertCommandFailure(t, string(out), args[0]); code != failurecode.CatalogUnavailable {
+			t.Fatalf("missing catalog code = %q", code)
 		}
 	}
 }

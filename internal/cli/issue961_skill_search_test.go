@@ -14,6 +14,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -220,21 +221,25 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 		}
 	})
 
-	t.Run("argument and catalog errors print no document", func(t *testing.T) {
+	t.Run("argument and catalog errors print one command failure", func(t *testing.T) {
 		for _, test := range []struct {
 			args []string
 			want []string
+			code failurecode.Code
 		}{
-			{[]string{"--surface", "agents", "--json"}, []string{"query term"}},
-			{[]string{" ", "\t", "--surface", "agents", "--json"}, []string{"query term"}},
-			{[]string{"guide", "--json"}, []string{"--surface agents", "--surface claude"}},
-			{[]string{"guide", "--surface=", "--json"}, []string{"--surface agents", "--surface claude"}},
-			{[]string{"guide", "--surface", "opencode", "--json"}, []string{"--surface agents", "--surface claude"}},
-			{[]string{"guide", "--surface", "agents", "--unsupported", "--json"}, []string{"unsupported"}},
+			{[]string{"--surface", "agents", "--json"}, []string{"query term"}, failurecode.InvalidArguments},
+			{[]string{" ", "\t", "--surface", "agents", "--json"}, []string{"query term"}, failurecode.InvalidArguments},
+			{[]string{"guide", "--json"}, []string{"--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
+			{[]string{"guide", "--surface=", "--json"}, []string{"--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
+			{[]string{"guide", "--surface", "opencode", "--json"}, []string{"--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
+			{[]string{"guide", "--surface", "agents", "--unsupported", "--json"}, []string{"unsupported"}, failurecode.UsageError},
 		} {
 			out, stderr, err := runSkillAccessCLI(t, binary, outside, environment, append([]string{"search"}, test.args...)...)
-			if err == nil || len(out) != 0 {
+			if err == nil {
 				t.Fatalf("search %v: %v %s", test.args, err, out)
+			}
+			if code := assertCommandFailure(t, string(out), "search"); code != test.code {
+				t.Fatalf("search %v: code = %q, want %q", test.args, code, test.code)
 			}
 			for _, want := range test.want {
 				if !strings.Contains(stderr, want) {
@@ -243,8 +248,11 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			}
 		}
 		out, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), "search", "guide", "--surface", "agents", "--json")
-		if err == nil || len(out) != 0 || !strings.Contains(stderr, "packy init") {
+		if err == nil || !strings.Contains(stderr, "packy init") {
 			t.Fatalf("missing catalog: %v %s %s", err, out, stderr)
+		}
+		if code := assertCommandFailure(t, string(out), "search"); code != failurecode.CatalogUnavailable {
+			t.Fatalf("missing catalog code = %q", code)
 		}
 	})
 

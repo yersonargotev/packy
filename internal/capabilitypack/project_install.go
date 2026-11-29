@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/Masterminds/semver/v3"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const (
@@ -174,6 +175,10 @@ type ProjectInstallNotActionableError struct{ Disposition ProjectInstallDisposit
 
 func (e ProjectInstallNotActionableError) Error() string {
 	return fmt.Sprintf("project install preview is not actionable: %s", e.Disposition)
+}
+
+func (ProjectInstallNotActionableError) FailureCode() failurecode.Code {
+	return failurecode.PlanBlocked
 }
 
 type ProjectInstallFreshness struct {
@@ -1626,15 +1631,15 @@ func sealProjectInstallPreview(report JSONProjectInstallPreview, surfaceObservat
 
 func DiscoverProjectRoot(currentDirectory string) (string, error) {
 	if currentDirectory == "" {
-		return "", errors.New("current directory is unavailable")
+		return "", failurecode.Error{Code: failurecode.ProjectUnavailable, Message: "current directory is unavailable"}
 	}
 	absolute, err := filepath.Abs(currentDirectory)
 	if err != nil {
-		return "", fmt.Errorf("resolve current directory: %w", err)
+		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
 	}
 	canonical, err := filepath.EvalSymlinks(absolute)
 	if err != nil {
-		return "", fmt.Errorf("resolve current directory: %w", err)
+		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
 	}
 	for candidate := filepath.Clean(canonical); ; candidate = filepath.Dir(candidate) {
 		marker := filepath.Join(candidate, ".git")
@@ -1642,14 +1647,14 @@ func DiscoverProjectRoot(currentDirectory string) (string, error) {
 		if statErr == nil {
 			valid, markerErr := validGitWorktreeMarker(candidate, marker, info)
 			if markerErr != nil {
-				return "", markerErr
+				return "", failurecode.Wrap(failurecode.ProjectUnavailable, markerErr)
 			}
 			if valid {
 				return candidate, nil
 			}
 		}
 		if statErr != nil && !os.IsNotExist(statErr) {
-			return "", fmt.Errorf("inspect Git worktree marker: %w", statErr)
+			return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("inspect Git worktree marker: %w", statErr))
 		}
 		parent := filepath.Dir(candidate)
 		if parent == candidate {
@@ -1669,6 +1674,8 @@ type ProjectNotFoundError struct {
 func (e ProjectNotFoundError) Error() string {
 	return fmt.Sprintf("current directory %q is outside a Git worktree", e.CurrentDirectory)
 }
+
+func (ProjectNotFoundError) FailureCode() failurecode.Code { return failurecode.ProjectUnavailable }
 
 func validGitWorktreeMarker(root, marker string, info os.FileInfo) (bool, error) {
 	if info.IsDir() {

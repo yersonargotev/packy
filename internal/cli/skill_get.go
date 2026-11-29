@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/skillaccess"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -18,25 +19,21 @@ type skillAccessReport struct {
 	Report        string `json:"report"`
 	Outcome       string `json:"result"`
 	*skillaccess.Result
-	Error *skillaccess.Error `json:"error,omitempty"`
+	Error *failurecode.Error `json:"error,omitempty"`
 }
 
 func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
 	get := &cobra.Command{Use: "get", Short: "Obtain reviewed resources without installation"}
 	var surface, snapshotID string
 	var jsonOutput bool
-	failure := func(cmd *cobra.Command, code string, err error) error {
-		problem := &skillaccess.Error{Code: code, Message: err.Error()}
-		var domainError *skillaccess.Error
-		if errors.As(err, &domainError) {
-			problem = domainError
-		}
+	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(skillAccessReport{SchemaVersion: 1, Report: "skill-access", Outcome: "failed", Error: problem}); writeErr != nil {
+			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(skillAccessReport{SchemaVersion: 1, Report: "skill-access", Outcome: "failed", Error: failureObject(err)}); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
 	skill := &cobra.Command{
 		Use: "skill <pack>:<skill>", Short: "Prepare one reviewed skill from the local Catalog Snapshot",
@@ -45,11 +42,11 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			host := capabilitypack.Surface(surface)
 			if err := skillaccess.ValidateRequest(args[0], host); err != nil {
-				return failure(cmd, "invalid_arguments", err)
+				return failure(cmd, failurecode.InvalidArguments, err)
 			}
 			station, err := resolver.Resolve(workstation.Options{})
 			if err != nil {
-				return failure(cmd, "catalog_unavailable", err)
+				return failure(cmd, failurecode.CatalogUnavailable, err)
 			}
 			dataRoot := catalogstore.DefaultDataRoot(station.Home())
 			var root string
@@ -68,16 +65,16 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 			}
 			if err != nil {
 				if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {
-					return failure(cmd, "catalog_unavailable", err)
+					return failure(cmd, failurecode.CatalogUnavailable, err)
 				}
 				if snapshotID != "" {
-					return failure(cmd, "snapshot_unavailable", fmt.Errorf("required retained snapshot %s is unavailable, and a newer revision does not substitute for it: %w", snapshotID, err))
+					return failure(cmd, failurecode.SnapshotUnavailable, fmt.Errorf("required retained snapshot %s is unavailable, and a newer revision does not substitute for it: %w", snapshotID, err))
 				}
-				return failure(cmd, "catalog_unavailable", fmt.Errorf("local Catalog Snapshot unavailable; run `packy init` or `packy catalog refresh` to acquire it explicitly: %w", err))
+				return failure(cmd, failurecode.CatalogUnavailable, fmt.Errorf("local Catalog Snapshot unavailable; run `packy init` or `packy catalog refresh` to acquire it explicitly: %w", err))
 			}
 			result, err := skillaccess.Prepare(cmd.Context(), root, identity, dataRoot, args[0], host)
 			if err != nil {
-				return failure(cmd, "preparation_failed", err)
+				return failure(cmd, failurecode.PreparationFailed, err)
 			}
 			if jsonOutput {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(skillAccessReport{SchemaVersion: 1, Report: "skill-access", Outcome: "prepared", Result: &result})
@@ -97,7 +94,6 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 	skill.Flags().StringVar(&surface, "surface", "", "explicit projection convention: agents or claude")
 	skill.Flags().StringVar(&snapshotID, "snapshot", "", "reuse this exact retained Catalog Snapshot instead of the selected revision")
 	skill.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned skill-access JSON")
-	configureCatalogArguments(skill, &jsonOutput, failure)
 	get.AddCommand(skill)
 	return get
 }

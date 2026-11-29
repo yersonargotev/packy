@@ -73,9 +73,32 @@
       "properties": {
         "code": {
           "enum": [
+            "usage_error",
             "invalid_arguments",
+            "invalid_identity",
+            "unsupported_surface",
+            "unknown_pack",
+            "ambiguous_pack",
+            "not_installed",
+            "unknown_skill",
+            "incompatible_resource",
+            "catalog_unavailable",
+            "snapshot_unavailable",
+            "catalog_registration_failed",
+            "project_unavailable",
+            "plan_blocked",
+            "plan_stale",
+            "preparation_failed",
+            "export_failed",
             "origin_setup_failed",
-            "validation_failed"
+            "validation_failed",
+            "build_failed",
+            "transition_failed",
+            "assets_invalid",
+            "transport_failed",
+            "publication_conflict",
+            "publication_failed",
+            "unclassified"
           ]
         },
         "message": {

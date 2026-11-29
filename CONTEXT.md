@@ -276,6 +276,13 @@ contract. It preserves readiness severity: unknown observations are
 informational, warnings do not fail automation, and confirmed failures return
 a non-zero status after the complete report is emitted.
 
+### Failure Report
+
+The single versioned structured document a command run with `--json` emits when
+it fails, carrying a stable error code and an actionable message. A command
+family with its own failure context keeps its own Failure Report; every other
+command uses the shared one.
+
 ### Pack projection conflict
 
 An attempted operation in which distinct Pack resources target the same path.

@@ -2,7 +2,10 @@
   "schema_version": 14,
   "report": "pack-lifecycle-failure",
   "stage": "blocked",
-  "error": "lifecycle plan is not actionable: blocked",
+  "error": {
+    "code": "plan_blocked",
+    "message": "lifecycle plan is not actionable: blocked"
+  },
   "plan": {
     "schema_version": 14,
     "report": "pack-lifecycle-preview",

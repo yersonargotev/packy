@@ -235,7 +235,7 @@ func TestLifecycleReportRedactsSealedExternalHostContent(t *testing.T) {
 		t.Fatalf("safe error = %q", safe)
 	}
 	failure := JSONFailureFor("apply", cause, &plan, false, nil, nil)
-	if strings.Contains(failure.Error, "secret") || strings.Contains(failure.Error, "value") || strings.Contains(failure.Error, "foreign-document") {
+	if strings.Contains(failure.Error.Message, "secret") || strings.Contains(failure.Error.Message, "value") || strings.Contains(failure.Error.Message, "foreign-document") {
 		t.Fatalf("failure = %#v", failure)
 	}
 }

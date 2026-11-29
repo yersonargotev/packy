@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const packCatalogAuthority = "The selected or retained immutable Catalog Snapshot is the Pack content and provenance authority."
@@ -299,7 +301,7 @@ func (f Facade) showDetailForLifecycle(ctx context.Context, id string) (CatalogD
 		}
 		return catalogDetail(pack), false, nil
 	}
-	return CatalogDetail{}, false, fmt.Errorf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", id)
+	return CatalogDetail{}, false, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", id)}
 }
 
 func descriptiveResourceInventory(pack Pack) []DescriptiveResource {
