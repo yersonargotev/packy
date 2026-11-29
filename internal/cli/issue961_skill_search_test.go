@@ -185,7 +185,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 		if drafts.QualifiedSkill != "third:drafts" || drafts.Compatible || drafts.NativeName != "" || !strings.Contains(drafts.Reason, "Agents is not reviewed") {
 			t.Fatalf("excluded: %+v", drafts)
 		}
-		if legacy.QualifiedSkill != "third:legacy" || legacy.Compatible || !strings.Contains(legacy.Reason, "reviewed on_demand") {
+		if legacy.QualifiedSkill != "third:legacy" || legacy.Compatible || legacy.Reason != "skill third:legacy is not reviewed for on-demand access" {
 			t.Fatalf("unreviewed: %+v", legacy)
 		}
 		claude := search(t, "deployment", "checklist", "--surface", "claude")
@@ -200,11 +200,19 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			t.Fatalf("readable: %v %s", err, stderr)
 		}
 		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-		if len(lines) != 4 || strings.Join(strings.Fields(lines[0]), " ") != "SKILL CATALOG COMPATIBLE DESCRIPTION" {
+		if len(lines) != 4 || strings.Join(strings.Fields(lines[0]), " ") != "SKILL CATALOG COMPATIBLE REASON DESCRIPTION" {
 			t.Fatalf("table: %s", out)
 		}
-		for i, want := range [][]string{{"third:drafts", "yersonargotev/packy-catalog", "no", "Draft deployment checklist"}, {"third:legacy", "yersonargotev/packy-catalog", "no", "Retired deployment checklist"}} {
-			if got := strings.Join(strings.Fields(lines[i+1]), " "); got != strings.Join(want, " ") {
+		structured := search(t, "deployment", "--surface", "agents")
+		if len(structured.Skills) != 2 {
+			t.Fatalf("structured candidates: %+v", structured)
+		}
+		for i, skill := range structured.Skills {
+			want := strings.Join(strings.Fields(strings.Join([]string{skill.QualifiedSkill, "yersonargotev/packy-catalog", "no", skill.Reason, skill.Description}, " ")), " ")
+			if skill.Reason == "" || !strings.HasSuffix(want, "deployment checklist") {
+				t.Fatalf("structured row %d: %+v", i, skill)
+			}
+			if got := strings.Join(strings.Fields(lines[i+1]), " "); got != want {
 				t.Fatalf("row %d = %q, want %q", i, got, want)
 			}
 		}
