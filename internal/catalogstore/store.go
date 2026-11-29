@@ -215,6 +215,7 @@ func (s *Store) Register(ctx context.Context, registration Registration) (Snapsh
 			_ = os.Remove(filepath.Join(directory, selectionFile))
 			if placed == created {
 				_ = os.RemoveAll(snapshot.Root)
+				_ = os.Remove(verificationRecord(snapshot.Root))
 			}
 		}
 		return Snapshot{}, err
@@ -302,30 +303,43 @@ func (s *Store) Selected(repository Repository) (Snapshot, error) {
 	}
 	id, err := s.readSelection(repository)
 	if err != nil {
-		return Snapshot{}, s.earlierLayout(repository, err)
+		err = s.earlierLayout(repository, err)
+		if errors.Is(err, fs.ErrNotExist) && recordsTrustPolicy(repository) {
+			return Snapshot{}, fmt.Errorf("catalog %s is registered without a selection; run `packy catalog refresh %s` to select its latest Catalog Snapshot or `packy catalog remove %s` to finish removing it: %w", repository, repository, repository, err)
+		}
+		return Snapshot{}, err
 	}
-	snapshot, err := s.validateRetained(registration, id)
-	if err != nil {
-		return Snapshot{}, fmt.Errorf("selected Catalog Snapshot %s of %s: %w", id, repository, restorable(repository, id, err))
-	}
-	return snapshot, nil
+	return s.selected(registration, id)
 }
 
 // SelectedID returns the ID of the selected Catalog Snapshot of a registered
 // catalog, or an empty ID when the catalog has no selection. A selection whose
 // snapshot is unreadable fails.
 func (s *Store) SelectedID(repository Repository) (string, error) {
-	if _, err := s.registration(repository); err != nil {
-		return "", err
-	}
-	if _, err := s.readSelection(repository); errors.Is(err, fs.ErrNotExist) && !errors.Is(s.earlierLayout(repository, err), ErrEarlierLayout) {
-		return "", nil
-	}
-	snapshot, err := s.Selected(repository)
+	registration, err := s.registration(repository)
 	if err != nil {
 		return "", err
 	}
-	return snapshot.ID, nil
+	id, err := s.readSelection(repository)
+	if errors.Is(err, fs.ErrNotExist) {
+		if err := s.earlierLayout(repository, err); errors.Is(err, ErrEarlierLayout) {
+			return "", err
+		}
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	snapshot, err := s.selected(registration, id)
+	return snapshot.ID, err
+}
+
+func (s *Store) selected(registration Registration, id string) (Snapshot, error) {
+	snapshot, err := s.validateRetained(registration, id)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("selected Catalog Snapshot %s of %s: %w", id, registration.Repository, restorable(registration.Repository, id, err))
+	}
+	return snapshot, nil
 }
 
 // Resolve returns one retained snapshot root of a registered catalog without
@@ -413,8 +427,7 @@ func (s *Store) retained(repository Repository, snapshotID string) (Snapshot, er
 }
 
 // validateRetained validates a retained snapshot and checks that the trust
-// policy of the current registration verified it. The official registration
-// is built in and never changes.
+// policy of the current registration verified it.
 func (s *Store) validateRetained(registration Registration, id string) (Snapshot, error) {
 	repository := registration.Repository
 	root := s.snapshot(repository, id)
@@ -422,8 +435,12 @@ func (s *Store) validateRetained(registration Registration, id string) (Snapshot
 	if err != nil {
 		return Snapshot{}, err
 	}
-	if repository != Official().Repository {
-		if verified, err := readRegistration(filepath.Join(filepath.Dir(root), verificationFile(id))); err != nil || verified != registration {
+	if recordsTrustPolicy(repository) {
+		verified, err := readRegistration(verificationRecord(root))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return Snapshot{}, fmt.Errorf("read the trust policy that verified it: %w", err)
+		}
+		if err != nil || verified != registration {
 			return Snapshot{}, fmt.Errorf("the current trust policy of catalog %s did not verify it", repository)
 		}
 	}
@@ -440,7 +457,11 @@ func (s *Store) snapshot(repository Repository, id string) string {
 	return filepath.Join(s.catalog(repository), "snapshots", id)
 }
 
-func verificationFile(id string) string { return id + "." + registrationFile }
+func verificationRecord(root string) string { return root + "." + registrationFile }
+
+// recordsTrustPolicy reports whether a catalog keeps registration records.
+// The official registration is built in and never changes.
+func recordsTrustPolicy(repository Repository) bool { return repository != Official().Repository }
 
 // lock acquires the store lock. Snapshots are staged and swapped only while it
 // is held, so lock removes the staging and discarded directories that a killed
@@ -552,12 +573,12 @@ func (s *Store) retain(ctx context.Context, registration Registration, commit st
 			return Snapshot{}, kept, err
 		}
 	}
-	if repository != Official().Repository {
-		if err := writeDocument(snapshots, verificationFile(release.Commit), encodeRegistration(registration)); err != nil {
+	destination := s.snapshot(repository, release.Commit)
+	if recordsTrustPolicy(repository) {
+		if err := writeDocument(snapshots, filepath.Base(verificationRecord(destination)), encodeRegistration(registration)); err != nil {
 			return Snapshot{}, kept, fmt.Errorf("record the trust policy of Catalog Snapshot %s of %s: %w", release.Commit, repository, err)
 		}
 	}
-	destination := s.snapshot(repository, release.Commit)
 	if _, err := os.Lstat(destination); err == nil {
 		if _, validationErr := validateSnapshot(destination, repository, release.Commit); validationErr == nil {
 			return snapshotFrom(index, release.Tag, destination), kept, nil

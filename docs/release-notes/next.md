@@ -20,6 +20,8 @@ The previous stable release is `v0.2.39`.
   Pack whose notice lists itself can declare `on_demand` skills, and catalog
   validation no longer reports an `on-demand dependency cycle` for it. Cycles
   in `requires` edges and on-demand skill edges still fail.
+- Retained snapshots of third-party catalogs from earlier releases fail until
+  `packy catalog refresh` or `packy catalog restore` verifies them again.
 
 Catalog content and Pack versions are published independently. This engine
 release does not publish a Catalog Snapshot or change installed Packs.
