@@ -19,6 +19,7 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/reportredaction"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
@@ -1110,10 +1111,13 @@ func lifecycleFailure(cmd *cobra.Command, jsonOutput bool, stage string, err err
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
 		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONFailureFor(stage, err, plan, dryRun, approval, actions))
 	}
-	return err
+	return reportedWhen(jsonOutput, err)
 }
 
 func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, stage string, err error) error {
+	if isReported(err) {
+		return err
+	}
 	public := []string{capabilitypack.CatalogAdoptionGuide}
 	var unregistered capabilitypack.UnregisteredCatalogError
 	if errors.As(err, &unregistered) {
@@ -1123,14 +1127,14 @@ func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, sta
 	if jsonOutput {
 		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONProjectFailureFor(operation, stage, err))
 	}
-	return err
+	return reportedWhen(jsonOutput, err)
 }
 
 func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, jsonOutput, project bool, operation string) error {
-	err := validate(cmd, args)
+	err := classify(validate(cmd, args), failurecode.UsageError)
 	if yes, _ := cmd.Flags().GetBool("yes"); err == nil && yes {
 		if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun {
-			err = errors.New("--yes is not accepted with --dry-run; a dry run applies nothing")
+			err = usageErrorf("--yes is not accepted with --dry-run; a dry run applies nothing")
 		}
 	}
 	if err == nil {
@@ -1729,9 +1733,9 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 			}
 			if report.Requirement != nil && !report.Requirement.Satisfied {
 				if report.Requirement.Resource.Kind != "" {
-					return fmt.Errorf("resource %q in pack %q on %s is not freshly observed usable", report.Requirement.Resource, packID, surface)
+					return reportedWhen(jsonOutput, fmt.Errorf("resource %q in pack %q on %s is not freshly observed usable", report.Requirement.Resource, packID, surface))
 				}
-				return fmt.Errorf("pack %q on %s is not freshly observed usable", packID, surface)
+				return reportedWhen(jsonOutput, fmt.Errorf("pack %q on %s is not freshly observed usable", packID, surface))
 			}
 			return nil
 		},
@@ -1772,7 +1776,7 @@ func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
 				return err
 			}
 			if report.Result == capabilitypack.ProjectVerificationFailed {
-				return errors.New("project Pack verification failed")
+				return reportedWhen(jsonOutput, errors.New("project Pack verification failed"))
 			}
 			return nil
 		},

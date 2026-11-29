@@ -52,7 +52,7 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 				return err
 			}
 			if report.Result == audit.Failures {
-				return ErrAuditFailures
+				return reportedWhen(jsonOutput, ErrAuditFailures)
 			}
 			return nil
 		},

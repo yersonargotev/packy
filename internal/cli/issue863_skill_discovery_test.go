@@ -275,9 +275,10 @@ func checkIssue863Failures(t *testing.T, binary string) {
 			for _, args := range [][]string{{"show", "reviewed", "--surface", "opencode", "--json"}, {"show", "reviewed", "--surface", "unknown", "--json"}, {"show", "reviewed", "--surface=", "--json"}, {"show", "absent", "--surface", "agents", "--json"}, {"show", "--surface", "agents", "--json"}, {"show", "reviewed", "--surface", "agents", "--unsupported", "--json"}} {
 				command := append([]string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--"}, args...)
 				stdout, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), env, command...)
-				if err == nil || len(stdout) != 0 || stderr == "" {
+				if err == nil || stderr == "" {
 					t.Fatalf("invalid request %v: %v %s %s", args, err, stdout, stderr)
 				}
+				assertCommandFailure(t, string(stdout), "catalog candidate show")
 				if len(args) > 3 && (args[3] == "opencode" || args[3] == "unknown") && !strings.Contains(stderr, "--surface agents") {
 					t.Fatalf("host remediation: %s", stderr)
 				}
@@ -286,8 +287,9 @@ func checkIssue863Failures(t *testing.T, binary string) {
 	}
 	for _, args := range [][]string{{"list", "--json"}, {"show", "reviewed", "--surface", "agents", "--json"}} {
 		out, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), args...)
-		if err == nil || len(out) != 0 || !strings.Contains(stderr, "packy init") {
+		if err == nil || !strings.Contains(stderr, "packy init") {
 			t.Fatalf("missing catalog: %v %s %s", err, out, stderr)
 		}
+		assertCommandFailure(t, string(out), args[0])
 	}
 }

@@ -24,16 +24,17 @@ func newCatalogPublishCommand() *cobra.Command {
 	var request catalogpublish.Request
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			report := catalogPublicationReport{SchemaVersion: 1, Report: "catalog-publication", Result: "failed", Error: familyFailure(err, code)}
+			report := catalogPublicationReport{SchemaVersion: 1, Report: "catalog-publication", Result: "failed", Error: failureObject(err)}
 			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
 	command := &cobra.Command{
-		Use: "publish", Short: "Publish or verify prepared immutable Catalog Snapshot assets",
+		Use: "publish", Short: "Publish or verify prepared immutable Catalog Snapshot assets", Args: cobra.NoArgs,
 		Long: "Publish prepared assets using authenticated gh on PATH. The official workflow owns reviewed preparation and artifact attestation; this command does not issue attestations.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			result, err := catalogpublish.Publish(cmd.Context(), request)
@@ -52,6 +53,5 @@ func newCatalogPublishCommand() *cobra.Command {
 	command.Flags().StringVar(&request.Commit, "commit", "", "intended full Catalog Project commit")
 	command.Flags().StringVar(&request.Dist, "dist", "", "directory containing prepared catalog-snapshot.tar.gz and SHA256SUMS")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
-	configureCatalogArguments(command, &jsonOutput, failure)
 	return command
 }

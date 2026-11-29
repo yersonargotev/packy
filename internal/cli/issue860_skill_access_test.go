@@ -17,6 +17,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -41,12 +42,10 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 			args []string
 			code string
 		}{
-			{[]string{"--surface", "agents"}, "invalid_arguments"},
 			{[]string{"guide", "--surface", "agents"}, "invalid_identity"},
 			{[]string{"../bad:guide", "--surface", "agents"}, "invalid_identity"},
 			{[]string{"reviewed:guide"}, "unsupported_surface"},
 			{[]string{"reviewed:guide", "--surface", "opencode"}, "unsupported_surface"},
-			{[]string{"reviewed:guide", "--wat", "--surface", "agents"}, "invalid_arguments"},
 		} {
 			args := append([]string{"get", "skill"}, test.args...)
 			out, _, err := runSkillAccessCLI(t, binary, t.TempDir(), environment, append(args, "--json")...)
@@ -54,6 +53,16 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 				t.Fatalf("%v: %v\n%s", args, err, out)
 			}
 			assertReport(t, out)
+		}
+		for _, args := range [][]string{{"--surface", "agents"}, {"reviewed:guide", "--wat", "--surface", "agents"}} {
+			args = append([]string{"get", "skill"}, args...)
+			out, _, err := runSkillAccessCLI(t, binary, t.TempDir(), environment, append(args, "--json")...)
+			if err == nil {
+				t.Fatalf("%v succeeded:\n%s", args, out)
+			}
+			if code := assertCommandFailure(t, string(out), "get skill"); code != failurecode.UsageError {
+				t.Fatalf("%v: code = %q\n%s", args, code, out)
+			}
 		}
 	})
 	t.Run("host effective complete tree without installation", func(t *testing.T) {

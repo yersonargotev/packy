@@ -25,16 +25,18 @@ func newCatalogBuildCommand(opts Options) *cobra.Command {
 	var project, baseline, repository, sourceCommit, outputDir string
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			report := catalogBuildReport{SchemaVersion: 1, Report: "catalog-build", Result: "failed", Error: familyFailure(err, code)}
+			report := catalogBuildReport{SchemaVersion: 1, Report: "catalog-build", Result: "failed", Error: failureObject(err)}
 			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
 	command := &cobra.Command{
 		Use:   "build",
+		Args:  cobra.NoArgs,
 		Short: "Build a complete validated Catalog Snapshot with this executable's identity",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			resolver, cleanup, err := resolveCatalogOrigins(opts)
@@ -70,6 +72,5 @@ func newCatalogBuildCommand(opts Options) *cobra.Command {
 	command.Flags().StringVar(&sourceCommit, "source-commit", "", "Catalog Project full commit label")
 	command.Flags().StringVar(&outputDir, "out-dir", "dist", "new output directory")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
-	configureCatalogArguments(command, &jsonOutput, failure)
 	return command
 }

@@ -30,16 +30,17 @@ func newCatalogValidateCommand(opts Options) *cobra.Command {
 	var project, baseline string
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			report := catalogValidationReport{SchemaVersion: 1, Report: "catalog-validation", Result: "invalid", Error: familyFailure(err, code)}
+			report := catalogValidationReport{SchemaVersion: 1, Report: "catalog-validation", Result: "invalid", Error: failureObject(err)}
 			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
 	command := &cobra.Command{
-		Use: "validate", Short: "Validate a complete inert Catalog Project and optional baseline",
+		Use: "validate", Short: "Validate a complete inert Catalog Project and optional baseline", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			resolver, cleanup, err := resolveCatalogOrigins(opts)
 			if err != nil {
@@ -71,6 +72,5 @@ func newCatalogValidateCommand(opts Options) *cobra.Command {
 	command.Flags().StringVar(&project, "project", ".", "Catalog Project root")
 	command.Flags().StringVar(&baseline, "baseline", "", "baseline Catalog Project root for independent Pack version validation")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
-	configureCatalogArguments(command, &jsonOutput, failure)
 	return command
 }

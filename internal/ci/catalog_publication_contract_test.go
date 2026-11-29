@@ -101,8 +101,12 @@ func testCatalogPublicationContract(t *testing.T, executable string) {
 		write(filepath.Join(dist, "SHA256SUMS"), checksum)
 	})
 	t.Run("argument errors", func(t *testing.T) {
-		for _, extra := range [][]string{{"--commit", "bad"}, {"--unknown", "--json"}, {"--repository", "bad"}, {"--help=bad", "--json"}, {"unexpected"}} {
+		for _, extra := range [][]string{{"--commit", "bad"}, {"--repository", "bad"}} {
 			run(environment(), "failed", "invalid_arguments", extra...)
+		}
+		for _, extra := range [][]string{{"--unknown", "--json"}, {"--help=bad", "--json"}, {"unexpected"}} {
+			stdout, stderr, err := runCatalogCLI(t, environment(), t.TempDir(), executable, append(append([]string(nil), args...), extra...)...)
+			assertCommandFailure(t, stdout, stderr, err, "catalog publish", "usage_error")
 		}
 	})
 	t.Run("interrupted upload then recovery", func(t *testing.T) {

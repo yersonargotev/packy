@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 	"syscall"
@@ -12,13 +11,9 @@ import (
 
 func main() {
 	ctx, stop := terminationContext()
-	cmd := cli.NewRootCommand(cli.Options{})
-	err := cmd.ExecuteContext(ctx)
+	status := cli.Execute(ctx, cli.Options{}, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	os.Exit(status)
 }
 
 func terminationContext() (context.Context, context.CancelFunc) {

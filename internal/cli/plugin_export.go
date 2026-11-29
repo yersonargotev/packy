@@ -31,12 +31,13 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 	var skills []string
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "failed", Error: familyFailure(err, code)}); writeErr != nil {
+			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "failed", Error: failureObject(err)}); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
 	command := &cobra.Command{Use: "export <pack>", Short: "Export reviewed skills as a standalone local plugin", Long: "Export one reviewed Pack as an Agent Plugins package with --surface agents or a Claude plugin with --surface claude. Defaults to all format-eligible skills; --skill selects logical skill IDs and their complete native dependency closure. Uses the selected or explicitly retained local Catalog Snapshot without acquisition, installation, registration, or content execution. The output must be a new or empty directory whose parent already exists. Native clients own plugin installation and enablement; declared prerequisites are not verified.", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if (surface != "agents" && surface != "claude") || output == "" {
@@ -112,7 +113,6 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 	command.Flags().StringVar(&output, "output", "", "caller-selected new or empty output directory")
 	command.Flags().StringSliceVar(&skills, "skill", nil, "logical skill IDs to export (repeat or comma-separate; default: all eligible)")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned plugin-export JSON")
-	configureCatalogArguments(command, &jsonOutput, failure)
 	return command
 }
 

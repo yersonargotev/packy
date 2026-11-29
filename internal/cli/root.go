@@ -160,7 +160,7 @@ and receive a new Preview. Packy never retries it automatically.
 		newPackUpdateCommand(opts, workstationResolver),
 		newPackDeactivateCommand(opts, workstationResolver),
 	)
-
+	classifyUsageErrors(root)
 	return root
 }
 
@@ -410,7 +410,7 @@ func newDoctorCommand(opts Options, workstationResolver *workstation.Resolver) *
 			} else if err := renderSetupHealthHuman(cmd.OutOrStdout(), report); err != nil {
 				return err
 			}
-			return setupHealthError(report)
+			return reportedWhen(jsonOutput, setupHealthError(report))
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")

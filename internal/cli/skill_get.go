@@ -27,12 +27,13 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 	var surface, snapshotID string
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
+		err = classify(err, code)
 		if jsonOutput {
-			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(skillAccessReport{SchemaVersion: 1, Report: "skill-access", Outcome: "failed", Error: familyFailure(err, code)}); writeErr != nil {
+			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(skillAccessReport{SchemaVersion: 1, Report: "skill-access", Outcome: "failed", Error: failureObject(err)}); writeErr != nil {
 				return writeErr
 			}
 		}
-		return err
+		return reportedWhen(jsonOutput, err)
 	}
 	skill := &cobra.Command{
 		Use: "skill <pack>:<skill>", Short: "Prepare one reviewed skill from the local Catalog Snapshot",
@@ -93,7 +94,6 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 	skill.Flags().StringVar(&surface, "surface", "", "explicit projection convention: agents or claude")
 	skill.Flags().StringVar(&snapshotID, "snapshot", "", "reuse this exact retained Catalog Snapshot instead of the selected revision")
 	skill.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned skill-access JSON")
-	configureCatalogArguments(skill, &jsonOutput, failure)
 	get.AddCommand(skill)
 	return get
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/signal"
 
@@ -13,11 +12,7 @@ import (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	client := githubfake.NewClient(os.Getenv("PACKY_GITHUBFAKE_ADDR_FILE"))
-	command := cli.NewRootCommand(cli.Options{HTTPClient: client, AttestationVerifier: githubfake.AttestationVerifier{}})
-	err := command.ExecuteContext(ctx)
+	status := cli.Execute(ctx, cli.Options{HTTPClient: client, AttestationVerifier: githubfake.AttestationVerifier{}}, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	os.Exit(status)
 }

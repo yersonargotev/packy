@@ -220,7 +220,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 		}
 	})
 
-	t.Run("argument and catalog errors print no document", func(t *testing.T) {
+	t.Run("argument and catalog errors print one command failure", func(t *testing.T) {
 		for _, test := range []struct {
 			args []string
 			want []string
@@ -233,9 +233,10 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			{[]string{"guide", "--surface", "agents", "--unsupported", "--json"}, []string{"unsupported"}},
 		} {
 			out, stderr, err := runSkillAccessCLI(t, binary, outside, environment, append([]string{"search"}, test.args...)...)
-			if err == nil || len(out) != 0 {
+			if err == nil {
 				t.Fatalf("search %v: %v %s", test.args, err, out)
 			}
+			assertCommandFailure(t, string(out), "search")
 			for _, want := range test.want {
 				if !strings.Contains(stderr, want) {
 					t.Fatalf("search %v diagnostic %q lacks %q", test.args, stderr, want)
@@ -243,9 +244,10 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			}
 		}
 		out, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), "search", "guide", "--surface", "agents", "--json")
-		if err == nil || len(out) != 0 || !strings.Contains(stderr, "packy init") {
+		if err == nil || !strings.Contains(stderr, "packy init") {
 			t.Fatalf("missing catalog: %v %s %s", err, out, stderr)
 		}
+		assertCommandFailure(t, string(out), "search")
 	})
 
 	assertIssue961Unchanged(t, protected, env)

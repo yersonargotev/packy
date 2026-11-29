@@ -209,7 +209,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 							return encodeErr
 						}
 					}
-					return err
+					return reportedWhen(jsonOutput, err)
 				}
 				registrations = registrations[index : index+1]
 			}
@@ -239,7 +239,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				}
 			}
 			if failed > 0 {
-				return fmt.Errorf("%d of %d catalogs failed to refresh and keep their previous Catalog Snapshot", failed, len(registrations))
+				return reportedWhen(jsonOutput, fmt.Errorf("%d of %d catalogs failed to refresh and keep their previous Catalog Snapshot", failed, len(registrations)))
 			}
 			return nil
 		},
