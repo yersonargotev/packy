@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/catalogtransaction"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
@@ -467,7 +468,7 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	if err := a.validateActions(actions); err != nil {
 		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
 	}
-	unlock, err := a.lock()
+	unlock, err := a.lock(ctx)
 	if err != nil {
 		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
 	}
@@ -1023,20 +1024,19 @@ func canonicalPath(path string) (string, error) {
 	}
 	return filepath.Clean(resolved), nil
 }
-func (a *SurfaceAdapter) lock() (func(), error) {
+func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
 	if a.stateRoot == "" {
 		return func() {}, nil
 	}
-	if err := os.MkdirAll(a.stateRoot, 0700); err != nil {
+	root := filepath.Join(a.stateRoot, "claude-host-effect")
+	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
-	p := filepath.Join(a.stateRoot, "claude-host-effect.lock")
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	guard, err := catalogtransaction.Acquire(ctx, root)
 	if err != nil {
 		return nil, fmt.Errorf("acquire Claude host-effect lock: %w", err)
 	}
-	f.Close()
-	return func() { _ = os.Remove(p) }, nil
+	return func() { _ = guard.Release() }, nil
 }
 func atomicWrite(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
