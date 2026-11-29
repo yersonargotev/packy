@@ -426,8 +426,6 @@ func (s *Store) retained(repository Repository, snapshotID string) (Snapshot, er
 	return snapshot, nil
 }
 
-// validateRetained validates a retained snapshot and checks that the trust
-// policy of the current registration verified it.
 func (s *Store) validateRetained(registration Registration, id string) (Snapshot, error) {
 	repository := registration.Repository
 	root := s.snapshot(repository, id)
@@ -459,13 +457,9 @@ func (s *Store) snapshot(repository Repository, id string) string {
 
 func verificationRecord(root string) string { return root + "." + registrationFile }
 
-// recordsTrustPolicy reports whether a catalog keeps registration records.
 // The official registration is built in and never changes.
 func recordsTrustPolicy(repository Repository) bool { return repository != Official().Repository }
 
-// lock acquires the store lock. Snapshots are staged and swapped only while it
-// is held, so lock removes the staging and discarded directories that a killed
-// holder left behind.
 func (s *Store) lock(ctx context.Context) (*catalogtransaction.Guard, error) {
 	if err := os.MkdirAll(s.layout(), 0o755); err != nil {
 		return nil, fmt.Errorf("prepare catalog store: %w", err)
@@ -524,7 +518,7 @@ type placement int
 
 const (
 	kept     placement = iota // the retained snapshot already held the release
-	replaced                  // the release replaced changed retained files
+	replaced                  // the release replaced different retained files
 	created                   // the release became a new retained snapshot
 )
 
@@ -580,10 +574,9 @@ func (s *Store) retain(ctx context.Context, registration Registration, commit st
 		}
 	}
 	if _, err := os.Lstat(destination); err == nil {
-		if _, validationErr := validateSnapshot(destination, repository, release.Commit); validationErr == nil {
+		if retained, validationErr := validateSnapshot(destination, repository, release.Commit); validationErr == nil && retained.CatalogSHA256 == index.CatalogSHA256 {
 			return snapshotFrom(index, release.Tag, destination), kept, nil
 		}
-		// The retained bytes changed on disk; the verified release restores them.
 		if err := restoreSnapshot(stage, destination); err != nil {
 			return Snapshot{}, kept, fmt.Errorf("restore retained Catalog Snapshot %s of %s: %w", release.Commit, repository, err)
 		}

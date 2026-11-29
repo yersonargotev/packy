@@ -61,7 +61,8 @@ project does not declare catalogs. Its lock records the catalog of each Pack,
 and an operation that needs an unregistered catalog fails and names it.
 
 Removing a catalog is refused while an installed Pack receipt on the
-workstation references it. Removal does not delete retained snapshots.
+workstation references it. Removal does not delete retained snapshots. A
+retained snapshot is served only under the registration that verified it.
 
 ## Catalog trust policy
 
@@ -135,9 +136,12 @@ Activations keep referencing their immutable source snapshot until their own
 explicit lifecycle update, and refreshing a catalog never rewrites the content
 behind active references. `packy catalog restore <owner/repo> <snapshot>`
 repairs a retained snapshot whose files changed on disk by downloading the
-verified release of that exact commit again. It never changes a selection, so
-it skips the Pack ID check. A Pack removed from a catalog's current snapshot can
-no longer be newly activated from that catalog, but existing installations stay
+verified release of that exact commit again. It verifies that release under the
+current trust policy and replaces retained files that differ from it, which
+also brings a snapshot verified by an earlier registration under the current
+one. It never changes a selection, so it skips the Pack ID check. A Pack removed
+from a catalog's current snapshot can no longer be newly activated from that
+catalog, but existing installations stay
 inspectable and deactivatable. A defective Pack is corrected by a newer Pack
 version in a new Catalog Publication. Downgrades and automatic uninstall are out
 of scope.
