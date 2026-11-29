@@ -6,15 +6,42 @@ import (
 	"errors"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
+
+type heldRelease struct{ held chan struct{} }
+
+func (s heldRelease) Release(ctx context.Context, _ catalogstore.Registration, _ string) (catalogstore.Release, error) {
+	close(s.held)
+	<-ctx.Done()
+	return catalogstore.Release{}, ctx.Err()
+}
+
+func holdCatalogStore(t *testing.T, home string) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	source := heldRelease{held: make(chan struct{})}
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		_, _ = catalogstore.New(catalogstore.DefaultDataRoot(home), source).AcquireLatest(ctx, catalogstore.Official().Repository)
+	}()
+	t.Cleanup(func() {
+		cancel()
+		<-finished
+	})
+	select {
+	case <-source.held:
+	case <-finished:
+		t.Fatal("catalog store returned before holding its lock")
+	}
+}
 
 func TestMain(m *testing.M) {
 	if os.Getenv("PACKY_MAIN_UNDER_TEST") == "1" {
@@ -38,15 +65,7 @@ func TestTerminationSignalsCancelTheRunningCommand(t *testing.T) {
 					home = strings.TrimPrefix(value, "HOME=")
 				}
 			}
-			store := filepath.Join(home, ".local", "share", "packy", "catalog", "v2")
-			if err := os.MkdirAll(store, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			guard, err := filelock.Acquire(context.Background(), store)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer guard.Release()
+			holdCatalogStore(t, home)
 
 			command := exec.Command(executable, "catalog", "remove", "example/catalog")
 			command.Env = env
