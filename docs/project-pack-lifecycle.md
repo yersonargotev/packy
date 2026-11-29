@@ -189,6 +189,14 @@ packy activate matty --surface agents --project --yes
 evidence interactively on the workstation; automation can only read it with
 `packy status <pack> --surface <surface> --project --require usable`.
 
+The preview and the Apply result print a Lifecycle summary: the decision, the
+exact actions, the blockers, and what you approve. A verified Apply ends with
+one result line, such as `Installed matty 1.2.0 on agents in project: 12
+projections verified`, and an operation that changes nothing prints one line.
+Add `--verbose` for the complete evidence, including definitions, readiness
+conditions, and graphs. `--verbose` is rejected with `--json`, which already
+carries that evidence.
+
 Project JSON reports use the checked-in `schemas/project/v1.0.0/` suite. CI can
 verify the committed contract without using personal state, PATH, runtime
 evidence, or the selected catalog:

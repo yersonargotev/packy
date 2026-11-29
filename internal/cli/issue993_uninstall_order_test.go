@@ -45,7 +45,7 @@ func activateIssue993Project(t *testing.T) issue993Project {
 	if err := os.WriteFile(filepath.Join(p.project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := p.run(t, "activate", p.packID, "--surface", "claude", "--project"); err != nil || !strings.Contains(out, "Verified personal project activation") {
+	if out, err := p.run(t, "activate", p.packID, "--surface", "claude", "--project"); err != nil || !strings.Contains(out, "personal runtime activation verified") {
 		t.Fatalf("activate: %v\n%s", err, out)
 	}
 	p.terminal.calls, p.terminal.prompts = 0, nil
@@ -108,7 +108,7 @@ func TestIssue993ApprovedProjectUninstallRemovesProjectAndPersonalActivation(t *
 	p := activateIssue993Project(t)
 
 	out, err := p.run(t, "uninstall", p.packID)
-	if err != nil || !strings.Contains(out, "Verified project uninstall") || !strings.Contains(out, "Verified personal project deactivation") {
+	if err != nil || !strings.Contains(out, "Uninstalled ") || !strings.Contains(out, "personal runtime deactivation verified") {
 		t.Fatalf("approved uninstall: %v\n%s", err, out)
 	}
 	if p.terminal.calls != 2 {

@@ -105,7 +105,7 @@ func TestIssue457ClaudeProjectDryRunDoesNotChangeGlobalActivation(t *testing.T) 
 	if snapshotTree(t, home) != before || exists(filepath.Join(home, ".claude", "skills", "helper")) {
 		t.Fatal("Claude project dry-run changed global Claude activation state")
 	}
-	globalOut, globalErr := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "claude", "--resource", "skill:helper", "--dry-run")
+	globalOut, globalErr := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "claude", "--resource", "skill:helper", "--dry-run", "--verbose")
 	if globalErr != nil || !strings.Contains(globalOut, "kind=claude-skill-link") || strings.Contains(globalOut, "claude-project") {
 		t.Fatalf("global Claude activation behavior changed: %v\n%s", globalErr, globalOut)
 	}

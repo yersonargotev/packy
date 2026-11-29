@@ -1,0 +1,30 @@
+Deactivation dry-run plan plan-<hash-1>
+Digest: <hash-2>
+Pack: golden
+Surface: agents
+Active version: 1.0.0
+Intent revision: 1
+Selection mode: all
+Definition: notice:mit on agents: common definition; source=notices/golden-mit
+Definition: skill:guide on agents: common definition; source=skills/common; origin=golden-upstream:guide (exact-copy)
+Compatibility: complete
+Logical resources: 1 skill, 0 instruction, 0 agent, 0 asset, 1 notice
+Dependency closure: none
+Binding: skill:guide -> $guide [native]; projection=skill name=guide sharing=exclusive
+All selection: available=yes
+Root selection: resource=skill:guide available=yes
+Invocation-time prompt authority: none
+Contract aliases: none
+Activation grants only the sealed local projection actions; later workflow effects require host approval.
+Resource graph: resource=skill:guide role=root dependency_chain=skill:guide requires=none notices=notice:mit
+Resource graph: resource=notice:mit role=notice dependency_chain=skill:guide -> notice:mit requires=none notices=none
+Expected readiness: configured=, authorized=, usable=
+Observed evidence: none
+Pending evidence: none
+Contract diff baseline: available
+Contract diff: added=none changed=none removed=notice:mit, skill:guide retained=none
+Plan disposition: applicable
+Phase: destructive-cleanup (<hash-3>)
+Phase approval required: yes
+  - remove Agents projection skill:guide
+    Action facts: id=skill:guide kind=skill-tree consent=none source=none target=<host-path>/guide command=none args=none version=<hash-4> consequences=none rollback_limits=none mode=delete-target adapter_provenance=none

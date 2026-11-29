@@ -1,0 +1,37 @@
+golden 1.0.0 on agents
+Catalog: -
+Intent: active at version 1.0.0, revision 1
+Lifecycle state: active
+Update available: no
+Resources: 2 selected
+Readiness: configured=true, authorized=unknown, usable=unknown
+Controlled runtime check: unknown result= observed_at=
+Receipt ownership: 1 projected paths
+Drift: 0 projections
+Projections: 1 verified; 0 drifted; 0 ambiguous; 0 missing; 0 unmanaged
+Blockers: none
+Pending human actions: none
+Evidence: Agents filesystem projections inspected; client authorization and runtime loading are not observed; skill:guide: verified observed=<hash-1> desired=<hash-1> target=<host-path>/guide
+Definition: notice:mit on agents: common definition; source=notices/golden-mit
+Definition: skill:guide on agents: common definition; source=skills/common; origin=golden-upstream:guide (exact-copy)
+Activation role: explicit
+Selection mode: all
+Resource selection: notice:mit role=notice dependency_chain=skill:guide -> notice:mit
+Resource selection: skill:guide role=root dependency_chain=skill:guide
+Resource readiness: notice:mit role=notice dependency_chain=skill:guide -> notice:mit configured=true authorized=unknown usable=unknown projections=0/0 blockers=none
+Resource readiness: skill:guide role=root dependency_chain=skill:guide configured=true authorized=unknown usable=unknown projections=1/1 blockers=none
+Readiness condition: type=projection-integrity scope=global pack=golden surface=agents dimension=configured value=true reason=projection-verified message=Pack projection skill:guide is verified evidence=projection:skill:guide observed_at=<observed-at> validity_identity=golden@1.0.0/agents/global/<hash-2>/projection:skill:guide
+Readiness condition: type=surface-authorization scope=global pack=golden surface=agents dimension=authorized value=unknown reason=authorization-unobservable message=surface authorization cannot be observed evidence=Agents filesystem projections inspected; client authorization and runtime loading are not observed observed_at=<observed-at> validity_identity=golden@1.0.0/agents/global/<hash-2>/surface-authorization
+Readiness condition: type=runtime-usability scope=global pack=golden surface=agents dimension=usable value=unknown reason=runtime-unobservable message=runtime usability cannot be observed evidence=Agents filesystem projections inspected; client authorization and runtime loading are not observed observed_at=<observed-at> validity_identity=golden@1.0.0/agents/global/<hash-2>/runtime-usability
+Projection: skill:guide target=<host-path>/guide owner=packy health=verified observed=<hash-1> desired=<hash-1>
+Definition: notice:mit on agents: common definition; source=notices/golden-mit
+Definition: skill:guide on agents: common definition; source=skills/common; origin=golden-upstream:guide (exact-copy)
+Compatibility: complete
+Logical resources: 1 skill, 0 instruction, 0 agent, 0 asset, 1 notice
+Dependency closure: none
+Binding: skill:guide -> $guide [native]; projection=skill name=guide sharing=exclusive
+All selection: available=yes
+Root selection: resource=skill:guide available=yes
+Invocation-time prompt authority: none
+Contract aliases: none
+Activation grants only the sealed local projection actions; later workflow effects require host approval.

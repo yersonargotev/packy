@@ -101,13 +101,13 @@ func TestRunInteractiveRestrictedProvidesTTYForExplicitActivation(t *testing.T) 
 	}
 	root := t.TempDir()
 	packy := filepath.Join(root, "packy")
-	if err := writeStub(packy, "#!/bin/sh\n[ -t 0 ] || exit 41\nread answer\n[ \"$answer\" = y ] || exit 42\nprintf 'Verified plan\\nApply result facts: verified=yes\\n'\n"); err != nil {
+	if err := writeStub(packy, "#!/bin/sh\n[ -t 0 ] || exit 41\nread answer\n[ \"$answer\" = y ] || exit 42\nprintf 'Activated addy 1.0.0 on claude: 1 projections verified\\n'\n"); err != nil {
 		t.Fatal(err)
 	}
 	claude := filepath.Join(root, "claude")
 	argv := []string{packy, "activate", "addy", "--surface", "claude"}
 	evidence := runInteractiveRestricted(context.Background(), root, root, "", RestrictedEnv(root, root), packy, claude, "y\n", argv)
-	if evidence.ExitCode != 0 || !strings.Contains(evidence.Stdout, "Verified plan") {
+	if evidence.ExitCode != 0 || !activationResultLine.MatchString(evidence.Stdout) {
 		t.Fatalf("interactive activation evidence = %#v", evidence)
 	}
 }

@@ -44,7 +44,7 @@ func TestIssue972CompleteUninstallRemovesEverySurfaceOfASharedResource(t *testin
 
 	terminal.calls = 0
 	out, err = executeCommand(t, NewRootCommand(opts), "uninstall", pack.ID())
-	if err != nil || !strings.Contains(out, "Verified project uninstall") {
+	if err != nil || !strings.Contains(out, "Uninstalled ") {
 		t.Fatalf("complete uninstall: %v\n%s", err, out)
 	}
 	if terminal.calls != 1 {

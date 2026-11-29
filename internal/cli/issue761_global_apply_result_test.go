@@ -28,7 +28,7 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate second Pack: %v\n%s", err, output)
 	}
-	for _, fact := range []string{"1 Agents projections owned by " + second.ID(), "projections=1"} {
+	for _, fact := range []string{"Activated " + second.ID() + " ", ": 1 projections verified"} {
 		if !strings.Contains(output, fact) {
 			t.Fatalf("second Pack activation omitted Pack-scoped fact %q:\n%s", fact, output)
 		}
@@ -47,7 +47,7 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update second Pack: %v\n%s", err, output)
 	}
-	for _, fact := range []string{"1 Agents projections owned by " + second.ID(), "projections=1"} {
+	for _, fact := range []string{"Updated " + second.ID() + " ", ": 1 projections verified"} {
 		if !strings.Contains(output, fact) {
 			t.Fatalf("second Pack update omitted Pack-scoped fact %q:\n%s", fact, output)
 		}

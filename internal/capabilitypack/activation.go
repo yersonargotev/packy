@@ -583,9 +583,12 @@ type ApplyRequest struct {
 }
 
 type ApplyResult struct {
-	Verified            bool
-	PlanID              string
-	Projections         int
+	Verified    bool
+	PlanID      string
+	Projections int
+	// RemovedProjections counts this Pack's surface projections whose
+	// ownership this verified Apply ended.
+	RemovedProjections  int
 	Readiness           ReadinessStatus
 	Conditions          []ReadinessCondition
 	PendingHumanActions []string
@@ -1412,7 +1415,23 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 	if len(pendingHumanActions) == 0 {
 		pendingHumanActions = append(pendingHumanActions, verified.PendingHumanActions...)
 	}
-	return ApplyResult{Verified: true, PlanID: request.Plan.id, Projections: packOwnershipCount(state.Ownership, request.Plan.pack.ID, request.Plan.surface), Readiness: readiness, Conditions: conditions, PendingHumanActions: pendingHumanActions}, nil
+	return ApplyResult{Verified: true, PlanID: request.Plan.id, Projections: packOwnershipCount(state.Ownership, request.Plan.pack.ID, request.Plan.surface), RemovedProjections: removedPackOwnershipCount(previousOwnership, state.Ownership, request.Plan.pack.ID, request.Plan.surface), Readiness: readiness, Conditions: conditions, PendingHumanActions: pendingHumanActions}, nil
+}
+
+func removedPackOwnershipCount(before, after []ProjectionOwnership, packID string, surface Surface) int {
+	kept := make(map[string]bool, len(after))
+	for _, owner := range after {
+		if ownershipBelongsToReceipt(owner, packID, surface) {
+			kept[owner.ID] = true
+		}
+	}
+	count := 0
+	for _, owner := range before {
+		if ownershipBelongsToReceipt(owner, packID, surface) && !kept[owner.ID] {
+			count++
+		}
+	}
+	return count
 }
 
 func packOwnershipCount(values []ProjectionOwnership, packID string, surface Surface) int {

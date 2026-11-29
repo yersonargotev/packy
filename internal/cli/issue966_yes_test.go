@@ -22,7 +22,7 @@ func TestIssue966YesAppliesGlobalLifecycleWithoutTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate --yes: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Verified plan") || !strings.Contains(out, "yes (--yes)") {
+	if !strings.Contains(out, " projections verified") || !strings.Contains(out, "yes (--yes)") {
 		t.Fatalf("activate --yes output:\n%s", out)
 	}
 	guidance := filepath.Join(home, ".agents", "skills", "guide", "SKILL.md")
@@ -34,7 +34,7 @@ func TestIssue966YesAppliesGlobalLifecycleWithoutTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deactivate -y: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Verified plan") {
+	if !strings.Contains(out, " projections verified") {
 		t.Fatalf("deactivate -y output:\n%s", out)
 	}
 	if _, err := os.Stat(guidance); !os.IsNotExist(err) {
@@ -87,7 +87,7 @@ func TestIssue966YesAppliesProjectLifecycleWithoutTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("install --yes: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Verified project installation") {
+	if !strings.Contains(out, "Installed ") {
 		t.Fatalf("install --yes output:\n%s", out)
 	}
 	if _, err := os.Stat(filepath.Join(project, "packy.json")); err != nil {
@@ -98,7 +98,7 @@ func TestIssue966YesAppliesProjectLifecycleWithoutTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("uninstall --yes: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Verified project uninstall") {
+	if !strings.Contains(out, "Uninstalled ") {
 		t.Fatalf("uninstall --yes output:\n%s", out)
 	}
 	if terminal.calls != 0 {
@@ -121,7 +121,7 @@ func TestIssue966YesAppliesCandidateLifecycleWithoutTerminal(t *testing.T) {
 	}
 	for _, operation := range []string{"activate", "deactivate"} {
 		out, err := candidate(operation, pack.ID(), "--surface", "agents", "--yes")
-		if err != nil || !strings.Contains(out, "Verified plan") {
+		if err != nil || !strings.Contains(out, " projections verified") {
 			t.Fatalf("candidate %s --yes: %v\n%s", operation, err, out)
 		}
 	}
@@ -239,7 +239,7 @@ func TestIssue966YesApprovesProjectUpdateDestructiveCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatalf("update --yes: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "Approve destructive-cleanup phase") || !strings.Contains(out, "Verified project update") {
+	if !strings.Contains(out, "Approve destructive-cleanup phase") || !strings.Contains(out, "Updated ") {
 		t.Fatalf("update --yes output:\n%s", out)
 	}
 	if _, err := os.Stat(retiredPath); !os.IsNotExist(err) {
