@@ -93,6 +93,14 @@ Every update preflights all receipt-owned projections. Drift or a target
 collision stops the operation before any write. `--force` remains limited to
 paths in the targeted receipt.
 
+When a projection, `packy.json`, or the bytes of `packy.lock.json` drift from
+the receipt, `packy verify`, `packy audit`, `packy status --project`, and a
+blocked `packy install` or `packy uninstall` name the one repair command:
+
+```sh
+packy update matty --surface agents --project --force --yes
+```
+
 ## Deactivate and uninstall
 
 Personal deactivation clears the selected personal activation state without
@@ -113,6 +121,21 @@ packy uninstall matty --surface agents
 Omitting `--surface` removes the complete Pack declaration. Removing one Pack
 does not alter another Pack's files or receipt. Changed or unrelated files are
 preserved.
+
+A drifted projection blocks uninstall. Repair it first, or pass `--force` to
+remove a drifted skill, agent, or file whose whole target the receipt owns, and
+to drop the receipt of a target that is already missing:
+
+```sh
+packy uninstall matty --surface agents --force --dry-run
+packy uninstall matty --surface agents --force
+```
+
+The preview lists each such path as `Remove drifted projection` (or `Forget
+missing projection`) and in the JSON `forced_removals`. Apply deletes only the
+exact bytes the preview observed. `--force` still refuses a drifted
+contribution inside a shared file such as `AGENTS.md`, a link or other unsafe
+path, and drifted notices or contract files; repair those first.
 
 ## Automation
 

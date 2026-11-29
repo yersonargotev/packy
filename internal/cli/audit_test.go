@@ -141,7 +141,7 @@ func TestAuditVerifiesProjectContractAndDetectsDriftWithoutMutation(t *testing.T
 	if json.Unmarshal([]byte(output), &failed) != nil || failed.Result != audit.Failures || failed.Project.State != audit.ProjectFailed || failed.Summary.Failures == 0 {
 		t.Fatalf("failed report = %#v\n%s", failed, output)
 	}
-	if !strings.Contains(output, "project_drift") || !strings.Contains(output, "restore the exact locked projection with the named Pack install") {
+	if !strings.Contains(output, "project_drift") || !strings.Contains(output, "packy update "+pack.Manifest().ID+" --surface agents --project --force --yes") {
 		t.Fatalf("drift audit lacks actionable finding:\n%s", output)
 	}
 	if snapshotTree(t, project) != driftedProject || snapshotTree(t, home) != beforeHome || terminal.calls != 1 {

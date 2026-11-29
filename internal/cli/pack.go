@@ -33,7 +33,7 @@ or installing never transfers personal trust, credentials, or runtime consent.`
 
 func newPackUninstallCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var surface string
-	var dryRun bool
+	var dryRun, force bool
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "uninstall <pack>",
@@ -63,7 +63,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err := deactivateBeforeProjectUninstall(cmd, opts, snapshot, args[0], capabilitypack.Surface(surface), projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot}, adapters)
+			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force}, adapters)
 			if err != nil {
 				return err
 			}
@@ -116,6 +116,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 	cmd.Flags().StringVar(&surface, "surface", "", "Remove only one installed CLI surface (claude or agents)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview every exact removal without mutation")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
+	cmd.Flags().BoolVar(&force, "force", false, "Remove drifted paths proven to belong to this installed Pack receipt")
 	addYesFlag(cmd)
 	return cmd
 }
@@ -183,7 +184,21 @@ func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSO
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nScope: %s\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, scope); err != nil {
 		return err
 	}
+	forced := make(map[string]bool, len(report.ForcedRemovals))
+	for _, projection := range report.ForcedRemovals {
+		forced[string(projection.Surface)+"\x00"+projection.Resource.String()+"\x00"+projection.Target] = true
+		label := "Remove drifted projection"
+		if projection.Health == "missing" {
+			label = "Forget missing projection"
+		}
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s: %s -> %s mode=%s health=%s\n", label, projection.Resource, projection.Target, projection.Mode, projection.Health); err != nil {
+			return err
+		}
+	}
 	for _, projection := range report.Projections {
+		if forced[string(projection.Surface)+"\x00"+projection.Resource.String()+"\x00"+projection.Target] {
+			continue
+		}
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Remove projection: %s -> %s mode=%s health=%s\n", projection.Resource, projection.Target, projection.Mode, projection.Health); err != nil {
 			return err
 		}

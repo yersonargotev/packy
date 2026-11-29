@@ -20,6 +20,7 @@ type ProjectUninstallRequest struct {
 	PackID      string
 	Surface     Surface
 	ProjectRoot string
+	Force       bool
 }
 
 type ProjectUninstallScope string
@@ -30,21 +31,23 @@ const (
 )
 
 type JSONProjectUninstallPreview struct {
-	SchemaVersion int                       `json:"schema_version"`
-	Report        string                    `json:"report"`
-	DryRun        bool                      `json:"dry_run"`
-	ProjectRoot   string                    `json:"project_root"`
-	Pack          ProjectManifestPack       `json:"pack"`
-	Surface       Surface                   `json:"surface,omitempty"`
-	Scope         ProjectUninstallScope     `json:"scope"`
-	Projections   []ProjectProjectionStatus `json:"projections"`
-	Contracts     []string                  `json:"contracts"`
-	Blockers      []ProjectInstallBlocker   `json:"blockers"`
-	Disposition   ProjectInstallDisposition `json:"disposition"`
-	Observation   string                    `json:"observation"`
-	projectRoot   string
-	request       ProjectUninstallRequest
-	actions       []ProjectionAction
+	SchemaVersion  int                       `json:"schema_version"`
+	Report         string                    `json:"report"`
+	DryRun         bool                      `json:"dry_run"`
+	ProjectRoot    string                    `json:"project_root"`
+	Pack           ProjectManifestPack       `json:"pack"`
+	Surface        Surface                   `json:"surface,omitempty"`
+	Scope          ProjectUninstallScope     `json:"scope"`
+	Force          bool                      `json:"force"`
+	Projections    []ProjectProjectionStatus `json:"projections"`
+	ForcedRemovals []ProjectProjectionStatus `json:"forced_removals"`
+	Contracts      []string                  `json:"contracts"`
+	Blockers       []ProjectInstallBlocker   `json:"blockers"`
+	Disposition    ProjectInstallDisposition `json:"disposition"`
+	Observation    string                    `json:"observation"`
+	projectRoot    string
+	request        ProjectUninstallRequest
+	actions        []ProjectionAction
 }
 
 type ProjectUninstallApplyRequest struct {
@@ -71,6 +74,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		SchemaVersion: ProjectUninstallPreviewSchemaVersion, Report: "project-uninstall-preview", DryRun: true,
 		ProjectRoot: "<project-root>", projectRoot: request.ProjectRoot, request: request,
 		Contracts: []string{"PACKY-NOTICES.md", "packy.json", "packy.lock.json"}, Blockers: []ProjectInstallBlocker{},
+		Force: request.Force, ForcedRemovals: []ProjectProjectionStatus{},
 	}
 	if request.Surface != "" {
 		if err := ValidateSurface(request.Surface); err != nil {
@@ -104,7 +108,11 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	scopedInstallation := projectInstallationForPack(installation, pack.ID)
 	retainedLock := installation.Lock
 	requirementSatisfied := true
-	var observed []ObservedProjection
+	type surfaceProjection struct {
+		surface    Surface
+		projection ObservedProjection
+	}
+	var observed []surfaceProjection
 	for _, surface := range surfaces {
 		adapter := adapters[surface]
 		if adapter == nil {
@@ -123,10 +131,12 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		report.Projections = append(report.Projections, status.Packs[0].Projections...)
 		// Removing an owned projection can resolve a discovery conflict. Discovery
 		// grants no authority over the other tree and must not prevent safe cleanup.
+		// Projection drift is re-evaluated below against the planned removals.
 		for _, blocker := range status.Packs[0].Blockers {
-			if blocker.Code != "host_discovery_conflict" {
-				report.Blockers = append(report.Blockers, blocker)
+			if blocker.Code == "host_discovery_conflict" || blocker.Code == "project_drift" && blocker.Resource != (ResourceIdentity{}) {
+				continue
 			}
+			report.Blockers = append(report.Blockers, blocker)
 		}
 		requirementSatisfied = requirementSatisfied && status.Packs[0].RequirementSatisfied
 		observation, err := inspectSurface(ctx, adapter, SurfaceTransition{
@@ -142,7 +152,9 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		if !sameProjectProjectionStatuses(status.Packs[0].Projections, uninstallStatuses) {
 			return report, errors.New("project uninstall adapter returned inconsistent portable ownership evidence")
 		}
-		observed = append(observed, observation.Projections...)
+		for _, projection := range observation.Projections {
+			observed = append(observed, surfaceProjection{surface: surface, projection: projection})
+		}
 		retainedLock.Projections = withoutProjectSurface(retainedLock.Projections, surface)
 	}
 	actions := make([]ProjectionAction, 0, len(observed)+3)
@@ -150,13 +162,56 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	for _, projection := range retainedLock.Projections {
 		retainedTargets[projection.Resource.String()+"\x00"+filepath.Clean(projection.Target)] = true
 	}
-	for _, projection := range observed {
+	projectionKey := func(surface Surface, resource, target string) string {
+		return string(surface) + "\x00" + resource + "\x00" + target
+	}
+	statuses := make(map[string]ProjectProjectionStatus, len(report.Projections))
+	for _, projection := range report.Projections {
+		statuses[projectionKey(projection.Surface, projection.Resource.String(), projection.Target)] = projection
+	}
+	forcedUninstall := "packy uninstall " + pack.ID
+	if request.Surface != "" {
+		forcedUninstall += " --surface " + string(request.Surface)
+	}
+	forcedUninstall += " --force"
+	removed := map[string]bool{}
+	for _, observedProjection := range observed {
+		projection := observedProjection.projection
 		target, targetErr := RelativeProjectTarget(request.ProjectRoot, projection.Action.Target)
 		if targetErr != nil {
 			return report, targetErr
 		}
-		if !retainedTargets[projection.ID+"\x00"+filepath.Clean(target)] {
-			actions = append(actions, projection.Action)
+		if retainedTargets[projection.ID+"\x00"+filepath.Clean(target)] {
+			continue
+		}
+		key := projectionKey(observedProjection.surface, projection.ID, filepath.ToSlash(filepath.Clean(target)))
+		removed[key] = true
+		action := projection.Action
+		if projected, found := statuses[key]; found && projected.Health != "verified" {
+			repair := projectRepairCommand(pack.ID, projected.Surface)
+			forceable, unsafe := forcedProjectRemoval(request.ProjectRoot, projected.Health, action)
+			if unsafe {
+				report.Blockers = append(report.Blockers, ProjectInstallBlocker{Code: "unsafe_path", Resource: projected.Resource, Target: projected.Target, Detail: "the drifted target or one of its ancestors is a link or another unsafe filesystem object", Remediation: "remove the unsafe link or non-directory project path before uninstalling"})
+			}
+			switch {
+			case forceable && request.Force:
+				report.ForcedRemovals = append(report.ForcedRemovals, projected)
+				if projected.Health == "missing" {
+					continue
+				}
+				// Bind the forced deletion to the exact drifted bytes this preview observed.
+				action.Precondition = projection.ObservedFingerprint
+			case forceable:
+				report.Blockers = append(report.Blockers, projectUninstallDriftBlocker(projected, repair+" to restore it, or "+forcedUninstall+" to remove it"))
+			default:
+				report.Blockers = append(report.Blockers, projectUninstallDriftBlocker(projected, repair))
+			}
+		}
+		actions = append(actions, action)
+	}
+	for _, projection := range report.Projections {
+		if projection.Health != "verified" && !removed[projectionKey(projection.Surface, projection.Resource.String(), projection.Target)] {
+			report.Blockers = append(report.Blockers, projectUninstallDriftBlocker(projection, projectRepairCommand(pack.ID, projection.Surface)))
 		}
 	}
 	actions, err = coalesceProjectRemovalActions(actions)
@@ -233,19 +288,44 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 			)
 		}
 	}
-	for _, projection := range report.Projections {
-		if projection.Health != "verified" {
-			report.Blockers = append(report.Blockers, ProjectInstallBlocker{Code: "project_drift", Resource: projection.Resource, Target: projection.Target, Detail: "the installed project projection is " + projection.Health, Remediation: "restore the exact locked projection before uninstalling"})
-		}
-	}
 	report.Blockers = deduplicateProjectUninstallBlockers(report.Blockers)
 	report.Disposition = ProjectInstallPreviewable
-	if len(report.Blockers) > 0 || !requirementSatisfied {
+	// Force waives the installed requirement because every drift it accepts is a
+	// planned removal, and any other unhealthy state still reports its own blocker.
+	if len(report.Blockers) > 0 || !requirementSatisfied && !report.Force {
 		report.Disposition = ProjectInstallBlocked
 	}
 	report.actions = actions
 	report.Observation = sealProjectUninstallPreview(report)
 	return report, nil
+}
+
+func projectUninstallDriftBlocker(projection ProjectProjectionStatus, remediation string) ProjectInstallBlocker {
+	return ProjectInstallBlocker{Code: "project_drift", Resource: projection.Resource, Target: projection.Target, Detail: "the installed project projection is " + projection.Health, Remediation: remediation}
+}
+
+// forcedProjectRemoval reports whether Force may remove an unhealthy projection.
+// Only a whole receipt-owned target qualifies: a shared marked-file contribution
+// cannot be separated from foreign edits, and an unsafe path may lead outside
+// the receipt. A missing target needs no deletion, only its receipt removed.
+func forcedProjectRemoval(projectRoot, health string, action ProjectionAction) (forceable, unsafe bool) {
+	if action.Kind == ActionInstructionFile || action.Kind == ActionClaudeProjectInstruction {
+		return false, false
+	}
+	switch health {
+	case "missing":
+		_, err := os.Lstat(action.Target)
+		return errors.Is(err, fs.ErrNotExist), false
+	case "drifted":
+		if action.Mode != ProjectionDeleteTarget {
+			return false, false
+		}
+		if validateProjectTargetPath(projectRoot, action.Target) != nil {
+			return false, true
+		}
+		return true, false
+	}
+	return false, false
 }
 
 func removeProjectReceipt(receipts []installedPackReceipt, packID string, surface Surface) []installedPackReceipt {

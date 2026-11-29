@@ -12,6 +12,8 @@
     "pack": { "$ref": "project-contract-defs.schema.json#/$defs/pack" },
     "surface": { "$ref": "project-contract-defs.schema.json#/$defs/surface" },
     "scope": { "enum": ["surface", "pack"] },
+    "force": { "type": "boolean" },
+    "forced_removals": { "type": "array", "items": { "$ref": "project-contract-defs.schema.json#/$defs/projection_status" } },
     "selection": {
       "type": "object",
       "required": ["mode", "resources"],
