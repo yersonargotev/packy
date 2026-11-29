@@ -102,6 +102,14 @@ type JSONProjectStatusReport struct {
 	Report        string                  `json:"report"`
 	ProjectRoot   string                  `json:"project_root"`
 	Packs         []JSONProjectPackStatus `json:"packs"`
+
+	contractAbsent bool
+}
+
+// ContractAbsentFinding returns the project verification finding for a report
+// that has no Pack to show because the project has no Pack contract.
+func (r JSONProjectStatusReport) ContractAbsentFinding() (ProjectVerificationFinding, bool) {
+	return projectContractAbsentFinding(), r.contractAbsent && len(r.Packs) == 0
 }
 
 type ProjectInspectionScope string
@@ -282,6 +290,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 		return report, err
 	}
 	if manifestMissing && lockMissing {
+		report.contractAbsent = true
 		if request.PackID != "" && request.Surface != "" {
 			requirement, requirementSatisfied := "", true
 			if request.RequireInstalled {

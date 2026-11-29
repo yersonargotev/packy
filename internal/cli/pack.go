@@ -1894,6 +1894,10 @@ func claudeProjectAdapter(catalogRoot string) capabilitypack.SurfaceAdapter {
 }
 
 func renderProjectStatus(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
+	if finding, absent := report.ContractAbsentFinding(); absent {
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Finding: %s: %s\nRemediation: %s\n", finding.Code, finding.Detail, finding.Remediation)
+		return err
+	}
 	for _, status := range report.Packs {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s %s on %s (project)\nInstallation: %s\nRuntime activation: %s\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nProjections: %d\nBlockers: %s\nPending human actions: %s\nEvidence: %s\n", status.Pack.ID, status.Pack.Version, status.Surface, status.Installation, status.Runtime, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, status.ControlledCheck.State, status.ControlledCheck.Result, status.ControlledCheck.ObservedAt, len(status.Projections), renderProjectInstallBlockers(status.Blockers), renderPendingAction(status.PendingHumanActions), renderPendingAction(status.Evidence)); err != nil {
 			return err

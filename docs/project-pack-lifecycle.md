@@ -107,6 +107,10 @@ packy status --project
 packy status matty --surface agents --project --json
 ```
 
+In a Git project without a Pack contract, `packy status --project` prints the
+same `project_contract_absent` finding and remediation as `packy verify` and
+exits 0; its `--json` report lists no Packs.
+
 For runtime behavior Packy cannot observe, preview and record a personal check
 against the exact installed project closure:
 
