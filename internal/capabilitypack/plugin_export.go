@@ -33,6 +33,23 @@ type ExportedResource struct {
 	Roles       []PluginRole     `json:"roles,omitempty"`
 }
 
+// PluginExclusionReason is the stable code for why default selection excluded a skill.
+type PluginExclusionReason string
+
+const (
+	ExclusionNoSurfaceBinding     PluginExclusionReason = "no_surface_binding"
+	ExclusionNotReviewedForFormat PluginExclusionReason = "not_reviewed_for_format"
+	ExclusionBlockedDependency    PluginExclusionReason = "blocked_dependency"
+)
+
+// ExcludedSkill names a Pack skill that default selection left out of the export.
+// BlockedBy is the first closure identity that cannot be exported.
+type ExcludedSkill struct {
+	Skill     string                `json:"skill"`
+	Reason    PluginExclusionReason `json:"reason"`
+	BlockedBy string                `json:"blocked_by,omitempty"`
+}
+
 type PluginExportResult struct {
 	SnapshotID      string             `json:"snapshot_id"`
 	PackID          string             `json:"pack_id"`
@@ -40,6 +57,7 @@ type PluginExportResult struct {
 	Surface         Surface            `json:"surface"`
 	Format          string             `json:"format"`
 	SelectedSkills  []string           `json:"selected_skills"`
+	ExcludedSkills  []ExcludedSkill    `json:"excluded_skills"`
 	Resources       []ExportedResource `json:"resources"`
 	PluginName      string             `json:"plugin_name"`
 	OutputDirectory string             `json:"output_directory"`
