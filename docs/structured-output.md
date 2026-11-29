@@ -128,7 +128,7 @@ without parsing the message:
 | Code | Meaning |
 | --- | --- |
 | `usage_error` | An unknown command or flag, a wrong argument count, a missing required flag, or a disallowed flag combination. |
-| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query or a malformed `--alias`. |
+| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query, a missing `--surface` for `search` or `show PACK --surface`, or a malformed `--alias`. |
 | `invalid_identity` | A qualified skill identity that is not lowercase kebab-case `<pack>:<skill>`. |
 | `unsupported_surface` | A surface the command does not support. |
 | `unknown_pack` | No Pack with that identity in the selected Catalog Snapshots. |
