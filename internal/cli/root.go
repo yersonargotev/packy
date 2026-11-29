@@ -438,6 +438,11 @@ func diagnoseSetupHealth(ctx context.Context, opts Options, resolver *workstatio
 			observation.StateFailures[string(surface)] = failure
 		}
 	}
+	if _, err := resolveInvocationSources(ctx, opts, snapshot); err != nil {
+		observation.CatalogFailure = err.Error()
+		observation.ActivePacks = failedActivePackObservations(intentObservation.Intents)
+		return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
+	}
 	if len(intentObservation.Intents) == 0 {
 		return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
 	}
