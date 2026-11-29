@@ -83,6 +83,20 @@ type ControlledCheckPreview struct {
 	request            ControlledCheckRequest
 }
 
+// ControlledCheckRecord is the controlled-check-record report: the preview a
+// person approved and the evidence recorded for it.
+type ControlledCheckRecord struct {
+	ControlledCheckPreview
+	RecordedEvidence ControlledCheckStatus `json:"recorded_evidence"`
+}
+
+// ControlledCheckRecordFor reports the evidence RecordControlledCheck returned
+// for preview.
+func ControlledCheckRecordFor(preview ControlledCheckPreview, recorded ControlledCheckStatus) ControlledCheckRecord {
+	preview.Report = "controlled-check-record"
+	return ControlledCheckRecord{ControlledCheckPreview: preview, RecordedEvidence: recorded}
+}
+
 type ControlledCheckRequest struct {
 	PackID      string
 	Surface     Surface

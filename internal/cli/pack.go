@@ -1597,9 +1597,7 @@ approval prompt then go to stderr.`,
 				return err
 			}
 			if jsonOutput {
-				report := controlledCheckRecordReport{ControlledCheckPreview: preview, RecordedEvidence: evidence}
-				report.Report = "controlled-check-record"
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(report)
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ControlledCheckRecordFor(preview, evidence))
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Recorded %s controlled runtime evidence at %s\n", result, evidence.ObservedAt)
 			return err
@@ -1614,13 +1612,6 @@ approval prompt then go to stderr.`,
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one Pack resource root (<kind>:<id>); repeatable")
 	_ = cmd.MarkFlagRequired("surface")
 	return cmd
-}
-
-// controlledCheckRecordReport is the preview a person approved and the
-// evidence recorded for it.
-type controlledCheckRecordReport struct {
-	capabilitypack.ControlledCheckPreview
-	RecordedEvidence capabilitypack.ControlledCheckStatus `json:"recorded_evidence"`
 }
 
 func renderControlledCheckPreview(w io.Writer, preview capabilitypack.ControlledCheckPreview, dryRun bool) error {
