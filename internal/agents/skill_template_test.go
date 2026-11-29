@@ -16,7 +16,7 @@ func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 	writeAgentsTemplateSkill(t, root, "consumer", "---\nname: consumer # keep\n---\nUse {{packy.skill:helper}}; keep $helper.\n")
 	pack := capabilitypack.ResolvePackForSurface(agentsTemplatePack(root), capabilitypack.SurfaceAgents)
 	skills := filepath.Join(root, "home", "skills")
-	adapter := NewSurfaceAdapter(root, skills, filepath.Join(root, "home", "AGENTS.md"))
+	adapter := NewSurfaceAdapter(root, skills, filepath.Join(root, "home", "AGENTS.md"), "")
 
 	inspection, err := adapter.inspectDesired(context.Background(), pack, nil)
 	if err != nil {

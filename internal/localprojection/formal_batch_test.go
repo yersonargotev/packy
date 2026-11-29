@@ -55,7 +55,7 @@ func TestFormalProjectionBatch(t *testing.T) {
 							} else {
 								changes[i].Delete = true
 							}
-							stages[i] = filepath.Join(root, ".packy-batch-stage-"+FingerprintBytes([]byte(id + "\x00" + target))[:12])
+							stages[i], _ = StagePaths(target)
 							trace = append(trace, fmt.Sprintf("target=%s baseline-present=%t operation=%s stale=%t", target, present&(1<<i) != 0, map[bool]string{true: "replace", false: "delete"}[replace&(1<<i) != 0], stale&(1<<i) != 0))
 						}
 

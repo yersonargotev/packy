@@ -21,8 +21,8 @@ as observed in issue #893. No branch substitution,
 validation verdict caching, or automatic transport downgrade is allowed.
 
 A single advisory directory lock serializes acquisition, copying, and eviction.
-It follows the repository's existing context-aware catalog transaction locking
-convention. This intentionally simple coarse lock also bounds concurrent disk
+It follows the repository's existing context-aware directory locking
+convention (`internal/filelock`). This intentionally simple coarse lock also bounds concurrent disk
 and network work. Each resolution has a five-minute deadline, including lock
 acquisition. Complete checkouts are sealed with a SHA-256 tree digest covering
 paths, types, permissions, regular-file bytes, and symlink targets, including

@@ -60,7 +60,8 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			adapters := projectUninstallAdapters()
-			if err := deactivateBeforeProjectUninstall(cmd, opts, snapshot, args[0], capabilitypack.Surface(surface), projectRoot, dryRun, jsonOutput); err != nil {
+			deactivations, err := previewProjectUninstallDeactivations(cmd, opts, snapshot, args[0], capabilitypack.Surface(surface), projectRoot, dryRun, jsonOutput)
+			if err != nil {
 				return err
 			}
 			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force}, adapters)
@@ -86,6 +87,11 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err := approver.ready(); err != nil {
 				return err
 			}
+			for _, deactivation := range deactivations {
+				if err := approveProjectDeactivation(cmd, approver, deactivation, jsonOutput); err != nil {
+					return err
+				}
+			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
 				prompt = fmt.Sprintf("Approve complete project pack uninstall for exact preview %s?", report.Observation)
@@ -107,10 +113,23 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			if jsonOutput {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+				err = json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+			} else {
+				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project uninstall")
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project uninstall")
-			return err
+			if err != nil {
+				return err
+			}
+			for _, deactivation := range deactivations {
+				deactivated, err := capabilitypack.ApplyProjectDeactivationAfterUninstall(cmd.Context(), deactivation)
+				if err != nil {
+					return fmt.Errorf("project uninstall verified, but personal project deactivation on %s is still pending: %w", deactivation.Surface, err)
+				}
+				if err := renderProjectDeactivationResult(cmd, deactivated, jsonOutput); err != nil {
+					return err
+				}
+			}
+			return nil
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "Remove only one installed CLI surface (claude or agents)")
@@ -121,10 +140,10 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 	return cmd
 }
 
-func deactivateBeforeProjectUninstall(cmd *cobra.Command, opts Options, snapshot workstation.Snapshot, packID string, selected capabilitypack.Surface, projectRoot string, dryRun, jsonOutput bool) error {
+func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snapshot workstation.Snapshot, packID string, selected capabilitypack.Surface, projectRoot string, dryRun, jsonOutput bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
 	installation, err := capabilitypack.LoadProjectInstallation(projectRoot)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var surfaces []capabilitypack.Surface
 	for _, pack := range installation.Manifest.Packs {
@@ -134,18 +153,19 @@ func deactivateBeforeProjectUninstall(cmd *cobra.Command, opts Options, snapshot
 		}
 	}
 	if len(surfaces) == 0 {
-		return fmt.Errorf("capability pack %q is not declared by this project installation", packID)
+		return nil, fmt.Errorf("capability pack %q is not declared by this project installation", packID)
 	}
 	if selected != "" {
 		surfaces = []capabilitypack.Surface{selected}
 	}
+	var deactivations []capabilitypack.JSONProjectDeactivationPreview
 	for _, projectSurface := range surfaces {
 		adapter := projectRuntimeAdapter(cmd.Context(), opts, projectSurface, snapshot)
 		preview, previewErr := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{
 			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter,
 		})
 		if previewErr != nil {
-			return previewErr
+			return nil, previewErr
 		}
 		if preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 			continue
@@ -154,22 +174,17 @@ func deactivateBeforeProjectUninstall(cmd *cobra.Command, opts Options, snapshot
 			output := preview
 			output.DryRun = dryRun
 			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(output); err != nil {
-				return err
+				return nil, err
 			}
 		} else if err := renderProjectDeactivationPreview(cmd, preview, dryRun); err != nil {
-			return err
+			return nil, err
 		}
 		if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-			return errors.New("personal project deactivation is blocked")
+			return nil, errors.New("personal project deactivation is blocked")
 		}
-		if dryRun {
-			continue
-		}
-		if err := approveAndApplyProjectDeactivation(cmd, opts, preview, adapter, jsonOutput); err != nil {
-			return err
-		}
+		deactivations = append(deactivations, preview)
 	}
-	return nil
+	return deactivations, nil
 }
 
 func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, dryRun bool) error {
@@ -575,6 +590,17 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, previe
 	if err := approver.ready(); err != nil {
 		return err
 	}
+	if err := approveProjectDeactivation(cmd, approver, preview, jsonOutput); err != nil {
+		return err
+	}
+	result, err := capabilitypack.ApplyProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationApplyRequest{Preview: preview, Adapter: adapter, DestructiveCleanupApproved: true})
+	if err != nil {
+		return err
+	}
+	return renderProjectDeactivationResult(cmd, result, jsonOutput)
+}
+
+func approveProjectDeactivation(cmd *cobra.Command, approver approver, preview capabilitypack.JSONProjectDeactivationPreview, jsonOutput bool) error {
 	prompt := fmt.Sprintf("Approve personal project deactivation for exact preview %s?", preview.Digest)
 	if !jsonOutput {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), prompt); err != nil {
@@ -588,14 +614,14 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, previe
 	if !approved {
 		return errors.New("personal project deactivation was not approved")
 	}
-	result, err := capabilitypack.ApplyProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationApplyRequest{Preview: preview, Adapter: adapter, DestructiveCleanupApproved: true})
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+func renderProjectDeactivationResult(cmd *cobra.Command, result capabilitypack.ProjectDeactivationApplyResult, jsonOutput bool) error {
 	if jsonOutput {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified personal project deactivation")
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified personal project deactivation")
 	return err
 }
 
@@ -954,7 +980,7 @@ func nativeProjectRuntimeAdapter(ctx context.Context, opts Options, surface capa
 	home := snapshot.Home()
 	if surface == capabilitypack.SurfaceAgents && home != "" {
 		layout := agents.NewCanonicalLayout(home)
-		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir()))
+		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir(), ""))
 	}
 	if surface == capabilitypack.SurfaceClaude && home != "" {
 		executable, _ := opts.ClaudeLookPath("claude")
@@ -1162,7 +1188,7 @@ func activationFacade(ctx context.Context, opts Options, workstationResolver *wo
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
-	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), filepath.Dir(composition.state.File()))
 
 	store := capabilitypack.NewFileActivationStore(composition.state.File())
 	claudeLayout := composition.claude
@@ -1798,14 +1824,14 @@ func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.
 	if surface == capabilitypack.SurfaceClaude {
 		return claudeProjectAdapter("")
 	}
-	return agents.NewSurfaceAdapter("", "", "")
+	return agents.NewSurfaceAdapter("", "", "", "")
 }
 
 func projectInstallAdapter(surface capabilitypack.Surface, catalogRoot, skillsRoot, rolesDir string) capabilitypack.SurfaceAdapter {
 	home := filepath.Dir(filepath.Dir(skillsRoot))
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceClaude: claudeProjectAdapter(catalogRoot),
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir, ""),
 	}
 	for host, adapter := range adapters {
 		adapters[host] = discoveryAdapter(host, adapter, home, "")

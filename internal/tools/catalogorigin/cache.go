@@ -18,7 +18,7 @@ import (
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 const retention = 7 * 24 * time.Hour
@@ -54,7 +54,7 @@ func (r *Resolver) resolve(ctx context.Context, origin cataloglayout.Origin) (st
 	if err := realDirectory(root); err != nil {
 		return "", err
 	}
-	guard, err := catalogtransaction.Acquire(ctx, root)
+	guard, err := filelock.Acquire(ctx, root)
 	if err != nil {
 		return "", err
 	}
