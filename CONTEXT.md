@@ -223,6 +223,13 @@ invocation. Project installation and personal project activation are separate.
 The previewed state transitions for one Pack, CLI surface, and global or
 project scope. It includes inspection, consent, application, and verification.
 
+### Lifecycle summary
+
+The default human view of one Pack lifecycle preview, Apply, or targeted
+status. It contains the decision, what changes, what blocks it, and what the
+user consents to, and an Apply ends with one result line. The complete evidence
+stays available through `--verbose` and `--json`.
+
 ### Project installation
 
 The reviewed project intent and materialized projections for one Pack and

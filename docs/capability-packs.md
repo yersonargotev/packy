@@ -109,10 +109,10 @@ skill dependencies before selecting the example:
 packy list
 packy show thermos --surface agents --json
 packy activate thermos --surface agents --client codex \
-  --resource skill:thermos --dry-run
+  --resource skill:thermos --dry-run --verbose
 ```
 
-Confirm that the activation preview includes the required native roles with
+Confirm that the verbose activation preview includes the required native roles with
 `client=codex` and `scopes=global`, together with their skill and notice closure.
 If the selected Catalog no longer supports this example, stop and choose a
 reviewed selection that does. Review the exact actions, then activate the same

@@ -99,7 +99,7 @@ report.
 A usage error found while Packy parses flags and validates arguments, before
 the command runs, always writes `command-failure`, whatever the command's
 family: an unknown command or flag, a wrong argument count, a missing required
-flag, or `--yes` with `--dry-run`. Once a lifecycle command runs, every
+flag, `--yes` with `--dry-run`, or `--verbose` with `--json`. Once a lifecycle command runs, every
 failure writes its family report, including a flag combination the command
 rejects as `usage_error`. A global `activate`, `update`, or `deactivate`
 writes `pack-lifecycle-failure`; `install`, `uninstall`, and `--project`
