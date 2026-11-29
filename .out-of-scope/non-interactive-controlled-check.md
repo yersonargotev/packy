@@ -12,7 +12,8 @@ Packy cannot observe itself. [ADR 0048](../docs/adr/0048-accept-explicit-yes-as-
 accepts `--yes` as consent for lifecycle plans, and states that
 `check --result` takes no `--yes` and keeps requiring an interactive terminal.
 
-`status <pack> --surface S --require usable` passes only with current positive
+`status <pack> --surface S --require usable` passes only when the surface is
+observed configured, authorized, and usable, and usable needs current positive
 evidence. If an agent or script could record `positive` for its own work,
 *usable* would no longer mean that someone observed the behavior; it would mean
 only that automation said so.

@@ -25,7 +25,8 @@ The previous stable release is `v0.2.39`.
   terminal, `check --result` now says that a person must record the result
   on this workstation and that `--yes` is not accepted. Help and guides say
   that `status --require usable` is a gate automation can read: it passes
-  only with evidence a person records interactively with `packy check`. See
+  only when the surface is observed configured, authorized, and usable, and
+  usable needs evidence a person records interactively with `packy check`. See
   [controlled runtime checks](https://github.com/yersonargotev/packy/blob/main/docs/capability-packs.md#controlled-runtime-checks).
 - Every command run with `--json` that fails now writes exactly one Failure
   Report to stdout with a stable `error.code`, such as `unknown_pack`,
