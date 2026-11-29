@@ -457,7 +457,7 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 		if actionErr, ok := err.(capabilitypack.ProjectionActionError); ok {
 			for _, item := range items {
 				if item.restored {
-					actionErr.Recovered = append(actionErr.Recovered, item.change.Target)
+					actionErr.RestoredFromInterruptedBatch = append(actionErr.RestoredFromInterruptedBatch, item.change.Target)
 				}
 			}
 			err = actionErr

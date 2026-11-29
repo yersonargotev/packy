@@ -100,7 +100,7 @@ func TestBatchRestoresTheOnlyCopyAnInterruptedBatchLeftInItsBackup(t *testing.T)
 	change := FilesystemChange{ID: "skill:helper", Target: target, TreeFiles: files, ExpectedTreeFingerprint: fingerprint, ExpectedTargetFingerprint: "missing"}
 	err = ApplyFilesystemChanges([]FilesystemChange{change})
 	var actionErr capabilitypack.ProjectionActionError
-	if !errors.As(err, &actionErr) || !strings.Contains(err.Error(), "interrupted batch") || !slices.Equal(actionErr.Recovered, []string{target}) {
+	if !errors.As(err, &actionErr) || !strings.Contains(err.Error(), "interrupted batch") || !slices.Equal(actionErr.RestoredFromInterruptedBatch, []string{target}) {
 		t.Fatalf("error = %#v, want a refusal that reports %s as recovered", err, target)
 	}
 	if got, err := FingerprintExactTree(target); err != nil || got != original {

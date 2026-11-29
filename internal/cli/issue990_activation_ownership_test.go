@@ -23,7 +23,7 @@ func issue990Run(t *testing.T, opts Options, args ...string) string {
 func issue990RequireAbsent(t *testing.T, path string) {
 	t.Helper()
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
-		t.Fatalf("%s remains after the failed Apply: %v", path, err)
+		t.Fatalf("%s remains: %v", path, err)
 	}
 }
 
@@ -38,7 +38,7 @@ func issue990RequireOnlyEntries(t *testing.T, dir string, want ...string) {
 		got = append(got, entry.Name())
 	}
 	if strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Fatalf("%s holds %v after the failed Apply; want %v", dir, got, want)
+		t.Fatalf("%s holds %v; want %v", dir, got, want)
 	}
 }
 

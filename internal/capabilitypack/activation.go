@@ -327,11 +327,9 @@ type ProjectionOwnership struct {
 }
 
 type ProjectionActionError struct {
-	ID  string
-	Err error
-	// Recovered names targets the failed call restored from the backup an
-	// interrupted earlier batch left. That copy predates the current Apply.
-	Recovered []string
+	ID                           string
+	Err                          error
+	RestoredFromInterruptedBatch []string
 }
 
 func (e ProjectionActionError) Error() string {

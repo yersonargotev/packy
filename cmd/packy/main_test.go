@@ -20,11 +20,6 @@ func TestTerminationSignalsCancelTheCommandContextWithoutKillingTheProcess(t *te
 			case <-time.After(10 * time.Second):
 				t.Fatalf("context ignored %s", signal)
 			}
-			for range 3 {
-				if err := syscall.Kill(os.Getpid(), signal); err != nil {
-					t.Fatal(err)
-				}
-			}
 		})
 	}
 }

@@ -80,14 +80,12 @@ func (r *mutationRollback) apply(ctx context.Context, adapter SurfaceAdapter, ac
 	err := adapter.ApplyProjections(ctx, actions)
 	r.observe()
 	if err != nil {
-		r.keep(err.Recovered)
+		r.adoptRestoredAsBaseline(err.RestoredFromInterruptedBatch)
 	}
 	return err
 }
 
-// keep makes each recovered target's current content its state before Apply,
-// so rollback leaves the copy an interrupted earlier batch left.
-func (r *mutationRollback) keep(targets []string) {
+func (r *mutationRollback) adoptRestoredAsBaseline(targets []string) {
 	for _, target := range targets {
 		for i, image := range r.images {
 			if image.restore.Target != filepath.Clean(target) {

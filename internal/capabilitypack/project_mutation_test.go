@@ -102,7 +102,7 @@ func (a *recoveringSurfaceAdapter) ApplyProjections(ctx context.Context, actions
 	if err := os.WriteFile(target, []byte("the only copy\n"), 0o600); err != nil {
 		return &ProjectionActionError{ID: actions[0].ID, Err: err}
 	}
-	return &ProjectionActionError{ID: actions[0].ID, Err: errors.New("restored the copy an interrupted batch left"), Recovered: []string{target}}
+	return &ProjectionActionError{ID: actions[0].ID, Err: errors.New("restored the copy an interrupted batch left"), RestoredFromInterruptedBatch: []string{target}}
 }
 
 func TestMutationRollbackKeepsTheCopyAnInterruptedBatchLeft(t *testing.T) {
