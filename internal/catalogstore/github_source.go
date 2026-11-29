@@ -135,7 +135,11 @@ func (source *gitHubSource) Release(ctx context.Context, registration Registrati
 	err := source.getJSON(ctx, address, token, &wire, maxAPIResponseBytes)
 	var status *statusErr
 	if token == nil && errors.As(err, &status) && status.code == http.StatusNotFound {
-		if source.publicRepository(ctx, repository) {
+		public, visibilityErr := source.publicRepository(ctx, repository)
+		if visibilityErr != nil {
+			return Release{}, fmt.Errorf("read %s of %s: %w; %w", name, repository, err, visibilityErr)
+		}
+		if public {
 			return Release{}, fmt.Errorf("read %s of %s: %w; the public repository %s has no %s", name, repository, err, repository, missing)
 		}
 		found, tokenErr := source.token(ctx)
@@ -206,13 +210,24 @@ func (source *gitHubSource) token(ctx context.Context) (githubauth.Token, error)
 }
 
 // publicRepository reports whether an anonymous read of the repository answers
-// that it is public. GitHub answers 404 for a private or missing repository.
-func (source *gitHubSource) publicRepository(ctx context.Context, repository string) bool {
+// that it is public. GitHub answers 404 for a private or missing repository;
+// any other failure is an error, because it says nothing about visibility.
+func (source *gitHubSource) publicRepository(ctx context.Context, repository string) (bool, error) {
 	var visibility struct {
 		Private *bool `json:"private"`
 	}
 	err := source.getJSON(ctx, "https://api.github.com/repos/"+repository, nil, &visibility, maxAPIResponseBytes)
-	return err == nil && visibility.Private != nil && !*visibility.Private
+	var status *statusErr
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read repository visibility: %w", err)
+	}
+	if visibility.Private == nil {
+		return false, errors.New("GitHub did not report whether the repository is private")
+	}
+	return !*visibility.Private, nil
 }
 
 func (source *gitHubSource) privateAccess(ctx context.Context, repository string) (githubauth.Token, error) {

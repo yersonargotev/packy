@@ -354,6 +354,26 @@ func TestGitHubSourceExplainsAPublicRepositoryWithoutACatalogRelease(t *testing.
 	})
 }
 
+func TestGitHubSourceReportsAFailedVisibilityReadWithoutReadingAToken(t *testing.T) {
+	registration := Registration{Repository: mustRepository(t, "acme/skills"), Trust: Attested{Workflow: DefaultWorkflow}}
+	github := newFakeGitHub(t, "acme/skills", false)
+	github.releaseStatus = http.StatusNotFound
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.String() == "https://api.github.com/repos/acme/skills" {
+			github.requests = append(github.requests, fakeRequest{url: request.URL.String()})
+			return response(http.StatusForbidden, http.Header{"X-Ratelimit-Remaining": {"0"}}, ""), nil
+		}
+		return github.roundTrip(request)
+	})}
+	_, err := NewGitHubSource(client, &recordingVerifier{}, github.credential).Release(context.Background(), registration, "")
+	if want := "read latest catalog release of acme/skills: GitHub returned 404 Not Found; read repository visibility: GitHub returned 403 Forbidden; the GitHub API rate limit is exhausted, so try again later"; err == nil || err.Error() != want {
+		t.Fatalf("Release() = %v, want %q", err, want)
+	}
+	if github.credentialCalls != 0 {
+		t.Fatalf("Release() read a credential %d times", github.credentialCalls)
+	}
+}
+
 type fakeRequest struct{ url, authorization, accept string }
 
 const fakeBundle = `{"fixture":"bundle"}`
