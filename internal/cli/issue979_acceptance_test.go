@@ -18,6 +18,8 @@ func TestIssue979(t *testing.T) {
 	}{
 		{"C1", testIssue979PrivateReleaseAttestationOnly},
 		{"C2", testIssue979PublicReleaseAttestationOnly},
+		{"C3", testIssue979PublicRepositoryWithoutCatalogRelease},
+		{"C4", testIssue979MissingRepository},
 	} {
 		t.Run(scenario.id, func(t *testing.T) {
 			t.Parallel()
@@ -59,6 +61,31 @@ func testIssue979PublicReleaseAttestationOnly(t *testing.T, transport string) {
 	if message := issue979FailureMessage(t, transport, environment, "catalog", "add", issue929Acme, "--json"); message+"\n" != want {
 		t.Fatalf("catalog add --json message = %q, want %q", message, want)
 	}
+}
+
+func testIssue979PublicRepositoryWithoutCatalogRelease(t *testing.T, transport string) {
+	const public = "acme/skills"
+	fixtures, environment, requests := startIssue937(t, transport, githubfake.Repository{})
+	if err := githubfake.WriteRepository(fixtures, public, githubfake.Repository{}); err != nil {
+		t.Fatal(err)
+	}
+	want := "packy catalog add: read latest catalog release of acme/skills: GitHub returned 404 Not Found; the public repository acme/skills has no stable Catalog Snapshot release\n"
+	for _, env := range [][]string{environment, issue929Setenv(environment, "GH_TOKEN="+issue937Token)} {
+		if out := assertIssue929RefusedRegistration(t, transport, env, public, want); out != want {
+			t.Fatalf("catalog add = %q, want %q", out, want)
+		}
+	}
+	for _, request := range requests.all() {
+		if request.authorized {
+			t.Errorf("request to %s%s carried Authorization", request.host, request.path)
+		}
+	}
+}
+
+func testIssue979MissingRepository(t *testing.T, transport string) {
+	_, environment, _ := startIssue937(t, transport, githubfake.Repository{})
+	assertIssue929RefusedRegistration(t, transport, environment, "nobody/missing", "packy catalog add: read latest catalog release of nobody/missing: GitHub returned 404 Not Found; if the repository is private, a private catalog needs a GitHub token", "gh auth login")
+	assertIssue929RefusedRegistration(t, transport, issue929Setenv(environment, "GH_TOKEN="+issue937Token), "nobody/missing", "packy catalog add: read latest catalog release of nobody/missing: GitHub returned 404 Not Found; the token from GH_TOKEN needs read access to the repository and its contents")
 }
 
 // issue979FailureMessage runs a failing command with --json and returns the

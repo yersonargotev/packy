@@ -119,8 +119,8 @@ func testIssue937RegisterPrivateAttestedCatalog(t *testing.T, transport string) 
 		if request.authorized && strings.HasPrefix(request.path, "/repos/"+issue929OfficialCatalog+"/") {
 			t.Errorf("request to the official catalog %s carried Authorization", request.path)
 		}
-		if request.path == "/repos/"+issue937Private {
-			t.Errorf("an attested catalog read the repository visibility")
+		if request.authorized && request.path == "/repos/"+issue937Private {
+			t.Errorf("an attested catalog read the repository visibility with the token")
 		}
 		if request.authorized && strings.HasPrefix(request.path, "/repos/"+issue937Private+"/attestations/sha256:") {
 			attestations++
