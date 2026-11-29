@@ -4,8 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/yersonargotev/packy/internal/capabilitypack"
 )
 
 func skillTree(t *testing.T, content string) ([]TreeFile, string) {
@@ -95,8 +98,10 @@ func TestBatchRestoresTheOnlyCopyAnInterruptedBatchLeftInItsBackup(t *testing.T)
 
 	files, fingerprint = skillTree(t, "v3")
 	change := FilesystemChange{ID: "skill:helper", Target: target, TreeFiles: files, ExpectedTreeFingerprint: fingerprint, ExpectedTargetFingerprint: "missing"}
-	if err := ApplyFilesystemChanges([]FilesystemChange{change}); err == nil || !strings.Contains(err.Error(), "interrupted batch") {
-		t.Fatalf("error = %v, want a refusal naming the restored interrupted batch", err)
+	err = ApplyFilesystemChanges([]FilesystemChange{change})
+	var actionErr capabilitypack.ProjectionActionError
+	if !errors.As(err, &actionErr) || !strings.Contains(err.Error(), "interrupted batch") || !slices.Equal(actionErr.Recovered, []string{target}) {
+		t.Fatalf("error = %#v, want a refusal that reports %s as recovered", err, target)
 	}
 	if got, err := FingerprintExactTree(target); err != nil || got != original {
 		t.Fatalf("target after the stale batch = %q, want the restored %q: %v", got, original, err)

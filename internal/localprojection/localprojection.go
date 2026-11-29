@@ -437,7 +437,7 @@ type stagedFilesystemChange struct {
 // ApplyFilesystemChanges stages and verifies every symlink and exact tree
 // before publishing any target, then restores the complete batch if one commit
 // boundary fails.
-func ApplyFilesystemChanges(changes []FilesystemChange) error {
+func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 	items := make([]stagedFilesystemChange, 0, len(changes))
 	createdSet := map[string]bool{}
 	var createdDirs []string
@@ -453,6 +453,14 @@ func ApplyFilesystemChanges(changes []FilesystemChange) error {
 			for i := len(createdDirs) - 1; i >= 0; i-- {
 				_ = os.Remove(createdDirs[i])
 			}
+		}
+		if actionErr, ok := err.(capabilitypack.ProjectionActionError); ok {
+			for _, item := range items {
+				if item.restored {
+					actionErr.Recovered = append(actionErr.Recovered, item.change.Target)
+				}
+			}
+			err = actionErr
 		}
 	}()
 	targets := map[string]bool{}

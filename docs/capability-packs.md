@@ -190,9 +190,11 @@ drift report; its authority is limited to paths in the targeted receipt.
 
 A global Apply that fails before it saves the receipt restores every local path
 it changed and reports the rollback. It leaves a path alone when another writer
-changed it during Apply. External effects, such as an installed executable,
-remain. A Packy process killed before it saves the receipt cannot roll back;
-the next activation is blocked as unmanaged and names each path to remove.
+changed it during Apply. It also keeps the only copy an interrupted earlier
+command left, which Apply restores before it refuses the stale plan. External
+effects, such as an installed executable, remain. A Packy process killed before
+it saves the receipt cannot roll back; the next activation is blocked as
+unmanaged and names each path to remove.
 
 ## Authoring the catalog
 
