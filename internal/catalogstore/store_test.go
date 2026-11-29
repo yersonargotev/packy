@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -911,6 +912,86 @@ func TestFailedUnregisterKeepsTheCatalogRegistered(t *testing.T) {
 	registrations, err := store.Registrations()
 	if err != nil || len(registrations) != 2 || registrations[1].Repository != acme {
 		t.Fatalf("Registrations() after a failed Unregister() = %v, %v; want acme/packs still registered", registrations, err)
+	}
+}
+
+func TestUnreadableTrustPolicyRecordReportsItsCause(t *testing.T) {
+	root := t.TempDir()
+	acme := mustRepository(t, "acme/packs")
+	commit := strings.Repeat("b", 40)
+	store := catalogstore.New(root, catalogSource{
+		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
+		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", commit, validManifest("tools", "1.0.0")),
+	})
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
+		t.Fatal(err)
+	}
+	record := filepath.Join(root, "catalog", "v2", "acme", "packs", "snapshots", commit+".registration.json")
+	if err := os.WriteFile(record, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Selected(acme); err == nil || !strings.Contains(err.Error(), "decode catalog registration") || strings.Contains(err.Error(), "did not verify") {
+		t.Fatalf("Selected() with a damaged trust policy record = %v; want its decode error", err)
+	}
+}
+
+func TestRegisteredCatalogWithoutSelectionNamesItsRecovery(t *testing.T) {
+	root := t.TempDir()
+	acme := mustRepository(t, "acme/packs")
+	store := catalogstore.New(root, catalogSource{
+		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
+		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
+	})
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "catalog", "v2", "acme", "packs", "selected.json")); err != nil {
+		t.Fatal(err)
+	}
+	for _, recovery := range []string{"packy catalog refresh acme/packs", "packy catalog remove acme/packs"} {
+		if _, err := store.Selected(acme); err == nil || !strings.Contains(err.Error(), recovery) {
+			t.Fatalf("Selected() of a registered catalog without a selection = %v; want %q", err, recovery)
+		}
+		if _, err := store.Providing("example", ""); err == nil || !strings.Contains(err.Error(), recovery) {
+			t.Fatalf("Providing() with a registered catalog without a selection = %v; want %q", err, recovery)
+		}
+	}
+	if id, err := store.SelectedID(acme); id != "" || err != nil {
+		t.Fatalf("SelectedID() of a registered catalog without a selection = %q, %v", id, err)
+	}
+}
+
+func TestFailedRegisterRemovesTheTrustPolicyRecordOfItsNewSnapshot(t *testing.T) {
+	root := t.TempDir()
+	acme := mustRepository(t, "acme/packs")
+	older, newer := strings.Repeat("b", 40), strings.Repeat("c", 40)
+	source := catalogSource{
+		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
+		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", older, validManifest("tools", "1.0.0")),
+	}
+	store := catalogstore.New(root, source)
+	registration := catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}
+	if _, err := store.Register(context.Background(), registration); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Unregister(context.Background(), acme, func(context.Context, catalogstore.Repository) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(root, "catalog", "v2", "acme", "packs")
+	if err := os.MkdirAll(filepath.Join(directory, "selected.json", "blocked"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	source["acme/packs"] = catalogRelease(t, "acme/packs", "acme/packs", newer, validManifest("tools", "2.0.0"))
+	if _, err := store.Register(context.Background(), registration); err == nil {
+		t.Fatal("Register() succeeded although the selection could not be written")
+	}
+	for _, name := range []string{newer, newer + ".registration.json"} {
+		if _, err := os.Lstat(filepath.Join(directory, "snapshots", name)); !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("snapshots/%s after a failed Register() = %v; want it removed", name, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(directory, "snapshots", older+".registration.json")); err != nil {
+		t.Fatalf("failed Register() removed the record of an earlier snapshot: %v", err)
 	}
 }
 
