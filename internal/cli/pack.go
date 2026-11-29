@@ -864,17 +864,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 	if err := renderReadinessConditions(cmd.OutOrStdout(), result.Conditions); err != nil {
 		return err
 	}
-	if len(result.PendingHumanActions) > 0 {
-		if _, err = fmt.Fprintln(cmd.OutOrStdout(), "Pending human actions:"); err != nil {
-			return err
-		}
-		for _, action := range result.PendingHumanActions {
-			if _, err = fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", action); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return writePendingHumanActions(cmd.OutOrStdout(), result.PendingHumanActions)
 }
 
 func newPackActivateCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
@@ -1344,14 +1334,10 @@ func (r claudeRunner) Run(ctx context.Context, command claudecode.Command) claud
 }
 
 func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, dryRun bool) error {
-	prefix := "Activation plan"
-	if plan.Operation() == capabilitypack.OperationUpdate {
-		prefix = "Update plan"
-	} else if plan.Operation() == capabilitypack.OperationDeactivate {
-		prefix = "Deactivation plan"
-	}
+	words := globalLifecycleWords[plan.Operation()]
+	prefix := words.plan + " plan"
 	if dryRun {
-		prefix = strings.TrimSuffix(prefix, " plan") + " dry-run plan"
+		prefix = words.plan + " dry-run plan"
 	}
 	packLabel := plan.Pack().ID
 	if plan.Operation() != capabilitypack.OperationUpdate && plan.Operation() != capabilitypack.OperationDeactivate {
@@ -1395,25 +1381,8 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 			return err
 		}
 	}
-	for _, origin := range plan.JSONReport(dryRun).SensitiveEffects {
-		for _, authority := range origin.PromptAuthorities {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Authority origin: %s pack=%s resource=%s root=%s dependency_chain=%s\n",
-				authority, origin.Pack, origin.Resource, origin.Root, renderIdentityChain(origin.DependencyChain)); err != nil {
-				return err
-			}
-		}
-		for _, authority := range origin.RuntimeAuthorities {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Runtime authority origin: mode=%s kind=%s scope=%s pack=%s resource=%s root=%s dependency_chain=%s\n",
-				authority.ModeID, authority.Kind, factOrNone(string(authority.Scope)), origin.Pack, origin.Resource, origin.Root, renderIdentityChain(origin.DependencyChain)); err != nil {
-				return err
-			}
-		}
-		for _, effect := range origin.RuntimeEffects {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Sensitive effect origin: mode=%s kind=%s scope=%s pack=%s resource=%s root=%s dependency_chain=%s\n",
-				effect.ModeID, effect.Kind, factOrNone(string(effect.Scope)), origin.Pack, origin.Resource, origin.Root, renderIdentityChain(origin.DependencyChain)); err != nil {
-				return err
-			}
-		}
+	if err := writeAuthorityOrigins(cmd.OutOrStdout(), plan.JSONReport(dryRun).SensitiveEffects); err != nil {
+		return err
 	}
 	if err := renderPackContract(cmd, plan.LifecycleContract()); err != nil {
 		return err
@@ -1453,19 +1422,11 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 		return err
 	}
 	if disposition == capabilitypack.PlanBlocked || disposition == capabilitypack.PlanMixed {
-		operation := "activation"
-		if plan.Operation() == capabilitypack.OperationUpdate {
-			operation = "update"
-		} else if plan.Operation() == capabilitypack.OperationDeactivate {
-			operation = "deactivation"
-		}
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Cannot apply %s: %d blockers\nPreserved or blocked projections:\n", operation, len(plan.Blockers())); err != nil {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Cannot apply %s: %d blockers\nPreserved or blocked projections:\n", strings.ToLower(words.plan), len(plan.Blockers())); err != nil {
 			return err
 		}
-		for _, blocker := range plan.Blockers() {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Blocker: %s %s — %s\n", blocker.Kind, blocker.Subject, blocker.Detail); err != nil {
-				return err
-			}
+		if err := writePlanBlockers(cmd.OutOrStdout(), plan.Blockers()); err != nil {
+			return err
 		}
 		if disposition == capabilitypack.PlanBlocked {
 			return nil
@@ -1509,17 +1470,7 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 			}
 		}
 	}
-	if pending := plan.PendingHumanActions(); len(pending) > 0 {
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Pending human actions:"); err != nil {
-			return err
-		}
-		for _, action := range pending {
-			if _, err := fmt.Fprintf(cmd.OutOrStdout(), "  - %s\n", action); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
+	return writePendingHumanActions(cmd.OutOrStdout(), plan.PendingHumanActions())
 }
 
 func renderActivationPlanOutput(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
@@ -2054,14 +2005,8 @@ func renderPackStatusVerbose(cmd *cobra.Command, entry capabilitypack.StatusEntr
 			return err
 		}
 	}
-	if focused != nil {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Focused resource: %s configured=%s authorized=%s usable=%s\n",
-			focused.Resource,
-			readinessValue(focused.Readiness.Configured),
-			readinessValue(focused.Readiness.Authorized),
-			readinessValue(focused.Readiness.Usable)); err != nil {
-			return err
-		}
+	if err := writeFocusedResource(cmd.OutOrStdout(), focused); err != nil {
+		return err
 	}
 	if err := renderReadinessConditions(cmd.OutOrStdout(), entry.Conditions); err != nil {
 		return err

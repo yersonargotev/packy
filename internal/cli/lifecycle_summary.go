@@ -32,7 +32,9 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	var b strings.Builder
 	if plan.NoOp() && len(plan.Blockers()) == 0 {
 		fmt.Fprintf(&b, "%s %s on %s is already %s; no changes\n", plan.Pack().ID, version, plan.Surface(), words.state)
-		writePendingHumanActions(&b, plan.PendingHumanActions())
+		if err := writePendingHumanActions(&b, plan.PendingHumanActions()); err != nil {
+			return err
+		}
 		return writeSummary(cmd, &b)
 	}
 	heading := words.plan + " plan"
@@ -49,17 +51,8 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 		fmt.Fprintf(&b, "Selection root: %s\n", root)
 	}
 	structured := plan.JSONReport(dryRun)
-	for _, origin := range structured.SensitiveEffects {
-		chain := renderIdentityChain(origin.DependencyChain)
-		for _, authority := range origin.PromptAuthorities {
-			fmt.Fprintf(&b, "Authority origin: %s pack=%s resource=%s root=%s dependency_chain=%s\n", authority, origin.Pack, origin.Resource, origin.Root, chain)
-		}
-		for _, authority := range origin.RuntimeAuthorities {
-			fmt.Fprintf(&b, "Runtime authority origin: mode=%s kind=%s scope=%s pack=%s resource=%s root=%s dependency_chain=%s\n", authority.ModeID, authority.Kind, factOrNone(string(authority.Scope)), origin.Pack, origin.Resource, origin.Root, chain)
-		}
-		for _, effect := range origin.RuntimeEffects {
-			fmt.Fprintf(&b, "Sensitive effect origin: mode=%s kind=%s scope=%s pack=%s resource=%s root=%s dependency_chain=%s\n", effect.ModeID, effect.Kind, factOrNone(string(effect.Scope)), origin.Pack, origin.Resource, origin.Root, chain)
-		}
+	if err := writeAuthorityOrigins(&b, structured.SensitiveEffects); err != nil {
+		return err
 	}
 	contract := plan.LifecycleContract()
 	if len(contract.PromptAuthorities) > 0 {
@@ -77,8 +70,8 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	if readiness := plan.Readiness(); readiness != (capabilitypack.ReadinessStatus{}) {
 		fmt.Fprintf(&b, "Expected readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(readiness.Configured), readinessValue(readiness.Authorized), readinessValue(readiness.Usable))
 	}
-	for _, blocker := range plan.Blockers() {
-		fmt.Fprintf(&b, "Blocker: %s %s — %s\n", blocker.Kind, blocker.Subject, blocker.Detail)
+	if err := writePlanBlockers(&b, plan.Blockers()); err != nil {
+		return err
 	}
 	disposition := plan.Disposition()
 	fmt.Fprintf(&b, "Plan disposition: %s\n", disposition)
@@ -104,14 +97,18 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 			fmt.Fprintf(&b, "  - %s\n", action.Description)
 		}
 	}
-	writePendingHumanActions(&b, plan.PendingHumanActions())
+	if err := writePendingHumanActions(&b, plan.PendingHumanActions()); err != nil {
+		return err
+	}
 	return writeSummary(cmd, &b)
 }
 
 func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, result capabilitypack.ApplyResult) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(result.Readiness.Configured), readinessValue(result.Readiness.Authorized), readinessValue(result.Readiness.Usable))
-	writePendingHumanActions(&b, result.PendingHumanActions)
+	if err := writePendingHumanActions(&b, result.PendingHumanActions); err != nil {
+		return err
+	}
 	verified := result.Projections
 	if plan.Operation() == capabilitypack.OperationDeactivate {
 		verified = result.RemovedProjections
@@ -128,8 +125,8 @@ func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntr
 	if entry.HistoricalEvidence.Message != "" {
 		fmt.Fprintf(&b, "Historical evidence: unavailable; %s\n", entry.HistoricalEvidence.Message)
 	}
-	if focused != nil {
-		fmt.Fprintf(&b, "Focused resource: %s configured=%s authorized=%s usable=%s\n", focused.Resource, readinessValue(focused.Readiness.Configured), readinessValue(focused.Readiness.Authorized), readinessValue(focused.Readiness.Usable))
+	if err := writeFocusedResource(&b, focused); err != nil {
+		return err
 	}
 	for _, projection := range entry.ProjectionDetails {
 		if projection.Health != capabilitypack.ProjectionVerified {
@@ -227,14 +224,58 @@ func renderProjectNoChange(cmd *cobra.Command, pack capabilitypack.ProjectManife
 	return err
 }
 
-func writePendingHumanActions(b *strings.Builder, actions []string) {
+func writeAuthorityOrigins(w io.Writer, origins []capabilitypack.SensitiveEffectOrigin) error {
+	for _, origin := range origins {
+		chain := renderIdentityChain(origin.DependencyChain)
+		for _, authority := range origin.PromptAuthorities {
+			if _, err := fmt.Fprintf(w, "Authority origin: %s pack=%s resource=%s root=%s dependency_chain=%s\n", authority, origin.Pack, origin.Resource, origin.Root, chain); err != nil {
+				return err
+			}
+		}
+		for _, authority := range origin.RuntimeAuthorities {
+			if _, err := fmt.Fprintf(w, "Runtime authority origin: mode=%s kind=%s scope=%s pack=%s resource=%s root=%s dependency_chain=%s\n", authority.ModeID, authority.Kind, factOrNone(string(authority.Scope)), origin.Pack, origin.Resource, origin.Root, chain); err != nil {
+				return err
+			}
+		}
+		for _, effect := range origin.RuntimeEffects {
+			if _, err := fmt.Fprintf(w, "Sensitive effect origin: mode=%s kind=%s scope=%s pack=%s resource=%s root=%s dependency_chain=%s\n", effect.ModeID, effect.Kind, factOrNone(string(effect.Scope)), origin.Pack, origin.Resource, origin.Root, chain); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func writePlanBlockers(w io.Writer, blockers []capabilitypack.PlanBlocker) error {
+	for _, blocker := range blockers {
+		if _, err := fmt.Fprintf(w, "Blocker: %s %s — %s\n", blocker.Kind, blocker.Subject, blocker.Detail); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeFocusedResource(w io.Writer, focused *capabilitypack.ResourceStatus) error {
+	if focused == nil {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "Focused resource: %s configured=%s authorized=%s usable=%s\n", focused.Resource, readinessValue(focused.Readiness.Configured), readinessValue(focused.Readiness.Authorized), readinessValue(focused.Readiness.Usable))
+	return err
+}
+
+func writePendingHumanActions(w io.Writer, actions []string) error {
 	if len(actions) == 0 {
-		return
+		return nil
 	}
-	b.WriteString("Pending human actions:\n")
+	if _, err := io.WriteString(w, "Pending human actions:\n"); err != nil {
+		return err
+	}
 	for _, action := range actions {
-		fmt.Fprintf(b, "  - %s\n", action)
+		if _, err := fmt.Fprintf(w, "  - %s\n", action); err != nil {
+			return err
+		}
 	}
+	return nil
 }
 
 func writeSummary(cmd *cobra.Command, b *strings.Builder) error {
