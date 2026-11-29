@@ -84,12 +84,12 @@ func TestAttestationVerifierSelectsTheInstanceByCertificateIssuer(t *testing.T) 
 		}},
 	}}
 
-	err := verifier.Verify(context.Background(), []json.RawMessage{withLeafIssuer(t, demo, "Example, Inc.")}, demoRepository, demoSubject, demoWorkflow)
+	err := verifier.Verify(context.Background(), []json.RawMessage{withLeafCertificate(t, demo, "Example, Inc.")}, demoRepository, demoSubject, demoWorkflow)
 	if !errors.Is(err, ErrNoAttestationVerified) || !strings.Contains(err.Error(), `issuer "Example, Inc." is not a Sigstore instance`) || publicGoodLoads != 0 {
 		t.Fatalf("Verify() of an unknown issuer = %v after %d public-good loads", err, publicGoodLoads)
 	}
 
-	publicGood := withLeafIssuer(t, demo, "sigstore.dev")
+	publicGood := withLeafCertificate(t, demo, "sigstore.dev")
 	err = verifier.Verify(context.Background(), []json.RawMessage{publicGood, publicGood}, demoRepository, demoSubject, demoWorkflow)
 	if !errors.Is(err, unavailable) || errors.Is(err, ErrNoAttestationVerified) || publicGoodLoads != 1 {
 		t.Fatalf("Verify() without the public-good trust root = %v after %d loads", err, publicGoodLoads)
@@ -106,14 +106,14 @@ func TestAttestationVerifierClassifiesOnlyReleaseAttestations(t *testing.T) {
 		"GitHub, Inc.": {trustedRoot: pinnedGitHubTrustedRoot(t), options: sigstoreInstances["GitHub, Inc."].options},
 		"sigstore.dev": {trustedRoot: unloadedTrustedRoot(t, "public-good")},
 	}}
-	release := withLeafIssuer(t, demo, "GitHub, Inc.", "https://dotcom.releases.github.com")
+	release := withLeafCertificate(t, demo, "GitHub, Inc.", "https://dotcom.releases.github.com")
 	err := verifier.Verify(context.Background(), []json.RawMessage{release, release}, demoRepository, demoSubject, demoWorkflow)
 	if !errors.Is(err, ErrOnlyReleaseAttestation) || !errors.Is(err, ErrNoAttestationVerified) {
 		t.Fatalf("Verify() of release attestations = %v", err)
 	}
 	for name, bundles := range map[string][]json.RawMessage{
 		"release and foreign provenance": {release, demo},
-		"another identity":               {withLeafIssuer(t, demo, "GitHub, Inc.", "https://github.com/actions/attest-demo/.github/workflows/other.yml@refs/heads/main")},
+		"another identity":               {withLeafCertificate(t, demo, "GitHub, Inc.", "https://github.com/actions/attest-demo/.github/workflows/other.yml@refs/heads/main")},
 		"undecodable bundle":             {release, json.RawMessage(`{}`)},
 		"no bundles":                     nil,
 	} {
@@ -126,9 +126,10 @@ func TestAttestationVerifierClassifiesOnlyReleaseAttestations(t *testing.T) {
 	}
 }
 
-// withLeafIssuer replaces the bundle's leaf certificate with a self-signed one
-// that names organization as its issuer and identities as its URI SANs.
-func withLeafIssuer(t *testing.T, raw []byte, organization string, identities ...string) json.RawMessage {
+// withLeafCertificate replaces the bundle's leaf certificate with a
+// self-signed one that names organization as its issuer and identities as its
+// URI SANs.
+func withLeafCertificate(t *testing.T, raw []byte, organization string, identities ...string) json.RawMessage {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

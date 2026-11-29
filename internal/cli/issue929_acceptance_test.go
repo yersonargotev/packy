@@ -763,8 +763,9 @@ func testIssue929RegisterCatalog(t *testing.T, transport string) {
 	}
 }
 
-// assertIssue929RefusedRegistration adds a catalog that must be refused and
-// checks that neither a registration nor a retained snapshot remains.
+// assertIssue929RefusedRegistration adds a catalog that must be refused,
+// checks that neither a registration nor a retained snapshot remains, and
+// returns the command output.
 func assertIssue929RefusedRegistration(t *testing.T, transport string, environment []string, repository string, want ...string) string {
 	t.Helper()
 	return assertIssue929RefusedAdd(t, transport, environment, []string{"catalog", "add", repository}, want...)
