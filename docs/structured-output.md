@@ -74,7 +74,9 @@ Git projects without a Pack contract are reported as informational states.
 
 Every command run with `--json` that fails writes exactly one Failure Report to
 stdout, exits 1, and prints one readable diagnostic to stderr. Without `--json`,
-stdout stays empty and the human output is unchanged. A lifecycle stream may
+the human output is unchanged: a failing command with a human report, such as
+doctor or audit, still prints it on stdout, and a failure without one leaves
+stdout empty. A lifecycle stream may
 emit preview events first; its last event is then the Failure Report.
 
 A command family with its own failure context keeps its own report:
