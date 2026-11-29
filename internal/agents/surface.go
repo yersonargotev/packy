@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
@@ -338,7 +339,15 @@ func (a *SurfaceAdapter) inspectOwnedProjection(id string) (capabilitypack.Obser
 	return capabilitypack.RemovalCandidate(projection, capabilitypack.ProjectionDeleteTarget, "", "remove Agents projection "+id), err
 }
 
-func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+	if len(actions) == 0 {
+		return nil
+	}
+	unlock, err := a.lock(ctx)
+	if err != nil {
+		return &capabilitypack.ProjectionActionError{ID: actions[0].ID, Err: err}
+	}
+	defer unlock()
 	executor := localprojection.Executor{
 		Host:      "Agents",
 		TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true},
@@ -350,7 +359,7 @@ func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilit
 			capabilitypack.ActionCodexAgentFile:      true,
 		},
 	}
-	err := executor.Apply(actions)
+	err = executor.Apply(actions)
 	if err == nil {
 		return nil
 	}
@@ -358,6 +367,21 @@ func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilit
 		return &actionErr
 	}
 	return &capabilitypack.ProjectionActionError{ID: actions[0].ID, Err: err}
+}
+
+func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
+	if a.stateRoot == "" {
+		return func() {}, nil
+	}
+	root := filepath.Join(a.stateRoot, "agents-host-effect")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		return nil, err
+	}
+	guard, err := filelock.Acquire(ctx, root)
+	if err != nil {
+		return nil, fmt.Errorf("acquire Agents host-effect lock: %w", err)
+	}
+	return func() { _ = guard.Release() }, nil
 }
 
 func agentsBindingName(resource capabilitypack.Resource, projection string) (string, bool) {
