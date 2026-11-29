@@ -1608,7 +1608,7 @@ approval prompt then go to stderr.`,
 	cmd.Flags().StringVar(&result, "result", "", "Observed result to record (positive or negative)")
 	cmd.Flags().BoolVar(&project, "project", false, "Check the current project's installed Pack closure")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the exact controlled check without recording evidence")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned JSON: a controlled-check-preview with --dry-run, or a controlled-check-record after recording")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one Pack resource root (<kind>:<id>); repeatable")
 	_ = cmd.MarkFlagRequired("surface")
 	return cmd

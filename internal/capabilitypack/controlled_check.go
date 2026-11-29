@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	controlledCheckStoreSchemaVersion  = 1
+	controlledCheckSchemaVersion       = 1
 	controlledCheckReportSchemaVersion = 1
 )
 
@@ -419,7 +419,7 @@ func (s *FileControlledCheckStore) Load(context.Context) (controlledCheckDocumen
 func (s *FileControlledCheckStore) load() (controlledCheckDocument, error) {
 	info, err := os.Lstat(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return controlledCheckDocument{SchemaVersion: controlledCheckStoreSchemaVersion, Entries: []controlledCheckEvidence{}}, nil
+		return controlledCheckDocument{SchemaVersion: controlledCheckSchemaVersion, Entries: []controlledCheckEvidence{}}, nil
 	}
 	if err != nil {
 		return controlledCheckDocument{}, fmt.Errorf("inspect controlled checks: %w", err)
@@ -442,7 +442,7 @@ func (s *FileControlledCheckStore) load() (controlledCheckDocument, error) {
 }
 
 func canonicalizeControlledCheckDocument(document *controlledCheckDocument) error {
-	if document.SchemaVersion != controlledCheckStoreSchemaVersion {
+	if document.SchemaVersion != controlledCheckSchemaVersion {
 		return fmt.Errorf("unsupported schema_version %d", document.SchemaVersion)
 	}
 	if document.Entries == nil {

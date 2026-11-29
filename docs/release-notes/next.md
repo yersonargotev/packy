@@ -16,7 +16,7 @@ The previous stable release is `v0.2.39`.
   `Apply requires an interactive terminal or --yes`. JSON output, piped input,
   and environment variables are still not consent, and `--json` keeps its
   existing report contract.
-- `packy check <pack> --surface S --json` writes a versioned controlled check
+- `packy check PACK --surface HOST --json` writes a versioned controlled check
   report: `controlled-check-preview` with `--dry-run`, or
   `controlled-check-record` after a person approves recording a result.
   Recording still requires an interactive terminal; with `--json`, the
@@ -44,6 +44,11 @@ The previous stable release is `v0.2.39`.
   catalog carries `error` as a `{code, message}` object instead of a string,
   and a catalog whose latest snapshot cannot be fetched or verified reports
   the new code `catalog_acquisition_failed`.
+- `packy catalog add --json` and `packy catalog remove --json` write the new
+  `catalog-add` and `catalog-remove` reports. Removing a catalog that
+  installed Packs still name reports the new code `catalog_in_use`, and
+  removing the official catalog reports `invalid_arguments`. Human output is
+  unchanged.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or
   `incompatible_resource` instead of `unclassified`.
 - An unknown command followed by a flag, such as `packy bogus --json`, now

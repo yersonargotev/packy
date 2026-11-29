@@ -6,14 +6,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 type issue977Check struct {
@@ -58,41 +56,6 @@ func (c issue977Check) assertNoEvidence(t *testing.T) {
 	}
 }
 
-func issue977Report(t *testing.T, stdout string) map[string]any {
-	t.Helper()
-	documents := jsonDocuments(t, stdout)
-	if len(documents) != 1 {
-		t.Fatalf("stdout holds %d JSON documents:\n%s", len(documents), stdout)
-	}
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertStructuredOutput(t, root, "controlled-check.schema.json", documents[0])
-	var report map[string]any
-	if err := json.Unmarshal([]byte(documents[0]), &report); err != nil {
-		t.Fatal(err)
-	}
-	return report
-}
-
-func TestIssue977CheckDryRunJSONPrintsOnePreviewAndRecordsNothing(t *testing.T) {
-	check := newIssue977Check(t)
-	status, stdout, stderr := check.run(t, "check", check.packID, "--surface", "agents", "--dry-run", "--json")
-	if status != 0 {
-		t.Fatalf("status=%d stderr=%s stdout=%s", status, stderr, stdout)
-	}
-	report := issue977Report(t, stdout)
-	evidence, _ := report["current_evidence"].(map[string]any)
-	if report["report"] != "controlled-check-preview" || report["pack"] != check.packID || report["scope"] != "global" || evidence["state"] != "unknown" {
-		t.Fatalf("preview report = %s", stdout)
-	}
-	if check.terminal.calls != 0 {
-		t.Fatal("dry run asked for approval")
-	}
-	check.assertNoEvidence(t)
-}
-
 func TestIssue977CheckResultJSONRecordsOneReportAfterApproval(t *testing.T) {
 	check := newIssue977Check(t)
 	status, stdout, stderr := check.run(t, "check", check.packID, "--surface", "agents", "--result", "positive", "--json")
@@ -102,7 +65,10 @@ func TestIssue977CheckResultJSONRecordsOneReportAfterApproval(t *testing.T) {
 	if check.terminal.calls != 1 || strings.Contains(stdout, "Record a positive") || !strings.Contains(stderr, check.terminal.prompts[0]) || !strings.Contains(stderr, "CONTROLLED RUNTIME CHECK PREVIEW") {
 		t.Fatalf("approval prompt and preview must go to stderr only\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
-	report := issue977Report(t, stdout)
+	var report map[string]any
+	if err := json.Unmarshal([]byte(issue985Document(t, stdout, "controlled-check-record.schema.json")), &report); err != nil {
+		t.Fatal(err)
+	}
 	recorded, _ := report["recorded_evidence"].(map[string]any)
 	if report["report"] != "controlled-check-record" || recorded["state"] != "current" || recorded["result"] != "true" || recorded["validity_identity"] != report["validity_identity"] {
 		t.Fatalf("record report = %s", stdout)
@@ -112,33 +78,19 @@ func TestIssue977CheckResultJSONRecordsOneReportAfterApproval(t *testing.T) {
 	}
 }
 
-func TestIssue977NonInteractiveCheckResultIsHumanOnly(t *testing.T) {
-	for _, jsonOutput := range []bool{false, true} {
-		t.Run(map[bool]string{false: "text", true: "json"}[jsonOutput], func(t *testing.T) {
-			check := newIssue977Check(t)
-			check.terminal.interactive = false
-			args := []string{"check", check.packID, "--surface", "agents", "--result", "positive"}
-			run := args
-			if jsonOutput {
-				run = append(slices.Clone(args), "--json")
-			}
-			status, stdout, stderr := check.run(t, run...)
-			if status == 0 || !strings.Contains(stderr, errControlledCheckInteractiveRequired.Message) || check.terminal.calls != 0 {
-				t.Fatalf("status=%d calls=%d stderr=%s", status, check.terminal.calls, stderr)
-			}
-			check.assertNoEvidence(t)
-			if !jsonOutput {
-				if !strings.HasPrefix(stdout, "CONTROLLED RUNTIME CHECK PREVIEW\n") {
-					t.Fatalf("text preview changed:\n%s", stdout)
-				}
-				return
-			}
-			assertFailureReport(t, failureTrigger{
-				options: func(*testing.T) Options { return check.options },
-				args:    args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError,
-			}, "check")
-		})
+// The --json case is asserted with both scopes in
+// TestIssue985CheckDryRunReportsTheControlledCheckPreview.
+func TestIssue977NonInteractiveCheckResultRecordsNothing(t *testing.T) {
+	check := newIssue977Check(t)
+	check.terminal.interactive = false
+	status, stdout, stderr := check.run(t, "check", check.packID, "--surface", "agents", "--result", "positive")
+	if status == 0 || !strings.Contains(stderr, errControlledCheckInteractiveRequired.Message) || check.terminal.calls != 0 {
+		t.Fatalf("status=%d calls=%d stderr=%s", status, check.terminal.calls, stderr)
 	}
+	if !strings.HasPrefix(stdout, "CONTROLLED RUNTIME CHECK PREVIEW\n") {
+		t.Fatalf("text preview changed:\n%s", stdout)
+	}
+	check.assertNoEvidence(t)
 }
 
 func TestIssue977CheckRejectsYesAsAnUnknownFlag(t *testing.T) {

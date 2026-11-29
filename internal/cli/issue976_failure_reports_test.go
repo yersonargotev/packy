@@ -63,7 +63,6 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"show":             {options: catalog, args: []string{"show", "nonexistent"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"search":           {options: catalog, args: []string{"search", "guide", "--surface", "opencode"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface},
 		"status":           {options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
-		"check":            {options: catalog, args: []string{"check", "nonexistent", "--surface", "agents", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"install":          {options: catalog, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.UnknownPack},
 		"uninstall":        {options: catalog, args: []string{"uninstall", "issue976"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.NotInstalled},
 		"activate":         {options: catalog, args: []string{"activate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
@@ -72,6 +71,9 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"verify":           {options: catalog, args: []string{"verify"}, report: "project-verification", schema: "project-verification.schema.json", project: true},
 		"get skill":        {options: bareOptions, args: []string{"get", "skill", "issue976:guide", "--surface", "agents"}, report: "skill-access", schema: "skill-access.schema.json", code: failurecode.CatalogUnavailable},
 		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(scratch, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
+		"check":            {options: catalog, args: []string{"check", "nonexistent", "--surface", "agents", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
+		"catalog add":      {options: bareOptions, args: []string{"catalog", "add", "not-a-repository"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments},
+		"catalog remove":   {options: bareOptions, args: []string{"catalog", "remove", "acme/packs"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},
 		"catalog list":     {options: brokenRegistration, args: []string{"catalog", "list"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},
 		"catalog refresh":  {options: bareOptions, args: []string{"catalog", "refresh", "acme/packs"}, report: "catalog-refresh", schema: "catalog-refresh.schema.json"},
 		"catalog validate": {options: bareOptions, args: []string{"catalog", "validate", "--project", filepath.Join(scratch, "issue976-absent")}, report: "catalog-validation", schema: "catalog-validation.schema.json", code: failurecode.ValidationFailed},
@@ -168,9 +170,6 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 		return opts
 	}
 	assertFailureReport(t, failureTrigger{options: inUninstalledProject, args: []string{"activate", "issue976", "--surface", "agents", "--project"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.NotInstalled}, "activate")
-	for _, path := range []string{"catalog add", "catalog remove"} {
-		assertFailureReport(t, failureTrigger{options: bareOptions, args: append(strings.Fields(path), "acme/packs"), report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, path)
-	}
 	assertFailureReport(t, failureTrigger{options: bareOptions, args: []string{"issue976-unknown"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "")
 }
 

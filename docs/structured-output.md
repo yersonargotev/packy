@@ -15,13 +15,16 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy audit --json` | `schemas/cli/v1/pack-audit.schema.json` |
 | `packy show PACK --surface HOST --json` | `schemas/cli/v1/skill-discovery.schema.json` |
 | `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
+| `packy catalog add OWNER/REPO --json` | `schemas/cli/v1/catalog-add.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
 | `packy catalog refresh --json` | `schemas/cli/v2/catalog-refresh.schema.json` |
+| `packy catalog remove OWNER/REPO --json` | `schemas/cli/v1/catalog-remove.schema.json` |
+| `packy check PACK --surface HOST --dry-run --json` | `schemas/cli/v1/controlled-check-preview.schema.json` |
+| `packy check PACK --surface HOST --result positive\|negative --json` | `schemas/cli/v1/controlled-check-record.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
 | `packy doctor --json` | `schemas/cli/v3/doctor.schema.json` |
-| `packy check PACK --surface HOST --json` | `schemas/cli/v1/controlled-check.schema.json` |
 | `packy show PACK --json` | `schemas/cli/v7/pack-show.schema.json` |
 | global Pack status | `schemas/cli/v13/pack-status.schema.json` |
 | global Pack lifecycle | `schemas/cli/v14/pack-lifecycle.schema.json` |
@@ -43,16 +46,18 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy catalog publish --json` | `catalog-publication` |
 | `packy version --json` | `packy-version` |
 | `packy audit --json` | `packy-audit` |
+| `packy catalog add OWNER/REPO --json` | `catalog-add` |
 | `packy catalog list --json` | `catalog-list` |
 | `packy catalog refresh --json` | `catalog-refresh` |
+| `packy catalog remove OWNER/REPO --json` | `catalog-remove` |
+| `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
+| `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy list --json` | `pack-list` |
 | `packy show PACK --surface HOST --json` | `skill-discovery` |
 | `packy search QUERY... --surface HOST --json` | `skill-search` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `skill-access` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `plugin-export` |
 | `packy doctor --json` | `doctor` |
-| `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
-| `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy show PACK --json` | `pack-show` |
 | global Pack preview | `pack-lifecycle-preview` |
 | successful global Pack apply | `pack-lifecycle-apply` |
@@ -135,6 +140,7 @@ without parsing the message:
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
+| `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
@@ -162,20 +168,23 @@ planned actions, blockers, installed receipt, projection health, and readiness
 needed for the current operation. Project reports keep direct intent separate
 from generated receipts.
 
+Controlled check preview v1 reports what `packy check --dry-run` would
+record: the Pack and version, surface, scope, `project_digest` for project
+scope, the selected resource closure, projection revision, adapter and host
+versions, instructions, validity identity, and `current_evidence`.
+Controlled check record v1 carries the same facts and adds
+`recorded_evidence`: the result a person approved, its observation time, and
+its validity identity. Both `schema_version`s are independent of the personal
+evidence file. Recording is an interactive human observation: `--result` with
+`--json` still needs a terminal and explicit approval, the human preview and
+the approval prompt go to stderr, and stdout holds only the record report.
+Without a terminal it fails with `usage_error` and records nothing. Neither
+report includes raw host output, credentials, or secret material.
+
 Status reports expose controlled runtime evidence as `unknown`, `current`, or
 `stale`. Current evidence carries only its positive or negative result,
 observation time, and validity identity; raw host output, credentials, and
 secret material are never recorded or emitted.
-
-The controlled check v1 reports carry the same facts as the human preview: Pack
-and version, surface, scope, `project_digest` for project scope, selected
-resource closure, projection revision, adapter version, observable host
-version, check instructions, validity identity, and `current_evidence`. A
-`controlled-check-record` adds `recorded_evidence`, the result a person
-approved, its observation time, and its validity identity. Recording still
-requires an interactive terminal; with `--json`, the human preview and the
-approval prompt go to stderr, so stdout holds only the report. Neither report
-includes raw host output, credentials, or secret material.
 
 Arrays representing sets use their schema-defined deterministic order. Arrays
 representing work preserve execution order.
@@ -266,6 +275,12 @@ Catalog list v1 reports every registered catalog, the official catalog first
 and the others in repository order. Each entry has `repository`, `official`,
 `trust` (`attested` or `access-controlled`), `workflow` for an `attested`
 catalog, and `snapshot_id`, which is `null` before the first selection.
+
+Catalog add v1 reports the registered catalog as `catalog`, the same entry
+that catalog list v1 then shows for it. Catalog remove v1 reports the removed
+`repository`. Removing a catalog that a receipt, personal project activation,
+or the current project's lock still names fails with `catalog_in_use`;
+removing the official catalog fails with `invalid_arguments`.
 
 Catalog refresh v1 reports one entry for each refreshed catalog. `result` is
 `selected` or `failed`. `snapshot_id` is the snapshot that the catalog has

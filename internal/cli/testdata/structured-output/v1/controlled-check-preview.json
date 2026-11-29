@@ -1,32 +1,32 @@
 {
   "schema_version": 1,
   "report": "controlled-check-preview",
-  "pack": "thermos",
-  "pack_version": "1.4.0",
-  "surface": "claude",
+  "pack": "example-pack",
+  "pack_version": "1.0.0",
+  "surface": "agents",
   "scope": "project",
-  "project_digest": "5f2c8a1d9e0b47c3a6f18d2e7b9c4a05e3d61f8a2b7c9e04d5a3f1b6c8e2d907",
+  "project_digest": "1111111111111111111111111111111111111111111111111111111111111111",
   "resources": [
+    {
+      "kind": "instruction",
+      "id": "guidance"
+    },
     {
       "kind": "notice",
       "id": "mit"
-    },
-    {
-      "kind": "skill",
-      "id": "thermos"
     }
   ],
-  "projection_revision": "c8260191a02e8a728df2da2ec873f0cfae98f6eb2f33c9b9061535cdf37cd7d4",
-  "adapter_version": "claude-adapter/v1",
-  "host_version": "claude/2.1.0",
+  "projection_revision": "2222222222222222222222222222222222222222222222222222222222222222",
+  "adapter_version": "packy/dev/agents-surface/v1",
+  "host_version": "unobservable",
   "instructions": [
-    "Verify the selected Pack behavior in claude, then record whether it succeeded."
+    "In your explicitly selected client, exercise the selected Pack behavior. Projected content alone does not establish authorization or runtime usability."
   ],
-  "validity_identity": "9b1e4d7a2c5f80e36d4a1b9c7e2f05d8a3c6b9e1f4d7a0c3e6b9d2f5a8c1e4b7",
+  "validity_identity": "3333333333333333333333333333333333333333333333333333333333333333",
   "current_evidence": {
-    "state": "stale",
+    "state": "current",
     "result": "true",
-    "observed_at": "2026-11-20T15:04:05Z",
-    "validity_identity": "9b1e4d7a2c5f80e36d4a1b9c7e2f05d8a3c6b9e1f4d7a0c3e6b9d2f5a8c1e4b7"
+    "observed_at": "2026-11-29T00:00:00Z",
+    "validity_identity": "3333333333333333333333333333333333333333333333333333333333333333"
   }
 }

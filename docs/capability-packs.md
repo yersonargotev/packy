@@ -140,7 +140,9 @@ status. Catalog discovery alone does not establish this installed identity.
 
 The check preview identifies the exact Pack version, CLI surface, scope,
 selected resource closure, projection revision, adapter version, observable host
-version, validity identity, and instructions. Activation and generated role files
+version, validity identity, and instructions. Recording with `--json` still
+asks a person for approval: the preview and prompt go to stderr, and stdout
+holds one `controlled-check-record` report. Activation and generated role files
 establish configured content only. A successful preview neither runs the
 workflow nor proves client authorization or runtime usability. Before a real
 check, evidence can remain `unknown`, with `authorized=unknown` and

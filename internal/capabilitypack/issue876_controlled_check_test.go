@@ -35,7 +35,7 @@ func TestIssue876ControlledCheckRejectsRetiredPersistedEvidence(t *testing.T) {
 	evidence := controlledCheckEvidence{
 		Identity: identity, ValidityIdentity: controlledCheckValidity(identity), Result: ReadinessTrue, ObservedAt: "2026-10-25T00:00:00Z",
 	}
-	data, err := json.Marshal(controlledCheckDocument{SchemaVersion: controlledCheckStoreSchemaVersion, Entries: []controlledCheckEvidence{evidence}})
+	data, err := json.Marshal(controlledCheckDocument{SchemaVersion: controlledCheckSchemaVersion, Entries: []controlledCheckEvidence{evidence}})
 	if err != nil {
 		t.Fatal(err)
 	}
