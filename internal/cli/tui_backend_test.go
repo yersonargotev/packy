@@ -176,7 +176,7 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 			"packy catalog refresh: selected Catalog Snapshot "+f+" of "+private+"\n",
 		`{"schema_version":2,"report":"catalog-refresh","catalogs":[`+
 			`{"repository":"`+official+`","result":"selected","snapshot_id":"`+b+`"},`+
-			`{"repository":"acme/packs","result":"failed","snapshot_id":"`+c+`","error":{"code":"unclassified","message":"`+acmeErr+`"}},`+
+			`{"repository":"acme/packs","result":"failed","snapshot_id":"`+c+`","error":{"code":"catalog_acquisition_failed","message":"`+acmeErr+`"}},`+
 			`{"repository":"`+private+`","result":"selected","snapshot_id":"`+f+`"}]}`,
 		[]string{official + " " + b, acme + " " + c + " " + acmeErr, private + " " + f},
 	)
@@ -193,9 +193,9 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 			"packy catalog refresh: acme/packs failed and keeps Catalog Snapshot "+c+": "+acmeErr+"\n"+
 			"packy catalog refresh: zeta/private failed: "+privateErr+"\n",
 		`{"schema_version":2,"report":"catalog-refresh","catalogs":[`+
-			`{"repository":"`+official+`","result":"failed","snapshot_id":"`+b+`","error":{"code":"unclassified","message":"`+officialErr+`"}},`+
-			`{"repository":"acme/packs","result":"failed","snapshot_id":"`+c+`","error":{"code":"unclassified","message":"`+acmeErr+`"}},`+
-			`{"repository":"`+private+`","result":"failed","snapshot_id":null,"error":{"code":"unclassified","message":"`+privateErr+`"}}]}`,
+			`{"repository":"`+official+`","result":"failed","snapshot_id":"`+b+`","error":{"code":"catalog_acquisition_failed","message":"`+officialErr+`"}},`+
+			`{"repository":"acme/packs","result":"failed","snapshot_id":"`+c+`","error":{"code":"catalog_acquisition_failed","message":"`+acmeErr+`"}},`+
+			`{"repository":"`+private+`","result":"failed","snapshot_id":null,"error":{"code":"catalog_acquisition_failed","message":"`+privateErr+`"}}]}`,
 		[]string{official + " " + b + " " + officialErr, acme + " " + c + " " + acmeErr, private + "  " + privateErr},
 	)
 }

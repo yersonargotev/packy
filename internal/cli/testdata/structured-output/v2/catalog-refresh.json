@@ -12,7 +12,7 @@
       "result": "failed",
       "snapshot_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "error": {
-        "code": "unclassified",
+        "code": "catalog_acquisition_failed",
         "message": "read latest catalog release of acme/packs: GitHub returned 500 Internal Server Error"
       }
     }

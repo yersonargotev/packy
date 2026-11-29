@@ -154,6 +154,9 @@ func (s *Store) RefreshCatalogs(ctx context.Context, registrations []Registratio
 		if err == nil {
 			refresh.SnapshotID = snapshot.ID
 		} else {
+			if failurecode.Of(err) == failurecode.Unclassified {
+				err = failurecode.Wrap(failurecode.CatalogAcquisitionFailed, err)
+			}
 			refresh.Err = err
 			previous, selectionErr := s.SelectedID(registration.Repository)
 			if selectionErr != nil {

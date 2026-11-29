@@ -19,6 +19,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 var official = catalogstore.Official().Repository
@@ -457,6 +458,9 @@ func TestRefreshCatalogsKeepsAFailedSelectionAndRefreshesTheOthers(t *testing.T)
 	if len(refreshes) != 2 || refreshes[0].Repository != official || refreshes[0].SnapshotID != strings.Repeat("a", 40) || refreshes[0].Err == nil || !strings.Contains(refreshes[0].Err.Error(), "no release for "+official.String()) ||
 		refreshes[1] != (catalogstore.Refresh{Repository: acme, SnapshotID: strings.Repeat("c", 40)}) {
 		t.Fatalf("RefreshCatalogs() refreshes = %#v", refreshes)
+	}
+	if code := failurecode.Of(refreshes[0].Err); code != failurecode.CatalogAcquisitionFailed {
+		t.Fatalf("Of(%v) = %q, want %q", refreshes[0].Err, code, failurecode.CatalogAcquisitionFailed)
 	}
 	if selected, err := store.SelectedID(acme); err != nil || selected != strings.Repeat("c", 40) {
 		t.Fatalf("SelectedID(%s) = %q, %v", acme, selected, err)
