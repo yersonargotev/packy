@@ -229,9 +229,9 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 		}{
 			{[]string{"--surface", "agents", "--json"}, []string{"query term"}, failurecode.InvalidArguments},
 			{[]string{" ", "\t", "--surface", "agents", "--json"}, []string{"query term"}, failurecode.InvalidArguments},
-			{[]string{"guide", "--json"}, []string{"--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
-			{[]string{"guide", "--surface=", "--json"}, []string{"--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
-			{[]string{"guide", "--surface", "opencode", "--json"}, []string{"--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
+			{[]string{"guide", "--json"}, []string{"--surface is required", "--surface agents", "--surface claude"}, failurecode.InvalidArguments},
+			{[]string{"guide", "--surface=", "--json"}, []string{"--surface is required", "--surface agents", "--surface claude"}, failurecode.InvalidArguments},
+			{[]string{"guide", "--surface", "opencode", "--json"}, []string{"unsupported", "\"opencode\"", "--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
 			{[]string{"guide", "--surface", "agents", "--unsupported", "--json"}, []string{"unsupported"}, failurecode.UsageError},
 		} {
 			out, stderr, err := runSkillAccessCLI(t, binary, outside, environment, append([]string{"search"}, test.args...)...)
@@ -245,6 +245,9 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 				if !strings.Contains(stderr, want) {
 					t.Fatalf("search %v diagnostic %q lacks %q", test.args, stderr, want)
 				}
+			}
+			if strings.Contains(stderr, `""`) {
+				t.Fatalf("search %v diagnostic quotes an empty surface: %q", test.args, stderr)
 			}
 		}
 		out, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), "search", "guide", "--surface", "agents", "--json")

@@ -149,7 +149,7 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue976")
 	catalog := func(t *testing.T) Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack}, "status")
-	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"search", "review"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface}, "search")
+	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"search", "review"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments}, "search")
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"check", "matty", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "check")
 	outsideGit := func(t *testing.T) Options {
 		opts := catalog(t)

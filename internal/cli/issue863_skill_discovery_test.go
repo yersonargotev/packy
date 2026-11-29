@@ -279,7 +279,7 @@ func checkIssue863Failures(t *testing.T, binary string) {
 			}{
 				{[]string{"show", "reviewed", "--surface", "opencode", "--json"}, failurecode.UnsupportedSurface},
 				{[]string{"show", "reviewed", "--surface", "unknown", "--json"}, failurecode.UnsupportedSurface},
-				{[]string{"show", "reviewed", "--surface=", "--json"}, failurecode.UnsupportedSurface},
+				{[]string{"show", "reviewed", "--surface=", "--json"}, failurecode.InvalidArguments},
 				{[]string{"show", "absent", "--surface", "agents", "--json"}, failurecode.UnknownPack},
 				{[]string{"show", "--surface", "agents", "--json"}, failurecode.UsageError},
 				{[]string{"show", "reviewed", "--surface", "agents", "--unsupported", "--json"}, failurecode.UsageError},
