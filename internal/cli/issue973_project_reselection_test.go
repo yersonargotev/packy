@@ -143,6 +143,16 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Verified no-op") {
 		t.Fatalf("repeated reselection: %v\n%s", err, out)
 	}
+	out, err = p.update(t, "claude", "--all-resources", "--yes", "--json")
+	if err != nil {
+		t.Fatalf("repeated reselection as JSON: %v\n%s", err, out)
+	}
+	decoder := json.NewDecoder(strings.NewReader(out))
+	var preview capabilitypack.JSONProjectInstallPreview
+	var result capabilitypack.ProjectInstallApplyResult
+	if decoder.Decode(&preview) != nil || decoder.Decode(&result) != nil || decoder.More() || preview.Disposition != capabilitypack.ProjectInstallConverged || result.Status != "no-op" {
+		t.Fatalf("repeated reselection JSON is not a preview and a no-op result:\n%s", out)
+	}
 }
 
 func TestIssue973ProjectUpdateWithoutSelectionFlagsKeepsTheSelection(t *testing.T) {

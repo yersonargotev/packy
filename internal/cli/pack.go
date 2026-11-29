@@ -293,18 +293,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				return nil
 			}
 			if report.Disposition == capabilitypack.ProjectInstallConverged {
-				if jsonOutput {
-					return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectInstallApplyResult{
-						SchemaVersion: 2,
-						Report:        "project-install-apply",
-						Status:        "no-op",
-						Observation:   report.Observation,
-						Readiness:     report.ExpectedReadiness,
-						Conditions:    report.Conditions,
-					})
-				}
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
-				return err
+				return renderProjectNoOp(cmd, report, jsonOutput)
 			}
 			approver := newApprover(cmd, opts.Terminal)
 			if err := approver.ready(); err != nil {
@@ -354,6 +343,21 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
 	addYesFlag(cmd)
 	return cmd
+}
+
+func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, jsonOutput bool) error {
+	if jsonOutput {
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectInstallApplyResult{
+			SchemaVersion: 2,
+			Report:        "project-install-apply",
+			Status:        "no-op",
+			Observation:   report.Observation,
+			Readiness:     report.ExpectedReadiness,
+			Conditions:    report.Conditions,
+		})
+	}
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
+	return err
 }
 
 func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, install capabilitypack.JSONProjectInstallPreview, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter) error {
@@ -733,8 +737,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 		return nil
 	}
 	if report.Disposition == capabilitypack.ProjectInstallConverged {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
-		return err
+		return renderProjectNoOp(cmd, report, jsonOutput)
 	}
 	approver := newApprover(cmd, opts.Terminal)
 	approved, err := approver.approve(fmt.Sprintf("Approve project update for exact preview %s?", report.Observation))
