@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -76,4 +77,45 @@ func TestApplyProceedsAfterTheLockHolderIsKilled(t *testing.T) {
 		t.Fatalf("apply after the lock holder was killed: %v", err)
 	}
 	mustFile(t, layout.InstructionsFile, "new")
+}
+
+func TestRestoreWaitsForTheHeldClaudeHostEffectLock(t *testing.T) {
+	home := t.TempDir()
+	layout := NewCanonicalLayout(home)
+	state := filepath.Join(home, "state")
+	lockDir := filepath.Join(state, "claude-host-effect")
+	if err := os.MkdirAll(lockDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := filelock.Acquire(context.Background(), lockDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer guard.Release()
+	a := NewSurfaceAdapter("", layout, state, "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
+	target := filepath.Join(layout.AgentsDir, "first.md")
+	done := make(chan *capabilitypack.ProjectionActionError, 1)
+	go func() {
+		done <- a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{{ID: "restore:agent:first", Kind: capabilitypack.ActionRestoreFile, Target: target, Content: "first", FileMode: 0o600}})
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("restore finished while another holder had the Claude host-effect lock: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := os.Lstat(target); !os.IsNotExist(err) {
+		t.Fatalf("restore wrote %s while another holder had the lock: %v", target, err)
+	}
+	if err := guard.Release(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("restore after the lock was released: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("restore never acquired the released Claude host-effect lock")
+	}
+	mustFile(t, target, "first")
 }
