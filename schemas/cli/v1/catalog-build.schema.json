@@ -159,6 +159,7 @@
             "catalog_unavailable",
             "snapshot_unavailable",
             "catalog_registration_failed",
+            "project_unavailable",
             "plan_blocked",
             "plan_stale",
             "preparation_failed",

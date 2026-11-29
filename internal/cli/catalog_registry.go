@@ -309,11 +309,7 @@ func accessControlledCatalogs(opts Options, resolver *workstation.Resolver) (map
 }
 
 func currentProjectLockFromCatalog(station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
-	cwd, err := station.CurrentDirectory()
-	if err != nil {
-		return nil, fmt.Errorf("resolve current directory: %w", err)
-	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+	projectRoot, err := currentProjectRoot(station)
 	if errors.As(err, new(capabilitypack.ProjectNotFoundError)) {
 		return nil, nil
 	}

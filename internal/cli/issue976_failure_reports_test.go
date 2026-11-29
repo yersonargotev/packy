@@ -148,6 +148,24 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack}, "status")
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"search", "review"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface}, "search")
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"check", "matty", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "check")
+	outsideGit := func(t *testing.T) Options {
+		opts := catalog(t)
+		directory := t.TempDir()
+		opts.Getwd = func() (string, error) { return directory, nil }
+		return opts
+	}
+	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "install")
+	inUninstalledProject := func(t *testing.T) Options {
+		opts := catalog(t)
+		project := filepath.Join(t.TempDir(), "project")
+		if err := os.MkdirAll(project, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		writeTestGitWorktree(t, project)
+		opts.Getwd = func() (string, error) { return project, nil }
+		return opts
+	}
+	assertFailureReport(t, failureTrigger{options: inUninstalledProject, args: []string{"activate", "issue976", "--surface", "agents", "--project"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.NotInstalled}, "activate")
 	for _, path := range []string{"catalog add", "catalog remove"} {
 		assertFailureReport(t, failureTrigger{options: bareOptions, args: append(strings.Fields(path), "acme/packs"), report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, path)
 	}

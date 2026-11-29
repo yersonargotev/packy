@@ -52,11 +52,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err != nil {
 				return err
 			}
-			cwd, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
-			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := currentProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -272,11 +268,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			cwd, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
-			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := currentProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -509,11 +501,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 			if err != nil {
 				return err
 			}
-			cwd, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
-			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := currentProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -730,11 +718,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if err != nil {
 		return err
 	}
-	cwd, err := snapshot.CurrentDirectory()
-	if err != nil {
-		return fmt.Errorf("resolve current directory: %w", err)
-	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+	projectRoot, err := currentProjectRoot(snapshot)
 	if err != nil {
 		return err
 	}
@@ -883,11 +867,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if err != nil {
 					return err
 				}
-				cwd, err := snapshot.CurrentDirectory()
-				if err != nil {
-					return fmt.Errorf("resolve current directory: %w", err)
-				}
-				projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+				projectRoot, err := currentProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1023,6 +1003,14 @@ func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation
 		capabilitypack.WithExternalEffects(projectExecutableResolver(opts, snapshot), nil, nil),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
 	), nil
+}
+
+func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
+	cwd, err := snapshot.CurrentDirectory()
+	if err != nil {
+		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
+	}
+	return capabilitypack.DiscoverProjectRoot(cwd)
 }
 
 func registeredCatalogRepositories(snapshot workstation.Snapshot) ([]string, error) {
@@ -1533,11 +1521,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			projectRoot := ""
 			adapter := capabilitypack.SurfaceAdapter(nil)
 			if project {
-				cwd, cwdErr := snapshot.CurrentDirectory()
-				if cwdErr != nil {
-					return fmt.Errorf("resolve current directory: %w", cwdErr)
-				}
-				projectRoot, err = capabilitypack.DiscoverProjectRoot(cwd)
+				projectRoot, err = currentProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1646,11 +1630,7 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 				if err != nil {
 					return err
 				}
-				cwd, err := snapshot.CurrentDirectory()
-				if err != nil {
-					return fmt.Errorf("resolve current directory: %w", err)
-				}
-				projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+				projectRoot, err := currentProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1758,7 +1738,7 @@ func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cwd, err := getwd()
 			if err != nil {
-				return fmt.Errorf("resolve current directory: %w", err)
+				return failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
 			}
 			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
 			if err != nil {

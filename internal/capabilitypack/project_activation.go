@@ -145,7 +145,7 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 		return report, err
 	}
 	if manifestMissing || lockMissing {
-		return report, errors.New("project activation requires a valid project installation")
+		return report, failurecode.Error{Code: failurecode.NotInstalled, Message: "project activation requires a valid project installation"}
 	}
 	installation, err := LoadProjectInstallation(request.ProjectRoot)
 	if err != nil {
