@@ -164,10 +164,16 @@ func TestIssue990FailedDeactivationKeepsProjection(t *testing.T) {
 	issue990RequireStatus(t, opts, alpha.ID(), "agents", "Projections: 1 verified; 0 drifted; 0 ambiguous; 0 missing; 0 unmanaged")
 }
 
-type issue990FailingRunner struct{ fakeRunner }
+type issue990FailingRunner struct {
+	fakeRunner
+	during func()
+}
 
 func (r *issue990FailingRunner) Run(ctx context.Context, name string, args ...string) error {
 	_ = r.fakeRunner.Run(ctx, name, args...)
+	if r.during != nil {
+		r.during()
+	}
 	return errors.New("simulated acquisition failure")
 }
 
@@ -185,6 +191,27 @@ func TestIssue990FailedExternalActionLeavesNoProjection(t *testing.T) {
 	issue990RequireAbsent(t, filepath.Join(fixture.home, ".agents", "skills", "memory"))
 	issue990RequireStatus(t, opts, pack.ID(), "agents", "0 unmanaged")
 	issue990Run(t, opts, "deactivate", pack.ID(), "--surface", "agents")
+}
+
+func TestIssue990RollbackKeepsChangesMadeDuringApply(t *testing.T) {
+	pack := testsupport.ExternalTool("ext-fail")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	opts := fixture.options
+	skill := filepath.Join(fixture.home, ".agents", "skills", "memory", "SKILL.md")
+	opts.Runner = &issue990FailingRunner{during: func() {
+		if err := os.WriteFile(skill, []byte("edited during Apply\n"), 0o600); err != nil {
+			t.Error(err)
+		}
+	}}
+	opts.Env.(MapEnv)["HOMEBREW_PREFIX"] = t.TempDir()
+
+	_, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents")
+	if err == nil || !strings.Contains(err.Error(), "rollback of local changes failed") {
+		t.Fatalf("rollback did not report the concurrent change: %v", err)
+	}
+	if got, err := os.ReadFile(skill); err != nil || string(got) != "edited during Apply\n" {
+		t.Fatalf("rollback overwrote a change made during Apply: %q %v", got, err)
+	}
 }
 
 func TestIssue990FailedClaudeAgentWriteLeavesNoSkill(t *testing.T) {

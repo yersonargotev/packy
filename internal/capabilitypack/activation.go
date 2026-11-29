@@ -1002,6 +1002,8 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			} else {
 				actions = append(actions, projection.Action)
 			}
+		} else if blocker, ok := adoptionBlocker(state.Ownership, projection, composition); ok {
+			composition.blockers = append(composition.blockers, blocker)
 		}
 	}
 	sort.Slice(actions, func(i, j int) bool { return actions[i].ID < actions[j].ID })
@@ -1252,16 +1254,28 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			adapterExternalActions = append(adapterExternalActions, action)
 		}
 	}
+	destructiveActions := phaseActions(request.Plan.phases, ConsentDestructiveCleanup)
+	rollback, err := captureLocalRollback(slices.Concat(localActions, adapterExternalActions, destructiveActions))
+	if err != nil {
+		return ApplyResult{}, err
+	}
+	defer rollback.discard()
+	fail := func(cause error) (ApplyResult, error) {
+		return ApplyResult{}, rollback.restore(cause)
+	}
+	applyProjections := func(actions []ProjectionAction) *ProjectionActionError {
+		defer rollback.observe()
+		return adapter.ApplyProjections(ctx, actions)
+	}
 	if len(localActions) > 0 {
-		if err := adapter.ApplyProjections(ctx, localActions); err != nil {
-			return ApplyResult{}, ReportSafeError(err, &request.Plan)
+		if err := applyProjections(localActions); err != nil {
+			return fail(ReportSafeError(err, &request.Plan))
 		}
 	}
-	destructiveActions := phaseActions(request.Plan.phases, ConsentDestructiveCleanup)
 	prior := priorCombinedPack(request.Plan, pack)
 	verified, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions))
 	if err != nil {
-		return ApplyResult{}, ReportSafeError(err, &request.Plan)
+		return fail(ReportSafeError(err, &request.Plan))
 	}
 	verificationDesired := withoutExternallyManagedExpectations(request.Plan.desired)
 	verificationDesired = withoutActionExpectations(verificationDesired, adapterExternalActions)
@@ -1284,29 +1298,29 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		verifiedMatches = verificationMatchesDeactivation(request.Plan.desired, present)
 	}
 	if !verifiedMatches {
-		return ApplyResult{}, fmt.Errorf("%w: %s", ErrVerificationFailed, verificationMismatch(request.Plan.desired, verified.Projections))
+		return fail(fmt.Errorf("%w: %s", ErrVerificationFailed, verificationMismatch(request.Plan.desired, verified.Projections)))
 	}
 	for _, action := range externalActions {
 		var actionErr error
 		if action.Kind == ActionExternalCommand {
 			actionErr = f.activation.executor.Execute(ctx, action)
-		} else if err := adapter.ApplyProjections(ctx, []ProjectionAction{action}); err != nil {
+		} else if err := applyProjections([]ProjectionAction{action}); err != nil {
 			actionErr = err
 		}
 		if actionErr != nil {
 			actionErr = ReportSafeError(actionErr, &request.Plan)
-			return ApplyResult{}, fmt.Errorf("external action %s failed; later actions stopped: %w", action.ID, actionErr)
+			return fail(fmt.Errorf("external action %s failed; later actions stopped: %w", action.ID, actionErr))
 		}
 	}
 	for _, action := range destructiveActions {
-		if err := adapter.ApplyProjections(ctx, []ProjectionAction{action}); err != nil {
-			return ApplyResult{}, ReportSafeError(err, &request.Plan)
+		if err := applyProjections([]ProjectionAction{action}); err != nil {
+			return fail(ReportSafeError(err, &request.Plan))
 		}
 	}
 	if len(externalActions) > 0 || len(destructiveActions) > 0 {
 		verified, err = inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions))
 		if err != nil {
-			return ApplyResult{}, ReportSafeError(err, &request.Plan)
+			return fail(ReportSafeError(err, &request.Plan))
 		}
 		verificationProjections := verified.Projections
 		if request.Plan.operation == OperationDeactivate {
@@ -1329,7 +1343,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			matches = verificationMatchesDeactivation(request.Plan.desired, verificationProjections)
 		}
 		if !matches {
-			return ApplyResult{}, fmt.Errorf("%w: %s", ErrVerificationFailed, verificationMismatch(request.Plan.desired, verified.Projections))
+			return fail(fmt.Errorf("%w: %s", ErrVerificationFailed, verificationMismatch(request.Plan.desired, verified.Projections)))
 		}
 	}
 	previousOwnership := cloneOwnership(state.Ownership)
@@ -1378,7 +1392,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 	}
 	sort.Slice(state.Ownership, func(i, j int) bool { return state.Ownership[i].ID < state.Ownership[j].ID })
 	if err := saveActivationState(ctx, f.activation.store, request.Plan.surface, &state); err != nil {
-		return ApplyResult{}, err
+		return fail(err)
 	}
 	fresh := verified.Readiness
 	readiness, conditions := evaluateReadiness(readinessEvaluation{
@@ -2053,6 +2067,23 @@ func forceRepairEligible(owners []ProjectionOwnership, projection ObservedProjec
 		}
 	}
 	return ok && owner.Target != "" && filepath.Clean(owner.Target) == filepath.Clean(projection.Action.Target) && owner.PackID == c.requested.ID && owner.Surface == c.surface
+}
+
+func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection, c composition) (PlanBlocker, bool) {
+	if !projection.Exists || projection.ExternallyManaged || projection.DesiredFingerprint == "" {
+		return PlanBlocker{}, false
+	}
+	owner, ok := ownershipByID(owners, physicalProjectionID(c.surface, projection))
+	if !ok {
+		owner, ok = ownershipByID(owners, projectionOwnershipID(projection))
+	}
+	switch {
+	case !ok:
+		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content", c.surface)}, true
+	case owner.PackID != c.requested.ID || owner.Surface != c.surface:
+		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface)}, true
+	}
+	return PlanBlocker{}, false
 }
 
 func receiptTargetMatches(owner ProjectionOwnership, projection ObservedProjection) bool {
