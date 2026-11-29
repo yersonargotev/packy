@@ -17,7 +17,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 var snapshotPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
@@ -286,7 +286,7 @@ func prepareFiles(ctx context.Context, source, destination string, files []catal
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
 	}
-	return catalogtransaction.WithExclusive(ctx, parent, func() error {
+	return filelock.WithExclusive(ctx, parent, func() error {
 		if _, err := os.Lstat(destination); err == nil {
 			return verifyFiles(destination, expected)
 		} else if !os.IsNotExist(err) {

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -42,7 +42,7 @@ func TestTerminationSignalsCancelTheRunningCommand(t *testing.T) {
 			if err := os.MkdirAll(store, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			guard, err := catalogtransaction.Acquire(context.Background(), store)
+			guard, err := filelock.Acquire(context.Background(), store)
 			if err != nil {
 				t.Fatal(err)
 			}

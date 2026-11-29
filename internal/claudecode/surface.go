@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
@@ -1032,7 +1032,7 @@ func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return nil, err
 	}
-	guard, err := catalogtransaction.Acquire(ctx, root)
+	guard, err := filelock.Acquire(ctx, root)
 	if err != nil {
 		return nil, fmt.Errorf("acquire Claude host-effect lock: %w", err)
 	}

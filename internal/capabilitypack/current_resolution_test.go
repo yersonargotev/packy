@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 func testCatalogRef(commit string) CatalogRef {
@@ -134,12 +134,12 @@ func TestIntentPackResolversDoNotNestLocksAcrossRetainedSnapshots(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	guardA, err := catalogtransaction.Acquire(context.Background(), filepath.Dir(bundleA))
+	guardA, err := filelock.Acquire(context.Background(), filepath.Dir(bundleA))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer guardA.Release()
-	guardB, err := catalogtransaction.Acquire(context.Background(), filepath.Dir(bundleB))
+	guardB, err := filelock.Acquire(context.Background(), filepath.Dir(bundleB))
 	if err != nil {
 		t.Fatal(err)
 	}
