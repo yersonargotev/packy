@@ -404,6 +404,14 @@ func (f Fixture) WithVersion(version string) Fixture {
 	return result
 }
 
+// WithAgentPermissions returns an independent fixture whose agent declares the
+// supplied sorted portable prompt authorities.
+func (f Fixture) WithAgentPermissions(id string, permissions ...string) Fixture {
+	result := f.clone()
+	result.resource("agent:" + id).Permissions = append([]string{}, permissions...)
+	return result
+}
+
 // WithSurfaces returns an independent fixture restricted to the supplied
 // non-empty surface set, including only bindings and exclusions in that set.
 func (f Fixture) WithSurfaces(surfaces ...Surface) Fixture {

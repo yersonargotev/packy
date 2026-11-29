@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -153,4 +154,115 @@ func TestIssue978VerboseStatusNeedsOneGlobalPack(t *testing.T) {
 			t.Fatalf("%v: err=%v\n%s", args, err, out)
 		}
 	}
+}
+
+func assertLinesInOrder(t *testing.T, out string, lines ...string) {
+	t.Helper()
+	rest := out
+	for _, line := range lines {
+		index := strings.Index(rest, line)
+		if index < 0 {
+			t.Fatalf("missing %q after the earlier lines:\n%s", line, out)
+		}
+		rest = rest[index+len(line):]
+	}
+}
+
+func TestIssue978DefaultPreviewShowsPromptAuthority(t *testing.T) {
+	pack := testsupport.CapabilityRich("authority").WithSurfaces(testsupport.SurfaceAgents).WithAgentPermissions("reviewer", "network")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: false}, pack)
+	out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "agents", "--client", "codex", "--resource", "agent:reviewer", "--dry-run")
+	if err != nil {
+		t.Fatalf("preview: %v\n%s", err, out)
+	}
+	assertNoEvidenceLines(t, out)
+	assertLinesInOrder(t, out,
+		"Authority origin: network pack="+pack.ID()+" resource=agent:reviewer root=agent:reviewer dependency_chain=agent:reviewer\n",
+		"Invocation-time prompt authority: network\n",
+		"Plan disposition: applicable\n",
+		"  - write Codex agent reviewer at global scope in ",
+	)
+}
+
+func TestIssue978AuthorityOriginsNameRuntimeAuthorityAndEffects(t *testing.T) {
+	skill := capabilitypack.ResourceIdentity{Kind: "skill", ID: "deploy"}
+	var out strings.Builder
+	err := writeAuthorityOrigins(&out, []capabilitypack.SensitiveEffectOrigin{{
+		Pack: "runtime", Resource: skill, Root: skill, DependencyChain: []capabilitypack.ResourceIdentity{skill},
+		PromptAuthorities:  []string{"deploy"},
+		RuntimeAuthorities: []capabilitypack.RuntimeAuthorityOrigin{{ModeID: "ship", Kind: capabilitypack.RuntimeAuthorityFilesystemWrite, Scope: capabilitypack.RuntimeScopeConsumerProject}},
+		RuntimeEffects:     []capabilitypack.RuntimeEffectOrigin{{ModeID: "ship", Kind: capabilitypack.RuntimeEffectConsumerProjectFileChange}},
+	}})
+	want := "Authority origin: deploy pack=runtime resource=skill:deploy root=skill:deploy dependency_chain=skill:deploy\n" +
+		"Runtime authority origin: mode=ship kind=filesystem_write scope=consumer_project pack=runtime resource=skill:deploy root=skill:deploy dependency_chain=skill:deploy\n" +
+		"Sensitive effect origin: mode=ship kind=consumer_project_file_change scope=none pack=runtime resource=skill:deploy root=skill:deploy dependency_chain=skill:deploy\n"
+	if err != nil || out.String() != want {
+		t.Fatalf("authority origins: err=%v\ngot:\n%s\nwant:\n%s", err, out.String(), want)
+	}
+}
+
+func TestIssue978DefaultUpdatePreviewNamesTheVersionChangeAndActions(t *testing.T) {
+	pack := testsupport.SkillVariants("summary-update", testsupport.SurfaceAgents)
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: false}, pack)
+	id, current := pack.ID(), pack.CurrentVersion()
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", id, "--surface", "agents", "--yes"); err != nil {
+		t.Fatalf("activate: %v\n%s", err, out)
+	}
+	candidate := pack.Candidate().WithVariantBytes(testsupport.SurfaceAgents, "references/detail.md", []byte("updated detail\n"))
+	if err := candidate.WriteCatalog(fixture.catalogRoot); err != nil {
+		t.Fatal(err)
+	}
+	next := candidate.CurrentVersion()
+	out, err := executeCommand(t, NewRootCommand(fixture.options), "update", id, "--surface", "agents", "--dry-run")
+	if err != nil {
+		t.Fatalf("update preview: %v\n%s", err, out)
+	}
+	assertNoEvidenceLines(t, out)
+	assertLinesInOrder(t, out,
+		"Update dry-run plan plan-",
+		"\nPack: "+id+" "+next+"\n",
+		"Version: "+current+" -> "+next+" (catalog-current)\n",
+		"Plan disposition: applicable\n",
+		"Phase: reversible-local (approval required)\n",
+		"  - copy complete skill guide at ",
+	)
+	out, err = executeCommand(t, NewRootCommand(fixture.options), "update", id, "--surface", "agents", "--yes")
+	if want := "\nUpdated " + id + " " + next + " on agents: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+		t.Fatalf("update: err=%v\n%s", err, out)
+	}
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", id, "--surface", "agents", "--yes"); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	projectCandidate := candidate.Candidate()
+	if err := projectCandidate.WriteCatalog(fixture.catalogRoot); err != nil {
+		t.Fatal(err)
+	}
+	out, err = executeCommand(t, NewRootCommand(fixture.options), "update", id, "--surface", "agents", "--project", "--yes")
+	if want := "\nUpdated " + id + " " + projectCandidate.CurrentVersion() + " on agents in project: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+		t.Fatalf("project update: err=%v\n%s", err, out)
+	}
+}
+
+func TestIssue978MixedPreviewListsBlockersAndApplicableActions(t *testing.T) {
+	pack := testsupport.CapabilityRich("summary-mixed").WithSurfaces(testsupport.SurfaceAgents)
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: false}, pack)
+	foreign := filepath.Join(fixture.home, ".agents", "skills", "helper")
+	if err := os.MkdirAll(foreign, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(foreign, "SKILL.md"), []byte("foreign\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "agents", "--client", "codex", "--resource", "agent:reviewer", "--dry-run")
+	if err == nil {
+		t.Fatalf("mixed preview succeeded:\n%s", out)
+	}
+	assertNoEvidenceLines(t, out)
+	assertLinesInOrder(t, out,
+		"Blocker: ownership skill:helper — ",
+		"Plan disposition: mixed\n",
+		"Applicable actions (not applied while required blockers remain):\n",
+		"Phase: reversible-local (approval required)\n",
+		"  - write Codex agent reviewer at global scope in ",
+	)
 }

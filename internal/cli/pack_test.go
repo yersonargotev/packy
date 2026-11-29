@@ -606,7 +606,7 @@ func TestPackActivateAgentsAppliesApprovedPlanAndRepeatIsNoOp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate failed: %v\n%s", err, out)
 	}
-	if terminal.calls != 1 || !strings.Contains(out, " projections verified") || !strings.Contains(out, ": 1 projections verified") {
+	if terminal.calls != 1 || !strings.Contains(out, ": 1 projections verified") {
 		t.Fatalf("unexpected interaction/output: calls=%d\n%s", terminal.calls, out)
 	}
 	if guidance, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "guide", "SKILL.md")); err != nil || !strings.Contains(string(guidance), "reviewed common") {
