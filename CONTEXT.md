@@ -259,6 +259,14 @@ A receipt-owned path whose current content differs from its recorded digest.
 Ordinary mutation stops before writing; force remains limited to paths in the
 targeted receipt.
 
+### Resource selection
+
+The whole-Pack or custom choice of operational resource roots for one Pack,
+surface, and scope. Its closure adds the roots' intra-Pack dependencies and
+required supporting resources. Changing it on an existing installation or
+activation is a lifecycle change with its own preview and consent, never owned
+projection drift.
+
 ### Pack audit
 
 The read-only, redacted trust report that composes workstation health, active

@@ -71,6 +71,35 @@ Each installed surface keeps its own exact Pack version. Updating one surface
 leaves every other surface unchanged and still eligible for its own previewed
 update.
 
+Without selection flags, an update keeps the surface's resource selection. To
+change it, list the complete new set of roots, or select the whole Pack:
+
+```sh
+packy update matty --surface agents --project --resource skill:grilling --resource skill:code-review
+packy update matty --surface agents --project --resource skill:code-review
+packy update matty --surface agents --project --all-resources
+```
+
+`--resource` replaces the selection with exactly the listed roots and their
+intra-Pack dependencies. Omit a root to retire it, and list it beside the
+current roots to add it. `--all-resources` selects the whole Pack, including
+resources that later versions add. The two flags are mutually exclusive and
+both require `--project`. To remove every resource, uninstall the surface.
+
+A reselection also moves the surface to the selected Catalog Snapshot's
+version. One preview shows the added and retired projections, notice changes,
+and any version change, and the same `--dry-run`, `--yes`, `--json`, and
+`--force` rules apply. Repeating the current selection at the current version
+is a verified no-op. When the new closure requires personal project
+activation, the update offers it as `install` does.
+
+`packy install` does not change an installed surface's selection. When the
+project contract is intact and the requested selection differs, install
+reports one `installed_selection_differs` blocker whose remediation names the
+matching `packy update ... --project` command. A matching selection is a
+verified no-op. `owned_drift` is reserved for a lock, notice, or projection
+whose content differs from its receipt.
+
 Inspect shared installation and personal activation independently:
 
 ```sh

@@ -25,7 +25,7 @@ consent for every phase the fresh plan declares. That covers
 `reversible-local`, `executable-external`, and `destructive-cleanup`
 phases and the project `trust`, `authentication`, and
 `external-requirements` categories, including a personal project activation
-that `install` offers. The preview is still printed. Behavior is the same with
+that `install` or `update --project` offers. The preview is still printed. Behavior is the same with
 or without a TTY.
 
 Without `--yes` and without a TTY, Apply still fails, now with "Apply requires
