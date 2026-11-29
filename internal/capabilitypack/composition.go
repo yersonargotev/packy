@@ -31,9 +31,9 @@ type PlannedActivation struct {
 }
 
 type PlanBlocker struct {
-	Kind    BlockerKind
-	Subject string
-	Detail  string
+	Kind    BlockerKind `json:"kind"`
+	Subject string      `json:"subject"`
+	Detail  string      `json:"detail"`
 }
 
 type composition struct {
