@@ -144,7 +144,7 @@ func alwaysUsableAdapters(t *testing.T, opts Options) map[capabilitypack.Surface
 	layout := resolvePackTestLayout(t, opts.Env)
 	catalogRoot := opts.catalogRootOverride
 	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: alwaysUsableAdapter{delegate: agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir())},
+		capabilitypack.SurfaceAgents: alwaysUsableAdapter{delegate: agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), "")},
 	}
 }
 
@@ -200,7 +200,7 @@ func TestControlledRuntimeCheckIsExplicitPersonalEvidenceAndSatisfiesStrictStatu
 	layout := resolvePackTestLayout(t, opts.Env)
 	catalogRoot := opts.catalogRootOverride
 	adapter := &controlledCheckHostAdapter{
-		delegate:    agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir()),
+		delegate:    agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), ""),
 		hostVersion: "agents/v1",
 	}
 	opts.SurfaceAdapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: adapter}

@@ -18,10 +18,11 @@ type SurfaceAdapter struct {
 	catalogRoot string
 	skillsDir   string
 	rolesDir    string
+	stateRoot   string
 }
 
-func NewSurfaceAdapter(catalogRoot, skillsDir, rolesDir string) *SurfaceAdapter {
-	return &SurfaceAdapter{catalogRoot: catalogRoot, skillsDir: skillsDir, rolesDir: rolesDir}
+func NewSurfaceAdapter(catalogRoot, skillsDir, rolesDir, stateRoot string) *SurfaceAdapter {
+	return &SurfaceAdapter{catalogRoot: catalogRoot, skillsDir: skillsDir, rolesDir: rolesDir, stateRoot: stateRoot}
 }
 
 func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabilitypack.SurfaceTransition) (capabilitypack.SurfaceInspection, error) {

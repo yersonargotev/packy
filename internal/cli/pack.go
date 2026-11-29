@@ -954,7 +954,7 @@ func nativeProjectRuntimeAdapter(ctx context.Context, opts Options, surface capa
 	home := snapshot.Home()
 	if surface == capabilitypack.SurfaceAgents && home != "" {
 		layout := agents.NewCanonicalLayout(home)
-		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir()))
+		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir(), ""))
 	}
 	if surface == capabilitypack.SurfaceClaude && home != "" {
 		executable, _ := opts.ClaudeLookPath("claude")
@@ -1177,7 +1177,7 @@ func activationFacade(ctx context.Context, opts Options, workstationResolver *wo
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
-	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), filepath.Dir(composition.state.File()))
 
 	store := capabilitypack.NewFileActivationStore(composition.state.File())
 	claudeLayout := composition.claude
@@ -1813,14 +1813,14 @@ func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.
 	if surface == capabilitypack.SurfaceClaude {
 		return claudeProjectAdapter("")
 	}
-	return agents.NewSurfaceAdapter("", "", "")
+	return agents.NewSurfaceAdapter("", "", "", "")
 }
 
 func projectInstallAdapter(surface capabilitypack.Surface, catalogRoot, skillsRoot, rolesDir string) capabilitypack.SurfaceAdapter {
 	home := filepath.Dir(filepath.Dir(skillsRoot))
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceClaude: claudeProjectAdapter(catalogRoot),
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir, ""),
 	}
 	for host, adapter := range adapters {
 		adapters[host] = discoveryAdapter(host, adapter, home, "")
