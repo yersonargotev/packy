@@ -582,7 +582,26 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	} else if err := verifyProjectRegularFile(lockAction.Target, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
 		return fail(err)
 	}
+	removeEmptyProjectionParents(fresh.projectRoot, fresh.actions)
 	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
+}
+
+// removeEmptyProjectionParents removes each real directory between a deleted
+// target and the project root that the deletion left empty. os.Remove refuses
+// a non-empty directory, so other content and its parents stay.
+func removeEmptyProjectionParents(projectRoot string, actions []ProjectionAction) {
+	root := filepath.Clean(projectRoot)
+	for _, action := range actions {
+		if action.Mode != ProjectionDeleteTarget {
+			continue
+		}
+		for directory := filepath.Dir(action.Target); strings.HasPrefix(directory, root+string(filepath.Separator)); directory = filepath.Dir(directory) {
+			info, err := os.Lstat(directory)
+			if err != nil || !info.IsDir() || os.Remove(directory) != nil {
+				break
+			}
+		}
+	}
 }
 
 func planProjectNoticeRemoval(projectRoot string, pack ProjectManifestPack, surface Surface, lock ProjectLockProposal) (ProjectionAction, []ProjectInstallBlocker, error) {
