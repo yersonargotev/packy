@@ -530,7 +530,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	entry := StatusEntry{Pack: pack, Surface: surface, HistoricalEvidence: HistoricalEvidenceStatus{Available: true}}
 	var err error
 	var evidencePack Pack
-	ownedResidual := hasPackOwnership(state.Ownership, pack.ID)
+	ownedResidual := hasPackOwnership(state.Ownership, pack.ID, surface)
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	if intent, ok := intentForPack(state, pack.ID, surface); ok {
 		selection, err = canonicalSelection(intent.Selection)
@@ -635,7 +635,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	entry.RuntimeModes = cloneRuntimeModeResults(observation.RuntimeModeResults)
 	for _, detail := range entry.ProjectionDetails {
 		entry.Evidence = append(entry.Evidence, fmt.Sprintf("%s: %s observed=%s desired=%s target=%s", detail.ID, detail.Health, detail.ObservedFingerprint, detail.DesiredFingerprint, detail.Target))
-		if detail.Health != ProjectionVerified {
+		if detail.Health != ProjectionVerified && (entry.Intent.Active || ownedResidual || detail.Health != ProjectionMissing) {
 			entry.Blockers = append(entry.Blockers, fmt.Sprintf("%s is %s", detail.ID, detail.Health))
 		}
 	}
@@ -684,7 +684,7 @@ func lifecycleStateForStatus(entry StatusEntry, state ActivationState, packID st
 	if entry.IntentPresent && entry.Intent.Active {
 		return PackLifecycleActive
 	}
-	if hasPackOwnership(state.Ownership, packID) {
+	if hasPackOwnership(state.Ownership, packID, entry.Surface) {
 		return PackLifecycleInactiveWithResiduals
 	}
 	return PackLifecycleInactiveClean

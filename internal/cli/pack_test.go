@@ -696,7 +696,7 @@ func TestPackStatusRendersBaselineWithoutSideEffects(t *testing.T) {
 	for _, want := range []string{
 		portable.Manifest().ID + " " + portable.CurrentVersion() + " on agents", "Intent: inactive", "Resources: 0 selected", "Receipt ownership: 0 projected paths", "Drift: 0 projections",
 		"Readiness: configured=false, authorized=unknown, usable=unknown",
-		"Projections: 0 verified; 0 drifted; 0 ambiguous; 1 missing", "Blockers: skill:guide is missing", "Pending human actions: none",
+		"Projections: 0 verified; 0 drifted; 0 ambiguous; 1 missing", "Blockers: none", "Pending human actions: none",
 	} {
 		if !strings.Contains(detail, want) {
 			t.Fatalf("detail missing %q:\n%s", want, detail)
