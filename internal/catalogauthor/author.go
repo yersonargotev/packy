@@ -21,7 +21,7 @@ import (
 	"github.com/sergi/go-diff/diffmatchpatch"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 var (
@@ -107,7 +107,7 @@ type RefreshResult struct {
 // manifest in the Catalog Project. The only supported template is empty.
 func Create(ctx context.Context, request CreateRequest, resolver cataloglayout.OriginResolver) (Result, error) {
 	var result Result
-	err := catalogtransaction.WithExclusive(ctx, request.ProjectRoot, func() error {
+	err := filelock.WithExclusive(ctx, request.ProjectRoot, func() error {
 		var err error
 		result, err = create(ctx, request, resolver)
 		return err
@@ -164,7 +164,7 @@ func create(ctx context.Context, request CreateRequest, resolver cataloglayout.O
 // Catalog Project, and only then applies the resource and manifest together.
 func Import(ctx context.Context, request ImportRequest, resolver cataloglayout.OriginResolver) (Result, error) {
 	var result Result
-	err := catalogtransaction.WithExclusive(ctx, request.ProjectRoot, func() error {
+	err := filelock.WithExclusive(ctx, request.ProjectRoot, func() error {
 		var err error
 		result, err = importResource(ctx, request, resolver)
 		return err
@@ -260,7 +260,7 @@ func importResource(ctx context.Context, request ImportRequest, resolver catalog
 // adaptations before validating and atomically applying the prepared Pack.
 func RefreshUpstream(ctx context.Context, request RefreshRequest, resolver cataloglayout.OriginResolver) (RefreshResult, error) {
 	var result RefreshResult
-	err := catalogtransaction.WithExclusive(ctx, request.ProjectRoot, func() error {
+	err := filelock.WithExclusive(ctx, request.ProjectRoot, func() error {
 		var err error
 		result, err = refreshUpstream(ctx, request, resolver)
 		return err

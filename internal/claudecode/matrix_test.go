@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"os"
 	"path/filepath"
@@ -139,7 +140,10 @@ type lockCheckingProvider struct {
 
 func (p *lockCheckingProvider) ObserveOwnership(context.Context) (OwnershipSnapshot, error) {
 	p.calls++
-	if _, err := os.Stat(p.lock); err != nil {
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	if guard, err := filelock.Acquire(expired, p.lock); err == nil {
+		guard.Release()
 		return OwnershipSnapshot{}, errors.New("ownership observed outside host-effect lock")
 	}
 	return p.snapshot, nil
@@ -150,7 +154,7 @@ func TestBatchPreflightUsesFreshOwnershipUnderLockAndMakesNoPartialEffect(t *tes
 	os.MkdirAll(l.ConfigDir, 0700)
 	os.WriteFile(l.InstructionsFile, []byte("changed"), 0600)
 	state := filepath.Join(home, "state")
-	p := &lockCheckingProvider{lock: filepath.Join(state, "claude-host-effect.lock")}
+	p := &lockCheckingProvider{lock: filepath.Join(state, "claude-host-effect")}
 	a := NewSurfaceAdapter("", l, state, "claude", &recordingRunner{}, p)
 	agent := filepath.Join(l.AgentsDir, "first.md")
 	actions := []capabilitypack.ProjectionAction{{ID: "agent:first", Kind: ActionAgentFile, Target: agent, Content: "would mutate", Command: Fingerprint(nil)}, {ID: "instruction:stale", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "replacement", Command: Fingerprint([]byte("prior"))}}

@@ -12,7 +12,7 @@ One concrete replay, `present-3_replace-3_stale-2_fault-none`:
 
 1. `target-1` contains `baseline-1`; `target-2` contains `baseline-2`.
 2. Both replacement payloads stage successfully. Target 1's expected fingerprint matches; target 2's expected fingerprint differs.
-3. Packy renames target 1 to its `.packy-batch-stage-….backup` and publishes `replacement-1` at target 1.
+3. Packy renames target 1 to its `.packy-stage-….backup` (`StagePaths`) and publishes `replacement-1` at target 1.
 4. Target 2 fails its fingerprint comparison. Packy returns `target changed after preflight`.
 5. Target 1 still contains `replacement-1`; target 2 retains `baseline-2`. Target 1's original bytes remain in the backup rather than at their original path.
 

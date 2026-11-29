@@ -980,7 +980,7 @@ func nativeProjectRuntimeAdapter(ctx context.Context, opts Options, surface capa
 	home := snapshot.Home()
 	if surface == capabilitypack.SurfaceAgents && home != "" {
 		layout := agents.NewCanonicalLayout(home)
-		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir()))
+		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir(), ""))
 	}
 	if surface == capabilitypack.SurfaceClaude && home != "" {
 		executable, _ := opts.ClaudeLookPath("claude")
@@ -1107,7 +1107,8 @@ func lifecycleFailure(cmd *cobra.Command, jsonOutput bool, stage string, err err
 			yes := true
 			approval = &yes
 		}
-		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONFailureFor(stage, err, plan, approval, actions))
+		dryRun, _ := cmd.Flags().GetBool("dry-run")
+		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONFailureFor(stage, err, plan, dryRun, approval, actions))
 	}
 	return err
 }
@@ -1118,7 +1119,7 @@ func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, sta
 	if errors.As(err, &unregistered) {
 		public = append(public, unregistered.Repository)
 	}
-	err = reportredaction.ErrorKeeping(err, public, nil, projectLifecycleArgumentValues(cmd))
+	err = reportredaction.ErrorKeeping(err, public, nil, projectAliasValues(cmd))
 	if jsonOutput {
 		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONProjectFailureFor(operation, stage, err))
 	}
@@ -1143,28 +1144,12 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 	return projectLifecycleFailure(cmd, jsonOutput, operation, "command", err)
 }
 
-func projectLifecycleArgumentValues(cmd *cobra.Command) []string {
-	values := append([]string(nil), cmd.Flags().Args()...)
-	for _, name := range []string{"alias", "resource"} {
-		flag := cmd.Flags().Lookup(name)
-		if flag == nil || !flag.Changed {
-			continue
-		}
-		entries, err := cmd.Flags().GetStringArray(name)
-		if err == nil {
-			values = append(values, entries...)
-		}
+// projectAliasValues returns the --alias values a failure report redacts.
+func projectAliasValues(cmd *cobra.Command) []string {
+	if flag := cmd.Flags().Lookup("alias"); flag == nil || !flag.Changed {
+		return nil
 	}
-	for _, name := range []string{"surface", "version"} {
-		flag := cmd.Flags().Lookup(name)
-		if flag == nil || !flag.Changed {
-			continue
-		}
-		value, err := cmd.Flags().GetString(name)
-		if err == nil {
-			values = append(values, value)
-		}
-	}
+	values, _ := cmd.Flags().GetStringArray("alias")
 	return values
 }
 
@@ -1203,7 +1188,7 @@ func activationFacade(ctx context.Context, opts Options, workstationResolver *wo
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
-	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), filepath.Dir(composition.state.File()))
 
 	store := capabilitypack.NewFileActivationStore(composition.state.File())
 	claudeLayout := composition.claude
@@ -1839,14 +1824,14 @@ func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.
 	if surface == capabilitypack.SurfaceClaude {
 		return claudeProjectAdapter("")
 	}
-	return agents.NewSurfaceAdapter("", "", "")
+	return agents.NewSurfaceAdapter("", "", "", "")
 }
 
 func projectInstallAdapter(surface capabilitypack.Surface, catalogRoot, skillsRoot, rolesDir string) capabilitypack.SurfaceAdapter {
 	home := filepath.Dir(filepath.Dir(skillsRoot))
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceClaude: claudeProjectAdapter(catalogRoot),
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir, ""),
 	}
 	for host, adapter := range adapters {
 		adapters[host] = discoveryAdapter(host, adapter, home, "")

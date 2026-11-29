@@ -61,7 +61,8 @@ GitHub repository access together with release and checksum integrity.
 ### Catalog Snapshot
 
 An immutable, complete publication of one Catalog Project, identifying the
-exact included Pack versions and content.
+exact included Pack versions and content. A retained snapshot is served only
+under the registration and trust policy that verified it.
 
 ### Catalog Publication
 
