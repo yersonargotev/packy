@@ -32,8 +32,7 @@ const ExactFloor = "2.1.203"
 const sensitiveFixtureValue = "PACKY_SMOKE_SECRET_7f6e5d4c3b2a"
 const syntheticSourceRef = "packy-smoke-proved-source"
 
-// activationResultLine is the Lifecycle summary line that ends a verified
-// activation of the representative Pack; the PTY transcript ends lines in CRLF.
+// The PTY transcript ends lines in CRLF.
 var activationResultLine = regexp.MustCompile(`(?m)^Activated addy \S+ on claude: \d+ projections verified\r?$`)
 
 type Config struct {

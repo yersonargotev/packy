@@ -19,8 +19,6 @@ var (
 	goldenHash       = regexp.MustCompile(`\b[0-9a-f]{12}(?:[0-9a-f]{52})?\b`)
 )
 
-// normalizeLifecycleGolden replaces the observation time and every digest,
-// which hash the sandbox paths, with stable placeholders numbered by first use.
 func normalizeLifecycleGolden(out string) string {
 	out = goldenObservedAt.ReplaceAllString(out, "observed_at=<observed-at>")
 	seen := map[string]string{}
@@ -32,8 +30,6 @@ func normalizeLifecycleGolden(out string) string {
 	})
 }
 
-// TestLifecycleVerboseTextMatchesGoldens pins the complete lifecycle and
-// status text so the verbose view stays byte-for-byte stable.
 func TestLifecycleVerboseTextMatchesGoldens(t *testing.T) {
 	pack := testsupport.SkillVariants("golden")
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: false}, pack)

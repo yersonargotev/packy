@@ -9,7 +9,6 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 )
 
-// lifecycleWords names one global lifecycle operation in a Lifecycle summary.
 type lifecycleWords struct {
 	plan, past, state string
 }
@@ -20,8 +19,6 @@ var globalLifecycleWords = map[capabilitypack.Operation]lifecycleWords{
 	capabilitypack.OperationDeactivate: {plan: "Deactivation", past: "Deactivated", state: "inactive"},
 }
 
-// summaryPackVersion is the Pack version a summary names: the active version
-// a deactivation removes, otherwise the version the plan converges to.
 func summaryPackVersion(plan capabilitypack.ReconciliationPlan) string {
 	if plan.Operation() == capabilitypack.OperationDeactivate {
 		return plan.OldVersion()
@@ -29,9 +26,6 @@ func summaryPackVersion(plan capabilitypack.ReconciliationPlan) string {
 	return plan.Pack().Version
 }
 
-// renderActivationPlanSummary prints the Lifecycle summary of a global plan:
-// the decision, what changes, what blocks it, and every action the user
-// consents to.
 func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, dryRun bool) error {
 	words := globalLifecycleWords[plan.Operation()]
 	version := summaryPackVersion(plan)
@@ -114,7 +108,6 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	return writeSummary(cmd, &b)
 }
 
-// renderApplyResultSummary ends a verified global Apply with one result line.
 func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, result capabilitypack.ApplyResult) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(result.Readiness.Configured), readinessValue(result.Readiness.Authorized), readinessValue(result.Readiness.Usable))
@@ -123,8 +116,6 @@ func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.Reconcilia
 	return writeSummary(cmd, &b)
 }
 
-// renderPackStatusSummary prints the status header and only the projections
-// that need attention.
 func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntry, focused *capabilitypack.ResourceStatus) error {
 	var b strings.Builder
 	if err := renderPackStatusHeader(&b, entry); err != nil {
@@ -144,15 +135,11 @@ func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntr
 	return writeSummary(cmd, &b)
 }
 
-// renderPackStatusHeader prints the status lines both views share, from the
-// Pack identity through the pending human actions.
 func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry) error {
 	_, err := fmt.Fprintf(w, "%s %s on %s\nCatalog: %s\nIntent: %s\nLifecycle state: %s\nUpdate available: %s\nResources: %d selected\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nReceipt ownership: %d projected paths\nDrift: %d projections\nProjections: %d verified; %d drifted; %d ambiguous; %d missing; %d unmanaged\nBlockers: %s\nPending human actions: %s\n", entry.Pack.ID, entry.Pack.Version, entry.Surface, packCatalog(entry.Pack.CatalogRef), renderIntent(entry.Intent), entry.LifecycleState, renderUpdateAvailability(entry), statusSelectedResourceCount(entry), readinessValue(entry.Readiness.Configured), readinessValue(entry.Readiness.Authorized), readinessValue(entry.Readiness.Usable), entry.ControlledCheck.State, entry.ControlledCheck.Result, entry.ControlledCheck.ObservedAt, receiptOwnershipCount(entry.ProjectionDetails), receiptDriftCount(entry.ProjectionDetails), entry.Projections.Verified, entry.Projections.Drifted, entry.Projections.Ambiguous, entry.Projections.Missing, entry.Projections.Unmanaged, renderPendingAction(entry.Blockers), renderPendingAction(entry.PendingHumanActions))
 	return err
 }
 
-// renderProjectInstallSummary prints the Lifecycle summary of a project
-// install or update preview.
 func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, dryRun bool) error {
 	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
@@ -191,8 +178,6 @@ func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONP
 	return writeSummary(cmd, &b)
 }
 
-// renderProjectInstallResultSummary ends a project install or update Apply
-// with one result line.
 func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, result capabilitypack.ProjectInstallApplyResult, verb string, readiness bool) error {
 	if result.Status == "no-op" {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
@@ -205,8 +190,6 @@ func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack
 	return writeSummary(cmd, &b)
 }
 
-// renderProjectUninstallResultSummary ends a project uninstall Apply with one
-// result line.
 func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview) error {
 	location := "on " + string(report.Surface) + " in project"
 	if report.Scope == capabilitypack.ProjectUninstallPack {
@@ -216,8 +199,6 @@ func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypa
 	return err
 }
 
-// renderProjectActivationSummary prints a personal project activation preview
-// with every approval category and runtime effect it asks consent for.
 func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.JSONProjectActivationPreview) error {
 	if preview.Disposition == capabilitypack.ProjectActivationConverged {
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "active")
@@ -237,8 +218,6 @@ func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.J
 	return writeSummary(cmd, &b)
 }
 
-// renderProjectNoChange is the single line of a project operation that
-// changes nothing.
 func renderProjectNoChange(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface, state string) error {
 	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s %s on %s is already %s in the project; no changes\n", pack.ID, pack.Version, surface, state)
 	return err
