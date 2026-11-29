@@ -87,8 +87,9 @@ type Snapshot struct {
 
 // Store is a filesystem-backed Catalog Snapshot store keyed by catalog
 // registration. Each catalog keeps its selection and retained snapshots below
-// catalog/v2/<owner>/<repo>, and every catalog except the built-in official one
-// also keeps its registration.json there.
+// catalog/v2/<owner>/<repo>. Every catalog except the built-in official one
+// also keeps its registration.json there, and beside each retained snapshot
+// the registration whose trust policy verified it.
 type Store struct {
 	root   string
 	source Source
@@ -261,11 +262,11 @@ func (s *Store) Unregister(ctx context.Context, repository Repository, inUse fun
 		return err
 	}
 	directory := s.catalog(repository)
-	if err := os.Remove(filepath.Join(directory, registrationFile)); err != nil {
-		return fmt.Errorf("remove catalog %s registration: %w", repository, err)
-	}
 	if err := os.Remove(filepath.Join(directory, selectionFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove catalog %s selection: %w", repository, err)
+	}
+	if err := os.Remove(filepath.Join(directory, registrationFile)); err != nil {
+		return fmt.Errorf("remove catalog %s registration: %w", repository, err)
 	}
 	return nil
 }
@@ -295,29 +296,32 @@ func (s *Store) Registrations() ([]Registration, error) {
 // Selected returns the selected retained snapshot of a registered catalog
 // without using Source.
 func (s *Store) Selected(repository Repository) (Snapshot, error) {
-	if _, err := s.registration(repository); err != nil {
+	registration, err := s.registration(repository)
+	if err != nil {
 		return Snapshot{}, err
 	}
 	id, err := s.readSelection(repository)
 	if err != nil {
 		return Snapshot{}, s.earlierLayout(repository, err)
 	}
-	root := s.snapshot(repository, id)
-	index, err := validateSnapshot(root, repository, id)
+	snapshot, err := s.validateRetained(registration, id)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("selected Catalog Snapshot %s of %s: %w", id, repository, restorable(repository, id, err))
 	}
-	return snapshotFrom(index, "catalog-"+id, root), nil
+	return snapshot, nil
 }
 
 // SelectedID returns the ID of the selected Catalog Snapshot of a registered
-// catalog, or an empty ID when the catalog has never selected one. Any other
-// unreadable selection fails.
+// catalog, or an empty ID when the catalog has no selection. A selection whose
+// snapshot is unreadable fails.
 func (s *Store) SelectedID(repository Repository) (string, error) {
-	snapshot, err := s.Selected(repository)
-	if errors.Is(err, fs.ErrNotExist) && !errors.Is(err, ErrEarlierLayout) {
+	if _, err := s.registration(repository); err != nil {
+		return "", err
+	}
+	if _, err := s.readSelection(repository); errors.Is(err, fs.ErrNotExist) && !errors.Is(s.earlierLayout(repository, err), ErrEarlierLayout) {
 		return "", nil
 	}
+	snapshot, err := s.Selected(repository)
 	if err != nil {
 		return "", err
 	}
@@ -397,15 +401,33 @@ func (s *Store) retained(repository Repository, snapshotID string) (Snapshot, er
 	if !commitPattern.MatchString(snapshotID) {
 		return Snapshot{}, fmt.Errorf("invalid Catalog Snapshot identity %q", snapshotID)
 	}
-	if _, err := s.registration(repository); err != nil {
+	registration, err := s.registration(repository)
+	if err != nil {
 		return Snapshot{}, err
 	}
-	root := s.snapshot(repository, snapshotID)
-	index, err := validateSnapshot(root, repository, snapshotID)
+	snapshot, err := s.validateRetained(registration, snapshotID)
 	if err != nil {
 		return Snapshot{}, fmt.Errorf("resolve Catalog Snapshot %s of %s: %w", snapshotID, repository, restorable(repository, snapshotID, s.earlierLayout(repository, err)))
 	}
-	return snapshotFrom(index, "catalog-"+snapshotID, root), nil
+	return snapshot, nil
+}
+
+// validateRetained validates a retained snapshot and checks that the trust
+// policy of the current registration verified it. The official registration
+// is built in and never changes.
+func (s *Store) validateRetained(registration Registration, id string) (Snapshot, error) {
+	repository := registration.Repository
+	root := s.snapshot(repository, id)
+	index, err := validateSnapshot(root, repository, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	if repository != Official().Repository {
+		if verified, err := readRegistration(filepath.Join(filepath.Dir(root), verificationFile(id))); err != nil || verified != registration {
+			return Snapshot{}, fmt.Errorf("the current trust policy of catalog %s did not verify it", repository)
+		}
+	}
+	return snapshotFrom(index, "catalog-"+id, root), nil
 }
 
 func (s *Store) layout() string { return filepath.Join(s.root, "v2") }
@@ -418,6 +440,11 @@ func (s *Store) snapshot(repository Repository, id string) string {
 	return filepath.Join(s.catalog(repository), "snapshots", id)
 }
 
+func verificationFile(id string) string { return id + "." + registrationFile }
+
+// lock acquires the store lock. Snapshots are staged and swapped only while it
+// is held, so lock removes the staging and discarded directories that a killed
+// holder left behind.
 func (s *Store) lock(ctx context.Context) (*catalogtransaction.Guard, error) {
 	if err := os.MkdirAll(s.layout(), 0o755); err != nil {
 		return nil, fmt.Errorf("prepare catalog store: %w", err)
@@ -425,6 +452,12 @@ func (s *Store) lock(ctx context.Context) (*catalogtransaction.Guard, error) {
 	guard, err := catalogtransaction.Acquire(ctx, s.layout())
 	if err != nil {
 		return nil, fmt.Errorf("lock catalog store: %w", err)
+	}
+	for _, pattern := range []string{".staging-*", ".discarded-*"} {
+		residue, _ := filepath.Glob(filepath.Join(s.layout(), "*", "*", "snapshots", pattern))
+		for _, path := range residue {
+			_ = os.RemoveAll(path)
+		}
 	}
 	return guard, nil
 }
@@ -517,6 +550,11 @@ func (s *Store) retain(ctx context.Context, registration Registration, commit st
 	if commit == "" {
 		if err := s.checkPackIDs(repository, index); err != nil {
 			return Snapshot{}, kept, err
+		}
+	}
+	if repository != Official().Repository {
+		if err := writeDocument(snapshots, verificationFile(release.Commit), encodeRegistration(registration)); err != nil {
+			return Snapshot{}, kept, fmt.Errorf("record the trust policy of Catalog Snapshot %s of %s: %w", release.Commit, repository, err)
 		}
 	}
 	destination := s.snapshot(repository, release.Commit)
