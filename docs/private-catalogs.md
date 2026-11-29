@@ -35,12 +35,15 @@ same for both instances.
 
 Packy reads the release of an `attested` catalog without a token first. That
 is the latest release, or for `packy catalog restore` the release of one exact
-commit. GitHub answers 404 for a private repository, and only then does Packy
-read a token and repeat the request with it. The release assets and the
-attestations are then read with the same token. A public `attested` catalog
-with a published release never reads a token. A missing repository or a
-repository without a stable release also answers 404, so Packy reads a token
-for it too, and the error then says that the token needs read access.
+commit. When GitHub answers 404, Packy reads the repository without a token. A
+public repository has no such release, so the command fails and says that the
+public repository has no stable Catalog Snapshot release, and Packy reads no
+token. GitHub answers 404 for a private repository, and only then does Packy
+read a token and repeat the release request with it. The release assets and
+the attestations are then read with the same token. A public `attested`
+catalog never reads a token. A missing repository also answers 404, so Packy
+reads a token for it too, and the error then says that the token needs read
+access.
 
 ## Know what access-controlled trusts
 
@@ -125,5 +128,46 @@ refusal. The error says which case applies:
   Snapshot was signed by the registered workflow on `refs/heads/main` on a
   GitHub-hosted runner. If the catalog publishes from another workflow,
   register it with `--workflow <path>`.
+- `has only GitHub's release attestation` means that the only attestation of
+  a private catalog is the one GitHub makes for an immutable release, which is
+  not build provenance. Register it with `--trust access-controlled`, or
+  publish build provenance from its publication workflow.
+- `publishes only GitHub's release attestation` means the same for a public
+  catalog. It needs a build-provenance attestation from its publication
+  workflow, as
+  [Publish a third-party catalog](catalog-project.md#publish-a-third-party-catalog)
+  describes.
+- `has no stable Catalog Snapshot release` means that GitHub reports the
+  repository as public and it has no latest stable release, or no release of
+  the requested commit. Check the repository name, or publish a Catalog
+  Snapshot.
 - `the repository is public` means that GitHub reports the repository as
   public. Register it with `--trust attested`.
+
+## Reclaim retained Catalog Snapshots
+
+Packy keeps every Catalog Snapshot that it acquires and never deletes one.
+`packy catalog remove` unregisters a catalog and keeps its retained Catalog
+Snapshots. They live in one directory per commit:
+
+```text
+~/.local/share/packy/catalog/v2/<owner>/<repo>/snapshots/<commit>/
+```
+
+A catalog other than the official one also keeps
+`snapshots/<commit>.registration.json`, which records the trust policy that
+verified the snapshot.
+
+You may delete a snapshot directory and its `.registration.json` record by
+hand while no Packy command runs, once nothing references that catalog and
+commit:
+
+- no installed Pack receipt in `~/.packy/packs.json`,
+- no personal project activation under `~/.packy/projects`,
+- no project lock `packy.lock.json` of any of your projects, and
+- no `selected.json` of a registered catalog in the catalog's directory.
+
+`packy catalog remove` checks only the lock of the project that it runs in,
+so check the locks of your other projects yourself. If you delete a snapshot
+that something still references, `packy catalog restore <owner/repo> <commit>`
+downloads it again while the catalog is registered.
