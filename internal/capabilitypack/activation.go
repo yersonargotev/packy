@@ -64,6 +64,9 @@ const (
 	ActionProjectNoticesFile       ProjectionActionKind = "project-notices-file"
 	ActionExternalCommand          ProjectionActionKind = "external-command"
 	ActionHostFollowUp             ProjectionActionKind = "host-follow-up"
+	ActionRestoreTree              ProjectionActionKind = "restore-tree"
+	ActionRestoreFile              ProjectionActionKind = "restore-file"
+	ActionRestoreLink              ProjectionActionKind = "restore-link"
 	ProjectionRemoveContent        ProjectionActionMode = "remove-content"
 	ProjectionDeleteTarget         ProjectionActionMode = "delete-target"
 )
@@ -1255,20 +1258,18 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		}
 	}
 	destructiveActions := phaseActions(request.Plan.phases, ConsentDestructiveCleanup)
-	rollback, err := captureLocalRollback(slices.Concat(localActions, adapterExternalActions, destructiveActions))
+	rollback, err := captureMutationRollback(slices.Concat(localActions, adapterExternalActions, destructiveActions))
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	defer rollback.discard()
 	fail := func(cause error) (ApplyResult, error) {
-		return ApplyResult{}, rollback.restore(cause)
-	}
-	applyProjections := func(actions []ProjectionAction) *ProjectionActionError {
-		defer rollback.observe()
-		return adapter.ApplyProjections(ctx, actions)
+		if err := rollback.restore(ctx, adapter); err != nil {
+			return ApplyResult{}, fmt.Errorf("%w; rollback of local changes failed: %v", cause, err)
+		}
+		return ApplyResult{}, fmt.Errorf("%w; local changes were rolled back", cause)
 	}
 	if len(localActions) > 0 {
-		if err := applyProjections(localActions); err != nil {
+		if err := rollback.apply(ctx, adapter, localActions); err != nil {
 			return fail(ReportSafeError(err, &request.Plan))
 		}
 	}
@@ -1304,7 +1305,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		var actionErr error
 		if action.Kind == ActionExternalCommand {
 			actionErr = f.activation.executor.Execute(ctx, action)
-		} else if err := applyProjections([]ProjectionAction{action}); err != nil {
+		} else if err := rollback.apply(ctx, adapter, []ProjectionAction{action}); err != nil {
 			actionErr = err
 		}
 		if actionErr != nil {
@@ -1313,7 +1314,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		}
 	}
 	for _, action := range destructiveActions {
-		if err := applyProjections([]ProjectionAction{action}); err != nil {
+		if err := rollback.apply(ctx, adapter, []ProjectionAction{action}); err != nil {
 			return fail(ReportSafeError(err, &request.Plan))
 		}
 	}
@@ -2079,7 +2080,11 @@ func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection
 	}
 	switch {
 	case !ok:
-		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content", c.surface)}, true
+		remediation := "remove " + projection.Action.Target
+		if strings.HasPrefix(projection.ID, "instruction:") {
+			remediation = "remove its Packy contribution from " + projection.Action.Target
+		}
+		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s; if an interrupted Apply left it, %s and activate again", c.surface, projection.Action.Target, remediation)}, true
 	case owner.PackID != c.requested.ID || owner.Surface != c.surface:
 		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface)}, true
 	}

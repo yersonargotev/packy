@@ -450,9 +450,9 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 }
 
 func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
-	if claudeProjectActions(actions) {
-		executor := localprojection.Executor{Host: "Claude project", TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
-			capabilitypack.ActionClaudeProjectFile: true, capabilitypack.ActionClaudeProjectInstruction: true,
+	if executorActions(actions) {
+		executor := localprojection.Executor{Host: "Claude project", SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true}, TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true, capabilitypack.ActionRestoreTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
+			capabilitypack.ActionClaudeProjectFile: true, capabilitypack.ActionClaudeProjectInstruction: true, capabilitypack.ActionRestoreFile: true,
 			capabilitypack.ActionProjectManifestFile: true, capabilitypack.ActionProjectLockFile: true, capabilitypack.ActionProjectNoticesFile: true,
 		}}
 		if err := executor.Apply(actions); err != nil {
@@ -547,14 +547,15 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	return nil
 }
 
-func claudeProjectActions(actions []capabilitypack.ProjectionAction) bool {
+func executorActions(actions []capabilitypack.ProjectionAction) bool {
 	if len(actions) == 0 {
 		return true
 	}
 	for _, action := range actions {
 		switch action.Kind {
 		case capabilitypack.ActionClaudeProjectSkillTree, capabilitypack.ActionClaudeProjectFile, capabilitypack.ActionClaudeProjectInstruction,
-			capabilitypack.ActionProjectManifestFile, capabilitypack.ActionProjectLockFile, capabilitypack.ActionProjectNoticesFile:
+			capabilitypack.ActionProjectManifestFile, capabilitypack.ActionProjectLockFile, capabilitypack.ActionProjectNoticesFile,
+			capabilitypack.ActionRestoreTree, capabilitypack.ActionRestoreFile, capabilitypack.ActionRestoreLink:
 		default:
 			return false
 		}

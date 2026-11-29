@@ -1,163 +1,197 @@
 package capabilitypack
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"strconv"
+	"sort"
 	"strings"
+	"time"
 )
 
-const missingPathDigest = "missing"
+const mutationRollbackTimeout = 30 * time.Second
 
-// localRollback restores the host paths a global Apply changed when a later
-// step fails before the receipt commits, so no Packy write outlives a failure
-// without a receipt.
-type localRollback struct {
-	backups string
-	images  []pathImage
-	written map[string]string
+type mutationRollback struct {
+	images []rollbackImage
 }
 
-type pathImage struct {
-	path   string
-	digest string
-	mode   fs.FileMode
-	data   []byte
-	link   string
-	tree   string
+type rollbackImage struct {
+	restore ProjectionAction
+	before  string
+	written string
 }
 
-func captureLocalRollback(actions []ProjectionAction) (*localRollback, error) {
-	backups, err := os.MkdirTemp("", "packy-activation-rollback-")
-	if err != nil {
-		return nil, err
-	}
-	rollback := &localRollback{backups: backups, written: map[string]string{}}
+func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, error) {
+	rollback := &mutationRollback{}
 	seen := map[string]bool{}
 	for _, action := range actions {
-		path := filepath.Clean(action.Target)
-		if action.Target == "" || seen[path] {
+		target := filepath.Clean(action.Target)
+		if action.Target == "" || seen[target] {
 			continue
 		}
-		seen[path] = true
-		image, err := capturePath(path, filepath.Join(backups, strconv.Itoa(len(rollback.images))))
+		seen[target] = true
+		image, err := captureRollbackImage(action, target)
 		if err != nil {
-			rollback.discard()
-			return nil, fmt.Errorf("capture %s before Apply: %w", path, err)
+			return nil, fmt.Errorf("capture %s before Apply: %w", target, err)
 		}
 		rollback.images = append(rollback.images, image)
 	}
 	return rollback, nil
 }
 
-func capturePath(path, backup string) (pathImage, error) {
-	digest, err := pathDigest(path)
-	if err != nil || digest == missingPathDigest {
-		return pathImage{path: path, digest: digest}, err
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return pathImage{}, err
-	}
-	image := pathImage{path: path, digest: digest, mode: info.Mode()}
+func captureRollbackImage(action ProjectionAction, target string) (rollbackImage, error) {
+	restore := ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Kind: ActionRestoreTree, Target: target, Description: "restore " + target}
+	info, err := os.Lstat(target)
 	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		restore.Mode = ProjectionDeleteTarget
+		return rollbackImage{restore: restore, before: "missing"}, nil
+	case err != nil:
 	case info.Mode()&fs.ModeSymlink != 0:
-		image.link, err = os.Readlink(path)
+		restore.Kind = ActionRestoreLink
+		restore.Source, err = os.Readlink(target)
 	case info.IsDir():
-		image.tree = backup
-		err = copyPathTree(path, backup)
+		restore.FileMode = uint32(info.Mode().Perm())
+		restore.TreeFiles, err = readRollbackTree(target)
+	case info.Mode().IsRegular():
+		restore.Kind = ActionRestoreFile
+		restore.FileMode = uint32(info.Mode().Perm())
+		var data []byte
+		data, err = os.ReadFile(target)
+		restore.Content = string(data)
 	default:
-		image.data, err = os.ReadFile(path)
+		err = errors.New("unsupported file type")
 	}
-	return image, err
+	if err != nil {
+		return rollbackImage{}, err
+	}
+	before, err := rollbackFingerprint(restore)
+	if restore.Kind == ActionRestoreTree {
+		restore.Version = before
+	}
+	return rollbackImage{restore: restore, before: before}, err
 }
 
-// observe records what Packy left at each captured path after a mutation, so
-// a rollback never overwrites a change another writer made afterwards.
-func (r *localRollback) observe() {
-	for _, image := range r.images {
-		if digest, err := pathDigest(image.path); err == nil {
-			r.written[image.path] = digest
+func (r *mutationRollback) apply(ctx context.Context, adapter SurfaceAdapter, actions []ProjectionAction) *ProjectionActionError {
+	defer r.observe()
+	return adapter.ApplyProjections(ctx, actions)
+}
+
+func (r *mutationRollback) observe() {
+	for i := range r.images {
+		if fingerprint, err := rollbackFingerprint(r.images[i].restore); err == nil {
+			r.images[i].written = fingerprint
 		}
 	}
 }
 
-func (r *localRollback) restore(cause error) error {
+func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mutationRollbackTimeout)
+	defer cancel()
 	var failures []string
+	var pending []rollbackImage
 	for i := len(r.images) - 1; i >= 0; i-- {
-		if err := r.restoreImage(r.images[i]); err != nil {
-			failures = append(failures, fmt.Sprintf("%s: %v", r.images[i].path, err))
+		image := r.images[i]
+		current, err := rollbackFingerprint(image.restore)
+		switch {
+		case err != nil:
+			failures = append(failures, fmt.Sprintf("%s: %v", image.restore.Target, err))
+		case current == image.before:
+		case current != image.written:
+			failures = append(failures, image.restore.Target+": changed by another writer during Apply")
+		default:
+			image.restore.Precondition = current
+			pending = append(pending, image)
+		}
+	}
+	if len(pending) > 0 {
+		actions := make([]ProjectionAction, len(pending))
+		for i, image := range pending {
+			actions[i] = image.restore
+		}
+		if err := adapter.ApplyProjections(ctx, actions); err != nil {
+			failures = append(failures, err.Error())
+		} else {
+			for _, image := range pending {
+				if !image.restored() {
+					failures = append(failures, image.restore.Target+": does not match its state before Apply")
+				}
+			}
 		}
 	}
 	if len(failures) > 0 {
-		return fmt.Errorf("%w; rollback of local changes failed: %s", cause, strings.Join(failures, "; "))
+		return errors.New(strings.Join(failures, "; "))
 	}
-	return fmt.Errorf("%w; local changes were rolled back", cause)
+	return nil
 }
 
-func (r *localRollback) restoreImage(image pathImage) error {
-	current, err := pathDigest(image.path)
-	if err != nil || current == image.digest {
+func (image rollbackImage) restored() bool {
+	current, err := rollbackFingerprint(image.restore)
+	if err != nil || current != image.before {
+		return false
+	}
+	switch image.restore.Kind {
+	case ActionRestoreFile:
+		info, err := os.Lstat(image.restore.Target)
+		return err == nil && uint32(info.Mode().Perm()) == image.restore.FileMode
+	case ActionRestoreLink:
+		link, err := os.Readlink(image.restore.Target)
+		return err == nil && link == image.restore.Source
+	}
+	return true
+}
+
+func readRollbackTree(root string) ([]ProjectionTreeFile, error) {
+	var files []ProjectionTreeFile
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
+			return walkErr
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("cannot back up non-regular tree path %s", path)
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		files = append(files, ProjectionTreeFile{Path: filepath.ToSlash(relative), Content: content, Mode: uint32(info.Mode().Perm())})
 		return err
-	}
-	if current != r.written[image.path] {
-		return errors.New("changed after Packy wrote it")
-	}
-	if err := restorePath(image); err != nil {
-		return err
-	}
-	if current, err = pathDigest(image.path); err == nil && current != image.digest {
-		err = errors.New("does not match its state before Apply")
-	}
-	return err
+	})
+	return files, err
 }
 
-func (r *localRollback) discard() {
-	_ = os.RemoveAll(r.backups)
-}
-
-func restorePath(image pathImage) error {
-	if image.digest == missingPathDigest {
-		return os.RemoveAll(image.path)
-	}
-	stage := filepath.Join(filepath.Dir(image.path), ".packy-restore-"+filepath.Base(image.path))
-	if err := os.RemoveAll(stage); err != nil {
-		return err
-	}
-	err := stagePath(image, stage)
-	if info, statErr := os.Lstat(image.path); err == nil && statErr == nil && (info.IsDir() || image.mode.IsDir()) {
-		err = os.RemoveAll(image.path)
-	}
-	if err == nil {
-		err = os.Rename(stage, image.path)
-	}
-	if err != nil {
-		_ = os.RemoveAll(stage)
-	}
-	return err
-}
-
-func stagePath(image pathImage, stage string) error {
+func rollbackFingerprint(action ProjectionAction) (string, error) {
+	info, err := os.Lstat(action.Target)
 	switch {
-	case image.mode&fs.ModeSymlink != 0:
-		return os.Symlink(image.link, stage)
-	case image.mode.IsDir():
-		return copyPathTree(image.tree, stage)
-	default:
-		return writePathFile(stage, image.data, image.mode.Perm())
+	case errors.Is(err, fs.ErrNotExist):
+		return "missing", nil
+	case err != nil:
+		return "", err
+	case info.IsDir() && action.Kind == ActionRestoreTree:
+		return exactTreeFingerprint(action.Target)
+	case info.Mode()&fs.ModeSymlink != 0:
+		resolved, err := filepath.EvalSymlinks(action.Target)
+		if err != nil {
+			return "broken", nil
+		}
+		return contentTreeFingerprint(resolved)
+	case info.IsDir():
+		return contentTreeFingerprint(action.Target)
 	}
+	data, err := os.ReadFile(action.Target)
+	return fingerprintProjectBytes(data), err
 }
 
-func pathDigest(root string) (string, error) {
-	if _, err := os.Lstat(root); errors.Is(err, fs.ErrNotExist) {
-		return missingPathDigest, nil
-	}
-	hash := sha256.New()
+func exactTreeFingerprint(root string) (string, error) {
+	var facts []string
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
@@ -170,79 +204,38 @@ func pathDigest(root string) (string, error) {
 		if err != nil {
 			return err
 		}
-		mode := info.Mode()
-		var content []byte
-		switch {
-		case mode&fs.ModeSymlink != 0:
-			mode = fs.ModeSymlink
-			link, err := os.Readlink(path)
-			if err != nil {
-				return err
+		kind, digest := "directory", ""
+		if !info.IsDir() {
+			if !info.Mode().IsRegular() {
+				return fmt.Errorf("tree contains non-regular path %s", path)
 			}
-			content = []byte(link)
-		case mode.IsRegular():
-			if content, err = os.ReadFile(path); err != nil {
-				return err
-			}
-		case !mode.IsDir():
-			return fmt.Errorf("unsupported file type at %s", path)
-		}
-		fmt.Fprintf(hash, "%s\x00%s\x00%x\x00", filepath.ToSlash(relative), mode, sha256.Sum256(content))
-		return nil
-	})
-	return hex.EncodeToString(hash.Sum(nil)), err
-}
-
-func copyPathTree(source, target string) error {
-	type directory struct {
-		path string
-		mode fs.FileMode
-	}
-	var directories []directory
-	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		relative, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
-		}
-		destination := filepath.Join(target, relative)
-		switch {
-		case info.Mode()&fs.ModeSymlink != 0:
-			link, err := os.Readlink(path)
-			if err != nil {
-				return err
-			}
-			return os.Symlink(link, destination)
-		case info.IsDir():
-			directories = append(directories, directory{destination, info.Mode().Perm()})
-			return os.MkdirAll(destination, 0o700)
-		case info.Mode().IsRegular():
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return err
 			}
-			return writePathFile(destination, data, info.Mode().Perm())
+			kind, digest = "file", fingerprintProjectBytes(data)
 		}
-		return fmt.Errorf("unsupported file type at %s", path)
+		facts = append(facts, fmt.Sprintf("%s\x00%s\x00%04o\x00%s", filepath.ToSlash(relative), kind, info.Mode().Perm(), digest))
+		return nil
 	})
-	for i := len(directories) - 1; err == nil && i >= 0; i-- {
-		err = os.Chmod(directories[i].path, directories[i].mode)
-	}
-	if err != nil {
-		_ = os.RemoveAll(target)
-	}
-	return err
+	sort.Strings(facts)
+	return fingerprintProjectBytes([]byte(strings.Join(facts, "\n"))), err
 }
 
-func writePathFile(path string, data []byte, mode fs.FileMode) error {
-	if err := os.WriteFile(path, data, mode); err != nil {
+func contentTreeFingerprint(root string) (string, error) {
+	var parts []string
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil || entry.IsDir() {
+			return walkErr
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		parts = append(parts, filepath.ToSlash(relative)+"="+fingerprintProjectBytes(data))
 		return err
-	}
-	return os.Chmod(path, mode)
+	})
+	sort.Strings(parts)
+	return fingerprintProjectBytes([]byte(strings.Join(parts, "\n"))), err
 }

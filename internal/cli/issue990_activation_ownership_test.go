@@ -27,6 +27,21 @@ func issue990RequireAbsent(t *testing.T, path string) {
 	}
 }
 
+func issue990RequireOnlyEntries(t *testing.T, dir string, want ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, entry := range entries {
+		got = append(got, entry.Name())
+	}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("%s holds %v after the failed Apply; want %v", dir, got, want)
+	}
+}
+
 func issue990RequireStatus(t *testing.T, opts Options, packID, surface, want string) {
 	t.Helper()
 	if out := issue990Run(t, opts, "status", packID, "--surface", surface); !strings.Contains(out, want) {
@@ -69,6 +84,9 @@ func TestIssue990ActivationRefusesIdenticalUnmanagedProjection(t *testing.T) {
 	out, err := executeCommand(t, NewRootCommand(opts), "activate", alpha.ID(), "--surface", "agents", "--resource", "skill:helper")
 	if err == nil || !strings.Contains(out, "unmanaged") {
 		t.Fatalf("activation adopted an identical file Packy did not write: err=%v\n%s", err, out)
+	}
+	if !strings.Contains(out, "remove "+helper+" and activate again") {
+		t.Fatalf("blocker does not name the path to remove:\n%s", out)
 	}
 	issue990RequireStatus(t, opts, alpha.ID(), "agents", "Lifecycle state: inactive-clean")
 	if _, err := os.Stat(filepath.Join(helper, "SKILL.md")); err != nil {
@@ -128,6 +146,7 @@ func TestIssue990FailedUpdateRestoresPreviousProjection(t *testing.T) {
 	if got, err := os.ReadFile(skill); err != nil || string(got) != string(original) {
 		t.Fatalf("failed update left %q (%v); want the receipt-owned bytes %q", got, err, original)
 	}
+	issue990RequireOnlyEntries(t, filepath.Dir(filepath.Dir(skill)), "helper")
 	if err := os.Remove(stateLock); err != nil {
 		t.Fatal(err)
 	}
@@ -158,6 +177,7 @@ func TestIssue990FailedDeactivationKeepsProjection(t *testing.T) {
 	if _, err := os.Stat(skill); err != nil {
 		t.Fatalf("failed deactivation removed the receipt-owned projection: %v", err)
 	}
+	issue990RequireOnlyEntries(t, filepath.Dir(filepath.Dir(skill)), "helper")
 	if err := os.Remove(stateLock); err != nil {
 		t.Fatal(err)
 	}
@@ -215,6 +235,9 @@ func TestIssue990RollbackKeepsChangesMadeDuringApply(t *testing.T) {
 }
 
 func TestIssue990FailedClaudeAgentWriteLeavesNoSkill(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("a read-only agents directory does not stop root from writing")
+	}
 	pack := testsupport.CapabilityRich("alpha").WithSurfaces(testsupport.SurfaceClaude)
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 	agentsDir := filepath.Join(fixture.home, ".claude", "agents")
