@@ -28,9 +28,9 @@ The previous stable release is `v0.2.39`.
   only when the surface is observed configured, authorized, and usable, and
   usable needs evidence a person records interactively with `packy check`. See
   [controlled runtime checks](https://github.com/yersonargotev/packy/blob/main/docs/capability-packs.md#controlled-runtime-checks).
-- Lifecycle previews, Apply results, and `packy status <pack>` now print a
-  short Lifecycle summary: the decision, the exact actions, the blockers, and
-  what you approve. A verified Apply ends with one line, such as
+- Lifecycle previews, Apply results, and `packy status <pack>` without
+  `--project` now print a short Lifecycle summary: the decision, the exact
+  actions, the blockers, and what you approve. A verified Apply ends with one line, such as
   `Activated packy 1.2.0 on agents: 1 projections verified`, instead of
   `Apply result facts:`, and an operation that changes nothing prints one
   line. `--verbose` prints the complete previous output, including definitions,

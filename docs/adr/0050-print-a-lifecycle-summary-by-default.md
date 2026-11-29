@@ -19,7 +19,7 @@ Agents read this output and paid for it in context.
 ## Decision
 
 The default text of `install`, `uninstall`, `activate`, `update`, and
-`deactivate`, global or `--project`, and of `status PACK` is a
+`deactivate`, global or `--project`, and of global `status PACK` is a
 **Lifecycle summary**. It holds the decision, what changes, what blocks it, and
 what the user consents to:
 
@@ -47,7 +47,8 @@ what the user consents to:
 decision. `--json` stays the stable machine contract and is unchanged.
 `--verbose` with `--json` is a `usage_error` that writes `command-failure`,
 like `--yes` with `--dry-run`. `--verbose` on `status` requires one Pack
-without `--project`. The TUI is unchanged.
+without `--project`; `status PACK --project` keeps its full output. The TUI is
+unchanged.
 
 Each text renderer keeps its complete output as the verbose view and renders
 the summary from the same typed plan, result, or status. The summary is not
@@ -67,6 +68,6 @@ filtered from the verbose text.
 A one-skill preview fits in about a dozen lines, and an Apply names its result
 in one line. No evidence is lost: `--verbose` and `--json` carry all of it.
 Scripts that matched the old default text, such as `Apply result facts:`, must
-match the result line or pass `--verbose`. Global plan blockers carry no typed
-remediation, so the summary prints each blocker's detail, which often names the
-repair, without a separate remediation command.
+match the result line or pass `--verbose`. Global plan blockers have no typed
+remediation yet, so the summary prints each blocker's kind, subject, and detail
+and no remediation command.
