@@ -222,7 +222,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 			if len(args) == 1 {
 				repository, err := catalogstore.ParseRepository(args[0])
 				if err != nil {
-					return err
+					return classify(err, failurecode.InvalidArguments)
 				}
 				index, err := registeredIndex(registrations, repository)
 				if err != nil {
@@ -279,7 +279,7 @@ func newCatalogRestoreCommand(opts Options, resolver *workstation.Resolver) *cob
 		RunE: func(cmd *cobra.Command, args []string) error {
 			repository, err := catalogstore.ParseRepository(args[0])
 			if err != nil {
-				return err
+				return classify(err, failurecode.InvalidArguments)
 			}
 			store, _, err := registryStore(opts, resolver)
 			if err != nil {
