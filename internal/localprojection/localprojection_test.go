@@ -165,7 +165,7 @@ func TestReplaceTreesRollsBackEarlierPublicationWhenLaterPublicationFails(t *tes
 	t.Cleanup(func() { renameTreePath = originalRename })
 	publications := 0
 	renameTreePath = func(oldPath, newPath string) error {
-		if strings.HasPrefix(filepath.Base(oldPath), ".packy-tree-stage-") && !strings.HasSuffix(oldPath, ".backup") {
+		if strings.HasPrefix(filepath.Base(oldPath), ".packy-stage-") && !strings.HasSuffix(oldPath, ".backup") {
 			publications++
 			if publications == 2 {
 				return errors.New("injected second publication failure")
@@ -189,7 +189,7 @@ func TestReplaceTreesRollsBackEarlierPublicationWhenLaterPublicationFails(t *tes
 		t.Fatal(err)
 	}
 	for _, entry := range entries {
-		if strings.HasPrefix(entry.Name(), ".packy-tree-stage-") {
+		if strings.HasPrefix(entry.Name(), ".packy-stage-") {
 			t.Fatalf("transaction artifact remains after rollback: %s", entry.Name())
 		}
 	}
@@ -290,7 +290,7 @@ func TestReplaceTreesRollsBackEarlierPublicationWhenCurrentRestoreFails(t *testi
 	t.Cleanup(func() { renameTreePath = originalRename })
 	publications := 0
 	renameTreePath = func(oldPath, newPath string) error {
-		if strings.HasPrefix(filepath.Base(oldPath), ".packy-tree-stage-") && !strings.HasSuffix(oldPath, ".backup") {
+		if strings.HasPrefix(filepath.Base(oldPath), ".packy-stage-") && !strings.HasSuffix(oldPath, ".backup") {
 			publications++
 			if publications == 2 {
 				return errors.New("injected second publication failure")

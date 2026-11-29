@@ -69,7 +69,7 @@ func (e Executor) Apply(actions []capabilitypack.ProjectionAction) error {
 	changes := make([]FilesystemChange, 0, len(actions))
 	targets := map[string]int{}
 	for _, action := range actions {
-		change := FilesystemChange{ID: action.ID, Target: action.Target, Delete: action.Mode == capabilitypack.ProjectionDeleteTarget, stagePrefix: ".packy-stage-", stageKey: string(action.Kind) + ":" + action.ID + ":" + filepath.Clean(action.Target), errorVerb: "commit"}
+		change := FilesystemChange{ID: action.ID, Target: action.Target, Delete: action.Mode == capabilitypack.ProjectionDeleteTarget, errorVerb: "commit"}
 		change.ExpectedTargetFingerprint = action.Precondition
 		change.ExactTreeTarget = e.TreeKinds[action.Kind]
 		if !change.Delete {
@@ -424,8 +424,6 @@ type FilesystemChange struct {
 	FileContent               []byte
 	FileMode                  fs.FileMode
 	Delete                    bool
-	stagePrefix               string
-	stageKey                  string
 	errorVerb                 string
 }
 
@@ -433,6 +431,7 @@ type stagedFilesystemChange struct {
 	change        FilesystemChange
 	stage, backup string
 	hadTarget     bool
+	restored      bool
 }
 
 // ApplyFilesystemChanges stages and verifies every symlink and exact tree
@@ -482,22 +481,13 @@ func ApplyFilesystemChanges(changes []FilesystemChange) error {
 				createdDirs = append(createdDirs, dir)
 			}
 		}
-		prefix := change.stagePrefix
-		if prefix == "" {
-			prefix = ".packy-batch-stage-"
+		stage, backup := StagePaths(target)
+		item := stagedFilesystemChange{change: change, stage: stage, backup: backup}
+		restored, err := recoverInterruptedBatch(target, stage, backup)
+		if err != nil {
+			return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("recover interrupted batch: %w", err)}
 		}
-		key := change.stageKey
-		if key == "" {
-			key = change.ID + "\x00" + target
-		}
-		suffix := FingerprintBytes([]byte(key))[:12]
-		stage := filepath.Join(filepath.Dir(target), prefix+suffix)
-		item := stagedFilesystemChange{change: change, stage: stage, backup: stage + ".backup"}
-		for _, residue := range []string{item.stage, item.backup} {
-			if err := os.RemoveAll(residue); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("remove interrupted batch residue: %w", err)}
-			}
-		}
+		item.restored = restored
 		item.change.Target = target
 		if _, err := os.Lstat(target); err == nil {
 			item.hadTarget = true
@@ -551,6 +541,9 @@ func ApplyFilesystemChanges(changes []FilesystemChange) error {
 			actual, err := filesystemChangeTargetFingerprint(item.change)
 			if err == nil && actual != item.change.ExpectedTargetFingerprint {
 				err = fmt.Errorf("target changed after preflight: expected %s, observed %s", item.change.ExpectedTargetFingerprint, actual)
+				if item.restored {
+					err = fmt.Errorf("target changed after preflight: restored the copy an interrupted batch left at %s; preview the change again", item.backup)
+				}
 			}
 			if err != nil {
 				if rollbackErr := rollbackFilesystemChanges(items[:committed]); rollbackErr != nil {
@@ -593,6 +586,30 @@ func ApplyFilesystemChanges(changes []FilesystemChange) error {
 	}
 	succeeded = true
 	return nil
+}
+
+// StagePaths returns the stage and backup paths every batch uses beside target.
+func StagePaths(target string) (stage, backup string) {
+	target = filepath.Clean(target)
+	stage = filepath.Join(filepath.Dir(target), ".packy-stage-"+FingerprintBytes([]byte(filepath.Base(target)))[:12])
+	return stage, stage + ".backup"
+}
+
+func recoverInterruptedBatch(target, stage, backup string) (bool, error) {
+	if err := os.RemoveAll(stage); err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(backup); os.IsNotExist(err) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	if _, err := os.Lstat(target); os.IsNotExist(err) {
+		return true, renameTreePath(backup, target)
+	} else if err != nil {
+		return false, err
+	}
+	return false, os.RemoveAll(backup)
 }
 
 func filesystemChangeTargetFingerprint(change FilesystemChange) (string, error) {
@@ -655,7 +672,6 @@ func ReplaceTrees(changes []TreeChange) error {
 		filesystemChanges = append(filesystemChanges, FilesystemChange{
 			ID: change.ID, Target: change.Target, TreeFiles: change.Files,
 			ExpectedTreeFingerprint: change.ExpectedFingerprint, Delete: change.Delete,
-			stagePrefix: ".packy-tree-stage-", stageKey: change.ID + "\x00" + filepath.Clean(change.Target),
 		})
 	}
 	return ApplyFilesystemChanges(filesystemChanges)

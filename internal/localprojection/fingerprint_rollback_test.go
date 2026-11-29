@@ -47,7 +47,7 @@ func TestFingerprintRejectionRestoresEarlierChanges(t *testing.T) {
 				t.Fatal(readErr)
 			}
 			for _, entry := range entries {
-				if strings.HasPrefix(entry.Name(), ".packy-batch-stage-") {
+				if strings.HasPrefix(entry.Name(), ".packy-stage-") {
 					t.Errorf("transaction artifact remains: %s", entry.Name())
 				}
 			}
