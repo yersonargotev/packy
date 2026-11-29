@@ -19,9 +19,10 @@ type mutationRollback struct {
 }
 
 type rollbackImage struct {
-	restore ProjectionAction
-	before  string
-	written string
+	restore      ProjectionAction
+	before       string
+	written      string
+	recaptureErr error
 }
 
 func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, error) {
@@ -33,7 +34,7 @@ func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, err
 			continue
 		}
 		seen[target] = true
-		image, err := captureRollbackImage(action, target)
+		image, err := captureRollbackImage(ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Target: target, Description: "restore " + target})
 		if err != nil {
 			return nil, fmt.Errorf("capture %s before Apply: %w", target, err)
 		}
@@ -42,8 +43,9 @@ func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, err
 	return rollback, nil
 }
 
-func captureRollbackImage(action ProjectionAction, target string) (rollbackImage, error) {
-	restore := ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Kind: ActionRestoreTree, Target: target, Description: "restore " + target}
+func captureRollbackImage(restore ProjectionAction) (rollbackImage, error) {
+	restore.Kind = ActionRestoreTree
+	target := restore.Target
 	info, err := os.Lstat(target)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -76,8 +78,29 @@ func captureRollbackImage(action ProjectionAction, target string) (rollbackImage
 }
 
 func (r *mutationRollback) apply(ctx context.Context, adapter SurfaceAdapter, actions []ProjectionAction) *ProjectionActionError {
-	defer r.observe()
-	return adapter.ApplyProjections(ctx, actions)
+	err := adapter.ApplyProjections(ctx, actions)
+	r.observe()
+	if err != nil {
+		r.adoptRestoredAsBaseline(err.RestoredFromInterruptedBatch)
+	}
+	return err
+}
+
+func (r *mutationRollback) adoptRestoredAsBaseline(targets []string) {
+	for _, target := range targets {
+		for i, image := range r.images {
+			if image.restore.Target != filepath.Clean(target) {
+				continue
+			}
+			kept, err := captureRollbackImage(ProjectionAction{ID: image.restore.ID, Surface: image.restore.Surface, Target: image.restore.Target, Description: image.restore.Description})
+			if err != nil {
+				r.images[i].recaptureErr = err
+				continue
+			}
+			kept.written = kept.before
+			r.images[i] = kept
+		}
+	}
 }
 
 func (r *mutationRollback) observe() {
@@ -97,6 +120,8 @@ func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) 
 		image := r.images[i]
 		current, err := rollbackFingerprint(image.restore)
 		switch {
+		case image.recaptureErr != nil:
+			failures = append(failures, fmt.Sprintf("%s: capture the copy an interrupted batch restored: %v", image.restore.Target, image.recaptureErr))
 		case err != nil:
 			failures = append(failures, fmt.Sprintf("%s: %v", image.restore.Target, err))
 		case current == image.before:

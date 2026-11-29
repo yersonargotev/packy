@@ -9,8 +9,8 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/catalogcandidate"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
 	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 func newCatalogCandidateCommand(opts Options) *cobra.Command {
@@ -34,7 +34,7 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 			if !filepath.IsAbs(workspaceRoot) {
 				return errors.New("candidate workspace must be an explicit absolute path")
 			}
-			guard, err := catalogtransaction.Acquire(cmd.Context(), filepath.Dir(filepath.Clean(workspaceRoot)))
+			guard, err := filelock.Acquire(cmd.Context(), filepath.Dir(filepath.Clean(workspaceRoot)))
 			if err != nil {
 				return err
 			}

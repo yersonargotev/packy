@@ -327,8 +327,9 @@ type ProjectionOwnership struct {
 }
 
 type ProjectionActionError struct {
-	ID  string
-	Err error
+	ID                           string
+	Err                          error
+	RestoredFromInterruptedBatch []string
 }
 
 func (e ProjectionActionError) Error() string {

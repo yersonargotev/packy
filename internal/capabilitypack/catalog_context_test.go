@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 func TestCatalogListCurrentHonorsCancellationWhileWaitingForBundle(t *testing.T) {
 	repository := t.TempDir()
-	guard, err := catalogtransaction.Acquire(context.Background(), repository)
+	guard, err := filelock.Acquire(context.Background(), repository)
 	if err != nil {
 		t.Fatal(err)
 	}

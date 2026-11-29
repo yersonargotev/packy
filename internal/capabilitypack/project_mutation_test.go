@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -85,5 +86,85 @@ func TestProjectMutationRollbackOutlivesCanceledRequest(t *testing.T) {
 	}
 	if !adapter.applyContextDeadline {
 		t.Fatal("rollback context has no independent deadline")
+	}
+}
+
+type recoveringSurfaceAdapter struct {
+	fakeSurfaceAdapter
+	recovered string
+}
+
+func (a *recoveringSurfaceAdapter) ApplyProjections(ctx context.Context, actions []ProjectionAction) *ProjectionActionError {
+	if a.recovered == "" {
+		return a.fakeSurfaceAdapter.ApplyProjections(ctx, actions)
+	}
+	target := a.recovered
+	a.recovered = ""
+	if err := os.WriteFile(target, []byte("the only copy\n"), 0o600); err != nil {
+		return &ProjectionActionError{ID: actions[0].ID, Err: err}
+	}
+	return &ProjectionActionError{ID: actions[0].ID, Err: errors.New("restored the copy an interrupted batch left"), RestoredFromInterruptedBatch: []string{target}}
+}
+
+func TestMutationRollbackKeepsTheCopyAnInterruptedBatchLeft(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "SKILL.md")
+	actions := []ProjectionAction{{ID: "skill", Target: target}}
+	rollback, err := captureMutationRollback(actions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := &recoveringSurfaceAdapter{recovered: target}
+	if err := rollback.apply(context.Background(), adapter, actions); err == nil {
+		t.Fatal("refused batch reported success")
+	}
+
+	if err := rollback.restore(context.Background(), adapter); err != nil {
+		t.Fatalf("rollback after a refused batch: %v", err)
+	}
+	if len(adapter.applied) != 0 {
+		t.Fatalf("rollback sent %#v to the adapter; want nothing", adapter.applied)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "the only copy\n" {
+		t.Fatalf("target after rollback = %q (%v); want the recovered copy", data, err)
+	}
+}
+
+func TestMutationRollbackRefusesATargetItCouldNotRecaptureAfterRecovery(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "helper")
+	rollback, err := captureMutationRollback([]ProjectionAction{{ID: "skill", Target: target}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeCopy := func() {
+		if err := os.RemoveAll(target); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(target, []byte("the only copy\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeCopy()
+	rollback.observe()
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("elsewhere", filepath.Join(target, "link")); err != nil {
+		t.Fatal(err)
+	}
+	rollback.adoptRestoredAsBaseline([]string{target})
+	writeCopy()
+
+	adapter := &fakeSurfaceAdapter{}
+	if err := rollback.restore(context.Background(), adapter); err == nil || !strings.Contains(err.Error(), target) {
+		t.Fatalf("rollback error = %v; want a refusal naming %s", err, target)
+	}
+	if len(adapter.applied) != 0 {
+		t.Fatalf("rollback sent %#v to the adapter; want nothing", adapter.applied)
+	}
+	if data, err := os.ReadFile(target); err != nil || string(data) != "the only copy\n" {
+		t.Fatalf("target after rollback = %q (%v); want the recovered copy", data, err)
 	}
 }
