@@ -57,8 +57,6 @@ func runIssue985(t *testing.T, opts Options, args ...string) (stdout, stderr str
 	return out.String(), errOut.String(), status
 }
 
-// issue985Document checks that stdout holds exactly one document that
-// validates against schema.
 func issue985Document(t *testing.T, stdout, schema string) string {
 	t.Helper()
 	documents := jsonDocuments(t, stdout)
