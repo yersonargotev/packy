@@ -741,7 +741,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 			continue
 		}
 		owner, owned := ownershipForDeactivation(state, request.Surface, projection, request.Force)
-		residual := active && !intent.Active && hasPackOwnership(state.Ownership, requested.ID)
+		residual := active && !intent.Active && hasPackOwnership(state.Ownership, requested.ID, request.Surface)
 		residualAuthorized := residual && owned && owner.Surface == request.Surface
 		activeLifecycle := active && intent.Active
 		if activeLifecycle && owned {
@@ -758,7 +758,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 		}
 	}
 	if !active || !intent.Active {
-		plan.noOp = len(plan.phases) == 0 && len(plan.pendingHumanActions) == 0 && !hasPackOwnership(state.Ownership, requested.ID)
+		plan.noOp = len(plan.phases) == 0 && len(plan.pendingHumanActions) == 0 && !hasPackOwnership(state.Ownership, requested.ID, request.Surface)
 		if len(plan.phases) == 0 && !plan.noOp {
 			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: requested.ID, Detail: fmt.Sprintf("inactive pack %s has partial, drifted, or residual state; preserved it", requested.ID)})
 		}
@@ -776,9 +776,9 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 	return plan, nil
 }
 
-func hasPackOwnership(values []ProjectionOwnership, packID string) bool {
+func hasPackOwnership(values []ProjectionOwnership, packID string, surface Surface) bool {
 	for _, value := range values {
-		if value.PackID == packID {
+		if value.PackID == packID && value.Surface == surface {
 			return true
 		}
 	}
