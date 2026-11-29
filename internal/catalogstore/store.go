@@ -253,7 +253,7 @@ func (s *Store) Restore(ctx context.Context, repository Repository, commit strin
 // removal with its error, as when an installed Pack receipt names the catalog.
 func (s *Store) Unregister(ctx context.Context, repository Repository, inUse func(context.Context, Repository) error) error {
 	if repository == Official().Repository {
-		return fmt.Errorf("catalog %s is built in and cannot be removed", repository)
+		return failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("catalog %s is built in and cannot be removed", repository)}
 	}
 	guard, err := s.lock(ctx)
 	if err != nil {

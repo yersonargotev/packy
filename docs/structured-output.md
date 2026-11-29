@@ -132,6 +132,7 @@ without parsing the message:
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
+| `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |

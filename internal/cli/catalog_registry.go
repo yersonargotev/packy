@@ -137,7 +137,7 @@ func newCatalogRemoveCommand(opts Options, resolver *workstation.Resolver) *cobr
 				if len(names) == 1 {
 					packs, them = "Pack", "it"
 				}
-				return fmt.Errorf("catalog %s is in use by installed %s %s; deactivate or uninstall %s, then remove the catalog", repository, packs, strings.Join(names, ", "), them)
+				return failurecode.Error{Code: failurecode.CatalogInUse, Message: fmt.Sprintf("catalog %s is in use by installed %s %s; deactivate or uninstall %s, then remove the catalog", repository, packs, strings.Join(names, ", "), them)}
 			}
 			if err := store.Unregister(cmd.Context(), repository, inUse); err != nil {
 				return err
