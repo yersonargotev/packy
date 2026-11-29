@@ -39,7 +39,7 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		}
 		return reportedWhen(jsonOutput, err)
 	}
-	command := &cobra.Command{Use: "export <pack>", Short: "Export reviewed skills as a standalone local plugin", Long: "Export one reviewed Pack as an Agent Plugins package with --surface agents or a Claude plugin with --surface claude. Defaults to all format-eligible skills; --skill selects logical skill IDs and their complete native dependency closure. Uses the selected or explicitly retained local Catalog Snapshot without acquisition, installation, registration, or content execution. The output must be a new or empty directory whose parent already exists. Native clients own plugin installation and enablement; declared prerequisites are not verified.", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
+	command := &cobra.Command{Use: "export <pack>", Short: "Export reviewed skills as a standalone local plugin", Long: "Export one reviewed Pack as an Agent Plugins package with --surface agents or a Claude plugin with --surface claude. By default exports every skill whose complete native dependency closure is reviewed for the format, and reports each other skill with its exclusion reason; fails before writing when no skill is exportable. --skill selects logical skill IDs and their complete native dependency closure, and fails when that closure is not exportable. Uses the selected or explicitly retained local Catalog Snapshot without acquisition, installation, registration, or content execution. The output must be a new or empty directory whose parent already exists. Native clients own plugin installation and enablement; declared prerequisites are not verified.", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if (surface != "agents" && surface != "claude") || output == "" {
 			return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("export requires --surface agents or claude and --output <new-or-empty-directory>"))
 		}
@@ -105,7 +105,11 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		if jsonOutput {
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "exported", PluginExportResult: &result})
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Exported %s@%s as %s (%s)\nCatalog Snapshot: %s\nOutput directory: %s\nSelected skills: %v\nContent SHA256: %s\nDeclared prerequisites (not verified): %v\nPackage generated; installation and enablement belong to the consuming client.\n", result.PackID, result.PackVersion, result.PluginName, result.Format, result.SnapshotID, result.OutputDirectory, result.SelectedSkills, result.ContentSHA256, result.Prerequisites)
+		excluded := make([]string, len(result.ExcludedSkills))
+		for i, exclusion := range result.ExcludedSkills {
+			excluded[i] = exclusion.Skill + ": " + exclusion.Explain(result.Surface, result.Format)
+		}
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Exported %s@%s as %s (%s)\nCatalog Snapshot: %s\nOutput directory: %s\n%s%sContent SHA256: %s\n%sPackage generated; installation and enablement belong to the consuming client.\n", result.PackID, result.PackVersion, result.PluginName, result.Format, result.SnapshotID, result.OutputDirectory, pluginExportList("Selected skills", result.SelectedSkills), pluginExportList("Excluded skills", excluded), result.ContentSHA256, pluginExportList("Declared prerequisites (not verified)", result.Prerequisites))
 		return err
 	}}
 	command.Flags().StringVar(&surface, "surface", "", "explicit projection convention: agents (Agent Plugins) or claude (Claude plugin)")
@@ -114,6 +118,13 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 	command.Flags().StringSliceVar(&skills, "skill", nil, "logical skill IDs to export (repeat or comma-separate; default: all eligible)")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned plugin-export JSON")
 	return command
+}
+
+func pluginExportList(label string, items []string) string {
+	if len(items) == 0 {
+		return label + ": none\n"
+	}
+	return label + ":\n  - " + strings.Join(items, "\n  - ") + "\n"
 }
 
 func checkPluginOutputBoundary(output, boundary string) error {

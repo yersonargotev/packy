@@ -172,7 +172,7 @@ func TestIssue980PluginExportWithoutExportableRootFailsBeforeOutput(t *testing.T
 	if code := pluginExportFailureCode(t, string(out)); code != "export_failed" {
 		t.Fatalf("failure code = %q: %s", code, out)
 	}
-	for _, exclusion := range []string{"guide: depends on skill:helper, which cannot be exported", "helper: not reviewed for agent-plugins", "leaf: not reviewed for agent-plugins", "native-only: not reviewed for agent-plugins"} {
+	for _, exclusion := range []string{"guide: depends on skill:leaf, which cannot be exported", "helper: not reviewed for agent-plugins", "leaf: not reviewed for agent-plugins", "native-only: not reviewed for agent-plugins"} {
 		if !strings.Contains(string(out), exclusion) {
 			t.Fatalf("failure does not list %q: %s", exclusion, out)
 		}
