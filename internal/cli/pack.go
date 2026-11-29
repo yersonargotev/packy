@@ -1140,7 +1140,7 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 			err = capabilitypack.ValidateSurface(capabilitypack.Surface(flag.Value.String()))
 		}
 	}
-	if err == nil || failurecode.Of(err) == failurecode.UsageError {
+	if err == nil || failurecode.Of(err) == failurecode.UsageError || !project && (operation == "status" || operation == "check") {
 		return err
 	}
 	return lifecycleCommandFailure(cmd, jsonOutput, project, operation, err)
