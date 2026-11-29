@@ -1,0 +1,34 @@
+Activation dry-run plan plan-<hash-1>
+Digest: <hash-2>
+Pack: golden 1.0.0
+Surface: agents
+Version: 1.0.0
+Intent revision: 0
+Selection mode: all
+Activation: requested golden 1.0.0
+Definition: notice:mit on agents: common definition; source=notices/golden-mit
+Definition: skill:guide on agents: common definition; source=skills/common; origin=golden-upstream:guide (exact-copy)
+Compatibility: complete
+Logical resources: 1 skill, 0 instruction, 0 agent, 0 asset, 1 notice
+Dependency closure: none
+Binding: skill:guide -> $guide [native]; projection=skill name=guide sharing=exclusive
+All selection: available=yes
+Root selection: resource=skill:guide available=yes
+Invocation-time prompt authority: none
+Contract aliases: none
+Activation grants only the sealed local projection actions; later workflow effects require host approval.
+Resource graph: resource=skill:guide role=root dependency_chain=skill:guide requires=none notices=notice:mit
+Resource graph: resource=notice:mit role=notice dependency_chain=skill:guide -> notice:mit requires=none notices=none
+Expected readiness: configured=true, authorized=unknown, usable=unknown
+Observed evidence: Agents filesystem projections inspected; client authorization and runtime loading are not observed
+Pending evidence: authorization evidence pending a host observation; skill:guide: verification pending Apply; usability evidence pending a host observation
+Readiness condition: type=projection-integrity scope=global pack=golden surface=agents dimension=configured value=true reason=projection-verified message=Pack projection skill:guide is verified evidence=projection:skill:guide observed_at=<observed-at> validity_identity=golden@1.0.0/agents/global/<hash-3>/projection:skill:guide
+Readiness condition: type=surface-authorization scope=global pack=golden surface=agents dimension=authorized value=unknown reason=authorization-unobservable message=surface authorization cannot be observed evidence=Agents filesystem projections inspected; client authorization and runtime loading are not observed observed_at=<observed-at> validity_identity=golden@1.0.0/agents/global/<hash-3>/surface-authorization
+Readiness condition: type=runtime-usability scope=global pack=golden surface=agents dimension=usable value=unknown reason=runtime-unobservable message=runtime usability cannot be observed evidence=Agents filesystem projections inspected; client authorization and runtime loading are not observed observed_at=<observed-at> validity_identity=golden@1.0.0/agents/global/<hash-3>/runtime-usability
+Contract diff baseline: available
+Contract diff: added=notice:mit, skill:guide changed=none removed=none retained=none
+Plan disposition: applicable
+Phase: reversible-local (<hash-4>)
+Phase approval required: yes
+  - copy complete skill guide at <host-path>/guide
+    Action facts: id=skill:guide kind=skill-tree consent=none source=<host-path>/common target=<host-path>/guide command=none args=none version=<hash-5> consequences=none rollback_limits=none mode=none adapter_provenance=none

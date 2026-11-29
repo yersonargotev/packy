@@ -1,0 +1,21 @@
+Definition: notice:mit on agents: common definition; source=notices/golden-mit
+Definition: skill:guide on agents: common definition; source=skills/common; origin=golden-upstream:guide (exact-copy)
+Project install dry-run
+Project root: <project-root>
+Pack: golden 1.0.0
+Surface: agents
+Selection: all (2 resources)
+Manifest: packy.json (schema 1)
+Lock: packy.lock.json (schema 2)
+Notices: PACKY-NOTICES.md (1 contributions)
+Reviewed Pack: golden@1.0.0
+Lock receipt: 2 resources, 1 projections
+Projection: skill:guide -> .agents/skills/guide mode=copy_tree observed=missing
+Legal contribution: notice:mit license=MIT attribution=Packy Fixture Authors
+Requirements: none
+Expected readiness: configured=true, authorized=unknown, usable=unknown
+Readiness condition: type=projection-integrity scope=project pack=golden surface=agents dimension=configured value=true reason=projection-verified message=Pack projection skill:guide is verified evidence=projection:skill:guide observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/projection:skill:guide
+Readiness condition: type=surface-authorization scope=project pack=golden surface=agents dimension=authorized value=unknown reason=authorization-unobservable message=surface authorization cannot be observed evidence=surface-observation:<hash-1> observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/surface-authorization
+Readiness condition: type=runtime-usability scope=project pack=golden surface=agents dimension=usable value=unknown reason=runtime-unobservable message=runtime usability cannot be observed evidence=surface-observation:<hash-1> observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/runtime-usability
+Blockers: none
+Disposition: previewable
