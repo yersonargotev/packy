@@ -138,23 +138,28 @@ func ApplyProjectPackUninstall(ctx context.Context, request ProjectPackUninstall
 	if approved.Disposition == ProjectDeactivationConverged {
 		return ProjectPackUninstallApplyResult{Status: "verified", Stage: "verification"}, nil
 	}
-	current, previewErr := PreviewProjectDeactivation(ctx, ProjectDeactivationRequest{
-		PackID: fresh.Pack.ID, Surface: approved.Surface, ProjectRoot: fresh.request.ProjectRoot, PackyHome: fresh.request.PackyHome, Adapter: fresh.request.RuntimeAdapter,
-	})
-	if previewErr != nil || projectDeactivationConsentDigest(current) != projectDeactivationConsentDigest(approved) {
-		if previewErr == nil {
-			previewErr = errors.New("personal deactivation consent changed after project-owned removal")
-		}
-		return ProjectPackUninstallApplyResult{Status: "partial", Stage: "verification", PendingSurfaces: []Surface{approved.Surface}}, previewErr
-	}
-	deactivated, deactivationErr := ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Preview: current, Adapter: fresh.request.RuntimeAdapter, DestructiveCleanupApproved: true})
-	if deactivationErr != nil || deactivated.Status != "inactive" {
-		if deactivationErr == nil {
-			deactivationErr = errors.New("personal project deactivation was not verified")
-		}
-		return ProjectPackUninstallApplyResult{Status: "partial", Stage: "verification", PendingSurfaces: []Surface{approved.Surface}}, deactivationErr
+	if _, err := ApplyProjectDeactivationAfterUninstall(ctx, approved); err != nil {
+		return ProjectPackUninstallApplyResult{Status: "partial", Stage: "verification", PendingSurfaces: []Surface{approved.Surface}}, err
 	}
 	return ProjectPackUninstallApplyResult{Status: "verified", Stage: "verification"}, nil
+}
+
+func ApplyProjectDeactivationAfterUninstall(ctx context.Context, approved JSONProjectDeactivationPreview) (ProjectDeactivationApplyResult, error) {
+	current, err := PreviewProjectDeactivation(ctx, approved.request)
+	if err != nil {
+		return ProjectDeactivationApplyResult{}, err
+	}
+	if projectDeactivationConsentDigest(current) != projectDeactivationConsentDigest(approved) {
+		return ProjectDeactivationApplyResult{}, errors.New("personal deactivation consent changed after project-owned removal")
+	}
+	deactivated, err := ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Preview: current, Adapter: approved.request.Adapter, DestructiveCleanupApproved: true})
+	if err != nil {
+		return deactivated, err
+	}
+	if deactivated.Status != "inactive" {
+		return deactivated, errors.New("personal project deactivation was not verified")
+	}
+	return deactivated, nil
 }
 
 func sealProjectPackUninstallPreview(preview ProjectPackUninstallPreview) string {
