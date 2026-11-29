@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	controlledCheckSchemaVersion        = 1
-	controlledCheckPreviewSchemaVersion = 1
+	controlledCheckSchemaVersion       = 1
+	controlledCheckReportSchemaVersion = 1
 )
 
 type ControlledCheckScope string
@@ -81,6 +81,20 @@ type ControlledCheckPreview struct {
 	ValidityIdentity   string                `json:"validity_identity"`
 	CurrentEvidence    ControlledCheckStatus `json:"current_evidence"`
 	request            ControlledCheckRequest
+}
+
+// ControlledCheckRecord is the controlled-check-record report: the preview a
+// person approved and the evidence recorded for it.
+type ControlledCheckRecord struct {
+	ControlledCheckPreview
+	RecordedEvidence ControlledCheckStatus `json:"recorded_evidence"`
+}
+
+// ControlledCheckRecordFor reports the evidence RecordControlledCheck returned
+// for preview.
+func ControlledCheckRecordFor(preview ControlledCheckPreview, recorded ControlledCheckStatus) ControlledCheckRecord {
+	preview.Report = "controlled-check-record"
+	return ControlledCheckRecord{ControlledCheckPreview: preview, RecordedEvidence: recorded}
 }
 
 type ControlledCheckRequest struct {
@@ -169,7 +183,7 @@ func (p ControlledCheckPreview) identity() ControlledCheckIdentity {
 }
 
 func controlledCheckPreview(identity ControlledCheckIdentity, instructions []string, current ControlledCheckStatus, request ControlledCheckRequest) ControlledCheckPreview {
-	return ControlledCheckPreview{SchemaVersion: controlledCheckPreviewSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity(nil), identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string(nil), instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
+	return ControlledCheckPreview{SchemaVersion: controlledCheckReportSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
 }
 
 func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {

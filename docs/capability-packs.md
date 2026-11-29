@@ -125,6 +125,13 @@ packy check thermos --surface agents --client codex --dry-run
 packy status thermos --surface agents
 ```
 
+Automation can read the same preview as a versioned `controlled-check-preview`
+report without recording anything:
+
+```sh
+packy check thermos --surface agents --client codex --dry-run --json
+```
+
 The installed activation intent retains the selected roots, client, Pack
 version, and Catalog Snapshot. The check uses that installed closure even
 without repeating `--resource`; status inspects the same installation. Keep it
@@ -133,9 +140,9 @@ status. Catalog discovery alone does not establish this installed identity.
 
 The check preview identifies the exact Pack version, CLI surface, scope,
 selected resource closure, projection revision, adapter version, observable host
-version, validity identity, and instructions. `--dry-run --json` writes the same
-preview as a versioned `controlled-check-preview` report; recording a result
-has no JSON form. Activation and generated role files
+version, validity identity, and instructions. Recording with `--json` still
+asks a person for approval: the preview and prompt go to stderr, and stdout
+holds one `controlled-check-record` report. Activation and generated role files
 establish configured content only. A successful preview neither runs the
 workflow nor proves client authorization or runtime usability. Before a real
 check, evidence can remain `unknown`, with `authorized=unknown` and
@@ -165,7 +172,15 @@ packy status thermos --surface agents --require usable
 
 This exits non-zero for unknown or negative usability; a positive current result
 can satisfy strict usability. Recording usability does not establish unrelated
-host authorization. If the previewed validity identity changes, repeat the
+host authorization.
+
+`--require usable` is a gate automation can read. It passes only when the
+surface is observed configured, authorized, and usable; usable needs current
+positive evidence that a person records interactively with `packy check` on
+that workstation. `--result` requires an interactive terminal
+and explicit approval, and `check` accepts no `--yes`. Automation such as a CI
+job starts with its own Packy Home, so it has no evidence to read unless a
+person recorded it there. If the previewed validity identity changes, repeat the
 preview and runtime exercise before recording a result for the new identity.
 An identity change makes prior evidence stale; evidence has no time-to-live
 while its identity is unchanged.

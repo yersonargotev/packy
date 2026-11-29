@@ -1510,13 +1510,26 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 	cmd := &cobra.Command{
 		Use:   "check <pack>",
 		Short: "Record a controlled runtime check separately from Pack activation",
+		Long: `Preview the exact controlled runtime check of an installed Pack closure, or
+record the result a person observed after performing its instructions.
+
+Recording with --result needs an interactive terminal and explicit approval.
+--yes is not accepted: the evidence is a human observation, kept only in this
+workstation's Packy Home. Automation can read it with status --require usable
+but cannot record it.
+
+With --json, stdout holds one controlled-check-preview report for --dry-run, or
+one controlled-check-record report after recording. The human preview and the
+approval prompt then go to stderr.`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), false, false, "check")
+			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), jsonOutput, project, "check")
 		},
-		RunE: func(cmd *cobra.Command, args []string) error {
-			if jsonOutput && !dryRun {
-				return usageErrorf("--json requires --dry-run; recording a controlled runtime result is an interactive human observation")
-			}
+		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
+			defer func() {
+				if project && jsonOutput && runErr != nil {
+					runErr = projectLifecycleFailure(cmd, jsonOutput, "check", "command", runErr)
+				}
+			}()
 			if len(resourceValues) > 0 && project {
 				return usageErrorf("--resource is not supported with --project; the installed project closure is checked exactly")
 			}
@@ -1551,20 +1564,24 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			if err != nil {
 				return err
 			}
-			if jsonOutput {
+			if dryRun && jsonOutput {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(preview)
 			}
-			if err := renderControlledCheckPreview(cmd.OutOrStdout(), preview, dryRun); err != nil {
+			human := cmd.OutOrStdout()
+			if jsonOutput {
+				human = cmd.ErrOrStderr()
+			}
+			if err := renderControlledCheckPreview(human, preview, dryRun); err != nil {
 				return err
 			}
 			if dryRun {
 				return nil
 			}
 			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return errors.New("recording a controlled runtime result requires an interactive terminal")
+				return errControlledCheckInteractiveRequired
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
-			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), prompt)
+			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), human, prompt)
 			if err != nil {
 				return err
 			}
@@ -1579,6 +1596,9 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			if err != nil {
 				return err
 			}
+			if jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ControlledCheckRecordFor(preview, evidence))
+			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Recorded %s controlled runtime evidence at %s\n", result, evidence.ObservedAt)
 			return err
 		},
@@ -1588,7 +1608,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 	cmd.Flags().StringVar(&result, "result", "", "Observed result to record (positive or negative)")
 	cmd.Flags().BoolVar(&project, "project", false, "Check the current project's installed Pack closure")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the exact controlled check without recording evidence")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned controlled-check-preview JSON; requires --dry-run")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned JSON: a controlled-check-preview with --dry-run, or a controlled-check-record after recording")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one Pack resource root (<kind>:<id>); repeatable")
 	_ = cmd.MarkFlagRequired("surface")
 	return cmd
@@ -1620,7 +1640,14 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 	var jsonOutput bool
 	var project bool
 	cmd := &cobra.Command{
-		Use: "status [pack]", Short: "Inspect capability pack status", Args: func(cmd *cobra.Command, args []string) error {
+		Use: "status [pack]", Short: "Inspect capability pack status",
+		Long: `Inspect capability pack status.
+
+--require usable is a gate automation can read. It passes only when the
+surface is observed configured, authorized, and usable; usable needs current
+positive controlled runtime evidence that a person records interactively with
+packy check on this workstation.`,
+		Args: func(cmd *cobra.Command, args []string) error {
 			return projectLifecycleArgs(cmd, args, cobra.MaximumNArgs(1), jsonOutput, project, "status")
 		},
 		RunE: func(cmd *cobra.Command, args []string) (runErr error) {

@@ -16,6 +16,18 @@ The previous stable release is `v0.2.39`.
   `Apply requires an interactive terminal or --yes`. JSON output, piped input,
   and environment variables are still not consent, and `--json` keeps its
   existing report contract.
+- `packy check PACK --surface HOST --json` writes a versioned controlled check
+  report: `controlled-check-preview` with `--dry-run`, or
+  `controlled-check-record` after a person approves recording a result.
+  Recording still requires an interactive terminal; with `--json`, the
+  preview and the approval prompt go to stderr. A `check --project --json`
+  failure writes `project-lifecycle-failure` with operation `check`. Without a
+  terminal, `check --result` now says that a person must record the result
+  on this workstation and that `--yes` is not accepted. Help and guides say
+  that `status --require usable` is a gate automation can read: it passes
+  only when the surface is observed configured, authorized, and usable, and
+  usable needs evidence a person records interactively with `packy check`. See
+  [controlled runtime checks](https://github.com/yersonargotev/packy/blob/main/docs/capability-packs.md#controlled-runtime-checks).
 - Every command run with `--json` that fails now writes exactly one Failure
   Report to stdout with a stable `error.code`, such as `unknown_pack`,
   `unsupported_surface`, or `usage_error`. Commands without their own failure
@@ -33,12 +45,10 @@ The previous stable release is `v0.2.39`.
   and a catalog whose latest snapshot cannot be fetched or verified reports
   the new code `catalog_acquisition_failed`.
 - `packy catalog add --json` and `packy catalog remove --json` write the new
-  `catalog-add` and `catalog-remove` reports, and
-  `packy check PACK --surface HOST --dry-run --json` writes the
-  `controlled-check-preview` report. `check --json` without `--dry-run` is a
-  `usage_error`. Removing a catalog that installed Packs still name reports
-  the new code `catalog_in_use`, and removing the official catalog reports
-  `invalid_arguments`. Human output is unchanged.
+  `catalog-add` and `catalog-remove` reports. Removing a catalog that
+  installed Packs still name reports the new code `catalog_in_use`, and
+  removing the official catalog reports `invalid_arguments`. Human output is
+  unchanged.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or
   `incompatible_resource` instead of `unclassified`.
 - An unknown command followed by a flag, such as `packy bogus --json`, now

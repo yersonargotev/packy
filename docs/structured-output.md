@@ -20,6 +20,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy catalog refresh --json` | `schemas/cli/v2/catalog-refresh.schema.json` |
 | `packy catalog remove OWNER/REPO --json` | `schemas/cli/v1/catalog-remove.schema.json` |
 | `packy check PACK --surface HOST --dry-run --json` | `schemas/cli/v1/controlled-check-preview.schema.json` |
+| `packy check PACK --surface HOST --result positive\|negative --json` | `schemas/cli/v1/controlled-check-record.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
@@ -50,6 +51,7 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy catalog refresh --json` | `catalog-refresh` |
 | `packy catalog remove OWNER/REPO --json` | `catalog-remove` |
 | `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
+| `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy list --json` | `pack-list` |
 | `packy show PACK --surface HOST --json` | `skill-discovery` |
 | `packy search QUERY... --surface HOST --json` | `skill-search` |
@@ -169,10 +171,15 @@ from generated receipts.
 Controlled check preview v1 reports what `packy check --dry-run` would
 record: the Pack and version, surface, scope, `project_digest` for project
 scope, the selected resource closure, projection revision, adapter and host
-versions, instructions, validity identity, and `current_evidence`. Its
-`schema_version` is independent of the personal evidence file. `--json`
-without `--dry-run` is a `usage_error`, because recording a result is an
-interactive human observation.
+versions, instructions, validity identity, and `current_evidence`.
+Controlled check record v1 carries the same facts and adds
+`recorded_evidence`: the result a person approved, its observation time, and
+its validity identity. Both `schema_version`s are independent of the personal
+evidence file. Recording is an interactive human observation: `--result` with
+`--json` still needs a terminal and explicit approval, the human preview and
+the approval prompt go to stderr, and stdout holds only the record report.
+Without a terminal it fails with `usage_error` and records nothing. Neither
+report includes raw host output, credentials, or secret material.
 
 Status reports expose controlled runtime evidence as `unknown`, `current`, or
 `stale`. Current evidence carries only its positive or negative result,

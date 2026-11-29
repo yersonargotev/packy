@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/cli/v1/controlled-check-record.schema.json",
+  "title": "Packy controlled check record v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "report",
+    "pack",
+    "pack_version",
+    "surface",
+    "scope",
+    "resources",
+    "projection_revision",
+    "adapter_version",
+    "host_version",
+    "instructions",
+    "validity_identity",
+    "current_evidence",
+    "recorded_evidence"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "report": {
+      "const": "controlled-check-record"
+    },
+    "pack": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+    },
+    "pack_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "surface": {
+      "enum": [
+        "claude",
+        "agents"
+      ]
+    },
+    "scope": {
+      "enum": [
+        "global",
+        "project"
+      ]
+    },
+    "project_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "resources": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "skill",
+              "instruction",
+              "agent",
+              "asset",
+              "notice"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "projection_revision": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adapter_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "host_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "instructions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "validity_identity": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "current_evidence": {
+      "type": "object",
+      "required": [
+        "state",
+        "validity_identity"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "unknown",
+            "current",
+            "stale"
+          ]
+        },
+        "result": {
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "validity_identity": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "recorded_evidence": {
+      "type": "object",
+      "required": [
+        "state",
+        "result",
+        "observed_at",
+        "validity_identity"
+      ],
+      "properties": {
+        "state": {
+          "const": "current"
+        },
+        "result": {
+          "enum": [
+            "true",
+            "false"
+          ]
+        },
+        "observed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "validity_identity": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "if": {
+    "properties": {
+      "scope": {
+        "const": "project"
+      }
+    }
+  },
+  "then": {
+    "required": [
+      "project_digest"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "project_digest"
+      ]
+    }
+  },
+  "additionalProperties": false
+}

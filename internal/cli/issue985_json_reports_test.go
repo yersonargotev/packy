@@ -187,7 +187,8 @@ func TestIssue1008CatalogRefreshRejectsAMalformedRepository(t *testing.T) {
 
 func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue985")
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	terminal := &fakeTerminal{interactive: true, approve: true}
+	fixture := newSyntheticCLIFixture(t, terminal, pack)
 	opts := fixture.options
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
@@ -195,6 +196,7 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 	if stdout, stderr, status := runIssue985(t, opts, "install", "issue985", "--surface", "agents", "--resource", "instruction:guidance"); status != 0 {
 		t.Fatalf("install: status=%d stdout=%s stderr=%q", status, stdout, stderr)
 	}
+	terminal.calls = 0
 	for _, test := range []struct {
 		args  []string
 		scope capabilitypack.ControlledCheckScope
@@ -225,13 +227,22 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 			}
 		})
 	}
-	for _, args := range [][]string{
-		{"check", "issue985", "--surface", "claude", "--result", "positive"},
-		{"check", "issue985", "--surface", "agents", "--project", "--result", "negative"},
-	} {
-		assertFailureReport(t, failureTrigger{options: func(*testing.T) Options { return opts }, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "check")
+	if terminal.calls != 0 {
+		t.Fatalf("check --dry-run asked for approval %d times", terminal.calls)
 	}
-	if _, err := os.Stat(filepath.Join(fixture.home, ".packy", "controlled-checks.json")); !os.IsNotExist(err) {
-		t.Fatalf("check --result --json recorded evidence: %v", err)
+	terminal.interactive = false
+	for _, trigger := range []failureTrigger{
+		{args: []string{"check", "issue985", "--surface", "claude", "--result", "positive"}, report: "command-failure", schema: "command-failure.schema.json"},
+		{args: []string{"check", "issue985", "--surface", "agents", "--project", "--result", "negative"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true},
+	} {
+		trigger.options, trigger.code = func(*testing.T) Options { return opts }, failurecode.UsageError
+		report := assertFailureReport(t, trigger, "check")
+		var failure commandFailureReport
+		if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != errControlledCheckInteractiveRequired.Message {
+			t.Fatalf("%v --json without a terminal: failure report %s", trigger.args, report)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(fixture.home, ".packy", "controlled-checks.json")); !os.IsNotExist(err) || terminal.calls != 0 {
+		t.Fatalf("check --result --json without a terminal recorded evidence or prompted %d times: %v", terminal.calls, err)
 	}
 }

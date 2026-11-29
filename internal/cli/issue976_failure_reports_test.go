@@ -158,6 +158,7 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 		return opts
 	}
 	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "install")
+	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"check", "issue976", "--surface", "agents", "--project", "--dry-run"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "check")
 	inUninstalledProject := func(t *testing.T) Options {
 		opts := catalog(t)
 		project := filepath.Join(t.TempDir(), "project")

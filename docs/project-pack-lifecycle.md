@@ -185,6 +185,10 @@ packy install matty --surface agents --yes
 packy activate matty --surface agents --project --yes
 ```
 
+`packy check --result` takes no `--yes`. A person records controlled runtime
+evidence interactively on the workstation; automation can only read it with
+`packy status <pack> --surface <surface> --project --require usable`.
+
 Project JSON reports use the checked-in `schemas/project/v1.0.0/` suite. CI can
 verify the committed contract without using personal state, PATH, runtime
 evidence, or the selected catalog:
