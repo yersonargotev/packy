@@ -21,9 +21,13 @@ The previous stable release is `v0.2.39`.
   `unsupported_surface`, or `usage_error`. Commands without their own failure
   report, and every flag or argument error, write the new `command-failure`
   report. Lifecycle failures carry an `error` object instead of a string, and
-  project lifecycle failures use `schema_version` 2. Catalog and `get skill`
-  flag errors report `usage_error` instead of `invalid_arguments`. Output
-  without `--json` is unchanged. See
+  project lifecycle failures use `schema_version` 2. Flag errors of catalog
+  commands, `get skill`, and `export` with `--json` now write `command-failure`
+  with `usage_error` instead of their family report with `invalid_arguments`.
+  The `cli/v1` family schemas widen their `error.code` enum in place to the
+  shared vocabulary, so a strict client of those reports can now see codes
+  such as `unclassified` or `project_unavailable`. Output without `--json` is
+  unchanged. See
   [Failure Reports](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#failure-reports).
 - On-demand resolution accepts a license notice that references itself. A
   Pack whose notice lists itself can declare `on_demand` skills, and catalog
