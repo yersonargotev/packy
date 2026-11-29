@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
@@ -18,10 +19,11 @@ type SurfaceAdapter struct {
 	catalogRoot string
 	skillsDir   string
 	rolesDir    string
+	stateRoot   string
 }
 
-func NewSurfaceAdapter(catalogRoot, skillsDir, rolesDir string) *SurfaceAdapter {
-	return &SurfaceAdapter{catalogRoot: catalogRoot, skillsDir: skillsDir, rolesDir: rolesDir}
+func NewSurfaceAdapter(catalogRoot, skillsDir, rolesDir, stateRoot string) *SurfaceAdapter {
+	return &SurfaceAdapter{catalogRoot: catalogRoot, skillsDir: skillsDir, rolesDir: rolesDir, stateRoot: stateRoot}
 }
 
 func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabilitypack.SurfaceTransition) (capabilitypack.SurfaceInspection, error) {
@@ -337,11 +339,21 @@ func (a *SurfaceAdapter) inspectOwnedProjection(id string) (capabilitypack.Obser
 	return capabilitypack.RemovalCandidate(projection, capabilitypack.ProjectionDeleteTarget, "", "remove Agents projection "+id), err
 }
 
-func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+	if len(actions) == 0 {
+		return nil
+	}
+	unlock, err := a.lock(ctx)
+	if err != nil {
+		return &capabilitypack.ProjectionActionError{ID: actions[0].ID, Err: err}
+	}
+	defer unlock()
 	executor := localprojection.Executor{
-		Host:      "Agents",
-		TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true},
+		Host:         "Agents",
+		SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true},
+		TreeKinds:    map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true, capabilitypack.ActionRestoreTree: true},
 		FileKinds: map[capabilitypack.ProjectionActionKind]bool{
+			capabilitypack.ActionRestoreFile:         true,
 			capabilitypack.ActionInstructionFile:     true,
 			capabilitypack.ActionProjectManifestFile: true,
 			capabilitypack.ActionProjectLockFile:     true,
@@ -349,7 +361,7 @@ func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilit
 			capabilitypack.ActionCodexAgentFile:      true,
 		},
 	}
-	err := executor.Apply(actions)
+	err = executor.Apply(actions)
 	if err == nil {
 		return nil
 	}
@@ -357,6 +369,17 @@ func (a *SurfaceAdapter) ApplyProjections(_ context.Context, actions []capabilit
 		return &actionErr
 	}
 	return &capabilitypack.ProjectionActionError{ID: actions[0].ID, Err: err}
+}
+
+func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
+	if a.stateRoot == "" {
+		return func() {}, nil
+	}
+	unlock, err := filelock.Hold(ctx, filepath.Join(a.stateRoot, "agents-host-effect"))
+	if err != nil {
+		return nil, fmt.Errorf("acquire Agents host-effect lock: %w", err)
+	}
+	return unlock, nil
 }
 
 func agentsBindingName(resource capabilitypack.Resource, projection string) (string, bool) {

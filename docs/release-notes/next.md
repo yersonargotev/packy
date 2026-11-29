@@ -22,6 +22,12 @@ The previous stable release is `v0.2.39`.
   in `requires` edges and on-demand skill edges still fail.
 - Retained snapshots of third-party catalogs from earlier releases fail until
   `packy catalog refresh` or `packy catalog restore` verifies them again.
+- An interrupted or concurrent lifecycle command no longer leaves staging
+  residue that blocks later commands. Residue from earlier versions still
+  reports `host_discovery_conflict`: with no Packy command running, delete the
+  `.packy-stage-*`, `.packy-tree-stage-*`, and `.packy-batch-stage-*`
+  directories beside the reported skill, after renaming its `*.backup` back to
+  the skill name if the skill directory itself is missing.
 
 Catalog content and Pack versions are published independently. This engine
 release does not publish a Catalog Snapshot or change installed Packs.

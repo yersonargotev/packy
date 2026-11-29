@@ -16,10 +16,7 @@ import (
 	"time"
 )
 
-const (
-	projectInstallApplySchemaVersion = 2
-	projectRollbackTimeout           = 30 * time.Second
-)
+const projectInstallApplySchemaVersion = 2
 
 type ProjectInstallApplyRequest struct {
 	Preview                    JSONProjectInstallPreview
@@ -120,19 +117,14 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if writeLock {
 		forward = append(forward, lockAction)
 	}
-	backupRoot, err := os.MkdirTemp("", "packy-project-rollback-")
-	if err != nil {
-		return ProjectInstallApplyResult{}, err
-	}
-	defer os.RemoveAll(backupRoot)
-	reverse, err := captureProjectReverseActions(forward, backupRoot)
+	rollback, err := captureMutationRollback(forward)
 	if err != nil {
 		return ProjectInstallApplyResult{}, err
 	}
 	fail := func(cause error) (ProjectInstallApplyResult, error) {
-		return ProjectInstallApplyResult{}, rollbackProjectMutation(ctx, request.Adapter, reverse, cause)
+		return ProjectInstallApplyResult{}, rollbackProjectMutation(ctx, request.Adapter, rollback, cause)
 	}
-	if actionErr := request.Adapter.ApplyProjections(ctx, nonLock); actionErr != nil {
+	if actionErr := rollback.apply(ctx, request.Adapter, nonLock); actionErr != nil {
 		return fail(actionErr)
 	}
 	if err := verifyProjectInstallSurface(ctx, request.Adapter, fresh); err != nil {
@@ -145,7 +137,7 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		return fail(err)
 	}
 	if writeLock {
-		if actionErr := request.Adapter.ApplyProjections(ctx, []ProjectionAction{lockAction}); actionErr != nil {
+		if actionErr := rollback.apply(ctx, request.Adapter, []ProjectionAction{lockAction}); actionErr != nil {
 			return fail(actionErr)
 		}
 	}
@@ -164,18 +156,9 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "verified", Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: cloneReadinessConditions(verified.Conditions)}, nil
 }
 
-func rollbackProjectMutation(ctx context.Context, adapter SurfaceAdapter, reverse []ProjectionAction, cause error) error {
-	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), projectRollbackTimeout)
-	defer cancel()
-	pending, err := pendingProjectReverse(reverse)
-	if err != nil {
-		return fmt.Errorf("project mutation failed (%v) and rollback could not be prepared: %w", cause, err)
-	}
-	if actionErr := adapter.ApplyProjections(rollbackCtx, pending); actionErr != nil {
-		return fmt.Errorf("project mutation failed (%v) and rollback failed: %w", cause, actionErr)
-	}
-	if err := verifyProjectReverse(reverse); err != nil {
-		return fmt.Errorf("project mutation failed (%v) and rollback verification failed: %w", cause, err)
+func rollbackProjectMutation(ctx context.Context, adapter SurfaceAdapter, rollback *mutationRollback, cause error) error {
+	if err := rollback.restore(ctx, adapter); err != nil {
+		return fmt.Errorf("project mutation failed (%v) and rollback failed: %w", cause, err)
 	}
 	return ProjectMutationError{Cause: cause, RollbackVerified: true}
 }
@@ -540,262 +523,6 @@ func verifyProjectProjectionObservation(projectRoot string, expected []ProjectPr
 		return fmt.Errorf("verify project projections: %w", ErrVerificationFailed)
 	}
 	return nil
-}
-
-func captureProjectReverseActions(actions []ProjectionAction, backupRoot string) ([]ProjectionAction, error) {
-	if err := os.RemoveAll(backupRoot); err != nil {
-		return nil, err
-	}
-	reverse := make([]ProjectionAction, 0, len(actions))
-	for index, action := range actions {
-		info, err := os.Lstat(action.Target)
-		if errors.Is(err, fs.ErrNotExist) {
-			reverse = append(reverse, ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Kind: action.Kind, Target: action.Target, Mode: ProjectionDeleteTarget, Precondition: projectActionDesiredFingerprint(action)})
-			continue
-		}
-		if err != nil {
-			_ = os.RemoveAll(backupRoot)
-			return nil, err
-		}
-		if info.IsDir() && info.Mode()&os.ModeSymlink == 0 && projectTreeAction(action.Kind) {
-			backup := filepath.Join(backupRoot, fmt.Sprintf("%03d", index))
-			if err := copyProjectTreeBackup(action.Target, backup); err != nil {
-				_ = os.RemoveAll(backupRoot)
-				return nil, err
-			}
-			reverse = append(reverse, ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Kind: action.Kind, Source: backup, Target: action.Target, FileMode: uint32(info.Mode().Perm()), Version: action.Precondition, Precondition: "missing"})
-			continue
-		}
-		if !info.Mode().IsRegular() {
-			_ = os.RemoveAll(backupRoot)
-			return nil, fmt.Errorf("cannot replace existing non-regular project target %s", action.Target)
-		}
-		data, err := os.ReadFile(action.Target)
-		if err != nil {
-			_ = os.RemoveAll(backupRoot)
-			return nil, err
-		}
-		reverse = append(reverse, ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Kind: action.Kind, Target: action.Target, Content: string(data), FileMode: uint32(info.Mode().Perm()), Precondition: projectActionDesiredFingerprint(action)})
-	}
-	for i, j := 0, len(reverse)-1; i < j; i, j = i+1, j-1 {
-		reverse[i], reverse[j] = reverse[j], reverse[i]
-	}
-	return reverse, nil
-}
-
-func projectActionDesiredFingerprint(action ProjectionAction) string {
-	if action.Mode == ProjectionDeleteTarget {
-		return "missing"
-	}
-	if projectTreeAction(action.Kind) {
-		return action.Version
-	}
-	return fingerprintProjectBytes([]byte(action.Content))
-}
-
-func projectTreeAction(kind ProjectionActionKind) bool {
-	return kind == ActionAgentsProjectSkillTree || kind == ActionClaudeProjectSkillTree
-}
-
-func pendingProjectReverse(reverse []ProjectionAction) ([]ProjectionAction, error) {
-	pending := make([]ProjectionAction, 0, len(reverse))
-	for _, action := range reverse {
-		info, err := os.Lstat(action.Target)
-		if projectTreeAction(action.Kind) && action.Mode != ProjectionDeleteTarget {
-			if errors.Is(err, fs.ErrNotExist) {
-				pending = append(pending, action)
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-				return nil, fmt.Errorf("project rollback target %s changed after mutation", action.Target)
-			}
-			equal, err := projectTreesEqual(action.Source, action.Target)
-			if err != nil {
-				return nil, err
-			}
-			if !equal {
-				return nil, fmt.Errorf("project rollback target %s changed after mutation", action.Target)
-			}
-			continue
-		}
-		if action.Mode == ProjectionDeleteTarget && errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if action.Mode != ProjectionDeleteTarget && errors.Is(err, fs.ErrNotExist) {
-			pending = append(pending, action)
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		if action.Mode != ProjectionDeleteTarget && info.Mode().IsRegular() {
-			data, err := os.ReadFile(action.Target)
-			if err != nil {
-				return nil, err
-			}
-			if string(data) == action.Content && uint32(info.Mode().Perm()) == action.FileMode {
-				continue
-			}
-		}
-		pending = append(pending, action)
-	}
-	return pending, nil
-}
-
-func verifyProjectReverse(reverse []ProjectionAction) error {
-	for _, action := range reverse {
-		if projectTreeAction(action.Kind) && action.Mode != ProjectionDeleteTarget {
-			equal, err := projectTreesEqual(action.Source, action.Target)
-			if err != nil || !equal {
-				return fmt.Errorf("rollback did not restore project tree %s", action.Target)
-			}
-			continue
-		}
-		data, err := os.ReadFile(action.Target)
-		if action.Mode == ProjectionDeleteTarget {
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err == nil {
-				return fmt.Errorf("rollback left project target %s", action.Target)
-			}
-			return err
-		}
-		if err != nil || string(data) != action.Content {
-			return fmt.Errorf("rollback did not restore project target %s", action.Target)
-		}
-		info, err := os.Lstat(action.Target)
-		if err != nil || !info.Mode().IsRegular() || uint32(info.Mode().Perm()) != action.FileMode {
-			return fmt.Errorf("rollback did not restore project target mode %s", action.Target)
-		}
-	}
-	return nil
-}
-
-func copyProjectTreeBackup(source, target string) error {
-	var directories []string
-	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
-			return fmt.Errorf("cannot back up non-regular project tree path %s", path)
-		}
-		relative, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
-		}
-		destination := filepath.Join(target, relative)
-		if info.IsDir() {
-			if err := os.MkdirAll(destination, info.Mode().Perm()); err != nil {
-				return err
-			}
-			if err := os.Chmod(destination, info.Mode().Perm()); err != nil {
-				return err
-			}
-			directories = append(directories, destination)
-			return nil
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		file, err := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, info.Mode().Perm())
-		if err != nil {
-			return err
-		}
-		if _, err = file.Write(data); err == nil {
-			err = file.Sync()
-		}
-		closeErr := file.Close()
-		if err != nil {
-			return err
-		}
-		return closeErr
-	})
-	if err != nil {
-		_ = os.RemoveAll(target)
-		return err
-	}
-	for i := len(directories) - 1; i >= 0; i-- {
-		if err := syncProjectDirectory(directories[i]); err != nil {
-			_ = os.RemoveAll(target)
-			return err
-		}
-	}
-	return nil
-}
-
-func projectTreesEqual(left, right string) (bool, error) {
-	type fact struct {
-		path string
-		mode fs.FileMode
-		dir  bool
-		data string
-	}
-	read := func(root string) ([]fact, error) {
-		var facts []fact
-		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
-			if walkErr != nil {
-				return walkErr
-			}
-			info, err := entry.Info()
-			if err != nil {
-				return err
-			}
-			if info.Mode()&os.ModeSymlink != 0 || (!info.IsDir() && !info.Mode().IsRegular()) {
-				return fmt.Errorf("project tree contains non-regular path %s", path)
-			}
-			relative, err := filepath.Rel(root, path)
-			if err != nil {
-				return err
-			}
-			item := fact{path: filepath.ToSlash(relative), mode: info.Mode().Perm(), dir: info.IsDir()}
-			if info.Mode().IsRegular() {
-				data, err := os.ReadFile(path)
-				if err != nil {
-					return err
-				}
-				item.data = string(data)
-			}
-			facts = append(facts, item)
-			return nil
-		})
-		return facts, err
-	}
-	leftFacts, err := read(left)
-	if err != nil {
-		return false, err
-	}
-	rightFacts, err := read(right)
-	if err != nil {
-		return false, err
-	}
-	if len(leftFacts) != len(rightFacts) {
-		return false, nil
-	}
-	for i := range leftFacts {
-		if leftFacts[i] != rightFacts[i] {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
-func syncProjectDirectory(path string) error {
-	directory, err := os.Open(path)
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	return directory.Sync()
 }
 
 type projectInstallGuard struct{ file *os.File }

@@ -36,7 +36,7 @@ func newProjectInstallFixture(t *testing.T) projectInstallFixture {
 	resourceIdentity := fixture.OperationalResource()
 	resource := capabilitypack.ResourceIdentity{Kind: resourceIdentity.Kind, ID: resourceIdentity.ID}
 	project := t.TempDir()
-	adapter := agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "global-skills"), filepath.Join(t.TempDir(), "roles"))
+	adapter := agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "global-skills"), filepath.Join(t.TempDir(), "roles"), "")
 	return projectInstallFixture{
 		facade: capabilitypack.NewFacade(catalog), adapter: adapter, project: project,
 		packyHome: filepath.Join(t.TempDir(), ".packy"),
@@ -68,7 +68,7 @@ func TestProjectUpdateFreshnessReplaysTheExactSurfaceUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updatedAdapter := agents.NewSurfaceAdapter(updatedBundle, filepath.Join(t.TempDir(), "global-skills"), filepath.Join(t.TempDir(), "roles"))
+	updatedAdapter := agents.NewSurfaceAdapter(updatedBundle, filepath.Join(t.TempDir(), "global-skills"), filepath.Join(t.TempDir(), "roles"), "")
 	updatedFacade := capabilitypack.NewFacade(updatedCatalog)
 	preview, err := updatedFacade.PreviewProjectUpdate(context.Background(), capabilitypack.ProjectUpdateRequest{PackID: fixture.packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: fixture.project, PackyHome: fixture.packyHome}, updatedAdapter)
 	if err != nil {

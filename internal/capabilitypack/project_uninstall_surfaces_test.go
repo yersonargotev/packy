@@ -135,7 +135,7 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 	facade := capabilitypack.NewFacade(catalog)
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles")),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), ""),
 		capabilitypack.SurfaceClaude: claudecode.NewSurfaceAdapter(bundle, claudecode.NewCanonicalLayout(""), "", "", nil, nil),
 	}
 	for _, step := range installs {
@@ -153,7 +153,7 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 
 func offlineProjectUninstallAdapters() map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
 	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter("", "", ""),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter("", "", "", ""),
 		capabilitypack.SurfaceClaude: claudecode.NewSurfaceAdapter("", claudecode.NewCanonicalLayout(""), "", "", nil, nil),
 	}
 }

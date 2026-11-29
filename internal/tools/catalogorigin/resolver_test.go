@@ -24,7 +24,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/testprocess"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
 )
@@ -371,7 +371,7 @@ func TestFailedAndCanceledAcquisitionDoesNotPublish(t *testing.T) {
 		t.Fatalf("cancellation=%v", err)
 	}
 	before := loader.downloads.Load()
-	guard, err := catalogtransaction.Acquire(context.Background(), cacheRoot(t))
+	guard, err := filelock.Acquire(context.Background(), cacheRoot(t))
 	if err != nil {
 		t.Fatal(err)
 	}

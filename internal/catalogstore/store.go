@@ -22,7 +22,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 const (
@@ -459,11 +459,11 @@ func verificationRecord(root string) string { return root + "." + registrationFi
 
 func recordsTrustPolicy(repository Repository) bool { return repository != Official().Repository }
 
-func (s *Store) lock(ctx context.Context) (*catalogtransaction.Guard, error) {
+func (s *Store) lock(ctx context.Context) (*filelock.Guard, error) {
 	if err := os.MkdirAll(s.layout(), 0o755); err != nil {
 		return nil, fmt.Errorf("prepare catalog store: %w", err)
 	}
-	guard, err := catalogtransaction.Acquire(ctx, s.layout())
+	guard, err := filelock.Acquire(ctx, s.layout())
 	if err != nil {
 		return nil, fmt.Errorf("lock catalog store: %w", err)
 	}

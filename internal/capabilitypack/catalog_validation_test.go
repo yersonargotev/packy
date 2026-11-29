@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 func TestValidatedCatalogRejectsSourceBeforeManifestDiscovery(t *testing.T) {
@@ -60,7 +60,7 @@ func TestValidatedCatalogKeepsValidationAndConsumptionInOneTransaction(t *testin
 		t.Helper()
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 		defer cancel()
-		guard, err := catalogtransaction.Acquire(ctx, bundle)
+		guard, err := filelock.Acquire(ctx, bundle)
 		if guard != nil {
 			guard.Release()
 			t.Fatal("source replacement acquired observation lock")
