@@ -77,7 +77,7 @@ carry no score. Incompatible and excluded candidates remain, with their reason.
 `qualified_skill`, `catalog`, `pack_id`, `pack_version`, `native_name`,
 `description`, `compatible`, and `reason`, with the same facts as
 `show --surface`. Readable output is a table of skill, catalog, compatibility,
-and full description, followed by the discovery limitation note. No matches is
+reason (empty for compatible skills), and full description, followed by the discovery limitation note. No matches is
 a successful empty result. An empty query is an argument error.
 
 ### Inspect
