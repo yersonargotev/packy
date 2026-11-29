@@ -1010,7 +1010,11 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 				managedDrift = true
 			}
 			if projection.Exists && !owned && !managedDrift {
-				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content", request.Surface)})
+				remediation := "move or remove it"
+				if strings.HasPrefix(projection.ID, "instruction:") {
+					remediation = "remove its Packy contribution"
+				}
+				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s; %s, then activate again", request.Surface, projection.Action.Target, remediation)})
 				continue
 			}
 			if managedDrift {
