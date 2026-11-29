@@ -29,6 +29,7 @@ type fakeBackend struct {
 	previewErr      error
 	previewFor      func(tui.PreviewRequest) (tui.Preview, error)
 	previewRequests []tui.PreviewRequest
+	previewContexts []context.Context
 	applyRequests   []tui.ApplyRequest
 	applyResult     tui.ApplyResult
 	applyErr        error
@@ -509,8 +510,9 @@ func assertCatalogRow(t *testing.T, view, repository, trust, snapshot string) {
 	}
 }
 
-func (b *fakeBackend) Preview(_ context.Context, request tui.PreviewRequest) (tui.Preview, error) {
+func (b *fakeBackend) Preview(ctx context.Context, request tui.PreviewRequest) (tui.Preview, error) {
 	b.previewRequests = append(b.previewRequests, request)
+	b.previewContexts = append(b.previewContexts, ctx)
 	if b.previewFor != nil {
 		return b.previewFor(request)
 	}

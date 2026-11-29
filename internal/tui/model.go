@@ -274,7 +274,10 @@ const (
 
 type requestCanceled struct{}
 
+type previewLoad struct{ cancel context.CancelFunc }
+
 type previewResult struct {
+	load    *previewLoad
 	preview Preview
 	err     error
 }
@@ -311,7 +314,8 @@ type Model struct {
 	selectionNotice          string
 	selectedClient           string
 	surfaceIndex             int
-	previewing               bool
+	previewLoad              *previewLoad
+	previewRequest           PreviewRequest
 	preview                  *Preview
 	previewErr               error
 	previewScroll            int
@@ -445,7 +449,11 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.Init()
 	case previewResult:
-		m.previewing = false
+		if message.load != m.previewLoad {
+			return m, nil
+		}
+		m.previewLoad.cancel()
+		m.previewLoad = nil
 		m.previewErr = message.err
 		m.pagedScreenScroll = 0
 		if message.err == nil {
@@ -505,13 +513,23 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		}
+		if m.previewLoad != nil {
+			if key.Matches(message, dashboardKeys.Quit) {
+				return m.quit()
+			}
+			if key.Matches(message, dashboardKeys.Back) {
+				m.previewLoad.cancel()
+				m.previewLoad = nil
+			}
+			return m, nil
+		}
 		if m.terminalUndersized() {
 			if key.Matches(message, dashboardKeys.Quit) {
 				return m.quit()
 			}
 			return m, nil
 		}
-		if m.selecting && !m.previewing && m.preview == nil && m.previewErr == nil && !m.showingApplyResult {
+		if m.selecting && m.preview == nil && m.previewErr == nil && !m.showingApplyResult {
 			return m.updateSelection(message)
 		}
 		if message.Code == tea.KeyPgDown {
@@ -548,13 +566,13 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				followUp := m.applyOutcome.FollowUpOperation
 				m.leaveApplyResult()
 				if failed {
-					m.preview, m.previewErr = nil, nil
-					return m.startPreview()
+					return m.requestPreview(m.previewRequest)
 				}
 				if followUp != "" {
-					m.operation = followUp
-					m.preview, m.previewErr, m.selecting, m.inspecting = nil, nil, false, false
-					return m.startPreview()
+					request := m.previewRequest
+					request.Operation, request.Selection = followUp, defaultSelection(followUp, request.Scope == "project")
+					m.operation, m.selecting, m.inspecting = followUp, false, false
+					return m.requestPreview(request)
 				}
 				m.preview, m.previewErr, m.selecting, m.inspecting = nil, nil, false, false
 				return m, nil
@@ -667,8 +685,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 				}
 				return m, nil
 			case key.Matches(message, dashboardKeys.Reload):
-				m.preview, m.previewErr, m.controlledCheckResult = nil, nil, ""
-				return m.startPreview()
+				return m.requestPreview(m.previewRequest)
 			case key.Matches(message, dashboardKeys.Down):
 				m.previewScroll = min(m.previewScroll+1, m.previewViewportMaxOffset())
 				return m, nil
@@ -731,13 +748,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.inspecting = false
 			m.revealDashboardSelection()
 		case key.Matches(message, dashboardKeys.Back):
-			if m.preview != nil || m.previewErr != nil {
-				m.preview, m.previewErr = nil, nil
-			} else if m.choosingAction {
-				m.choosingAction = false
-			} else if m.selecting {
-				m.selecting = false
-			} else if m.inspecting {
+			if m.inspecting {
 				m.inspecting = false
 				m.detailScroll = 0
 			} else {
@@ -780,7 +791,7 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 			m.revealDashboardSelection()
 		}
 	}
-	if m.selecting && !m.previewing && m.preview == nil && m.previewErr == nil && !m.applying && !m.showingApplyResult {
+	if m.selecting && m.previewLoad == nil && m.preview == nil && m.previewErr == nil && !m.applying && !m.showingApplyResult {
 		return m.updateResourceList(message)
 	}
 	return m, nil
@@ -894,10 +905,7 @@ func (m Model) startPreview() (tea.Model, tea.Cmd) {
 		scope, projectRoot = "project", m.dashboard.Project.Root
 	}
 	operation := m.operation
-	selection := Selection{}
-	if m.operation != "update" && !(m.project && (m.operation == "activate" || m.operation == "deactivate" || m.operation == "uninstall")) {
-		selection = Selection{Mode: "all", Roots: []string{}}
-	}
+	selection := defaultSelection(m.operation, m.project)
 	if m.selecting {
 		selection.Mode = "custom"
 		for _, resource := range operationalRoots(*pack) {
@@ -938,15 +946,29 @@ func (m Model) startPreview() (tea.Model, tea.Cmd) {
 			}
 		}
 	}
-	request := PreviewRequest{
+	return m.requestPreview(PreviewRequest{
 		Operation: operation,
 		PackID:    pack.ID, Surface: surface, Scope: scope, ProjectRoot: projectRoot,
 		Selection: selection,
+	})
+}
+
+func defaultSelection(operation string, project bool) Selection {
+	if operation == "update" || (project && (operation == "activate" || operation == "deactivate" || operation == "uninstall")) {
+		return Selection{}
 	}
-	m.previewing, m.previewErr, m.controlledCheckResult = true, nil, ""
+	return Selection{Mode: "all", Roots: []string{}}
+}
+
+func (m Model) requestPreview(request PreviewRequest) (tea.Model, tea.Cmd) {
+	ctx, cancel := context.WithCancel(m.ctx)
+	load := &previewLoad{cancel: cancel}
+	m.previewLoad, m.previewRequest = load, request
+	m.preview, m.previewErr, m.choosingCheckResult = nil, nil, false
+	m.cancelConsent()
 	return m, func() tea.Msg {
-		preview, err := m.backend.Preview(m.ctx, request)
-		return previewResult{preview: preview, err: err}
+		preview, err := m.backend.Preview(ctx, request)
+		return previewResult{load: load, preview: preview, err: err}
 	}
 }
 
@@ -1277,8 +1299,8 @@ func (m Model) render() string {
 	if m.catalogOperationResult {
 		return m.renderCatalogOperationResult()
 	}
-	if m.previewing {
-		return m.renderPagedScreen("Immutable lifecycle preview", "Creating immutable preview…", "Inspecting the exact plan and safety boundaries", "Please wait")
+	if m.previewLoad != nil {
+		return m.renderPagedScreen("Immutable lifecycle preview", "Creating immutable preview…", "Inspecting the exact plan and safety boundaries", "Esc cancel · q quit")
 	}
 	if m.choosingAction {
 		return m.renderActionChoice()
@@ -1459,7 +1481,7 @@ func packCount(packs int) string {
 
 func (m Model) dashboardActive() bool {
 	return m.loaded && m.err == nil && !m.applying && !m.showingApplyResult && !m.catalogOperationRunning && !m.catalogOperationResult &&
-		!m.previewing && !m.choosingAction && m.previewErr == nil && m.preview == nil && !m.selecting && !m.inspecting
+		m.previewLoad == nil && !m.choosingAction && m.previewErr == nil && m.preview == nil && !m.selecting && !m.inspecting
 }
 
 func (m Model) dashboardScrollMetrics() (int, int) {
