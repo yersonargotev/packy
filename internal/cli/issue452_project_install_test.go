@@ -17,7 +17,7 @@ func issue452InstallArgs(packID string) []string {
 }
 
 func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp(t *testing.T) {
-	terminal := &fakeTerminal{interactive: true, approve: true}
+	terminal := &fakeTerminal{interactive: true, approve: true, echo: true}
 	pack := testsupport.CapabilityRich("project-install")
 	fixture := newSyntheticCLIFixture(t, terminal, pack)
 	opts, home := fixture.options, fixture.home

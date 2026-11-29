@@ -87,18 +87,13 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			for _, deactivation := range deactivations {
-				if err := approveProjectDeactivation(cmd, approver, deactivation, jsonOutput); err != nil {
+				if err := approveProjectDeactivation(approver, deactivation); err != nil {
 					return err
 				}
 			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
 				prompt = fmt.Sprintf("Approve complete project pack uninstall for exact preview %s?", report.Observation)
-			}
-			if !jsonOutput {
-				if _, err := fmt.Fprintln(cmd.OutOrStdout(), prompt); err != nil {
-					return err
-				}
 			}
 			approved, err := approver.approve(prompt)
 			if err != nil {
@@ -311,11 +306,6 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			approver := newApprover(cmd, opts.Terminal)
 			if err := approver.ready(); err != nil {
 				return err
-			}
-			if !jsonOutput {
-				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Approve project installation for exact preview %s?\n", report.Observation); err != nil {
-					return err
-				}
 			}
 			approved, err := approver.approve(fmt.Sprintf("Approve project installation for exact preview %s?", report.Observation))
 			if err != nil {
@@ -601,7 +591,7 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, previe
 	if err := approver.ready(); err != nil {
 		return err
 	}
-	if err := approveProjectDeactivation(cmd, approver, preview, jsonOutput); err != nil {
+	if err := approveProjectDeactivation(approver, preview); err != nil {
 		return err
 	}
 	result, err := capabilitypack.ApplyProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationApplyRequest{Preview: preview, Adapter: adapter, DestructiveCleanupApproved: true})
@@ -611,14 +601,8 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, previe
 	return renderProjectDeactivationResult(cmd, preview, result, jsonOutput, verbose)
 }
 
-func approveProjectDeactivation(cmd *cobra.Command, approver approver, preview capabilitypack.JSONProjectDeactivationPreview, jsonOutput bool) error {
-	prompt := fmt.Sprintf("Approve personal project deactivation for exact preview %s?", preview.Digest)
-	if !jsonOutput {
-		if _, err := fmt.Fprintln(cmd.OutOrStdout(), prompt); err != nil {
-			return err
-		}
-	}
-	approved, err := approver.approve(prompt)
+func approveProjectDeactivation(approver approver, preview capabilitypack.JSONProjectDeactivationPreview) error {
+	approved, err := approver.approve(fmt.Sprintf("Approve personal project deactivation for exact preview %s?", preview.Digest))
 	if err != nil {
 		return err
 	}
