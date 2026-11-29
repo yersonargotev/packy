@@ -340,6 +340,18 @@ func TestGitHubSourceExplainsAPublicRepositoryWithoutACatalogRelease(t *testing.
 			}
 		})
 	}
+	t.Run("of a specific commit", func(t *testing.T) {
+		commit := strings.Repeat("a", 40)
+		github := newFakeGitHub(t, "acme/skills", false)
+		github.releaseStatus = http.StatusNotFound
+		_, err := NewGitHubSource(github.client(), &recordingVerifier{}, github.credential).Release(context.Background(), registration, commit)
+		if want := "read catalog release catalog-" + commit + " of acme/skills: GitHub returned 404 Not Found; the public repository acme/skills has no Catalog Snapshot release catalog-" + commit; err == nil || err.Error() != want {
+			t.Fatalf("Release(%s) = %v, want %q", commit, err, want)
+		}
+		if github.credentialCalls != 0 {
+			t.Fatalf("Release(%s) read a credential %d times", commit, github.credentialCalls)
+		}
+	})
 }
 
 type fakeRequest struct{ url, authorization, accept string }
@@ -421,7 +433,7 @@ func (g *fakeGitHub) roundTrip(request *http.Request) (*http.Response, error) {
 			return response(g.status, header, ""), nil
 		case g.private && authorization != "Bearer "+testToken:
 			return response(http.StatusNotFound, nil, `{"message":"Not Found"}`), nil
-		case g.releaseStatus != 0 && url == api+"/releases/latest":
+		case g.releaseStatus != 0 && (url == api+"/releases/latest" || strings.HasPrefix(url, api+"/releases/tags/")):
 			return response(g.releaseStatus, nil, `{"message":"Not Found"}`), nil
 		case g.attestationStatus != 0 && strings.HasPrefix(url, api+"/attestations/"):
 			return response(g.attestationStatus, nil, ""), nil

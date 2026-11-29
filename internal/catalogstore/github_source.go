@@ -126,16 +126,17 @@ func (source *gitHubSource) Release(ctx context.Context, registration Registrati
 			Size   int64  `json:"size"`
 		} `json:"assets"`
 	}
-	endpoint, name := "/releases/latest", "latest catalog release"
+	endpoint, name, missing := "/releases/latest", "latest catalog release", "stable Catalog Snapshot release"
 	if commit != "" {
 		endpoint, name = "/releases/tags/catalog-"+commit, "catalog release catalog-"+commit
+		missing = "Catalog Snapshot release catalog-" + commit
 	}
 	address := "https://api.github.com/repos/" + repository + endpoint
 	err := source.getJSON(ctx, address, token, &wire, maxAPIResponseBytes)
 	var status *statusErr
 	if token == nil && errors.As(err, &status) && status.code == http.StatusNotFound {
 		if source.publicRepository(ctx, repository) {
-			return Release{}, fmt.Errorf("read %s of %s: %w; the public repository %s has no stable Catalog Snapshot release", name, repository, err, repository)
+			return Release{}, fmt.Errorf("read %s of %s: %w; the public repository %s has no %s", name, repository, err, repository, missing)
 		}
 		found, tokenErr := source.token(ctx)
 		if tokenErr != nil {
