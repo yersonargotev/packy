@@ -74,7 +74,7 @@ func PreviewProjectPackUninstall(ctx context.Context, request ProjectPackUninsta
 	if err != nil {
 		return preview, err
 	}
-	preview.Uninstall, err = PreviewProjectUninstall(ctx, ProjectUninstallRequest{PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot}, request.UninstallAdapter)
+	preview.Uninstall, err = PreviewProjectUninstall(ctx, ProjectUninstallRequest{PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot}, map[Surface]SurfaceAdapter{request.Surface: request.UninstallAdapter})
 	if err != nil {
 		return preview, err
 	}
@@ -122,7 +122,7 @@ func ApplyProjectPackUninstall(ctx context.Context, request ProjectPackUninstall
 	if fresh.Disposition != ProjectInstallPreviewable {
 		return ProjectPackUninstallApplyResult{Stage: "revalidation"}, ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
 	}
-	applied, err := ApplyProjectUninstall(ctx, ProjectUninstallApplyRequest{Preview: fresh.Uninstall, PackyHome: fresh.request.PackyHome, Adapter: fresh.request.UninstallAdapter})
+	applied, err := ApplyProjectUninstall(ctx, ProjectUninstallApplyRequest{Preview: fresh.Uninstall, PackyHome: fresh.request.PackyHome, Adapters: map[Surface]SurfaceAdapter{fresh.request.Surface: fresh.request.UninstallAdapter}})
 	if err != nil {
 		result := ProjectPackUninstallApplyResult{Stage: "apply"}
 		var mutationErr ProjectMutationError

@@ -59,11 +59,11 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err != nil {
 				return err
 			}
-			adapter := projectOfflineAdapter(capabilitypack.Surface(surface))
+			adapters := projectUninstallAdapters()
 			if err := deactivateBeforeProjectUninstall(cmd, opts, snapshot, args[0], capabilitypack.Surface(surface), projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot}, adapter)
+			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot}, adapters)
 			if err != nil {
 				return err
 			}
@@ -102,7 +102,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if !approved {
 				return errors.New("project uninstall was not approved")
 			}
-			result, err := capabilitypack.ApplyProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapter: adapter})
+			result, err := capabilitypack.ApplyProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapters: adapters})
 			if err != nil {
 				return err
 			}
@@ -1759,6 +1759,13 @@ func projectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.Surfac
 		capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
 		capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
 	}, capabilitypack.SurfaceAgents)
+}
+
+func projectUninstallAdapters() map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
+		capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
+		capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
+	}
 }
 
 func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
