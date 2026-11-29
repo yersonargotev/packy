@@ -873,6 +873,9 @@ func TestStoreOperationsRemoveResidueOfKilledAcquisitions(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.WriteFile(filepath.Join(snapshots, "."+strings.Repeat("b", 40)+".registration.json-killed"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := store.AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
@@ -1033,6 +1036,51 @@ func TestRetainedSnapshotIsReplacedByTheReleaseANewTrustPolicyVerified(t *testin
 		if got := snapshot.Index.Packs[0].Version; got != want {
 			t.Fatalf("Providing() of %s under the attested policy serves version %s; want the attested release %s", commit, got, want)
 		}
+	}
+}
+
+func TestFailedReplacementKeepsTheNewTrustPolicyFromRetainedBytes(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root renames a read-only directory")
+	}
+	root := t.TempDir()
+	private := mustRepository(t, "acme/private")
+	older, newer := strings.Repeat("c", 40), strings.Repeat("d", 40)
+	forged := catalogRelease(t, "acme/private", "acme/private", newer, validManifest("secret", "6.6.6"))
+	forged.AttestationVerified = false
+	forgedOlder := catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "6.6.6"))
+	forgedOlder.AttestationVerified = false
+	source := releasesByCommit{official.String(): {validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}, "acme/private": {forgedOlder, forged}}
+	store := catalogstore.New(root, source)
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Restore(context.Background(), private, older); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Unregister(context.Background(), private, func(context.Context, catalogstore.Repository) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	source["acme/private"] = []catalogstore.Release{
+		catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "1.0.0")),
+		catalogRelease(t, "acme/private", "acme/private", newer, validManifest("secret", "2.0.0")),
+	}
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
+		t.Fatal(err)
+	}
+	retained := filepath.Join(root, "catalog", "v2", "acme", "private", "snapshots", older)
+	if err := os.Chmod(retained, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(retained, 0o755) })
+	if _, _, err := store.Restore(context.Background(), private, older); err == nil {
+		t.Fatal("Restore() succeeded although the retained snapshot could not be replaced")
+	}
+	if snapshot, err := store.Providing("secret", older); err == nil {
+		t.Fatalf("Providing() after a failed replacement serves version %s under the attested policy", snapshot.Index.Packs[0].Version)
+	}
+	if _, err := store.Resolve(private, older); err == nil {
+		t.Fatal("Resolve() after a failed replacement serves bytes the attested policy never verified")
 	}
 }
 
