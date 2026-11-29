@@ -39,11 +39,11 @@ commit. When GitHub answers 404, Packy reads the repository without a token. A
 public repository has no such release, so the command fails and says that the
 public repository has no stable Catalog Snapshot release, and Packy reads no
 token. GitHub answers 404 for a private repository, and only then does Packy
-read a token and repeat the release request with it. Any other failure of the
+read a token and repeat the release request with it. The release assets and
+the attestations are then read with the same token. Any other failure of the
 repository read, such as an exhausted rate limit, fails the command with its
-cause, and Packy reads no token. The release assets and
-the attestations are then read with the same token. A public `attested`
-catalog never reads a token. A missing repository also answers 404, so Packy
+cause, and Packy reads no token. A public `attested` catalog never reads a
+token. A missing repository also answers 404, so Packy
 reads a token for it too, and the error then says that the token needs read
 access.
 

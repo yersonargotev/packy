@@ -54,8 +54,10 @@ The previous stable release is `v0.2.39`.
   Neither suggests `--workflow`.
 - `packy catalog add` of a public repository without a stable Catalog
   Snapshot release now says so and reads no GitHub token, instead of asking
-  for a token or for read access. Retained Catalog Snapshots can be deleted by
-  hand once nothing references them; see
+  for a token or for read access.
+- Retained Catalog Snapshots can be deleted by hand once no installed Pack,
+  personal project activation, project lock, or registered catalog's
+  selection references them; see
   [Reclaim retained Catalog Snapshots](https://github.com/yersonargotev/packy/blob/main/docs/private-catalogs.md#reclaim-retained-catalog-snapshots).
 - `packy catalog add --json` and `packy catalog remove --json` write the new
   `catalog-add` and `catalog-remove` reports. Removing a catalog that
