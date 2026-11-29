@@ -33,7 +33,7 @@ type failureTrigger struct {
 // issue976DomainFailures maps every command that defines --json to a domain
 // failure. A nil trigger marks a command without a reachable domain error, and
 // issue976Unreachable says why.
-func issue976DomainFailures() map[string]*failureTrigger {
+func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 	pack := testsupport.PortableAllSurfaces("issue976")
 	catalog := func(t *testing.T) Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
 	failingHealth := func(t *testing.T) Options {
@@ -54,7 +54,7 @@ func issue976DomainFailures() map[string]*failureTrigger {
 		}
 		return opts
 	}
-	emptyProject := os.TempDir()
+	scratch := t.TempDir()
 	return map[string]*failureTrigger{
 		"version":          nil,
 		"doctor":           {options: failingHealth, args: []string{"doctor"}, report: "doctor", schema: "doctor.schema.json"},
@@ -70,11 +70,11 @@ func issue976DomainFailures() map[string]*failureTrigger {
 		"deactivate":       {options: catalog, args: []string{"deactivate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
 		"verify":           {options: catalog, args: []string{"verify"}, report: "project-verification", schema: "project-verification.schema.json", project: true},
 		"get skill":        {options: bareOptions, args: []string{"get", "skill", "issue976:guide", "--surface", "agents"}, report: "skill-access", schema: "skill-access.schema.json", code: failurecode.CatalogUnavailable},
-		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(emptyProject, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
+		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(scratch, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
 		"catalog list":     {options: brokenRegistration, args: []string{"catalog", "list"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},
 		"catalog refresh":  {options: bareOptions, args: []string{"catalog", "refresh", "acme/packs"}, report: "catalog-refresh", schema: "catalog-refresh.schema.json"},
-		"catalog validate": {options: bareOptions, args: []string{"catalog", "validate", "--project", filepath.Join(emptyProject, "issue976-absent")}, report: "catalog-validation", schema: "catalog-validation.schema.json", code: failurecode.ValidationFailed},
-		"catalog build":    {options: bareOptions, args: []string{"catalog", "build", "--project", filepath.Join(emptyProject, "issue976-absent")}, report: "catalog-build", schema: "catalog-build.schema.json", code: failurecode.ValidationFailed},
+		"catalog validate": {options: bareOptions, args: []string{"catalog", "validate", "--project", filepath.Join(scratch, "issue976-absent")}, report: "catalog-validation", schema: "catalog-validation.schema.json", code: failurecode.ValidationFailed},
+		"catalog build":    {options: bareOptions, args: []string{"catalog", "build", "--project", filepath.Join(scratch, "issue976-absent")}, report: "catalog-build", schema: "catalog-build.schema.json", code: failurecode.ValidationFailed},
 		"catalog publish":  {options: bareOptions, args: []string{"catalog", "publish"}, report: "catalog-publication", schema: "catalog-publication.schema.json", code: failurecode.InvalidArguments},
 	}
 }
@@ -112,7 +112,7 @@ func jsonCommandPaths(root *cobra.Command) []string {
 }
 
 func TestIssue976EveryJSONCommandFailsWithOneFailureReport(t *testing.T) {
-	failures := issue976DomainFailures()
+	failures := issue976DomainFailures(t)
 	paths := jsonCommandPaths(NewRootCommand(bareOptions(t)))
 	for _, path := range paths {
 		if _, ok := failures[path]; !ok {
