@@ -777,6 +777,143 @@ func TestParseRepositoryCanonicalizesGitHubNames(t *testing.T) {
 	}
 }
 
+func TestSelectedIDReportsASelectionWhoseSnapshotIsMissing(t *testing.T) {
+	root := t.TempDir()
+	commit := strings.Repeat("a", 40)
+	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))})
+	if id, err := store.SelectedID(official); id != "" || err != nil {
+		t.Fatalf("SelectedID() before any selection = %q, %v", id, err)
+	}
+	snapshot, err := store.AcquireLatest(context.Background(), official)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(snapshot.Root); err != nil {
+		t.Fatal(err)
+	}
+	restore := "packy catalog restore " + official.String() + " " + commit
+	if id, err := store.SelectedID(official); err == nil || !strings.Contains(err.Error(), restore) {
+		t.Fatalf("SelectedID() of a missing selected snapshot = %q, %v; want an error naming %q", id, err, restore)
+	}
+	failing := catalogstore.New(root, staticSource{err: errors.New("network down")})
+	var refreshes []catalogstore.Refresh
+	if err := failing.RefreshCatalogs(context.Background(), []catalogstore.Registration{catalogstore.Official()}, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
+		refreshes = append(refreshes, refresh)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(refreshes) != 1 || refreshes[0].Err == nil || !strings.Contains(refreshes[0].Err.Error(), "previous selection is unreadable") || !strings.Contains(refreshes[0].Err.Error(), restore) {
+		t.Fatalf("failed refresh of a missing selected snapshot = %+v", refreshes)
+	}
+}
+
+func TestRetainedSnapshotsServeOnlyTheTrustPolicyThatVerifiedThem(t *testing.T) {
+	root := t.TempDir()
+	private := mustRepository(t, "acme/private")
+	older, newer := strings.Repeat("c", 40), strings.Repeat("d", 40)
+	unattested := catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "1.0.0"))
+	unattested.AttestationVerified = false
+	source := catalogSource{
+		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
+		"acme/private":    unattested,
+	}
+	store := catalogstore.New(root, source)
+	accessControlled := catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}
+	attested := catalogstore.Registration{Repository: private, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}
+	free := func(context.Context, catalogstore.Repository) error { return nil }
+	if _, err := store.Register(context.Background(), accessControlled); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Unregister(context.Background(), private, free); err != nil {
+		t.Fatal(err)
+	}
+	source["acme/private"] = catalogRelease(t, "acme/private", "acme/private", newer, validManifest("secret", "2.0.0"))
+	if _, err := store.Register(context.Background(), accessControlled); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Providing("secret", older); err != nil {
+		t.Fatalf("Providing() of a snapshot retained under the same trust policy = %v", err)
+	}
+	if err := store.Unregister(context.Background(), private, free); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Register(context.Background(), attested); err != nil {
+		t.Fatal(err)
+	}
+	restore := "packy catalog restore acme/private " + older
+	if snapshot, err := store.Providing("secret", older); err == nil || !strings.Contains(err.Error(), restore) {
+		t.Fatalf("Providing() of a snapshot retained under another trust policy = %s, %v; want an error naming %q", snapshot.Root, err, restore)
+	}
+	if _, err := store.Resolve(private, older); err == nil || !strings.Contains(err.Error(), restore) {
+		t.Fatalf("Resolve() of a snapshot retained under another trust policy = %v", err)
+	}
+	source["acme/private"] = unattested
+	if _, _, err := store.Restore(context.Background(), private, older); err == nil || !strings.Contains(err.Error(), "attestation is not verified") {
+		t.Fatalf("Restore() of an unattested release under the attested policy = %v", err)
+	}
+	attestedOlder := catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "1.0.0"))
+	source["acme/private"] = attestedOlder
+	if _, _, err := store.Restore(context.Background(), private, older); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.Providing("secret", older); err != nil {
+		t.Fatalf("Providing() after Restore() verified the snapshot under the current trust policy = %v", err)
+	}
+}
+
+func TestStoreOperationsRemoveResidueOfKilledAcquisitions(t *testing.T) {
+	root := t.TempDir()
+	commit := strings.Repeat("a", 40)
+	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))})
+	snapshots := filepath.Join(root, "catalog", "v2", "yersonargotev", "packy-catalog", "snapshots")
+	for _, name := range []string{".staging-killed", ".discarded-killed"} {
+		if err := os.MkdirAll(filepath.Join(snapshots, name, "packs"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.AcquireLatest(context.Background(), official); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(snapshots)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != commit {
+		names := []string{}
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		t.Fatalf("snapshots after AcquireLatest() = %v, want only %s", names, commit)
+	}
+}
+
+func TestFailedUnregisterKeepsTheCatalogRegistered(t *testing.T) {
+	root := t.TempDir()
+	acme := mustRepository(t, "acme/packs")
+	store := catalogstore.New(root, catalogSource{
+		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
+		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
+	})
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
+		t.Fatal(err)
+	}
+	selection := filepath.Join(root, "catalog", "v2", "acme", "packs", "selected.json")
+	if err := os.Remove(selection); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(selection, "unremovable"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Unregister(context.Background(), acme, func(context.Context, catalogstore.Repository) error { return nil }); err == nil {
+		t.Fatal("Unregister() succeeded although the selection could not be removed")
+	}
+	registrations, err := store.Registrations()
+	if err != nil || len(registrations) != 2 || registrations[1].Repository != acme {
+		t.Fatalf("Registrations() after a failed Unregister() = %v, %v; want acme/packs still registered", registrations, err)
+	}
+}
+
 func mustRepository(t *testing.T, value string) catalogstore.Repository {
 	t.Helper()
 	repository, err := catalogstore.ParseRepository(value)
