@@ -102,3 +102,27 @@ func TestIssue991ProjectUpdateRestoresTheOnlyCopyAnInterruptedBatchLeft(t *testi
 		})
 	}
 }
+
+func TestIssue991GlobalUpdateKeepsTheOnlyCopyAnInterruptedBatchLeft(t *testing.T) {
+	alpha := testsupport.CapabilityRich("alpha")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha)
+	opts := fixture.options
+	helper := filepath.Join(fixture.home, ".agents", "skills", "helper")
+	skill := filepath.Join(helper, "SKILL.md")
+	issue990Run(t, opts, "activate", alpha.ID(), "--surface", "agents", "--resource", "skill:helper")
+	appendTestFile(t, skill, "Local drift.\n")
+	drifted := readFileString(t, skill)
+	_, backup := localprojection.StagePaths(helper)
+	if err := os.Rename(helper, backup); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := executeCommand(t, NewRootCommand(opts), "update", alpha.ID(), "--surface", "agents")
+	if err == nil || !strings.Contains(err.Error(), "interrupted batch") {
+		t.Fatalf("update planned against the missing target: %v, want a refusal naming the interrupted batch\n%s", err, out)
+	}
+	if got := readFileString(t, skill); got != drifted {
+		t.Fatalf("restored skill = %q, want the only copy %q", got, drifted)
+	}
+	issue990RequireOnlyEntries(t, filepath.Dir(helper), "helper")
+}
