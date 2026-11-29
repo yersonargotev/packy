@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "report": "catalog-refresh",
   "catalogs": [
     {
@@ -11,7 +11,10 @@
       "repository": "acme/packs",
       "result": "failed",
       "snapshot_id": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-      "error": "read latest catalog release of acme/packs: GitHub returned 500 Internal Server Error"
+      "error": {
+        "code": "unclassified",
+        "message": "read latest catalog release of acme/packs: GitHub returned 500 Internal Server Error"
+      }
     }
   ]
 }

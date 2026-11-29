@@ -16,7 +16,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy show PACK --surface HOST --json` | `schemas/cli/v1/skill-discovery.schema.json` |
 | `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
-| `packy catalog refresh --json` | `schemas/cli/v1/catalog-refresh.schema.json` |
+| `packy catalog refresh --json` | `schemas/cli/v2/catalog-refresh.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
@@ -146,8 +146,9 @@ without parsing the message:
 | `publication_failed` | An unexpected publication error. |
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
-Global lifecycle v14 and project lifecycle v2 carry this error object. The
-earlier project lifecycle failure generation `project/v1.0.0` stays immutable.
+Global lifecycle v14, project lifecycle v2, and each failed entry of catalog
+refresh v2 carry this error object. The earlier generations
+`project/v1.0.0` and `cli/v1` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
 
 ## Current-state contract

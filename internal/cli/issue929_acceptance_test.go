@@ -919,7 +919,7 @@ func testIssue929RefreshAllAndOne(t *testing.T, transport string) {
 		t.Fatalf("catalog refresh --json of an unregistered catalog: %v\n%s", err, out)
 	}
 	assertStructuredOutput(t, filepath.Join("..", ".."), "catalog-refresh.schema.json", report)
-	if report != `{"schema_version":1,"report":"catalog-refresh","catalogs":[{"repository":"nobody/packs","result":"failed","snapshot_id":null,"error":"`+unregistered+`"}]}` {
+	if report != `{"schema_version":2,"report":"catalog-refresh","catalogs":[{"repository":"nobody/packs","result":"failed","snapshot_id":null,"error":{"code":"catalog_registration_failed","message":"`+unregistered+`"}}]}` {
 		t.Fatalf("catalog refresh --json report of an unregistered catalog:\n%s", report)
 	}
 }

@@ -29,6 +29,8 @@ The previous stable release is `v0.2.39`.
   such as `unclassified` or `project_unavailable`. Output without `--json` is
   unchanged. See
   [Failure Reports](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#failure-reports).
+- `packy catalog refresh --json` now writes `schema_version` 2: each failed
+  catalog carries `error` as a `{code, message}` object instead of a string.
 - On-demand resolution accepts a license notice that references itself. A
   Pack whose notice lists itself can declare `on_demand` skills, and catalog
   validation no longer reports an `on-demand dependency cycle` for it. Cycles
