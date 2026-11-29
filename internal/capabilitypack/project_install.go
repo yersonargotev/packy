@@ -712,6 +712,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	manifestPack := withProjectSurfaceIntent(ProjectManifestPack{ID: pack.ID}, ProjectSurfaceIntent{Surface: request.Surface, Version: pack.Version, Selection: selection, Aliases: aliases})
 	var prior ProjectManifestPack
 	priorFound := false
+	var selectionBlocker *ProjectInstallBlocker
 	if request.update {
 		manifestPack = request.manifestPack
 	} else if existingContract {
@@ -720,8 +721,13 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			manifestPack = prior
 			if !projectSupportsSurface(prior.Surfaces, request.Surface) {
 				manifestPack = withProjectSurfaceIntent(manifestPack, ProjectSurfaceIntent{Surface: request.Surface, Version: pack.Version, Selection: selection, Aliases: aliases})
+			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, request.ProjectRoot, existingInstallation, prior, request.Surface, selection); err != nil {
+				return JSONProjectInstallPreview{}, err
 			}
 		}
+	}
+	if selectionBlocker != nil {
+		blockers = append(blockers, *selectionBlocker)
 	}
 	var manifestPacks []ProjectManifestPack
 	if existingContract {
@@ -799,8 +805,10 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	report.Lock.Receipts = replaceProjectNoticeReceiptProjection(report.Lock.Receipts, pack.ID, request.Surface, renderProjectNoticeBlock(report), noticeMode)
 	report.noticeContent, report.noticeMode, report.noticeBefore, report.noticeIntact = noticeContent, noticeMode, noticeBefore, noticeIntact
-	report.Blockers = append(report.Blockers, noticeBlockers...)
-	if len(noticeBlockers) > 0 {
+	if selectionBlocker == nil {
+		report.Blockers = append(report.Blockers, noticeBlockers...)
+	}
+	if len(report.Blockers) > 0 {
 		report.Disposition = ProjectInstallBlocked
 	}
 	if len(blockers) == 0 {
@@ -827,6 +835,70 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	})
 	report.Observation = sealProjectInstallPreview(report, observationDigest(observation)+"\nnotices="+noticeBefore)
 	return report, nil
+}
+
+// A selection change on an intact surface needs a previewed project update; it
+// is not drift. A surface whose contract or projections differ from its own
+// lock is left to the drift checks.
+func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, prior ProjectManifestPack, surface Surface, requested ResourceSelection) (*ProjectInstallBlocker, error) {
+	var installed ResourceSelection
+	for _, intent := range projectSurfaceIntents(prior) {
+		if intent.Surface == surface {
+			installed = intent.Selection
+		}
+	}
+	installed, err := canonicalSelection(installed)
+	if err != nil || digestJSON(installed) == digestJSON(requested) {
+		return nil, err
+	}
+	if intact, err := projectSurfaceIntact(ctx, adapter, projectRoot, installation, prior.ID, surface); err != nil || !intact {
+		return nil, err
+	}
+	command := "packy update " + prior.ID + " --surface " + string(surface) + " --project"
+	if requested.Mode == SelectionAll {
+		command += " --all-resources"
+	}
+	for _, root := range requested.Roots {
+		command += " --resource " + root.String()
+	}
+	return &ProjectInstallBlocker{
+		Code: "installed_selection_differs", Target: "packy.json",
+		Detail:      fmt.Sprintf("the requested resource selection differs from the one installed on %s", surface),
+		Remediation: "preview and apply the selection change with `" + command + "`",
+	}, nil
+}
+
+// The manifest and lock must be their own canonical encodings, and the
+// surface's notice contribution and projections must match their lock digests.
+func projectSurfaceIntact(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, packID string, surface Surface) (bool, error) {
+	manifest, err := marshalProjectManifest(installation.Manifest)
+	if err != nil {
+		return false, err
+	}
+	if matches, err := projectRegularFileMatches(filepath.Join(projectRoot, installation.Manifest.Path), manifest, 0o644); err != nil || !matches {
+		return false, err
+	}
+	if healthy, _, err := inspectOfflineProjectFiles(projectRoot, installation, ""); err != nil || !healthy {
+		return false, err
+	}
+	if intact, _, err := inspectProjectNoticeFile(projectRoot, installation, packID, surface); err != nil || !intact {
+		return false, err
+	}
+	scoped := projectInstallationForPack(installation, packID)
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ProjectRoot: projectRoot, ProjectInstallation: &scoped, ProjectGoal: ProjectionPresent})
+	if err != nil {
+		return false, err
+	}
+	statuses, err := projectProjectionStatusesFromObservation(projectRoot, installation.Lock, observation, surface, packID, ProjectInspectionScopeWorkstation)
+	if err != nil {
+		return false, err
+	}
+	for _, status := range statuses {
+		if status.Health != "verified" {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 func projectOrphanedActivationBlockers(packyHome, projectRoot, packID string, installation ProjectInstallation, installed bool) ([]ProjectInstallBlocker, error) {

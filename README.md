@@ -119,6 +119,10 @@ packy activate <pack> --surface agents \
   --resource <kind>:<id>
 ```
 
+To change the selection of an installed project surface, run
+`packy update <pack> --surface <surface> --project` with the complete new set
+of `--resource` roots, or with `--all-resources`.
+
 ## Commands
 
 ```text

@@ -248,16 +248,9 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
-			if len(resourceValues) > 0 {
-				selection.Mode = capabilitypack.SelectionCustom
-				for _, value := range resourceValues {
-					resource, parseErr := capabilitypack.ParseResourceIdentity(value)
-					if parseErr != nil {
-						return parseErr
-					}
-					selection.Roots = append(selection.Roots, resource)
-				}
+			selection, err := parseResourceSelection(resourceValues, client)
+			if err != nil {
+				return err
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
@@ -300,18 +293,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				return nil
 			}
 			if report.Disposition == capabilitypack.ProjectInstallConverged {
-				if jsonOutput {
-					return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectInstallApplyResult{
-						SchemaVersion: 2,
-						Report:        "project-install-apply",
-						Status:        "no-op",
-						Observation:   report.Observation,
-						Readiness:     report.ExpectedReadiness,
-						Conditions:    report.Conditions,
-					})
-				}
-				_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
-				return err
+				return renderProjectNoOp(cmd, report, jsonOutput)
 			}
 			approver := newApprover(cmd, opts.Terminal)
 			if err := approver.ready(); err != nil {
@@ -361,6 +343,21 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
 	addYesFlag(cmd)
 	return cmd
+}
+
+func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, jsonOutput bool) error {
+	if jsonOutput {
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectInstallApplyResult{
+			SchemaVersion: 2,
+			Report:        "project-install-apply",
+			Status:        "no-op",
+			Observation:   report.Observation,
+			Readiness:     report.ExpectedReadiness,
+			Conditions:    report.Conditions,
+		})
+	}
+	_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
+	return err
 }
 
 func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, install capabilitypack.JSONProjectInstallPreview, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter) error {
@@ -606,6 +603,8 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	var surface string
 	var dryRun bool
 	var aliasValues []string
+	var resourceValues []string
+	var allResources bool
 	var jsonOutput bool
 	var project bool
 	var force bool
@@ -619,14 +618,21 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 					runErr = projectLifecycleFailure(cmd, jsonOutput, "update", "command", runErr)
 				}
 			}()
+			if !project && (len(resourceValues) > 0 || allResources) {
+				return errors.New("--resource and --all-resources require --project; they change a project surface's resource selection")
+			}
 			if project {
+				selection, err := projectUpdateSelection(resourceValues, allResources)
+				if err != nil {
+					return err
+				}
 				if surface == "" {
 					return errors.New("--surface is required for project update")
 				}
 				if len(aliasValues) > 0 {
 					return errors.New("--alias is not accepted for project update")
 				}
-				return runProjectPackUpdate(cmd, opts, workstationResolver, args[0], capabilitypack.Surface(surface), force, dryRun, jsonOutput)
+				return runProjectPackUpdate(cmd, opts, workstationResolver, args[0], capabilitypack.Surface(surface), selection, force, dryRun, jsonOutput)
 			}
 			if surface == "" {
 				return errors.New("--surface is required for global update")
@@ -652,6 +658,8 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the immutable plan without approval or mutation")
 	cmd.Flags().StringArrayVar(&aliasValues, "alias", nil, "Set a surface-local alias (<kind>:<logical-id>=<host-name>); repeatable")
+	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Replace the project selection with these operational resource roots (<kind>:<id>); repeatable")
+	cmd.Flags().BoolVar(&allResources, "all-resources", false, "Select the whole Pack for the project surface, including resources later versions add")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
 	cmd.Flags().BoolVar(&project, "project", false, "Update the shared project installation for one CLI surface")
 	cmd.Flags().BoolVar(&force, "force", false, "Replace drifted paths proven to belong to this installed Pack receipt")
@@ -659,7 +667,38 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	return cmd
 }
 
-func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, packID string, surface capabilitypack.Surface, force, dryRun, jsonOutput bool) error {
+func parseResourceSelection(values []string, client string) (capabilitypack.ResourceSelection, error) {
+	selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
+	if len(values) > 0 {
+		selection.Mode = capabilitypack.SelectionCustom
+	}
+	for _, value := range values {
+		resource, err := capabilitypack.ParseResourceIdentity(value)
+		if err != nil {
+			return capabilitypack.ResourceSelection{}, err
+		}
+		selection.Roots = append(selection.Roots, resource)
+	}
+	return selection, nil
+}
+
+// projectUpdateSelection returns the replacement selection for a project
+// update; nil keeps the installed selection.
+func projectUpdateSelection(resourceValues []string, allResources bool) (*capabilitypack.ResourceSelection, error) {
+	if allResources && len(resourceValues) > 0 {
+		return nil, errors.New("--resource and --all-resources are mutually exclusive")
+	}
+	if !allResources && len(resourceValues) == 0 {
+		return nil, nil
+	}
+	selection, err := parseResourceSelection(resourceValues, "")
+	if err != nil {
+		return nil, err
+	}
+	return &selection, nil
+}
+
+func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, packID string, surface capabilitypack.Surface, selection *capabilitypack.ResourceSelection, force, dryRun, jsonOutput bool) error {
 	snapshot, err := workstationResolver.Resolve(workstation.Options{})
 	if err != nil {
 		return err
@@ -676,9 +715,9 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if err != nil {
 		return err
 	}
-	facade := capabilitypack.NewFacade(composition.catalog, capabilitypack.WithClock(opts.Clock))
+	facade := capabilitypack.NewFacade(composition.catalog, capabilitypack.WithClock(opts.Clock), capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil), capabilitypack.WithExternalEffects(composition.tools, nil, nil))
 	adapter := projectInstallAdapter(surface, composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
-	report, err := facade.PreviewProjectUpdate(cmd.Context(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Force: force}, adapter)
+	report, err := facade.PreviewProjectUpdate(cmd.Context(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection, Force: force}, adapter)
 	if err != nil {
 		return err
 	}
@@ -698,8 +737,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 		return nil
 	}
 	if report.Disposition == capabilitypack.ProjectInstallConverged {
-		_, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
-		return err
+		return renderProjectNoOp(cmd, report, jsonOutput)
 	}
 	approver := newApprover(cmd, opts.Terminal)
 	approved, err := approver.approve(fmt.Sprintf("Approve project update for exact preview %s?", report.Observation))
@@ -726,8 +764,10 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if jsonOutput {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 	}
-	_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project update")
-	return err
+	if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Verified project update"); err != nil || opts.localCandidate != nil {
+		return err
+	}
+	return offerProjectActivation(cmd, opts, facade, report, projectRoot, snapshot.PackyHome(), projectRuntimeAdapter(cmd.Context(), opts, surface, snapshot))
 }
 
 func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput bool) error {
@@ -870,16 +910,9 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			if err != nil {
 				return err
 			}
-			selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
-			if len(resourceValues) > 0 {
-				selection.Mode = capabilitypack.SelectionCustom
-				for _, value := range resourceValues {
-					resource, err := capabilitypack.ParseResourceIdentity(value)
-					if err != nil {
-						return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
-					}
-					selection.Roots = append(selection.Roots, resource)
-				}
+			selection, err := parseResourceSelection(resourceValues, client)
+			if err != nil {
+				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
 			}
 			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -1468,19 +1501,12 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), false, false, "check")
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
-			if len(resourceValues) > 0 {
-				if project {
-					return errors.New("--resource is not supported with --project; the installed project closure is checked exactly")
-				}
-				selection.Mode = capabilitypack.SelectionCustom
-				for _, value := range resourceValues {
-					resource, err := capabilitypack.ParseResourceIdentity(value)
-					if err != nil {
-						return err
-					}
-					selection.Roots = append(selection.Roots, resource)
-				}
+			if len(resourceValues) > 0 && project {
+				return errors.New("--resource is not supported with --project; the installed project closure is checked exactly")
+			}
+			selection, err := parseResourceSelection(resourceValues, client)
+			if err != nil {
+				return err
 			}
 			if !dryRun && result != "positive" && result != "negative" {
 				return errors.New("--result must be positive or negative when recording a controlled runtime check")
