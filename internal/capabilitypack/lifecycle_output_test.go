@@ -204,7 +204,7 @@ func TestReconciliationPlanJSONReportIsDeterministicAndComplete(t *testing.T) {
 	if len(got.Conditions) != 1 || got.Conditions[0].Value != ReadinessUnknown || got.Conditions[0].Freshness.ValidityIdentity != "lifecycle-report/usable" {
 		t.Fatalf("conditions lost from lifecycle plan: %#v", got.Conditions)
 	}
-	failure := JSONFailureFor("apply", ErrStalePlan, &plan, nil, nil)
+	failure := JSONFailureFor("apply", ErrStalePlan, &plan, false, nil, nil)
 	if failure.SchemaVersion != LifecycleJSONSchemaVersion || failure.Plan.Contract.Compatibility != CompatibilityBlocked {
 		t.Fatalf("stale failure lifecycle facts = %#v", failure)
 	}
@@ -234,7 +234,7 @@ func TestLifecycleReportRedactsSealedExternalHostContent(t *testing.T) {
 	if !errors.Is(safe, cause) || strings.Contains(safe.Error(), "secret") || strings.Contains(safe.Error(), "value") || strings.Contains(safe.Error(), "foreign-document") {
 		t.Fatalf("safe error = %q", safe)
 	}
-	failure := JSONFailureFor("apply", cause, &plan, nil, nil)
+	failure := JSONFailureFor("apply", cause, &plan, false, nil, nil)
 	if strings.Contains(failure.Error, "secret") || strings.Contains(failure.Error, "value") || strings.Contains(failure.Error, "foreign-document") {
 		t.Fatalf("failure = %#v", failure)
 	}
