@@ -1,0 +1,64 @@
+---
+status: accepted
+---
+
+# Report every --json failure with a coded Failure Report
+
+## Context
+
+Only some command families wrote a structured report when a `--json` command
+failed. Others wrote nothing to stdout, so a client saw an empty stdout and a
+free-text stderr line. Flag and argument errors raised by Cobra before
+`--json` took effect had no report at all, and the documentation exempted them.
+Family reports each declared their own code list, and lifecycle failures
+carried only an error string. A client could not branch on a failure without
+parsing English messages.
+
+## Decision
+
+Every command run with `--json` that fails writes exactly one Failure Report to
+stdout, prints one stderr line, and exits 1.
+
+- A family with its own failure context keeps its report. Lifecycle, skill
+  access, plugin export, and catalog validation, build, publication, and
+  candidate transition reports carry the error. Doctor, audit, project
+  verification, catalog refresh, and an unmet `status --require` keep their
+  complete report as the only document.
+- Every other failure writes the shared `command-failure` report, version 1,
+  with `command` and `error`.
+- Every error is one object, `{code, message}`. The leaf package
+  `internal/failurecode` owns the closed code vocabulary. An error declares its
+  code through a `FailureCode()` method found with `errors.As`; an error that
+  declares none is `unclassified`. Every failure schema enumerates the same
+  vocabulary, and a test keeps the Go constants and the schema enums equal.
+- `cli.Execute` is the single entry point. It reads `--json` from the raw
+  arguments up to `--`, so flag and argument errors are reported too. A
+  family that already wrote its report marks the error as reported, and
+  `Execute` then writes nothing more.
+- Cobra flag errors, argument-count errors, required-flag errors, and unknown
+  commands become `usage_error` through `SetFlagErrorFunc` and wrapped `Args`
+  validators, not message matching.
+- Lifecycle v14 is unreleased and is amended in place. The project lifecycle
+  failure moves to `project/v2`; `project/v1.0.0` stays immutable. Family
+  schemas at `cli/v1` widen their code enum to the shared vocabulary.
+
+Human output without `--json` is unchanged.
+
+## Rejected alternatives
+
+- Classifying errors by message text breaks when a message changes and cannot
+  tell a usage error from a domain error with similar wording.
+- A per-family code list keeps clients guessing which codes a command can
+  return and lets the lists drift.
+- Distinct exit codes per failure would change scripts that test for 1; codes
+  in the report carry the same information without that break.
+
+## Consequences
+
+Clients parse one document and branch on `error.code`. Flag and argument errors
+in catalog commands and `get skill` now write `command-failure` with
+`usage_error` instead of their family report with `invalid_arguments`. A new
+failure without a code shows up as `unclassified`, and the table test that
+walks the command tree fails until it declares one. Outer `catalog candidate`
+workspace failures still have only stderr, because their `--json` belongs to the
+operation after `--`.

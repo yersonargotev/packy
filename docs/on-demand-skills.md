@@ -204,11 +204,13 @@ runtime-readiness, or workflow-success claim is included.
 
 Failure exits nonzero and contains only the report envelope and
 `error: {"code": "...", "message": "..."}`. The message explains the next action;
-stderr may also contain a readable diagnostic. Argument errors honor `--json`.
+stderr also contains a readable diagnostic. Flag and argument-count errors
+write the shared `command-failure` report with code `usage_error`; see
+[Failure Reports](structured-output.md#failure-reports).
 
 | Code | Action |
 | --- | --- |
-| `invalid_arguments` | Use one qualified skill and supported flags. |
+| `invalid_arguments` | Use one qualified skill. |
 | `invalid_identity` | Use lowercase kebab-case `<pack>:<skill>`. |
 | `unsupported_surface` | Select `agents` or `claude` and a skill supporting it. |
 | `catalog_unavailable` | Explicitly acquire with `packy init` or `packy catalog refresh`; inspect invalid local content. |

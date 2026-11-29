@@ -24,8 +24,10 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy show PACK --json` | `schemas/cli/v7/pack-show.schema.json` |
 | global Pack status | `schemas/cli/v13/pack-status.schema.json` |
 | global Pack lifecycle | `schemas/cli/v14/pack-lifecycle.schema.json` |
+| any other failing command | `schemas/cli/v1/command-failure.schema.json` |
 | project installation/update preview | `schemas/project/v5/project-preview.schema.json` |
 | project lock `packy.lock.json` | `schemas/project/v2/project-lock.schema.json` |
+| project Pack lifecycle failure | `schemas/project/v2/project-failure.schema.json` |
 | other project Pack lifecycle | `schemas/project/v1.0.0/` |
 
 Canonical fixtures live under `internal/cli/testdata/`. Repository tests compile
@@ -54,6 +56,7 @@ live producer examples, and reject the checked-in negative project fixtures.
 | global Pack failure | `pack-lifecycle-failure` |
 | `packy status --json` | `pack-status-overview` |
 | targeted global status | `pack-status` |
+| any other failing command | `command-failure` |
 
 Project lifecycle output is a newline-delimited stream because one command can
 emit a preview and an apply result. Installation reports shared project state;
@@ -66,6 +69,68 @@ and confirmed failures produce a complete report before the command exits
 non-zero. Project verification remains portable and never includes personal
 activation or controlled-check evidence. Projects outside a Git worktree and
 Git projects without a Pack contract are reported as informational states.
+
+## Failure Reports
+
+Every command run with `--json` that fails writes exactly one Failure Report to
+stdout, exits 1, and prints one readable diagnostic to stderr. Without `--json`,
+stdout stays empty and the human output is unchanged. A lifecycle stream may
+emit preview events first; its last event is then the Failure Report.
+
+A command family with its own failure context keeps its own report:
+`pack-lifecycle-failure`, `project-lifecycle-failure`, `skill-access`,
+`plugin-export`, `catalog-validation`, `catalog-build`,
+`catalog-publication`, and `catalog-candidate-transition`. Doctor, audit,
+project verification, catalog refresh, and status with an unmet `--require`
+write their complete report and exit nonzero; that report is the only stdout
+document. Every other failure, including flag, argument, and unknown-command
+errors, writes the shared version 1 `command-failure` report:
+
+```json
+{"schema_version":1,"report":"command-failure","command":"status","error":{"code":"unknown_pack","message":"unknown capability pack \"nonexistent\" in the current catalog; run `packy list` to see available packs"}}
+```
+
+`command` is the command path without `packy`, such as `catalog list`; it is
+empty for a failure of the root command. Packy reads `--json` from the raw
+arguments up to `--`, so a parsing error that Cobra raises before the flag
+takes effect is still reported. Inside `catalog candidate`, the operation after
+`--` reports its own failures.
+
+Each `error` is `{"code": "...", "message": "..."}`. Every failure schema
+enumerates the same closed vocabulary, and a client can branch on the code
+without parsing the message:
+
+| Code | Meaning |
+| --- | --- |
+| `usage_error` | An unknown command or flag, a wrong argument count, a missing required flag, or a disallowed flag combination. |
+| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query or a malformed `--alias`. |
+| `invalid_identity` | A qualified skill identity that is not lowercase kebab-case `<pack>:<skill>`. |
+| `unsupported_surface` | A surface the command does not support. |
+| `unknown_pack` | No Pack with that identity in the selected Catalog Snapshots. |
+| `ambiguous_pack` | Several registered catalogs provide the Pack. |
+| `not_installed` | The Pack is not active or installed where the command needs it. |
+| `unknown_skill` | The Pack has no such skill. |
+| `incompatible_resource` | The skill has no reviewed standalone on-demand tree for the surface. |
+| `catalog_unavailable` | No usable Catalog Snapshot; run `packy init` or `packy catalog refresh`. |
+| `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
+| `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
+| `plan_blocked` | The fresh plan has blockers and is not actionable. |
+| `plan_stale` | The previewed plan no longer matches current state; preview again. |
+| `preparation_failed` | A skill tree could not be prepared. |
+| `export_failed` | A plugin export could not be written. |
+| `origin_setup_failed` | A catalog baseline origin could not be prepared. |
+| `validation_failed` | The Catalog Project is invalid. |
+| `build_failed` | The Catalog Snapshot could not be built. |
+| `transition_failed` | A local candidate snapshot transition was rejected. |
+| `assets_invalid` | Publication assets are missing or inconsistent. |
+| `transport_failed` | A publication request failed in transit. |
+| `publication_conflict` | A concurrent or conflicting release exists. |
+| `publication_failed` | An unexpected publication error. |
+| `unclassified` | A failure no code describes yet; report it as a defect. |
+
+Global lifecycle v14 and project lifecycle v2 carry this error object. The
+earlier project lifecycle failure generation `project/v1.0.0` stays immutable.
+Distinct exit codes per failure are not part of this contract.
 
 ## Current-state contract
 
@@ -187,11 +252,12 @@ list v1 remains historical documentation.
 Catalog validation v1 reports the complete inert candidate and optional baseline
 check. A valid result contains the ordered Pack identities, versions, manifest
 and closure digests, file counts, and fitness row count. An invalid result
-contains `error.code` (`validation_failed`, `origin_setup_failed`, or
-`invalid_arguments`) and an actionable message; it never claims partial success.
+contains `error.code` (`validation_failed` or `origin_setup_failed`) and an
+actionable message; it never claims partial success. Flag and argument errors
+write a `command-failure` report with code `usage_error`.
 Validation messages may include the explicitly supplied Catalog Project paths.
-Both validation and output failures exit nonzero. Argument parsing failures
-before `--json` takes effect and failures writing stdout may provide only stderr.
+Both validation and output failures exit nonzero. A failure writing stdout may
+provide only stderr.
 
 Executable identity v1 reports the embedded `version` and `source_commit`.
 Unstamped development builds use `dev` and `unknown`; the release builder derives

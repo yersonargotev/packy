@@ -192,7 +192,8 @@ returns `result: "invalid"` and an `error` with a stable `code` and actionable
 `message`; no partial validated Pack list is reported. Exit status is zero on
 success and nonzero on invalid input, origin acquisition failure, or output
 failure. JSON goes to stdout; diagnostic errors go to stderr. CLI syntax errors
-before `--json` is parsed and output failures may have only stderr diagnostics.
+write a `command-failure` report with code `usage_error`, and output failures
+may have only stderr diagnostics.
 The offline schema is
 [`catalog-validation.schema.json`](../schemas/cli/v1/catalog-validation.schema.json).
 
@@ -287,8 +288,9 @@ Default output reports the source, builder, digests, and included Packs. With
 `--json`, the version 1 `catalog-build` report returns `result: "built"`, the
 complete `index`, `archive_path`, `checksum_path`, and `archive_sha256`. A failure
 returns a nonzero exit status and `result: "failed"` with `error.code` and
-`error.message`; codes are `invalid_arguments`, `origin_setup_failed`,
-`validation_failed`, and `build_failed`. Invalid labels, unavailable embedded
+`error.message`; codes are `origin_setup_failed`, `validation_failed`, and
+`build_failed`. Flag and argument errors write a `command-failure` report with code
+`usage_error`. Invalid labels, unavailable embedded
 builder identity, input drift, and filesystem output failures are `build_failed`.
 If output itself cannot be written, the command exits nonzero without a complete
 report. Treat only a complete success report **and** zero exit status as success;
@@ -418,11 +420,12 @@ have stderr diagnostics without a lifecycle report.
 `catalog-candidate-transition`, provenance `local-candidate`, and result
 `transitioned` with `snapshot_id`, `archive_sha256`, and
 `previous_archive_sha256`. Rejections emit result `failed` with stable error
-code `invalid_arguments` or `transition_failed` and an actionable message.
+code `transition_failed` and an actionable message. Flag and argument errors
+write a `command-failure` report with code `usage_error`.
 The offline contract is
 [`catalog-candidate-transition.schema.json`](../schemas/cli/v1/catalog-candidate-transition.schema.json).
-Outer CLI parsing/lock failures and output failures may have only stderr
-diagnostics. A failed transition report write restores the previous selection and removes
+Outer `catalog candidate` parsing, lock, and workspace failures and output
+failures may have only stderr diagnostics. A failed transition report write restores the previous selection and removes
 newly retained candidate bytes.
 
 Callers must run bounded child processes with explicit disposable HOME and XDG
