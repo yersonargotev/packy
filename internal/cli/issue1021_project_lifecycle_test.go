@@ -104,3 +104,39 @@ func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
 		t.Fatal("uninstall of an undeclared Pack changed the project")
 	}
 }
+
+func TestIssue1021UninstallRemovesProjectionParentsItLeavesEmpty(t *testing.T) {
+	pack := testsupport.SkillVariants("issue1021-parents")
+	opts, project := issue1021Project(t, pack)
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := executeCommand(t, NewRootCommand(opts), args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	run("install", pack.ID(), "--surface", "agents", "--yes")
+	run("install", pack.ID(), "--surface", "claude", "--yes")
+	run("uninstall", pack.ID(), "--yes")
+	for _, parent := range []string{".agents", ".claude"} {
+		if _, err := os.Lstat(filepath.Join(project, parent)); !os.IsNotExist(err) {
+			t.Fatalf("uninstall left the empty projection parent %s: %v", parent, err)
+		}
+	}
+
+	userSkill := filepath.Join(project, ".agents", "skills", "mine", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(userSkill), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(userSkill, []byte("user skill\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("install", pack.ID(), "--surface", "agents", "--yes")
+	run("uninstall", pack.ID(), "--yes")
+	if got := readFileString(t, userSkill); got != "user skill\n" {
+		t.Fatalf("user skill = %q", got)
+	}
+	entries, err := os.ReadDir(filepath.Join(project, ".agents", "skills"))
+	if err != nil || len(entries) != 1 || entries[0].Name() != "mine" {
+		t.Fatalf("non-empty .agents/skills = %v, %v", entries, err)
+	}
+}
