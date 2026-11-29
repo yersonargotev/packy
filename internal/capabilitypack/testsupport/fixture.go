@@ -302,6 +302,20 @@ func ExternalTool(id string) Fixture {
 	return fixture
 }
 
+// ExternalToolCompanion returns ExternalTool plus an independent notes skill
+// that needs no external tool, so a selection can add or drop the tool.
+func ExternalToolCompanion(id string) Fixture {
+	fixture := ExternalTool(id)
+	source := "skills/" + id + "-notes"
+	bytes := []byte("---\nname: notes\ndescription: Synthetic companion skill.\n---\n\nKeep synthetic notes.\n")
+	fixture.manifest.Resources = append(fixture.manifest.Resources, derivedResource(id, "skill", "notes", source, "Synthetic companion skill", []Binding{
+		binding(SurfaceAgents, "skill", "notes", "$notes", "exclusive", nil),
+	}))
+	fixture.files[source+"/SKILL.md"] = bytes
+	fixture.originFiles[originID(id)]["notes/SKILL.md"] = append([]byte(nil), bytes...)
+	return fixture
+}
+
 // CollisionPair returns two unrelated Packs whose guidance binds to the same
 // host-native name while retaining distinct Pack source paths.
 func CollisionPair(firstID, secondID string) (Fixture, Fixture) {
