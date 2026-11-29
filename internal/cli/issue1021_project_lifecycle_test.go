@@ -73,6 +73,10 @@ func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
 func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
 	pack := testsupport.SkillVariants("issue1021-absent")
 	opts, project := issue1021Project(t, pack)
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := "missing is not installed in the project; no changes\n"
 	assertConverged := func(stage string) {
 		t.Helper()
@@ -87,6 +91,7 @@ func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
 		if err != nil || json.Unmarshal([]byte(out), &result) != nil || result.Report != "project-uninstall-apply" || result.Status != "no-op" {
 			t.Fatalf("%s --json: err=%v\n%s", stage, err, out)
 		}
+		assertProjectStructuredOutput(t, root, "project-apply.schema.json", out)
 	}
 	assertConverged("without packy.json")
 

@@ -94,12 +94,21 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		return report, errors.New("project uninstall preview requires the project root, pack, and adapters")
 	}
 	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	if failurecode.Of(err) == failurecode.NotInstalled {
+		lockMissing, lockErr := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.lock.json"))
+		if lockErr != nil {
+			return report, lockErr
+		}
+		if lockMissing {
+			return convergedProjectUninstall(report), nil
+		}
+	}
 	if err != nil {
 		return report, err
 	}
 	pack, installed := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
 	if !installed {
-		return report, fmt.Errorf("capability pack %q is not declared by this project installation", request.PackID)
+		return convergedProjectUninstall(report), nil
 	}
 	report.Pack = pack
 	surfaces := pack.Surfaces
@@ -307,6 +316,19 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	report.actions = actions
 	report.Observation = sealProjectUninstallPreview(report)
 	return report, nil
+}
+
+// convergedProjectUninstall reports a Pack the project does not declare: its
+// uninstall already holds and changes nothing.
+func convergedProjectUninstall(report JSONProjectUninstallPreview) JSONProjectUninstallPreview {
+	report.Pack = ProjectManifestPack{ID: report.request.PackID}
+	report.Surface, report.Scope = report.request.Surface, ProjectUninstallPack
+	if report.Surface != "" {
+		report.Scope = ProjectUninstallSurface
+	}
+	report.Projections, report.Contracts, report.Disposition = []ProjectProjectionStatus{}, []string{}, ProjectInstallConverged
+	report.Observation = sealProjectUninstallPreview(report)
+	return report
 }
 
 func projectUninstallDriftBlocker(projection ProjectProjectionStatus, remediation string) ProjectInstallBlocker {

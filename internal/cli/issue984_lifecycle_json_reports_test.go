@@ -110,8 +110,7 @@ func TestIssue984ProjectLifecycleFailureNamesUnknownPack(t *testing.T) {
 		t.Fatalf("install known Pack: %v\n%s", err, out)
 	}
 	for name, args := range map[string][]string{
-		"install":   {"install", "nonexistent", "--surface", "agents", "--json"},
-		"uninstall": {"uninstall", "nonexistent", "--json"},
+		"install": {"install", "nonexistent", "--surface", "agents", "--json"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			out, err := executeCommand(t, NewRootCommand(fixture.options), args...)

@@ -68,7 +68,10 @@ live producer examples, and reject the checked-in negative project fixtures.
 
 Project lifecycle output is a newline-delimited stream because one command can
 emit a preview and an apply result. Installation reports shared project state;
-activation reports personal runtime state.
+activation reports personal runtime state. `uninstall` of a Pack that the
+project does not declare, including a project without `packy.json`, changes
+nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
+and exits 0, with or without `--dry-run`.
 
 The Pack audit report is a deterministic, read-only composition of existing
 health meanings. Its checks retain their owning severity: informational

@@ -59,11 +59,18 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			adapters := projectUninstallAdapters()
-			deactivations, err := previewProjectUninstallDeactivations(cmd, opts, snapshot, args[0], capabilitypack.Surface(surface), projectRoot, dryRun, jsonOutput, verbose)
+			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force}, adapters)
 			if err != nil {
 				return err
 			}
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force}, adapters)
+			if report.Disposition == capabilitypack.ProjectInstallConverged {
+				return renderProjectUninstallNoOp(cmd, report, jsonOutput)
+			}
+			surfaces := report.Pack.Surfaces
+			if report.Scope == capabilitypack.ProjectUninstallSurface {
+				surfaces = []capabilitypack.Surface{report.Surface}
+			}
+			deactivations, err := previewProjectUninstallDeactivations(cmd, opts, snapshot, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
 			if err != nil {
 				return err
 			}
@@ -137,24 +144,15 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 	return cmd
 }
 
-func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snapshot workstation.Snapshot, packID string, selected capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
-	installation, err := capabilitypack.LoadProjectInstallation(projectRoot)
-	if err != nil {
-		return nil, err
+func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, jsonOutput bool) error {
+	if jsonOutput {
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "no-op", Observation: report.Observation})
 	}
-	var surfaces []capabilitypack.Surface
-	for _, pack := range installation.Manifest.Packs {
-		if pack.ID == packID {
-			surfaces = append(surfaces, pack.Surfaces...)
-			break
-		}
-	}
-	if len(surfaces) == 0 {
-		return nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not declared by this project installation", packID)}
-	}
-	if selected != "" {
-		surfaces = []capabilitypack.Surface{selected}
-	}
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed in the project; no changes\n", report.Pack.ID)
+	return err
+}
+
+func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snapshot workstation.Snapshot, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
 	var deactivations []capabilitypack.JSONProjectDeactivationPreview
 	for _, projectSurface := range surfaces {
 		adapter := projectRuntimeAdapter(cmd.Context(), opts, projectSurface, snapshot)
