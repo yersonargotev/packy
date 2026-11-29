@@ -248,16 +248,9 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
-			if len(resourceValues) > 0 {
-				selection.Mode = capabilitypack.SelectionCustom
-				for _, value := range resourceValues {
-					resource, parseErr := capabilitypack.ParseResourceIdentity(value)
-					if parseErr != nil {
-						return parseErr
-					}
-					selection.Roots = append(selection.Roots, resource)
-				}
+			selection, err := parseResourceSelection(resourceValues, client)
+			if err != nil {
+				return err
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
@@ -659,6 +652,21 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	return cmd
 }
 
+func parseResourceSelection(values []string, client string) (capabilitypack.ResourceSelection, error) {
+	selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
+	if len(values) > 0 {
+		selection.Mode = capabilitypack.SelectionCustom
+	}
+	for _, value := range values {
+		resource, err := capabilitypack.ParseResourceIdentity(value)
+		if err != nil {
+			return capabilitypack.ResourceSelection{}, err
+		}
+		selection.Roots = append(selection.Roots, resource)
+	}
+	return selection, nil
+}
+
 func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, packID string, surface capabilitypack.Surface, force, dryRun, jsonOutput bool) error {
 	snapshot, err := workstationResolver.Resolve(workstation.Options{})
 	if err != nil {
@@ -870,16 +878,9 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			if err != nil {
 				return err
 			}
-			selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
-			if len(resourceValues) > 0 {
-				selection.Mode = capabilitypack.SelectionCustom
-				for _, value := range resourceValues {
-					resource, err := capabilitypack.ParseResourceIdentity(value)
-					if err != nil {
-						return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
-					}
-					selection.Roots = append(selection.Roots, resource)
-				}
+			selection, err := parseResourceSelection(resourceValues, client)
+			if err != nil {
+				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
 			}
 			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -1468,19 +1469,12 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), false, false, "check")
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Client: client}
-			if len(resourceValues) > 0 {
-				if project {
-					return errors.New("--resource is not supported with --project; the installed project closure is checked exactly")
-				}
-				selection.Mode = capabilitypack.SelectionCustom
-				for _, value := range resourceValues {
-					resource, err := capabilitypack.ParseResourceIdentity(value)
-					if err != nil {
-						return err
-					}
-					selection.Roots = append(selection.Roots, resource)
-				}
+			if len(resourceValues) > 0 && project {
+				return errors.New("--resource is not supported with --project; the installed project closure is checked exactly")
+			}
+			selection, err := parseResourceSelection(resourceValues, client)
+			if err != nil {
+				return err
 			}
 			if !dryRun && result != "positive" && result != "negative" {
 				return errors.New("--result must be positive or negative when recording a controlled runtime check")
