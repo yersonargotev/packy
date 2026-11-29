@@ -1505,7 +1505,7 @@ func (e runnerExternalExecutor) Execute(ctx context.Context, action capabilitypa
 
 func newControlledCheckCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var surface, result, client string
-	var project, dryRun bool
+	var project, dryRun, jsonOutput bool
 	var resourceValues []string
 	cmd := &cobra.Command{
 		Use:   "check <pack>",
@@ -1514,6 +1514,9 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), false, false, "check")
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if jsonOutput && !dryRun {
+				return usageErrorf("--json requires --dry-run; recording a controlled runtime result is an interactive human observation")
+			}
 			if len(resourceValues) > 0 && project {
 				return usageErrorf("--resource is not supported with --project; the installed project closure is checked exactly")
 			}
@@ -1547,6 +1550,9 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 			})
 			if err != nil {
 				return err
+			}
+			if jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(preview)
 			}
 			if err := renderControlledCheckPreview(cmd.OutOrStdout(), preview, dryRun); err != nil {
 				return err
@@ -1582,6 +1588,7 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 	cmd.Flags().StringVar(&result, "result", "", "Observed result to record (positive or negative)")
 	cmd.Flags().BoolVar(&project, "project", false, "Check the current project's installed Pack closure")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the exact controlled check without recording evidence")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned controlled-check-preview JSON; requires --dry-run")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one Pack resource root (<kind>:<id>); repeatable")
 	_ = cmd.MarkFlagRequired("surface")
 	return cmd

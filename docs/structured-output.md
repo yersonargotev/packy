@@ -15,8 +15,11 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy audit --json` | `schemas/cli/v1/pack-audit.schema.json` |
 | `packy show PACK --surface HOST --json` | `schemas/cli/v1/skill-discovery.schema.json` |
 | `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
+| `packy catalog add OWNER/REPO --json` | `schemas/cli/v1/catalog-add.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
 | `packy catalog refresh --json` | `schemas/cli/v2/catalog-refresh.schema.json` |
+| `packy catalog remove OWNER/REPO --json` | `schemas/cli/v1/catalog-remove.schema.json` |
+| `packy check PACK --surface HOST --dry-run --json` | `schemas/cli/v1/controlled-check-preview.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
@@ -42,8 +45,11 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy catalog publish --json` | `catalog-publication` |
 | `packy version --json` | `packy-version` |
 | `packy audit --json` | `packy-audit` |
+| `packy catalog add OWNER/REPO --json` | `catalog-add` |
 | `packy catalog list --json` | `catalog-list` |
 | `packy catalog refresh --json` | `catalog-refresh` |
+| `packy catalog remove OWNER/REPO --json` | `catalog-remove` |
+| `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
 | `packy list --json` | `pack-list` |
 | `packy show PACK --surface HOST --json` | `skill-discovery` |
 | `packy search QUERY... --surface HOST --json` | `skill-search` |
@@ -132,6 +138,7 @@ without parsing the message:
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
+| `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
@@ -158,6 +165,14 @@ Pack reports describe the requested Pack, surface, selected resource closure,
 planned actions, blockers, installed receipt, projection health, and readiness
 needed for the current operation. Project reports keep direct intent separate
 from generated receipts.
+
+Controlled check preview v1 reports what `packy check --dry-run` would
+record: the Pack and version, surface, scope, `project_digest` for project
+scope, the selected resource closure, projection revision, adapter and host
+versions, instructions, validity identity, and `current_evidence`. Its
+`schema_version` is independent of the personal evidence file. `--json`
+without `--dry-run` is a `usage_error`, because recording a result is an
+interactive human observation.
 
 Status reports expose controlled runtime evidence as `unknown`, `current`, or
 `stale`. Current evidence carries only its positive or negative result,
@@ -253,6 +268,12 @@ Catalog list v1 reports every registered catalog, the official catalog first
 and the others in repository order. Each entry has `repository`, `official`,
 `trust` (`attested` or `access-controlled`), `workflow` for an `attested`
 catalog, and `snapshot_id`, which is `null` before the first selection.
+
+Catalog add v1 reports the registered catalog as `catalog`, the same entry
+that catalog list v1 then shows for it. Catalog remove v1 reports the removed
+`repository`. Removing a catalog that a receipt, personal project activation,
+or the current project's lock still names fails with `catalog_in_use`;
+removing the official catalog fails with `invalid_arguments`.
 
 Catalog refresh v1 reports one entry for each refreshed catalog. `result` is
 `selected` or `failed`. `snapshot_id` is the snapshot that the catalog has

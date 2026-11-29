@@ -32,6 +32,13 @@ The previous stable release is `v0.2.39`.
   catalog carries `error` as a `{code, message}` object instead of a string,
   and a catalog whose latest snapshot cannot be fetched or verified reports
   the new code `catalog_acquisition_failed`.
+- `packy catalog add --json` and `packy catalog remove --json` write the new
+  `catalog-add` and `catalog-remove` reports, and
+  `packy check PACK --surface HOST --dry-run --json` writes the
+  `controlled-check-preview` report. `check --json` without `--dry-run` is a
+  `usage_error`. Removing a catalog that installed Packs still name reports
+  the new code `catalog_in_use`, and removing the official catalog reports
+  `invalid_arguments`. Human output is unchanged.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or
   `incompatible_resource` instead of `unclassified`.
 - An unknown command followed by a flag, such as `packy bogus --json`, now

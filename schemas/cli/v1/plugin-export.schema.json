@@ -271,6 +271,7 @@
             "snapshot_unavailable",
             "catalog_registration_failed",
             "catalog_acquisition_failed",
+            "catalog_in_use",
             "project_unavailable",
             "plan_blocked",
             "plan_stale",

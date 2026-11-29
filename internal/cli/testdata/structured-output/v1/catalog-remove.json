@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "report": "catalog-remove",
+  "repository": "acme/packs"
+}

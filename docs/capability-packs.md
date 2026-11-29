@@ -133,7 +133,9 @@ status. Catalog discovery alone does not establish this installed identity.
 
 The check preview identifies the exact Pack version, CLI surface, scope,
 selected resource closure, projection revision, adapter version, observable host
-version, validity identity, and instructions. Activation and generated role files
+version, validity identity, and instructions. `--dry-run --json` writes the same
+preview as a versioned `controlled-check-preview` report; recording a result
+has no JSON form. Activation and generated role files
 establish configured content only. A successful preview neither runs the
 workflow nor proves client authorization or runtime usability. Before a real
 check, evidence can remain `unknown`, with `authorized=unknown` and
