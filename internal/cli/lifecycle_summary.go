@@ -112,7 +112,11 @@ func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.Reconcilia
 	var b strings.Builder
 	fmt.Fprintf(&b, "Readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(result.Readiness.Configured), readinessValue(result.Readiness.Authorized), readinessValue(result.Readiness.Usable))
 	writePendingHumanActions(&b, result.PendingHumanActions)
-	fmt.Fprintf(&b, "%s %s %s on %s: %d projections verified\n", globalLifecycleWords[plan.Operation()].past, plan.Pack().ID, summaryPackVersion(plan), plan.Surface(), result.Projections)
+	verified := result.Projections
+	if plan.Operation() == capabilitypack.OperationDeactivate {
+		verified = result.RemovedProjections
+	}
+	fmt.Fprintf(&b, "%s %s %s on %s: %d projections verified\n", globalLifecycleWords[plan.Operation()].past, plan.Pack().ID, summaryPackVersion(plan), plan.Surface(), verified)
 	return writeSummary(cmd, &b)
 }
 
@@ -186,16 +190,16 @@ func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack
 	if readiness {
 		fmt.Fprintf(&b, "Readiness: configured=%s, authorized=%s, usable=%s\n", result.Readiness.Configured, result.Readiness.Authorized, result.Readiness.Usable)
 	}
-	fmt.Fprintf(&b, "%s %s %s on %s in project: %d projections verified\n", verb, report.Pack.ID, report.Pack.Version, report.Surface, len(report.Projections))
+	fmt.Fprintf(&b, "%s %s %s on %s in project: %d projections verified\n", verb, report.Pack.ID, report.Pack.Version, report.Surface, result.Projections)
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview) error {
+func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, result capabilitypack.ProjectUninstallApplyResult) error {
 	location := "on " + string(report.Surface) + " in project"
 	if report.Scope == capabilitypack.ProjectUninstallPack {
 		location = "in project"
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Uninstalled %s %s %s: %d projections verified\n", report.Pack.ID, report.Pack.Version, location, len(report.Projections))
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Uninstalled %s %s %s: %d projections verified\n", report.Pack.ID, report.Pack.Version, location, result.Projections)
 	return err
 }
 

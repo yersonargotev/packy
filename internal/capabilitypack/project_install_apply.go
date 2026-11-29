@@ -32,6 +32,9 @@ type ProjectInstallApplyResult struct {
 	Observation   string               `json:"observation"`
 	Readiness     ReadinessStatus      `json:"readiness"`
 	Conditions    []ReadinessCondition `json:"conditions"`
+	// Projections counts the projections the verifying re-preview found on the
+	// surface. It is human-output evidence, not part of the JSON report.
+	Projections int `json:"-"`
 }
 
 func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallApplyRequest) (ProjectInstallApplyResult, error) {
@@ -153,7 +156,7 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		}
 		return fail(err)
 	}
-	return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "verified", Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: cloneReadinessConditions(verified.Conditions)}, nil
+	return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "verified", Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: cloneReadinessConditions(verified.Conditions), Projections: len(verified.Projections)}, nil
 }
 
 func rollbackProjectMutation(ctx context.Context, adapter SurfaceAdapter, rollback *mutationRollback, cause error) error {

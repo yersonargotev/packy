@@ -116,7 +116,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			} else if verbose {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project uninstall")
 			} else {
-				err = renderProjectUninstallResultSummary(cmd, report)
+				err = renderProjectUninstallResultSummary(cmd, report, result)
 			}
 			if err != nil {
 				return err

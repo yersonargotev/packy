@@ -57,7 +57,7 @@ func TestIssue978ApplyEndsWithOneResultLineAndRepeatIsOneLine(t *testing.T) {
 		t.Fatalf("no-op activate: err=%v\ngot %q\nwant %q", err, out, want)
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "deactivate", packID, "--surface", "agents", "--yes")
-	if want := "\nDeactivated " + packID + " " + version + " on agents: 0 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+	if want := "\nDeactivated " + packID + " " + version + " on agents: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
 		t.Fatalf("deactivate: err=%v\n%s", err, out)
 	}
 }
@@ -125,6 +125,10 @@ func TestIssue978ProjectInstallIsALifecycleSummary(t *testing.T) {
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "install", packID, "--surface", "agents", "--yes")
 	if want := packID + " " + version + " on agents is already installed in the project; no changes\n"; err != nil || out != want {
 		t.Fatalf("no-op install: err=%v\ngot %q\nwant %q", err, out, want)
+	}
+	out, err = executeCommand(t, NewRootCommand(fixture.options), "uninstall", packID, "--surface", "agents", "--yes")
+	if want := "\nUninstalled " + packID + " " + version + " on agents in project: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+		t.Fatalf("uninstall: err=%v\n%s", err, out)
 	}
 }
 

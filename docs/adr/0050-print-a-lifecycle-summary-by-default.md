@@ -35,7 +35,11 @@ what the user consents to:
   as `packy 1.2.0 on agents is already active; no changes`.
 - A verified Apply ends with one result line, such as
   `Activated packy 1.2.0 on agents: 1 projections verified`; a project
-  operation says `in project`. A failed verification keeps its failure path.
+  operation says `in project`. The count is the projections this Apply
+  verified: after `activate`, `update`, or `install`, the projections now
+  owned and verified on the surface; after `deactivate` or `uninstall`, the
+  projections whose removal it verified. A failed verification keeps its
+  failure path.
 - `status PACK` keeps its header block and prints `Projection:` only for a
   projection that is drifted, missing, ambiguous, or unmanaged.
 
