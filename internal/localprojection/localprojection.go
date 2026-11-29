@@ -588,7 +588,6 @@ func ApplyFilesystemChanges(changes []FilesystemChange) error {
 	return nil
 }
 
-// StagePaths returns the stage and backup paths every batch uses beside target.
 func StagePaths(target string) (stage, backup string) {
 	target = filepath.Clean(target)
 	stage = filepath.Join(filepath.Dir(target), ".packy-stage-"+FingerprintBytes([]byte(filepath.Base(target)))[:12])

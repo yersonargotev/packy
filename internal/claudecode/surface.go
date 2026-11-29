@@ -1028,15 +1028,11 @@ func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
 	if a.stateRoot == "" {
 		return func() {}, nil
 	}
-	root := filepath.Join(a.stateRoot, "claude-host-effect")
-	if err := os.MkdirAll(root, 0700); err != nil {
-		return nil, err
-	}
-	guard, err := filelock.Acquire(ctx, root)
+	unlock, err := filelock.Hold(ctx, filepath.Join(a.stateRoot, "claude-host-effect"))
 	if err != nil {
 		return nil, fmt.Errorf("acquire Claude host-effect lock: %w", err)
 	}
-	return func() { _ = guard.Release() }, nil
+	return unlock, nil
 }
 func atomicWrite(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {

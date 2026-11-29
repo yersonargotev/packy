@@ -1,5 +1,4 @@
-// Package filelock holds exclusive directory locks that the kernel releases
-// when their holder exits.
+// Package filelock holds directory locks the kernel releases when their holder dies.
 package filelock
 
 import (
@@ -62,6 +61,17 @@ func (guard *Guard) Release() error {
 		return fmt.Errorf("close directory lock: %w", closeErr)
 	}
 	return nil
+}
+
+func Hold(ctx context.Context, dir string) (func(), error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	guard, err := Acquire(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	return func() { _ = guard.Release() }, nil
 }
 
 func WithExclusive(ctx context.Context, dir string, observe func() error) error {
