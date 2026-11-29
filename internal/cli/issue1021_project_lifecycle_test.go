@@ -140,3 +140,28 @@ func TestIssue1021UninstallRemovesProjectionParentsItLeavesEmpty(t *testing.T) {
 		t.Fatalf("non-empty .agents/skills = %v, %v", entries, err)
 	}
 }
+
+func issue1021InstalledNotRequiredPack(t *testing.T, id string) (Options, string) {
+	t.Helper()
+	pack := testsupport.SkillVariants(id)
+	opts, _ := issue1021Project(t, pack)
+	if out, err := executeCommand(t, NewRootCommand(opts), "install", pack.ID(), "--surface", "agents", "--yes"); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	return opts, pack.ID() + " " + pack.Manifest().Version + " on agents needs no runtime activation in the project; no changes\n"
+}
+
+func TestIssue1021ProjectDeactivationOfANotRequiredPackNamesItsVersion(t *testing.T) {
+	opts, want := issue1021InstalledNotRequiredPack(t, "issue1021-deactivate")
+	for _, args := range [][]string{{"--yes"}, {}} {
+		out, err := executeCommand(t, NewRootCommand(opts), append([]string{"deactivate", "issue1021-deactivate", "--surface", "agents", "--project"}, args...)...)
+		if err != nil || out != want {
+			t.Fatalf("deactivate %v: err=%v\ngot  %q\nwant %q", args, err, out, want)
+		}
+	}
+	out, err := executeCommand(t, NewRootCommand(opts), "deactivate", "issue1021-deactivate", "--surface", "agents", "--project", "--json")
+	var preview capabilitypack.JSONProjectDeactivationPreview
+	if err != nil || json.Unmarshal([]byte(out), &preview) != nil || preview.Runtime != capabilitypack.ProjectRuntimeNotRequired || preview.Pack.Version == "" || preview.Disposition != capabilitypack.ProjectDeactivationConverged {
+		t.Fatalf("deactivate --json: err=%v\n%s", err, out)
+	}
+}
