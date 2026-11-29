@@ -7,13 +7,14 @@ store, and the TUI. Some machines are explicit, with an enum or a typed field.
 Others are implicit, spread across files on disk and the order of writes. Both
 kinds are listed.
 
-Every code reference was checked at commit `53c41862` on `main`, and the `cli/pack.go` references again at `10f50c0c`. The repros ran
+Code references were checked at commit `53c41862` on `main`, and the `cli/pack.go` references again at `10f50c0c`. The repros ran
 at `825e38b0`. Between the two commits, only project reselection changed
-lifecycle code, in `capabilitypack/project_install.go` and `cli/pack.go`. Paths
-are relative to `internal/` unless they start with `cmd/`. A reference is
-`path:line`, `path:first-last`, or a path and a function name. Text marked
-"(after #N)" describes open fix PR #N, which is not merged, and names functions
-because line numbers move. Unmarked text describes `main` at `53c41862`.
+lifecycle code, in `capabilitypack/project_install.go` and `cli/pack.go`. Fix
+PRs #997 to #1002 merged later, at `23a8e28b`. The text describes `main` with
+those fixes, and names functions for the code they changed, because line numbers
+move. Other line references can be a few lines off. Paths are relative to
+`internal/` unless they start with `cmd/`. A reference is `path:line`,
+`path:first-last`, or a path and a function name.
 
 ## How to read the tables
 
@@ -38,18 +39,15 @@ status of each finding. Evidence has three levels:
   instrumented build, and every command after the crash ran the plain binary.
 - **Code reading.** The path follows from the code but was not driven.
 
-## Signals other than Ctrl-C skip cleanup
+## SIGKILL and power loss skip cleanup
 
-`cmd/packy/main.go:13` creates the command context with
-`signal.NotifyContext(..., os.Interrupt)`. Ctrl-C cancels the context, and
-every deferred cleanup and rollback runs. SIGTERM, SIGHUP, and SIGKILL end the
-process with no deferred function (SIG-1). SIGTERM is what `timeout`, CI
-cancellation, IDE task stop, and agent tool timeouts send. SIGHUP is what a
-closed terminal sends.
-
-(after #1000) The context also listens for SIGTERM and SIGHUP, so both run the
-Ctrl-C cleanup and rollback. SIGKILL and power loss still skip it, so a crash
-finding is fixed only when the next run recovers or names a repair (ACT-8).
+`cmd/packy/main.go:25` creates the command context with
+`signal.NotifyContext(..., os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)`.
+Ctrl-C, SIGTERM, and SIGHUP cancel the context, and every deferred cleanup and
+rollback runs. SIGTERM is what `timeout`, CI cancellation, IDE task stop, and
+agent tool timeouts send. SIGHUP is what a closed terminal sends. SIGKILL and
+power loss end the process with no deferred function, so a crash finding is
+fixed only when the next run recovers or names a repair (ACT-8).
 
 ## Workstation activation
 
@@ -70,10 +68,9 @@ Invariants:
 
 - A plan is applied only if it is sealed and every approval-required phase has
   a matching approval receipt (`capabilitypack/activation.go:1161-1185`).
-- `converged` means that Apply changes nothing. Violated by ACT-1: a plan can
-  be `converged` with `noOp=false`, and Apply then writes ownership with no
-  approval. (after #1002) `adoptionBlocker` blocks a byte-identical projection
-  that no receipt or another Pack's receipt owns, so this plan is `blocked`.
+- `converged` never adopts a file. `adoptionBlocker` blocks a byte-identical
+  projection that no receipt owns, or that another Pack's receipt owns, so that
+  plan is `blocked`.
 - Preflight re-observes every sealed fact: document revision, Pack digest,
   aliases, selection, composition, ownership, executable resolutions, intent
   revision, and surface observation (`capabilitypack/activation.go:1522-1651`).
@@ -84,10 +81,10 @@ Invariants:
 |---|---|---|---|---|
 | none | `Preview`, `PreviewUpdate`, `PreviewDeactivate` | inputs valid | one of the five dispositions | `capabilitypack/activation.go:662-1095` |
 | any | projection exists, differs from desired, not owned, no `--force` | - | `blocked` or `mixed` | `capabilitypack/activation.go:991-993` |
-| any | projection exists and equals desired, owned or not | - | no action, no blocker | `capabilitypack/activation.go:977-978` |
-| any | (after #1002) projection equals desired, no receipt or another Pack's receipt owns it | - | `blocked` with an `ownership` blocker that names the path to remove | `adoptionBlocker` |
+| any | projection exists and equals desired, this Pack's receipt owns it | - | no action, no blocker | `capabilitypack/activation.go:977-978` |
+| any | projection equals desired, no receipt or another Pack's receipt owns it | - | `blocked` with an `ownership` blocker that names the path to remove | `adoptionBlocker` |
 | `converged`, `noOp` | CLI apply | - | exit, no Apply | `cli/pack.go:777-779`, `cli/pack.go:1401-1403` |
-| `converged`, not `noOp` | CLI apply | no approval-required phase, so no prompt | Apply runs and writes ownership (ACT-1) | `cli/pack.go:785-802` |
+| `converged`, not `noOp` | CLI apply | no approval-required phase, so no prompt | Apply runs and saves the receipt, with no projection write | `cli/pack.go:785-802` |
 | `applicable` | approve each phase | receipts match phase digests | Global Apply | `capabilitypack/activation.go:1157-1394` |
 | any | Apply after a concurrent change | preflight mismatch | `StalePlanError`, nothing written | `capabilitypack/activation.go:1522-1651` |
 
@@ -102,7 +99,7 @@ which holds an exclusive flock on every selected catalog snapshot root
 | Step | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|---|
 | P0 | planned | preflight | sealed facts unchanged | preflighted | `capabilitypack/activation.go:1186-1189` |
-| P0a | preflighted | (after #1002) read every local, external, and destructive target into memory | - | captured | `captureMutationRollback` |
+| P0a | preflighted | read every local, external, and destructive target into memory | - | captured | `captureMutationRollback` |
 | P1 | preflighted | local actions, one projection batch | batch succeeds | local-written | `capabilitypack/activation.go:1255-1259` |
 | P2 | local-written | verify | observed equals desired | verified | `capabilitypack/activation.go:1262-1288` |
 | P3 | verified | external commands, such as `brew install`, one at a time | each succeeds | external-done | `capabilitypack/activation.go:1289-1300` |
@@ -110,19 +107,19 @@ which holds an exclusive flock on every selected catalog snapshot root
 | P5 | cleaned | re-verify | matches | reverified | `capabilitypack/activation.go:1306-1334` |
 | P6 | reverified | rebuild ownership from every observed projection | - | ownership-built | `capabilitypack/activation.go:1335-1379` |
 | P7 | ownership-built | `SaveSnapshot` under `packs.json.lock` | document revision unchanged | committed | `capabilitypack/activation.go:1380`, `capabilitypack/state_store.go:85-147` |
-| P2-P7 | any step | error or process death | - | files without a receipt (invalid, ACT-2) | no rollback of P1 |
-| P1-P7 | any step | (after #1002) error, or (after #1000) SIGTERM or SIGHUP | - | each target restored through the adapter if it still holds what Packy wrote, error ends "local changes were rolled back" | `mutationRollback.restore` |
+| P1-P7 | any step | error, Ctrl-C, SIGTERM, or SIGHUP | - | each target restored through the adapter if it still holds what Packy wrote, error ends "local changes were rolled back" | `mutationRollback.restore` |
 | P1-P7 | any step | SIGKILL or power loss | - | files without a receipt, next activation blocked as unmanaged (ACT-8) | no rollback |
 
 Invariants:
 
-- After a failure in P2 to P7, disk matches the last committed receipts.
-  Violated by ACT-2: nothing rolls back P1. (after #1002) Holds except after
-  SIGKILL. A target another writer changed is skipped and reported. (after
-  #1000) Targets in `ProjectionActionError.RestoredFromInterruptedBatch` keep the recovered copy.
+- After a failure in P1 to P7, disk matches the last committed receipts,
+  except after SIGKILL or power loss (ACT-8). A target another writer changed
+  is skipped and reported. Targets in
+  `ProjectionActionError.RestoredFromInterruptedBatch` keep the recovered copy.
+  External commands that already succeeded in P3 are not undone.
 - A receipt-owned path belongs to one Pack and changes owner only with consent.
-  Violated by ACT-1: P6 finds the previous record by path and overwrites its
-  `PackID` (`capabilitypack/activation.go:1368-1377`).
+  `adoptionBlocker` blocks the plan before P6 can rebuild ownership for a path
+  that another Pack's receipt owns.
 - Two invocations cannot both commit from the same base. This holds for one
   catalog. The snapshot-root flock serializes Apply, and P7 compares the
   revision under its own flock (`capabilitypack/state_store.go:107`). ACT-7
@@ -146,14 +143,14 @@ residuals only from receipt ownership.
 | `active` at v | update commits | destructive approval if resources retire | `active` at v' | `capabilitypack/activation.go:1203-1209` |
 | `active` | deactivate commits | ownership matches observation | `inactive-clean` | `capabilitypack/activation.go:1203`, `:1231-1240` |
 | `inactive-with-residuals` | activate | content equals desired | `active`, adopts the files | `capabilitypack/activation.go:1351-1378` |
-| A `active`, owns path X | activate B with byte-identical X | - | A `active` with X unowned, B owns X (invalid, ACT-1). (after #1002) blocked, A keeps X | `capabilitypack/activation.go:1368-1377` |
-| `inactive-clean` | activate fails after P1 | - | `inactive-clean` with unmanaged files (invalid, ACT-2). (after #1002) `inactive-clean`, files rolled back | `capabilitypack/activation.go:1256-1258` |
-| `active` at v | update fails after P1 | - | `active` at v with v' bytes, reported drifted (invalid, ACT-2). (after #1002) `active` at v, v bytes restored | same |
+| A `active`, owns path X | activate B with byte-identical X | - | blocked, A keeps X | `adoptionBlocker` |
+| `inactive-clean` | activate fails after P1 | - | `inactive-clean`, files rolled back | `mutationRollback.restore` |
+| `active` at v | update fails after P1 | - | `active` at v, v bytes restored | same |
+| `inactive-clean` | SIGKILL or power loss after P1 | - | `inactive-clean` with unmanaged files (invalid, ACT-8) | no rollback |
 
-In the ACT-2 state, `status` reports `inactive-clean` while `deactivate` is
-blocked with "inactive pack ... has partial, drifted, or residual state"
-(`capabilitypack/activation.go:760-764`). The two readers disagree because
-status counts only receipt ownership.
+In the ACT-8 state, `status` reports `inactive-clean` because it counts only
+receipt ownership, and the next activation blocks the files as unmanaged and
+names the path to remove.
 
 ### Projection health
 
@@ -219,10 +216,9 @@ States (`ProjectRuntimeState`, `capabilitypack/project_status.go:34-44`):
 | `active` | project uninstall removes the contract | - | `orphaned` | `capabilitypack/project_status.go:279-323` |
 | `orphaned` | install the same Pack | - | install blocked with `orphaned_personal_activation` | `capabilitypack/project_install.go:904`, `:952` |
 | `active` or `orphaned` | `deactivate --project` | digest fresh | `pending`, document removed | `capabilitypack/project_deactivation.go:111-136` |
-| `active` | CLI `uninstall` | - | `pending` before the uninstall is approved (PRJ-5) | `cli/pack.go:63`, `cli/pack.go:124-173` |
-| `active` | (after #997) CLI `uninstall` | every preview unblocked, every approval given | uninstall first, then `orphaned` re-previewed and deactivated to `pending`; a decline or blocker changes nothing | `ApplyProjectDeactivationAfterUninstall` |
-| `active` | (after #997) CLI `uninstall`, deactivation fails after the verified uninstall | - | `orphaned`, exit non-zero naming the pending deactivation; `deactivate --project` recovers | `cli/pack.go` `uninstallProjectPack`, `capabilitypack.ApplyProjectDeactivationAfterUninstall` |
-| `active` | TUI uninstall | - | uninstall first, then deactivate, `partial` on failure | `capabilitypack/project_pack_uninstall.go:107-158`, (after #997) `ApplyProjectDeactivationAfterUninstall` |
+| `active` | CLI `uninstall` | every preview unblocked, every approval given | uninstall first, then `orphaned` re-previewed and deactivated to `pending`; a decline or blocker changes nothing | `ApplyProjectDeactivationAfterUninstall` |
+| `active` | CLI `uninstall`, deactivation fails after the verified uninstall | - | `orphaned`, exit non-zero naming the pending deactivation; `deactivate --project` recovers | `cli/pack.go` `uninstallProjectPack`, `capabilitypack.ApplyProjectDeactivationAfterUninstall` |
+| `active` | TUI uninstall | - | uninstall first, then deactivate, `partial` on failure | `capabilitypack/project_pack_uninstall.go:107-158`, `ApplyProjectDeactivationAfterUninstall` |
 
 `--require usable` should mean the same online and offline. ACT-6 violates
 this invariant. The package-level pass never yields `inherited-global`
@@ -322,9 +318,8 @@ No command leaves the three invalid states. The user must edit files by hand.
 
 ### Project apply transaction
 
-Persisted: the project files, plus a rollback copy in
-`$TMPDIR/packy-project-rollback-*` that a deferred function removes. (after
-#1002) The copy is the in-memory `mutationRollback` that global Apply uses.
+Persisted: the project files. The rollback copy is the in-memory
+`mutationRollback` that global Apply uses.
 `ApplyProjectInstall` (`capabilitypack/project_install_apply.go:40-165`)
 handles install and update. `ApplyProjectUninstall`
 (`capabilitypack/project_uninstall.go:486-560`) has the same shape. Its
@@ -341,8 +336,8 @@ non-lock removals commit at `:540`, and the lock write or removal follows at
 | Verifying | inspect surface, M bytes, N block | - | LockPublishing | `capabilitypack/project_install_apply.go:138-146` |
 | LockPublishing | `ApplyProjections` of L | - | Reverifying | `capabilitypack/project_install_apply.go:147-151` |
 | Reverifying | fresh preview is converged | - | Done | `capabilitypack/project_install_apply.go:152-164` |
-| any of the above | error | - | rollback with a 30 s budget on an uncancellable context | `capabilitypack/project_install_apply.go:167-181`, (after #1002) `mutationRollback.restore` |
-| NonLockApplying to LockPublishing | process death | - | an invalid contract state (PRJ-1, PRJ-2, PRJ-3) | no journal |
+| any of the above | error | - | rollback with a 30 s budget on an uncancellable context | `capabilitypack/project_install_apply.go:167-181`, `mutationRollback.restore` |
+| NonLockApplying to LockPublishing | SIGKILL or power loss | - | an invalid contract state (PRJ-1, PRJ-2, PRJ-3) | no journal |
 
 An interrupted update leaves M at the new version and L at the old one.
 `validateProjectInstallation` rejects that version mismatch
@@ -374,12 +369,11 @@ staging, publish, and rollback machine. The Agents executor, the Claude project
 executor, Claude global skills (`claudecode/surface.go:485-531`), and
 `ReplaceTrees` use it.
 
-Persisted: the filesystem only. For target T, the stage is
-`S = dir(T)/<prefix><sha256(key)[:12]>` and the backup is `B = S + ".backup"`
-(`localprojection/localprojection.go:494-496`). The names are deterministic,
-so the same action always uses the same S and B. (after #1000) `StagePaths(T)`
-derives `S = dir(T)/.packy-stage-<sha256(base(T))[:12]>` from the target name
-alone, so every action and executor that writes T uses the same S and B.
+Persisted: the filesystem only. For target T, `StagePaths(T)` derives the
+stage `S = dir(T)/.packy-stage-<sha256(base(T))[:12]>` and the backup
+`B = S + ".backup"` from the target name alone
+(`localprojection/localprojection.go:600-604`), so every action and executor
+that writes T uses the same S and B.
 
 | State | T | S | B |
 |---|---|---|---|
@@ -402,29 +396,29 @@ stateDiagram-v2
 	Published --> CleanSuccess: batch succeeded, remove S and B
 	Staged --> RolledBack: later item failed
 	Published --> RolledBack: later item failed
-	Staged --> OrphanStage: SIGTERM, SIGKILL
-	Published --> OrphanBackup: SIGTERM, SIGKILL before cleanup
+	Staged --> OrphanStage: SIGKILL, power loss
+	Published --> OrphanBackup: SIGKILL, power loss before cleanup
 	RolledBack --> OrphanBackup: rollback error
-	OrphanStage --> Pristine: next run removes S
-	OrphanBackup --> Pristine: (after #1000) next batch for T removes B
-	BackedUp --> Pristine: (after #1000) next batch for T restores B
+	OrphanStage --> Pristine: next batch for T removes S
+	OrphanBackup --> Pristine: next batch for T removes B
+	BackedUp --> Pristine: next batch for T restores B
 ```
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
 | start | validate each change | unique id and target, one payload kind | validating | `localprojection/localprojection.go:459-474` |
 | validating | remove S, Lstat T | sets `hadTarget` | P0 | `localprojection/localprojection.go:494-503` |
-| validating | (after #1000) remove S, B present | - | B removed if T exists, else renamed to T and the item marked restored, then P0 | `recoverInterruptedBatch` |
-| P1 | (after #1000) precondition re-check on a restored item | fingerprint differs | roll back, fail with "restored the copy ... preview the change again", target in `RestoredFromInterruptedBatch` | `ApplyFilesystemChanges` |
+| validating | remove S, B present | - | B removed if T exists, else renamed to T and the item marked restored, then P0 | `recoverInterruptedBatch` |
+| P1 | precondition re-check on a restored item | fingerprint differs | roll back, fail with "restored the copy ... preview the change again", target in `RestoredFromInterruptedBatch` | `ApplyFilesystemChanges` |
 | P0 | stage symlink, file, or tree | payload fingerprint equals the sealed one | P1 | `localprojection/localprojection.go:504-541` |
 | P1 | staging error | - | fail, all S removed, no target touched | `localprojection/localprojection.go:446-458` |
 | P1 | precondition re-check | observed fingerprint differs from expected | roll back earlier items, fail | `localprojection/localprojection.go:546-557` |
 | P1 | rename T to B | `hadTarget` | P2 | `localprojection/localprojection.go:562-569` |
 | P1 or P2 | rename S to T | - | P3 | `localprojection/localprojection.go:574-588` |
 | all P3 | loop ends | - | P4, deferred removal of S and B | `localprojection/localprojection.go:446-452`, `:590` |
-| fail | roll back items in reverse | - | P5, but the first error stops the rollback (LP-4). (after #1000) every item is tried and errors are joined | `localprojection/localprojection.go:613-625` |
+| fail | roll back items in reverse | - | P5, every item is tried and errors are joined | `localprojection/localprojection.go:613-625` |
 | fail | deferred cleanup | not succeeded | S removed, B kept | `localprojection/localprojection.go:446-452` |
-| any | SIGTERM, SIGKILL, power loss | - | X1 or X2. (after #1000) only SIGKILL and power loss | no deferred function runs |
+| any | SIGKILL, power loss | - | X1 or X2 | no deferred function runs |
 
 Invariants:
 
@@ -432,38 +426,29 @@ Invariants:
   its old content. The model in `.agents/skills/verify-projection-batches`
   checks this, but it excludes crashes, rollback errors, and concurrency.
 - After success, no S or B remains.
-- No S or B persists in a host discovery root after the process exits.
-  Violated by X1 and X2. Skill discovery does not skip dot directories
-  (`skilldiscovery/adapter.go:153-167`), but the Agents occupancy view does
-  (`agents/surface.go:225`). So an orphan backup that holds `SKILL.md` is a
-  second definition of the skill.
-- B is absent before T is renamed to B. Violated by LP-2. A directory rename
-  onto a non-empty B fails, and only a later successful batch for the same
-  action removes B (`localprojection/localprojection.go:450`).
+- No S or B persists in a host discovery root after the process exits, except
+  after SIGKILL or power loss (X1, X2). Skill discovery skips the stage and
+  backup residue of desired targets, so that residue does not block the next
+  batch. LP-7 covers residue beside targets that are no longer desired.
+- B is absent before T is renamed to B. `recoverInterruptedBatch` removes a
+  leftover B, or restores it to an absent T, during validation.
 
-X1 heals itself, because the next run of the same action removes S
-(`localprojection/localprojection.go:495`). (after #1000) X2 heals on the next
-batch for T, which discovery no longer blocks. LP-6, LP-7, and LP-8 remain.
+X1 and X2 heal on the next batch for T. LP-6, LP-7, and LP-8 remain.
 
 ### Host-effect locks
 
-Persisted: `$PACKY_HOME/claude-host-effect.lock`, created with `O_CREATE|O_EXCL`
-(`claudecode/surface.go:1026-1040`). The state root is the directory of the
-state file (`cli/pack.go:1173-1175`).
-
-(after #1000) `filelock.Hold` flocks `claude-host-effect` or `agents-host-effect`
-under the state root, and the kernel releases it when the holder dies.
+Persisted: none. `filelock.Hold` flocks the `claude-host-effect` or
+`agents-host-effect` directory under the state root
+(`claudecode/surface.go:1032`, `agents/surface.go:378`), and the kernel
+releases the lock when the holder dies. The state root is the directory of the
+state file (`cli/pack.go:1173-1175`). An old `claude-host-effect.lock` file is
+ignored and left in place.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| Unlocked | `ApplyProjections` with global actions | exclusive create succeeds | Locked | `claudecode/surface.go:470`, `:1034` |
-| Locked | another `ApplyProjections` | - | error "acquire Claude host-effect lock: ... file exists", no wait | `claudecode/surface.go:1035-1036` |
-| Locked | `ApplyProjections` returns | - | Unlocked | `claudecode/surface.go:474`, `:1039` |
-| Locked | SIGTERM, SIGHUP, SIGKILL, power loss | - | Locked with no holder (invalid, LP-1) | no code removes the file |
-| Locked | (after #1000) another Apply, or the holder dies | - | waits until release or context end; death unlocks | `filelock.Hold` |
-
-The lock file should exist only while a live process holds it. LP-1 violates
-this invariant: the file has no PID or age, and the error names no repair.
+| Unlocked | `ApplyProjections` | - | Locked | `filelock.Hold` |
+| Locked | another `ApplyProjections` | - | waits until release or context end | `filelock.Acquire` |
+| Locked | `ApplyProjections` returns, or the holder dies | - | Unlocked | `filelock.Hold` |
 
 ### Claude global ApplyProjections
 
@@ -471,17 +456,17 @@ Persisted: global Claude skills, agent files, and `CLAUDE.md`.
 
 | Phase | Action | On failure | Code |
 |---|---|---|---|
-| 0 | project actions and (after #1002) rollback restores go to the executor, under the caller's project flock; (after #1000) the host-effect lock is taken first for every batch, so global restores are serialized too | filesystem batch rollback | `claudecode/surface.go:453-466` |
-| 1 | validate actions | nothing written | `claudecode/surface.go:467`, `:564-651` |
-| 2 | take the host-effect lock | - | `claudecode/surface.go:470-474` |
-| 3 | observe ownership fresh | nothing written | `claudecode/surface.go:475-481` |
-| 4 | preflight ownership and shared-document revision | nothing written | `claudecode/surface.go:482-484` |
-| 5 | one filesystem batch for skill links and trees | batch rollback | `claudecode/surface.go:485-531` |
-| 6 | write agent files and `CLAUDE.md` one at a time with `atomicWrite` | no rollback of phase 5 or earlier phase 6 writes (LP-3). (after #1002) global Apply rollback restores phases 5 and 6 | `claudecode/surface.go:532-546` |
+| 0 | take the host-effect lock, for every batch, so global restores are serialized too | - | `claudecode/surface.go:454-458` |
+| 1 | project actions and rollback restores go to the executor, under the caller's project flock | filesystem batch rollback | `claudecode/surface.go:459-472` |
+| 2 | validate actions | nothing written | `claudecode/surface.go:473-475` |
+| 3 | observe ownership fresh | nothing written | `claudecode/surface.go:476-482` |
+| 4 | preflight ownership and shared-document revision | nothing written | `claudecode/surface.go:483-485` |
+| 5 | one filesystem batch for skill links and trees | batch rollback | `claudecode/surface.go:486-532` |
+| 6 | write agent files and `CLAUDE.md` one at a time with `atomicWrite` | global Apply rollback restores phases 5 and 6 | `claudecode/surface.go:533-548` |
 
 One `ApplyProjections` call should be all or nothing. The Agents adapter uses
 one batch (`agents/surface.go:340-360`) and keeps this invariant. Claude global
-breaks it between phases 5 and 6.
+does not between phases 5 and 6, so the global Apply rollback restores both.
 
 LP-5 is latent. For agent, instruction, and skill-link records, the Claude
 ownership translation sets `Fingerprint` to the current on-disk value, not the
@@ -494,13 +479,14 @@ them. The gap is the time between preflight and the write.
 
 - Concurrent global Applies, from two processes or from the TUI and the CLI,
   are serialized by the catalog-root flock. The deterministic stage names are
-  never raced. (after #1000) The host-effect locks also serialize Applies from
-  different snapshots.
+  never raced. The host-effect locks also serialize Applies from different
+  snapshots.
 - Concurrent project installs in one root are serialized by the project flock,
   which the kernel releases when a process dies.
 - A crash during staging leaves an orphan stage. The retry removes it and
   converges (real binary).
-- Ctrl-C at any point runs the batch rollback and the project rollback.
+- Ctrl-C, SIGTERM, or SIGHUP at any point runs the batch rollback and the
+  project rollback.
 - Time-of-check races between plan and apply are caught by preflight, the
   per-item precondition, and the Claude `Command` fingerprint.
 - Desired and observed fingerprints for one projection use the same contract
@@ -528,15 +514,15 @@ catalog/v2/                              flock target for every mutation
 	<owner>/<repo>/snapshots/<commit>/   retained, validated on every read
 	<owner>/<repo>/snapshots/.staging-*  transient extraction directory
 	<owner>/<repo>/snapshots/.discarded-*  transient swap directory
-	<owner>/<repo>/snapshots/<commit>.registration.json  (after #999) trust record
+	<owner>/<repo>/snapshots/<commit>.registration.json  trust record
 ```
 
 Every JSON document is written with a temp file, fsync, and rename
 (`catalogstore/store.go:894-922`). Every mutation holds the `catalog/v2` flock
 (`catalogstore/store.go:421-430`). Readers take no store lock, so `Selected`
 and `Resolve` can race a byte replacement in `restoreSnapshot` (CAT-9).
-(after #999) Under the lock, the store removes `snapshots/` residue, but not
-temp files in the catalog directory (CAT-8).
+Under the lock, the store removes `snapshots/` residue, but not temp files in
+the catalog directory (CAT-8).
 
 ### Catalog registration
 
@@ -547,15 +533,14 @@ present and valid), and V (the selected snapshot validates).
 |---|---|---|---|---|
 | U0 Unregistered, clean | no | no | - | initial, failed fresh `add` |
 | U1 Unregistered, retained | no | no | snapshots kept | `catalog remove` |
-| U2 Orphan selection | no | yes | any | crash between the S and R writes in `Register`, or between the two removes in `Unregister`. (after #999) `Register` only |
-| N Registered, unselected | yes | no | - | (after #999) crash or failure between the two removes in `Unregister` |
+| U2 Orphan selection | no | yes | any | crash between the S and R writes in `Register` |
+| N Registered, unselected | yes | no | - | crash or failure between the two removes in `Unregister` |
 | A Registered | yes | yes | yes | `add`, `refresh` |
 | D Dangling (invalid) | yes | yes | no | external delete, or a crash between the two renames in `restoreSnapshot` |
 
 The official catalog always has R (`catalogstore/store.go:433-434`).
-"Registered with no selection" is not reachable, because `Register` writes S
-before R and `Unregister` removes R before S. (after #999) `Unregister` removes
-S first, and every Pack command in N names `catalog refresh` and `remove`.
+`Register` writes S before R, and `Unregister` removes S before R. Every Pack
+command in N names `catalog refresh` and `remove`.
 
 ```mermaid
 stateDiagram-v2
@@ -568,13 +553,13 @@ stateDiagram-v2
 	Dangling --> Registered: catalog refresh or restore
 	Unregistered --> OrphanSelection: crash between S and R
 	OrphanSelection --> Registered: catalog add
-	Registered --> RegisteredUnselected: (after #999) remove fails after S
+	Registered --> RegisteredUnselected: remove fails after S
 	RegisteredUnselected --> Registered: catalog refresh
 ```
 
 Invariants:
 
-- R implies S. It holds under every crash point. (after #999) Except in N.
+- R implies S, except in N.
 - A registered non-official catalog implies a selected official catalog
   (`catalogstore/store.go:193-199`).
 - Pack IDs are unique across the selected snapshots of registered catalogs
@@ -586,10 +571,9 @@ Invariants:
 - A catalog named by an installed receipt, a personal project activation, or
   the current project lock is not removed (`cli/catalog_registry.go:108-141`).
   Violated by CAT-1.
-- The trust policy of a registration changes only by remove and add. Retained
-  snapshots carry no record of the policy that verified them (CAT-2). (after
-  #999) A non-official snapshot serves only the registration in its trust
-  record. A missing record reads as unverified (CAT-7).
+- The trust policy of a registration changes only by remove and add. A
+  non-official snapshot serves only the registration in its trust record. A
+  missing record reads as unverified (CAT-7).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
@@ -599,16 +583,13 @@ Invariants:
 | A, D | `catalog add` | R present | unchanged, "already registered" | `catalogstore/store.go:188-189` |
 | A, D | `catalog remove` | not official, `inUse` passes | U1 | `catalogstore/store.go:248-271` |
 | A, D | `catalog remove` | `inUse` refuses | unchanged | `catalogstore/store.go:260-262` |
-| A | `catalog remove`, then removing S fails | - | U2, command exits non-zero (CAT-6) | `catalogstore/store.go:264-269` |
-| A | (after #999) `catalog remove`, then removing R fails | - | N, command exits non-zero and the catalog is still registered | `Unregister` |
+| A | `catalog remove`, then removing R fails | - | N, command exits non-zero and the catalog is still registered | `Unregister` |
 | A, D | `catalog refresh` | latest valid, Pack IDs free | A | `catalogstore/store.go:109-131` |
 | D | `catalog refresh` or `catalog restore <commit>` | release valid | A | `catalogstore/store.go:228-243`, `:522-538` |
 | official, unselected | `packy init`, `catalog refresh`, first `catalog add` | official release valid | official, selected | `cli/root.go:194-207`, `catalogstore/store.go:193-196` |
 
-`SelectedID` maps any `fs.ErrNotExist` to "never selected"
-(`catalogstore/store.go:316-325`). A D catalog wraps a missing index file with
-`%w`, so `catalog list` prints `none` for it (CAT-3). (after #999) Only an
-absent `selected.json` means no selection, and D fails with a restore hint.
+In `SelectedID`, only an absent `selected.json` means no selection, so
+`catalog list` fails for a D catalog with a restore hint.
 
 ### Retained snapshot
 
@@ -623,13 +604,13 @@ Swapping, and Leaked (invalid). Packy never deletes a retained snapshot
 | Staging | validated, destination valid | - | Retained-valid, stage removed | `catalogstore/store.go:523-525` |
 | Staging | validated, destination invalid | - | Swapping, then Retained-valid | `catalogstore/store.go:526-531`, `:550-560` |
 | Staging | error or Ctrl-C | - | Absent | `catalogstore/store.go:509` |
-| Staging or Swapping | SIGTERM, SIGHUP, SIGKILL | - | Leaked, and the destination is absent if Swapping (CAT-4, CAT-3) | `catalogstore/store.go:509`, `:555` |
-| Leaked | (after #999) any store mutation takes the lock | - | residue removed | `removeResidue` |
+| Staging or Swapping | SIGKILL, power loss | - | Leaked, and the destination is absent if Swapping | `catalogstore/store.go:509`, `:555` |
+| Leaked | any store mutation takes the lock | - | residue removed | `removeResidue` |
 | Retained-tampered | refresh or restore of that commit | release valid | Swapping, then Retained-valid | `catalogstore/store.go:526-531` |
-| Retained-valid | (after #999) retain, catalog SHA-256 differs from the release just verified | - | Swapping, then Retained-valid | `place` |
-| Retained-valid | (after #999) bytes kept, swapped, or created, non-official catalog | record write succeeds | Retained-valid with the current registration as its trust record; a failure keeps the earlier record | `retain` |
-| Retained-valid, no record or another registration's | (after #999) `Selected`, `Resolve`, `Providing` | - | refused, names `packy catalog restore` | `validateRetained` |
-| Retained-valid | (after #999) failed `Register` that created it | - | Absent, record removed | `Register` |
+| Retained-valid | retain, catalog SHA-256 differs from the release just verified | - | Swapping, then Retained-valid | `place` |
+| Retained-valid | bytes kept, swapped, or created, non-official catalog | record write succeeds | Retained-valid with the current registration as its trust record; a failure keeps the earlier record | `retain` |
+| Retained-valid, no record or another registration's | `Selected`, `Resolve`, `Providing` | - | refused, names `packy catalog restore` | `validateRetained` |
+| Retained-valid | failed `Register` that created it | - | Absent, record removed | `Register` |
 
 `AcquireLatest` moves the selection pointer only after retain succeeds
 (`catalogstore/store.go:123-128`). `Restore` never moves it.
@@ -646,15 +627,14 @@ Attested releases must pass the attestation verifier. Access-controlled
 repositories must report `private: true` (`catalogstore/github_source.go:196-214`).
 Both check the publisher, tag, assets, digests, and index, and the token never
 leaves `https://api.github.com`. Reads (`Selected`, `Resolve`, `Providing`)
-never consult the policy. CAT-2 follows from this. (after #999) They compare
-the trust record with the current registration.
+do not re-check the policy. They compare the snapshot's trust record with the
+current registration.
 
 ### Store and observation locks
 
-The store lock (`catalogtransaction.Guard`) polls `flock(LOCK_NB)` every
-5 ms and dies with the process, so no stale state exists
-(`catalogtransaction/lock.go:20-48`). (after #1000) The package is
-`internal/filelock`, with the same behavior. Mutations take the store lock on
+The store lock (`filelock.Guard`) polls `flock(LOCK_NB)` every 5 ms and dies
+with the process, so no stale state exists (`filelock/filelock.go:19-47`).
+Mutations take the store lock on
 `catalog/v2`. Pack lifecycle commands take the observation locks on each
 snapshot root (`capabilitypack/catalog.go:661-692`). Neither takes the other
 domain's lock. CAT-1 follows from this.
@@ -696,22 +676,20 @@ through `Backend.Apply`, `Initialize`, and `RefreshCatalogs`.
 
 ### Screen machine
 
-There is no screen enum. About 15 booleans and two pointers on `Model`
-(`tui/model.go:289-352`) define the screen, and two different precedence
+There is no screen enum. Booleans and pointers on `Model` define the screen, and two different precedence
 orders read them:
 
-- Render (`tui/model.go:1247-1305`): undersized, not loaded, applying, apply
+- Render (`View`): undersized, not loaded, applying, apply
   result, error, catalog operation running, catalog operation result,
   previewing, action menu, preview error, preview, selection, detail, and then
-  the dashboard. The action menu (`:1283`) comes before the preview (`:1289`).
-- Key routing (`tui/model.go:489-781`): applying, apply-result reload, catalog
-  operation running, undersized, selection, paging, apply result, catalog
-  result, preview or preview error, filter, action menu, and then the
-  dashboard. `previewing` has no branch, so keys pressed during a load reach
-  the dashboard handlers.
+  the dashboard. The action menu comes before the preview.
+- Key routing (`Update`): applying, apply-result reload, catalog operation
+  running, undersized, selection, paging, apply result, catalog result,
+  preview or preview error, filter, action menu, and then the dashboard. A
+  preview load drops every key except `q` and Esc.
 
-(after #998) `previewLoad *previewLoad` replaces `previewing` and identifies the
-request. `requestPreview` clears preview and consent and stores the request.
+`previewLoad *previewLoad` identifies the in-flight preview request.
+`requestPreview` clears preview and consent and stores the request.
 
 ```mermaid
 stateDiagram-v2
@@ -733,23 +711,17 @@ stateDiagram-v2
 
 Invariants:
 
-- One foreground screen at a time. Violated, because `choosingAction`,
-  `selecting`, `previewing`, and `preview` can all be set together (TUI-1, TUI-2, TUI-3,
-  TUI-5). (after #998) No key reaches `choosingAction` during a load, so a
-  loaded preview never shares the screen with the action menu.
-- The rendered screen is the screen that receives keys. Violated when
-  `choosingAction` and `preview` are both set (TUI-1).
+- One foreground screen at a time. No key reaches `choosingAction` during a
+  load, so a loaded preview never shares the screen with the action menu.
+- The rendered screen is the screen that receives keys. Holds for the same
+  reason.
 - `consentIndex` is in range for the current preview, and `approvedPhases` is
-  a prefix of its required phases. Violated when a new preview replaces the old
-  one during consent (TUI-2).
+  a prefix of its required phases. Holds, because `requestPreview` clears
+  consent and a result for an older request is dropped.
 - At most one preview request is in flight, and a result belongs to the
-  current request. Violated, because `previewResult` carries no request identity
-  (`tui/model.go:277-280`, `:447-458`). (after #998) Holds through the
-  `previewLoad` pointer.
+  current request. Holds through the `previewLoad` pointer.
 - Retry and regenerate target the Pack, surface, scope, operation, and
-  selection that were previewed. Violated, because `startPreview` re-derives
-  them from the dashboard cursor (`tui/model.go:886-945`) (TUI-3, TUI-4, TUI-5).
-  (after #998) Holds through the stored `PreviewRequest`.
+  selection that were previewed. Holds through the stored `PreviewRequest`.
 - The post-apply reload is the load that finished after Apply. Violated,
   because `loadResult` carries no generation token (TUI-6).
 - Apply cannot be interrupted, and quit waits for Apply and its reload. Holds
@@ -766,20 +738,18 @@ Invariants:
 | Dashboard | Esc | no sub-state | `project=false` | `tui/model.go:743-745` |
 | ActionMenu | Enter | update, deactivate, check, uninstall, or project activate | Previewing | `tui/model.go:983-988` |
 | Selection | Tab or Enter on the button | at least one root | Previewing | `tui/resource_list.go:193-201` |
-| Previewing | any key except `q` | - | dashboard handlers run under the spinner (invalid) | `tui/model.go:514`, `:706-781` |
-| Previewing | `previewResult` | - | Preview, keeping `choosingAction`, `consenting`, `consentIndex`, and `selecting` | `tui/model.go:447-455` |
-| Previewing | (after #998) any key except `q` and Esc | - | dropped | `Update` |
-| Previewing | (after #998) Esc | - | request canceled, the screen it came from, project scope kept | `Update` |
-| any | (after #998) `previewResult` | - | Preview or PreviewError if its `previewLoad` is current, else dropped | `Update` |
+| Previewing | any key except `q` and Esc | - | dropped | `Update` |
+| Previewing | Esc | - | request canceled, the screen it came from, project scope kept | `Update` |
+| any | `previewResult` | - | Preview or PreviewError if its `previewLoad` is current, else dropped | `Update` |
 | Preview | Enter | can apply, operation is `check` | CheckResult | `tui/model.go:657-661` |
 | Preview | Enter | can apply | Consent(0), default Approve unless destructive cleanup | `tui/model.go:663-666` |
-| Preview | `r` | - | Previewing for the current cursor. (after #998) for the stored request | `tui/model.go:669-671` |
+| Preview | `r` | - | Previewing for the stored request | `Update` |
 | Consent(i) | Enter on Approve | i+1 below the phase count | Consent(i+1) | `tui/model.go:637-643` |
 | Consent(n-1) | Enter on Approve | - | Applying | `tui/model.go:644-646` |
 | Consent | Esc or Cancel | project scope | Loading | `tui/model.go:618-636` |
 | Applying | `applyFinished` | - | ApplyResult, reload with an uncancellable parent | `tui/model.go:462-470` |
-| ApplyResult | Enter | Apply failed | Previewing for the current cursor. (after #998) for the stored request | `tui/model.go:546-553` |
-| ApplyResult | Enter | follow-up operation | Previewing for the current cursor. (after #998) stored request with the follow-up operation | `tui/model.go:554-557` |
+| ApplyResult | Enter | Apply failed | Previewing for the stored request | `Update` |
+| ApplyResult | Enter | follow-up operation | Previewing for the stored request with the follow-up operation | `Update` |
 | CatalogOpRunning | `q` or Esc | - | quit, cancels the operation (TUI-7) | `tui/model.go:502-506` |
 
 ### Preview to Apply contract
@@ -789,8 +759,9 @@ or digest changed (`cli/tui_backend.go:424-430` and the matching checks for
 each operation). It requires the approved phase kinds to equal the required
 kinds in order (`validateTUIApprovals`, `cli/tui_backend.go:943-954`). A
 project Apply refuses a root that is not the current Git project
-(`cli/tui_backend.go:664-683`). The check compares only kinds, so TUI-2 can
-apply one Pack with approvals collected partly on another Pack's screen.
+(`cli/tui_backend.go:664-683`). The check compares only kinds, so the TUI keeps
+approvals tied to their preview: a result for another request is dropped, and
+`requestPreview` clears consent (TUI-2).
 
 ### Checked and safe
 
@@ -816,29 +787,29 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 
 | ID | Finding | Impact | Evidence | Issue | Fix | Status |
 |---|---|---|---|---|---|---|
-| SIG-1 | SIGTERM and SIGHUP end Packy with no rollback or cleanup, because the context listens only for `os.Interrupt` (`cmd/packy/main.go:13`). | high | real binary | #991 | #1000 | fixed in #1000 (open PR) |
-| ACT-1 | A `converged` activation of Pack B takes ownership of Pack A's byte-identical files, or of a user's lookalike, with no approval, and deactivating B deletes them. | high | confirmed by test | #990 | #1002 | fixed in #1002 (open PR) |
+| SIG-1 | SIGTERM and SIGHUP end Packy with no rollback or cleanup, because the context listens only for `os.Interrupt` (`cmd/packy/main.go:13`). | high | real binary | #991 | #1000 | fixed in #1000 |
+| ACT-1 | A `converged` activation of Pack B takes ownership of Pack A's byte-identical files, or of a user's lookalike, with no approval, and deactivating B deletes them. | high | confirmed by test | #990 | #1002 | fixed in #1002 |
 | PRJ-1 | A crash between the non-lock writes and the lock write of a first project install leaves projections, `packy.json`, and notices with no lock, and install and uninstall both refuse to proceed. | high | confirmed by test, real binary | #992 | — | needs design (#992) |
 | PRJ-2 | A crash before the lock write of a second-Pack install, an update, or a partial uninstall leaves `packy.json` and the lock out of step, which blocks every Pack in the project. | high | confirmed by test (install), code reading (update, uninstall) | #992 | — | needs design (#992) |
-| LP-1 | A killed Claude global Apply leaves `claude-host-effect.lock`, and every later Claude global Apply fails until the user deletes the file. After #1000 the lock is a directory flock; an old `claude-host-effect.lock` file is ignored and left in place. | high | real binary | #991 | #1000 | fixed in #1000 (open PR) |
-| TUI-1 | Keys pressed while a preview loads reopen the action menu over the arriving preview, so further Enter presses approve and apply a plan the user cannot see. | high | confirmed by test | #989 | #998 | fixed in #998 (open PR) |
-| TUI-2 | A second preview result replaces the preview during consent, which crashes the TUI or applies one Pack with approvals given on another Pack's screen. | high | confirmed by test | #989 | #998 | fixed in #998 (open PR) |
-| ACT-2 | A failure after the local projection writes and before the receipt save leaves files with no receipt, which status calls `inactive-clean` while deactivate is blocked. The #1002 rollback restores local files only; an external command that already succeeded, such as a tool install, is not undone. | medium | confirmed by test | #990 | #1002 | fixed in #1002 (open PR) |
-| LP-3 | Claude global Apply commits skills before it writes agent files and `CLAUDE.md`, and a failure in the second step leaves live skills with no receipt. | medium | real binary | #990 | #1002 | fixed in #1002 (open PR) |
-| LP-2 | A crash after a tree replacement and before cleanup leaves `.packy-stage-*.backup` in a skills directory, which blocks later installs and the documented drift repair with `host_discovery_conflict` and makes the next tree replacement fail. | medium | real binary, confirmed by test | #991 | #1000 | fixed in #1000 (open PR) |
+| LP-1 | A killed Claude global Apply leaves `claude-host-effect.lock`, and every later Claude global Apply fails until the user deletes the file. After #1000 the lock is a directory flock; an old `claude-host-effect.lock` file is ignored and left in place. | high | real binary | #991 | #1000 | fixed in #1000 |
+| TUI-1 | Keys pressed while a preview loads reopen the action menu over the arriving preview, so further Enter presses approve and apply a plan the user cannot see. | high | confirmed by test | #989 | #998 | fixed in #998 |
+| TUI-2 | A second preview result replaces the preview during consent, which crashes the TUI or applies one Pack with approvals given on another Pack's screen. | high | confirmed by test | #989 | #998 | fixed in #998 |
+| ACT-2 | A failure after the local projection writes and before the receipt save leaves files with no receipt, which status calls `inactive-clean` while deactivate is blocked. The #1002 rollback restores local files only; an external command that already succeeded, such as a tool install, is not undone. | medium | confirmed by test | #990 | #1002 | fixed in #1002 |
+| LP-3 | Claude global Apply commits skills before it writes agent files and `CLAUDE.md`, and a failure in the second step leaves live skills with no receipt. | medium | real binary | #990 | #1002 | fixed in #1002 |
+| LP-2 | A crash after a tree replacement and before cleanup leaves `.packy-stage-*.backup` in a skills directory, which blocks later installs and the documented drift repair with `host_discovery_conflict` and makes the next tree replacement fail. | medium | real binary, confirmed by test | #991 | #1000 | fixed in #1000 |
 | PRJ-3 | A crash during the last-Pack uninstall leaves only `packy.lock.json`, which blocks install, uninstall, and status. | medium | confirmed by test | #992 | — | needs design (#992) |
-| CAT-2 | Snapshots retained under one trust policy resolve under a different policy after `catalog remove` and `catalog add`. | medium | confirmed by test | #994 | #999 | fixed in #999 (open PR) |
-| TUI-3 | Esc during a preview load leaves project scope instead of canceling, and a later retry targets a global Pack. | medium | confirmed by test | #989 | #998 | fixed in #998 (open PR) |
-| TUI-4 | Retry and follow-up after Apply target the row index of the reloaded dashboard, which can be another Pack. | medium | confirmed by test (model), code reading (real backend) | #989 | #998 | fixed in #998 (open PR) |
+| CAT-2 | Snapshots retained under one trust policy resolve under a different policy after `catalog remove` and `catalog add`. | medium | confirmed by test | #994 | #999 | fixed in #999 |
+| TUI-3 | Esc during a preview load leaves project scope instead of canceling, and a later retry targets a global Pack. | medium | confirmed by test | #989 | #998 | fixed in #998 |
+| TUI-4 | Retry and follow-up after Apply target the row index of the reloaded dashboard, which can be another Pack. | medium | confirmed by test (model), code reading (real backend) | #989 | #998 | fixed in #998 |
 | CAT-1 | `catalog remove` can pass its in-use check while an activation or install from that catalog is still applying, which leaves a receipt naming an unregistered catalog. | medium | code reading | none | — | open, not filed |
 | ACT-3 | Controlled-check evidence turns stale when any unrelated skill directory changes, so `status --require usable` fails. | medium | confirmed by test | none | — | open, not filed |
-| CAT-3 | `SelectedID` reports a selected but missing snapshot as no selection, so `catalog list` prints `none` and exits 0 while every Pack command fails. | low | real binary | #994 | #999 | fixed in #999 (open PR) |
-| CAT-4 | A killed snapshot acquisition leaves `.staging-*` or `.discarded-*` directories, which nothing removes. | low | confirmed by test (SIGTERM) | #994 | #999 | fixed in #999 (open PR) |
-| CAT-6 | `Unregister` removes the registration before the selection, so a failed second remove reports failure for a catalog that is already gone. | low | code reading | #994 | #999 | fixed in #999 (open PR) |
-| LP-4 | `rollbackFilesystemChanges` returns at the first error and leaves the rest of the batch and its backups in place. | low | code reading | #991 | #1000 | fixed in #1000 (open PR) |
+| CAT-3 | `SelectedID` reports a selected but missing snapshot as no selection, so `catalog list` prints `none` and exits 0 while every Pack command fails. | low | real binary | #994 | #999 | fixed in #999 |
+| CAT-4 | A killed snapshot acquisition leaves `.staging-*` or `.discarded-*` directories, which nothing removes. | low | confirmed by test (SIGTERM) | #994 | #999 | fixed in #999 |
+| CAT-6 | `Unregister` removes the registration before the selection, so a failed second remove reports failure for a catalog that is already gone. | low | code reading | #994 | #999 | fixed in #999 |
+| LP-4 | `rollbackFilesystemChanges` returns at the first error and leaves the rest of the batch and its backups in place. | low | code reading | #991 | #1000 | fixed in #1000 |
 | PRJ-4 | Project files are written with no fsync, so power loss can leave a truncated `packy.lock.json` that wedges the project like PRJ-2. | low | code reading | #992 | — | needs design (#992) |
-| PRJ-5 | CLI `uninstall` applies the personal deactivation before it previews or approves the project uninstall, and the TUI uses the opposite order. | low | confirmed by test | #993 | #997 | fixed in #997 (open PR) |
-| TUI-5 | Keys pressed during a preview load move the hidden cursor, so `r` regenerates the preview for another Pack or a reset selection. | low | confirmed by test | #989 | #998 | fixed in #998 (open PR) |
+| PRJ-5 | CLI `uninstall` applies the personal deactivation before it previews or approves the project uninstall, and the TUI uses the opposite order. | low | confirmed by test | #993 | #997 | fixed in #997 |
+| TUI-5 | Keys pressed during a preview load move the hidden cursor, so `r` regenerates the preview for another Pack or a reset selection. | low | confirmed by test | #989 | #998 | fixed in #998 |
 | ACT-4 | `activate` and its JSON result report readiness without controlled-check evidence, so they disagree with `status`. | low | confirmed by test | none | — | open, not filed |
 | ACT-5 | A personal project activation can record the old lock identity when `update --project` lands between its preview and its write, and status then reports `stale`. | low | code reading | none | — | open, not filed |
 | ACT-6 | Offline project status reports `pending` for effects that a global activation covers, so `--require usable` fails. | low | code reading | none | — | open, not filed |
@@ -848,12 +819,12 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | TUI-6 | A `loadResult` from before Apply can arrive first and be shown as the post-apply reload. | low | code reading | none | — | open, not filed |
 | TUI-7 | Esc during a catalog refresh or initialization quits Packy and cancels the operation, though the screen says Packy will return when it finishes. | low | code reading | none | — | open, not filed |
 | LP-5 | Claude ownership records for agent, instruction, and skill-link projections carry the current on-disk fingerprint, so adapter drift guards cannot fire for them. Latent only. | low | code reading | none | — | open, not filed |
-| ACT-8 | After SIGKILL or power loss between the local writes and the receipt save, the files have no receipt, and the next activation blocks as unmanaged and names the path to remove. Remains after #1002. | low | code reading, #1002 scope | none | — | open, not filed |
+| ACT-8 | After SIGKILL or power loss between the local writes and the receipt save, the files have no receipt, and the next activation blocks as unmanaged and names the path to remove. The #1002 rollback does not cover it. | low | code reading, #1002 scope | none | — | open, not filed |
 | LP-6 | Stage and backup residue left by a binary before #1000 uses the old ID-keyed names, which recovery does not recognize, so the user deletes it by hand as the release notes say. | low | code reading, #1000 release notes | none | — | open, not filed |
 | LP-7 | Stage or backup residue beside a skill that is no longer desired still reports `host_discovery_conflict`, because discovery skips only the residue of desired targets. | low | code reading, #1000 spec review | none | — | open, not filed |
 | CAT-7 | Third-party snapshots retained before #999 have no trust record and fail until `catalog refresh` or `catalog restore`, and a dangling selected one also fails `catalog list`. Expected under the no-compatibility policy. | low | code reading, #999 | none | — | open, not filed |
 | LP-8 | A Claude global skill link change has no precondition, so it can replace a copy that batch recovery just restored, as before #1002. | low | code reading, #1000 tradeoff | none | — | open, not filed |
-| LP-9 | With #1002 and #1000 combined, a refused batch whose recovery restored the only copy of a target was rolled back to the pre-Apply "missing" state, deleting that copy. Found by the combined test run, never on `main`. | high | confirmed by test (combined branches) | none | #1000 | fixed in #1000 (open PR) |
-| LP-10 | A Claude global rollback restore ran on the executor path without the host-effect lock, so it could recover another process's in-flight backup. Found in review, never on `main`. | medium | code reading | none | #1000 | fixed in #1000 (open PR) |
+| LP-9 | With #1002 and #1000 combined, a refused batch whose recovery restored the only copy of a target was rolled back to the pre-Apply "missing" state, deleting that copy. Found by the combined test run before either PR merged. | high | confirmed by test (combined branches) | none | #1000 | fixed in #1000 |
+| LP-10 | A Claude global rollback restore ran on the executor path without the host-effect lock, so it could recover another process's in-flight backup. Found in review before #1000 merged. | medium | code reading | none | #1000 | fixed in #1000 |
 | CAT-8 | `writeDocument` temp files `.selected.json-*` and `.registration.json-*` in the catalog directory are not removed after a crash. | low | code reading, #999 review | none | — | open, not filed |
 | CAT-9 | `Selected` and `Resolve` read without the store lock and can race a byte replacement in `restoreSnapshot`. | low | code reading, #999 review | none | — | open, not filed |
