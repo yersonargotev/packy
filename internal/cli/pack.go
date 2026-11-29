@@ -486,8 +486,8 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		return projectLifecycleArgs(cmd, args, cobra.ExactArgs(1), jsonOutput, project, "deactivate")
 	}, RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 		defer func() {
-			if project && runErr != nil {
-				runErr = projectLifecycleFailure(cmd, jsonOutput, "deactivate", "command", runErr)
+			if runErr != nil {
+				runErr = lifecycleCommandFailure(cmd, jsonOutput, project, "deactivate", runErr)
 			}
 		}()
 		if project {
@@ -531,7 +531,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		for _, value := range resourceValues {
 			resource, err := capabilitypack.ParseResourceIdentity(value)
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", classify(err, failurecode.InvalidArguments), nil)
+				return classify(err, failurecode.InvalidArguments)
 			}
 			resources = append(resources, resource)
 		}
@@ -541,7 +541,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		}
 		plan, err := facade.PreviewDeactivate(cmd.Context(), capabilitypack.DeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Resources: resources, Force: force})
 		if err != nil {
-			return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+			return err
 		}
 		if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput); err != nil {
 			return err
@@ -629,8 +629,8 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 		},
 		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			defer func() {
-				if project && runErr != nil {
-					runErr = projectLifecycleFailure(cmd, jsonOutput, "update", "command", runErr)
+				if runErr != nil {
+					runErr = lifecycleCommandFailure(cmd, jsonOutput, project, "update", runErr)
 				}
 			}()
 			if !project && (len(resourceValues) > 0 || allResources) {
@@ -662,7 +662,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 			}
 			plan, err := facade.PreviewUpdate(cmd.Context(), capabilitypack.UpdateRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Force: force})
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return err
 			}
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput); err != nil {
 				return err
@@ -855,8 +855,8 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 		},
 		RunE: func(cmd *cobra.Command, args []string) (runErr error) {
 			defer func() {
-				if project && runErr != nil {
-					runErr = projectLifecycleFailure(cmd, jsonOutput, "activate", "command", runErr)
+				if runErr != nil {
+					runErr = lifecycleCommandFailure(cmd, jsonOutput, project, "activate", runErr)
 				}
 			}()
 			if project {
@@ -919,7 +919,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			}
 			selection, err := parseResourceSelection(resourceValues, client)
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return err
 			}
 			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -927,7 +927,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			}
 			plan, err := facade.Preview(cmd.Context(), capabilitypack.ActivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Selection: selection})
 			if err != nil {
-				return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+				return err
 			}
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput); err != nil {
 				return err
@@ -1078,7 +1078,17 @@ func renderProjectActivationPreview(cmd *cobra.Command, preview capabilitypack.J
 	return nil
 }
 
+func lifecycleCommandFailure(cmd *cobra.Command, jsonOutput, project bool, operation string, err error) error {
+	if project {
+		return projectLifecycleFailure(cmd, jsonOutput, operation, "command", err)
+	}
+	return lifecycleFailure(cmd, jsonOutput, "preview", err, nil)
+}
+
 func lifecycleFailure(cmd *cobra.Command, jsonOutput bool, stage string, err error, plan *capabilitypack.ReconciliationPlan) error {
+	if isReported(err) {
+		return err
+	}
 	err = capabilitypack.ReportSafeError(err, plan)
 	if jsonOutput {
 		var approval *bool
@@ -1130,10 +1140,10 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 			err = capabilitypack.ValidateSurface(capabilitypack.Surface(flag.Value.String()))
 		}
 	}
-	if err == nil || !project {
+	if err == nil || failurecode.Of(err) == failurecode.UsageError {
 		return err
 	}
-	return projectLifecycleFailure(cmd, jsonOutput, operation, "command", err)
+	return lifecycleCommandFailure(cmd, jsonOutput, project, operation, err)
 }
 
 // projectAliasValues returns the --alias values a failure report redacts.

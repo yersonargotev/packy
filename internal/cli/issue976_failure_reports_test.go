@@ -172,6 +172,34 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 	assertFailureReport(t, failureTrigger{options: bareOptions, args: []string{"issue976-unknown"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "")
 }
 
+func TestIssue976LifecycleFailuresBeforeAPlanUseTheirFamilyReport(t *testing.T) {
+	for _, test := range []struct {
+		args []string
+		code failurecode.Code
+	}{
+		{[]string{"activate", "matty", "--surface", "bogus"}, failurecode.UnsupportedSurface},
+		{[]string{"activate", "matty", "--surface", "agents"}, failurecode.CatalogUnavailable},
+		{[]string{"update", "matty", "--surface", "bogus"}, failurecode.UnsupportedSurface},
+		{[]string{"deactivate", "matty", "--surface", "agents"}, failurecode.CatalogUnavailable},
+	} {
+		last := assertFailureReport(t, failureTrigger{options: bareOptions, args: test.args, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: test.code}, test.args[0])
+		var failure struct {
+			Stage             string `json:"stage"`
+			ActionsExecuted   *int   `json:"actions_executed"`
+			ApprovalRequested *bool  `json:"approval_requested"`
+		}
+		if err := json.Unmarshal([]byte(last), &failure); err != nil {
+			t.Fatal(err)
+		}
+		if failure.Stage != "preview" || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 || failure.ApprovalRequested == nil || *failure.ApprovalRequested {
+			t.Fatalf("%v: failure without a plan = %s", test.args, last)
+		}
+	}
+	for _, args := range [][]string{{"uninstall"}, {"install", "matty", "--surface", "agents", "--yes", "--dry-run"}, {"activate", "matty", "--surface", "agents", "--project", "extra"}} {
+		assertFailureReport(t, failureTrigger{options: bareOptions, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, args[0])
+	}
+}
+
 func TestIssue976HumanFailureKeepsStdoutEmpty(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue976")
 	opts := newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options
@@ -205,7 +233,7 @@ func TestIssue976JSONRequestReadsRawArguments(t *testing.T) {
 // assertFailureReport runs trigger with --json and checks that the command
 // fails with one human-readable stderr diagnostic and that stdout ends with
 // the expected Failure Report.
-func assertFailureReport(t *testing.T, trigger failureTrigger, command string) {
+func assertFailureReport(t *testing.T, trigger failureTrigger, command string) string {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -247,9 +275,10 @@ func assertFailureReport(t *testing.T, trigger failureTrigger, command string) {
 		if report.Error != nil {
 			t.Fatalf("%v: unexpected error object %+v", args, report.Error)
 		}
-		return
+		return last
 	}
 	if report.Error == nil || report.Error.Code != trigger.code || report.Error.Message == "" {
 		t.Fatalf("%v: error = %+v, want code %q\n%s", args, report.Error, trigger.code, last)
 	}
+	return last
 }

@@ -83,8 +83,20 @@ A command family with its own failure context keeps its own report:
 `catalog-publication`, and `catalog-candidate-transition`. Doctor, audit,
 project verification, catalog refresh, and status with an unmet `--require`
 write their complete report and exit nonzero; that report is the only stdout
-document. Every other failure, including flag, argument, and unknown-command
-errors, writes the shared version 1 `command-failure` report:
+document. Every other failure writes the shared version 1 `command-failure`
+report.
+
+A usage error found while Packy parses flags and validates arguments, before
+the command runs, always writes `command-failure`, whatever the command's
+family: an unknown command or flag, a wrong argument count, a missing required
+flag, or `--yes` with `--dry-run`. Once a lifecycle command runs, every
+failure writes its family report, including a flag combination the command
+rejects as `usage_error`. A global `activate`, `update`, or `deactivate`
+writes `pack-lifecycle-failure`; `install`, `uninstall`, and `--project`
+operations write `project-lifecycle-failure`. A global failure before any plan
+exists, such as `catalog_unavailable` or `unsupported_surface`, has `stage`
+`preview`, `actions_executed` 0, `approval_requested` false, and no `plan`.
+For example:
 
 ```json
 {"schema_version":1,"report":"command-failure","command":"status","error":{"code":"unknown_pack","message":"unknown capability pack \"nonexistent\" in the current catalog; run `packy list` to see available packs"}}

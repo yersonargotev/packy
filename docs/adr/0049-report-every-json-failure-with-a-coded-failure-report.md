@@ -38,6 +38,14 @@ stdout, prints one stderr line, and exits 1.
 - Cobra flag errors, argument-count errors, required-flag errors, and unknown
   commands become `usage_error` through `SetFlagErrorFunc` and wrapped `Args`
   validators, not message matching.
+- A usage error found while flags are parsed and arguments validated, before
+  the command runs, always writes `command-failure`, even for a family
+  command. Once a lifecycle command runs, every failure writes its family
+  report, `pack-lifecycle-failure` globally and `project-lifecycle-failure`
+  for project operations. A global failure before any plan exists, such as
+  `catalog_unavailable` or `unsupported_surface`, reports stage `preview`
+  with no actions executed and no approval requested. For a lifecycle command,
+  `report` alone tells a client whether the command started.
 - Lifecycle v14 is unreleased and is amended in place. The project lifecycle
   failure moves to `project/v2`; `project/v1.0.0` stays immutable. Family
   schemas at `cli/v1` widen their code enum to the shared vocabulary.
