@@ -50,7 +50,7 @@ func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *
 		t.Fatalf("incomplete JSON preview: %#v", report)
 	}
 
-	human, err := executeCommand(t, NewRootCommand(opts), "install", manifest.ID, "--surface", "agents", "--dry-run")
+	human, err := executeCommand(t, NewRootCommand(opts), "install", manifest.ID, "--surface", "agents", "--dry-run", "--verbose")
 	if err != nil {
 		t.Fatalf("human preview: %v\n%s", err, human)
 	}
@@ -65,7 +65,7 @@ func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *
 			t.Fatalf("human preview missing %q:\n%s", want, human)
 		}
 	}
-	if again, repeatErr := executeCommand(t, NewRootCommand(opts), "install", manifest.ID, "--surface", "agents", "--dry-run"); repeatErr != nil || again != human {
+	if again, repeatErr := executeCommand(t, NewRootCommand(opts), "install", manifest.ID, "--surface", "agents", "--dry-run", "--verbose"); repeatErr != nil || again != human {
 		t.Fatalf("human preview is not deterministic: err=%v\nfirst=%s\nsecond=%s", repeatErr, human, again)
 	}
 	for _, condition := range report.Conditions {

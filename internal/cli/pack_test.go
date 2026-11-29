@@ -443,7 +443,7 @@ func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 		}
 	}
 
-	status, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents")
+	status, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--verbose")
 	if err != nil {
 		t.Fatalf("selected status failed: %v\n%s", err, status)
 	}
@@ -513,7 +513,7 @@ func TestPackStatusFocusesSelectedResourceAndRequiresFreshUsability(t *testing.T
 		t.Fatalf("activate selected resource: %v\n%s", err, out)
 	}
 	before := snapshotTree(t, home)
-	out, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--resource", resourceID, "--require", "usable")
+	out, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--resource", resourceID, "--require", "usable", "--verbose")
 	if err != nil {
 		t.Fatalf("focused usable status: %v\n%s", err, out)
 	}
@@ -606,7 +606,7 @@ func TestPackActivateAgentsAppliesApprovedPlanAndRepeatIsNoOp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate failed: %v\n%s", err, out)
 	}
-	if terminal.calls != 1 || !strings.Contains(out, "Verified plan") || !strings.Contains(out, "1 Agents projections") {
+	if terminal.calls != 1 || !strings.Contains(out, " projections verified") || !strings.Contains(out, ": 1 projections verified") {
 		t.Fatalf("unexpected interaction/output: calls=%d\n%s", terminal.calls, out)
 	}
 	if guidance, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "guide", "SKILL.md")); err != nil || !strings.Contains(string(guidance), "reviewed common") {
@@ -621,7 +621,7 @@ func TestPackActivateAgentsAppliesApprovedPlanAndRepeatIsNoOp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repeat failed: %v\n%s", err, out)
 	}
-	if terminal.calls != 1 || !strings.Contains(out, "Already converged") {
+	if terminal.calls != 1 || !strings.Contains(out, "; no changes") {
 		t.Fatalf("repeat was not approval-free no-op: calls=%d\n%s", terminal.calls, out)
 	}
 }
@@ -870,7 +870,7 @@ func TestPackActivatePackyAndFreshStatusAgreeRuntimeUsabilityIsPending(t *testin
 			terminal := &fakeTerminal{interactive: true, approve: true}
 			pack := testsupport.SkillVariants("pending-" + surface)
 			fixture := newSyntheticCLIFixture(t, terminal, pack)
-			out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.Manifest().ID, "--surface", surface)
+			out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.Manifest().ID, "--surface", surface, "--verbose")
 			if err != nil {
 				t.Fatalf("activate: %v\n%s", err, out)
 			}
@@ -899,7 +899,7 @@ func TestPackDeactivateDryRunApplyAndInactiveNoOpOnBothSurfaces(t *testing.T) {
 			}
 			before := snapshotTree(t, home)
 			prompts := terminal.calls
-			out, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", surface, "--dry-run")
+			out, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", surface, "--dry-run", "--verbose")
 			if err != nil {
 				t.Fatalf("dry-run: %v\n%s", err, out)
 			}
@@ -912,11 +912,11 @@ func TestPackDeactivateDryRunApplyAndInactiveNoOpOnBothSurfaces(t *testing.T) {
 				t.Fatal("deactivation dry-run prompted or mutated HOME")
 			}
 			out, err = executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", surface)
-			if err != nil || !strings.Contains(out, "Verified plan") {
+			if err != nil || !strings.Contains(out, " projections verified") {
 				t.Fatalf("apply: %v\n%s", err, out)
 			}
 			out, err = executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", surface)
-			if err != nil || !strings.Contains(out, "Already converged") {
+			if err != nil || !strings.Contains(out, "; no changes") {
 				t.Fatalf("no-op: %v\n%s", err, out)
 			}
 		})

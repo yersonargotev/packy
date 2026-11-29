@@ -47,7 +47,7 @@ func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp
 	if err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Project install preview", "Approve project installation", "Verified project installation"} {
+	for _, want := range []string{"Project install preview", "Approve project installation", "Installed "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("install output missing %q:\n%s", want, out)
 		}
@@ -147,7 +147,7 @@ func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp
 	if repeatErr != nil {
 		t.Fatalf("repeat install: %v\n%s", repeatErr, repeated)
 	}
-	if !strings.Contains(repeated, "Verified no-op") || terminal.calls != 0 || snapshotTree(t, project) != beforeRepeat {
+	if !strings.Contains(repeated, "; no changes") || terminal.calls != 0 || snapshotTree(t, project) != beforeRepeat {
 		t.Fatalf("repeat was not an exact no-op: approvals=%d\n%s", terminal.calls, repeated)
 	}
 }
