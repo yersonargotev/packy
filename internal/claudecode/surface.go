@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
@@ -450,9 +451,14 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 }
 
 func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
-	if claudeProjectActions(actions) {
-		executor := localprojection.Executor{Host: "Claude project", TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
-			capabilitypack.ActionClaudeProjectFile: true, capabilitypack.ActionClaudeProjectInstruction: true,
+	unlock, err := a.lock(ctx)
+	if err != nil {
+		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
+	}
+	defer unlock()
+	if executorActions(actions) {
+		executor := localprojection.Executor{Host: "Claude", SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true}, TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true, capabilitypack.ActionRestoreTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
+			capabilitypack.ActionClaudeProjectFile: true, capabilitypack.ActionClaudeProjectInstruction: true, capabilitypack.ActionRestoreFile: true,
 			capabilitypack.ActionProjectManifestFile: true, capabilitypack.ActionProjectLockFile: true, capabilitypack.ActionProjectNoticesFile: true,
 		}}
 		if err := executor.Apply(actions); err != nil {
@@ -467,11 +473,6 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	if err := a.validateActions(actions); err != nil {
 		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
 	}
-	unlock, err := a.lock()
-	if err != nil {
-		return &capabilitypack.ProjectionActionError{ID: firstID(actions), Err: err}
-	}
-	defer unlock()
 	snapshot := OwnershipSnapshot{}
 	if a.ownership != nil {
 		snapshot, err = a.ownership.ObserveOwnership(ctx)
@@ -547,14 +548,15 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	return nil
 }
 
-func claudeProjectActions(actions []capabilitypack.ProjectionAction) bool {
+func executorActions(actions []capabilitypack.ProjectionAction) bool {
 	if len(actions) == 0 {
 		return true
 	}
 	for _, action := range actions {
 		switch action.Kind {
 		case capabilitypack.ActionClaudeProjectSkillTree, capabilitypack.ActionClaudeProjectFile, capabilitypack.ActionClaudeProjectInstruction,
-			capabilitypack.ActionProjectManifestFile, capabilitypack.ActionProjectLockFile, capabilitypack.ActionProjectNoticesFile:
+			capabilitypack.ActionProjectManifestFile, capabilitypack.ActionProjectLockFile, capabilitypack.ActionProjectNoticesFile,
+			capabilitypack.ActionRestoreTree, capabilitypack.ActionRestoreFile, capabilitypack.ActionRestoreLink:
 		default:
 			return false
 		}
@@ -1023,20 +1025,15 @@ func canonicalPath(path string) (string, error) {
 	}
 	return filepath.Clean(resolved), nil
 }
-func (a *SurfaceAdapter) lock() (func(), error) {
+func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
 	if a.stateRoot == "" {
 		return func() {}, nil
 	}
-	if err := os.MkdirAll(a.stateRoot, 0700); err != nil {
-		return nil, err
-	}
-	p := filepath.Join(a.stateRoot, "claude-host-effect.lock")
-	f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	unlock, err := filelock.Hold(ctx, filepath.Join(a.stateRoot, "claude-host-effect"))
 	if err != nil {
 		return nil, fmt.Errorf("acquire Claude host-effect lock: %w", err)
 	}
-	f.Close()
-	return func() { _ = os.Remove(p) }, nil
+	return unlock, nil
 }
 func atomicWrite(path string, data []byte, mode os.FileMode) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {

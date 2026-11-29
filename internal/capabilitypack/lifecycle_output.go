@@ -10,7 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/reportredaction"
 )
 
-const LifecycleJSONSchemaVersion = 13
+const LifecycleJSONSchemaVersion = 14
 
 type ResourceRole string
 
@@ -721,12 +721,12 @@ type JSONLifecycleFailure struct {
 	ApprovalRequested *bool              `json:"approval_requested,omitempty"`
 }
 
-func JSONFailureFor(stage string, err error, plan *ReconciliationPlan, approvalRequested *bool, actionsExecuted *int) JSONLifecycleFailure {
+func JSONFailureFor(stage string, err error, plan *ReconciliationPlan, dryRun bool, approvalRequested *bool, actionsExecuted *int) JSONLifecycleFailure {
 	err = ReportSafeError(err, plan)
 	result := JSONLifecycleFailure{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-failure", Stage: stage, Error: err.Error()}
 	result.ApprovalRequested, result.ActionsExecuted = approvalRequested, actionsExecuted
 	if plan != nil {
-		report := plan.JSONReport(false)
+		report := plan.JSONReport(dryRun)
 		if errors.Is(err, ErrStalePlan) && report.Contract.CompatibilityObserved {
 			report.Contract.Compatibility = CompatibilityBlocked
 		}

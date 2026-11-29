@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/catalogtransaction"
+	"github.com/yersonargotev/packy/internal/filelock"
 )
 
 // CatalogAdoptionGuide is the public procedure for state that predates
@@ -668,7 +668,7 @@ func (c Catalog) withCatalogLock(ctx context.Context, observe func(Catalog) erro
 	var lock func([]string) error
 	lock = func(remaining []string) error {
 		if len(remaining) > 0 {
-			return catalogtransaction.WithExclusive(ctx, remaining[0], func() error { return lock(remaining[1:]) })
+			return filelock.WithExclusive(ctx, remaining[0], func() error { return lock(remaining[1:]) })
 		}
 		if c.validateSource != nil {
 			if err := c.validateSource(ctx); err != nil {

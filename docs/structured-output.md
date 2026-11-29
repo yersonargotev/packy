@@ -23,7 +23,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy doctor --json` | `schemas/cli/v3/doctor.schema.json` |
 | `packy show PACK --json` | `schemas/cli/v7/pack-show.schema.json` |
 | global Pack status | `schemas/cli/v13/pack-status.schema.json` |
-| global Pack lifecycle | `schemas/cli/v13/pack-lifecycle.schema.json` |
+| global Pack lifecycle | `schemas/cli/v14/pack-lifecycle.schema.json` |
 | project installation/update preview | `schemas/project/v5/project-preview.schema.json` |
 | project lock `packy.lock.json` | `schemas/project/v2/project-lock.schema.json` |
 | other project Pack lifecycle | `schemas/project/v1.0.0/` |
@@ -82,6 +82,10 @@ secret material are never recorded or emitted.
 Arrays representing sets use their schema-defined deterministic order. Arrays
 representing work preserve execution order.
 
+Global lifecycle v14 serializes each `blockers` entry as `kind`, `subject`, and
+`detail`. A `pack-lifecycle-failure` plan reports the `dry_run` the command
+received.
+
 Pack show v7 exposes `catalog_state` as `current` when describing a Pack in the
 selected Catalog Snapshot, or `retained` when an installed Pack is resolved
 from its retained snapshot after withdrawal from the selected catalog. Its
@@ -104,8 +108,10 @@ are unverified declarations. See [the access contract](on-demand-skills.md).
 
 Reports never include action payload contents, credentials, authentication
 material, or MCP environment values. Environment-bearing command arguments keep
-the key and replace the value with `<redacted>`. Paths that would disclose a
-real home or project root use their documented placeholders.
+the key and replace the value with `<redacted>`. Identifiers the user passed,
+such as a Pack ID, resource, surface, or version, are reported as given. Paths
+that would disclose a real home or project root use their documented
+placeholders.
 
 Global status v13 preserves the applied identity and selected resource identities
 in `intent`, separately from catalog-current `pack_version`. When the installed
@@ -118,7 +124,7 @@ longer supports them. A newer catalog version is distinct from an applicable
 update: human output, Doctor, and the TUI do not recommend an update on a
 surface the current catalog has retired.
 
-Global lifecycle v13 exposes `contract_diff.baseline_available`. When the applied
+Global lifecycle v14 exposes `contract_diff.baseline_available`. When the applied
 Pack version's contract cannot be reconstructed, it is false and
 `unavailable_reason` is `historical_contract_unavailable`. All four classification
 arrays are empty because added, changed, removed, and retained classifications
@@ -131,7 +137,7 @@ baseline using the receipt's selected resources. Available comparisons set
 
 ## Selected resource definitions
 
-Show v7 and global status/lifecycle v13 expose `resource_definitions` in the
+Show v7, global status v13, and global lifecycle v14 expose `resource_definitions` in the
 surface lifecycle contract. Project installation/update preview v5 exposes the
 same domain facts at the top level. Each entry preserves the logical resource
 identity and identifies its `surface`, `definition` (`common` or

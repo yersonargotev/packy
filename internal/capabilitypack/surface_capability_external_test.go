@@ -206,7 +206,7 @@ func projectInstructionAdapter(t *testing.T, bundle string, surface capabilitypa
 	t.Helper()
 	switch surface {
 	case capabilitypack.SurfaceAgents:
-		return agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"))
+		return agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), "")
 	default:
 		t.Fatalf("unsupported test surface %s", surface)
 		return nil

@@ -147,6 +147,11 @@ packy uninstall matty --surface agents --dry-run
 packy uninstall matty --surface agents
 ```
 
+When the Pack is personally active, uninstall previews the personal
+deactivation with the project removal and asks for both approvals before it
+changes anything. It removes the project installation first, then the personal
+activation.
+
 Omitting `--surface` removes the complete Pack declaration. Removing one Pack
 does not alter another Pack's files or receipt. Changed or unrelated files are
 preserved.

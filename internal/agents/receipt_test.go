@@ -17,7 +17,7 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 	if err := os.WriteFile(filepath.Join(bundle, "guide.md"), []byte("historical guidance\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	adapter := NewSurfaceAdapter(bundle, filepath.Join(root, "skills"), filepath.Join(root, "roles"))
+	adapter := NewSurfaceAdapter(bundle, filepath.Join(root, "skills"), filepath.Join(root, "roles"), "")
 	pack := capabilitypack.Pack{ID: "old", Resources: []capabilitypack.Resource{{Kind: "agent", ID: "guide", Source: "guide.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "agent", Name: "guide", ClientProjection: &capabilitypack.ClientProjection{Client: "codex", Scopes: []string{"global"}}}}}}}
 	observed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack, Client: "codex"})
 	if err != nil {
@@ -76,7 +76,7 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 func TestReceiptInspectionRejectsInvalidOwnership(t *testing.T) {
 	root := t.TempDir()
 	bundle := filepath.Join(root, "unavailable")
-	adapter := NewSurfaceAdapter(bundle, filepath.Join(root, "skills"), filepath.Join(root, "roles"))
+	adapter := NewSurfaceAdapter(bundle, filepath.Join(root, "skills"), filepath.Join(root, "roles"), "")
 	_, target, _, err := adapter.receiptTarget("agent:guide")
 	if err != nil {
 		t.Fatal(err)

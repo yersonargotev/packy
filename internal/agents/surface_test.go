@@ -65,7 +65,7 @@ func TestCodexApplyRollsBackWhenAProjectionCannotBeStaged(t *testing.T) {
 	if err := os.WriteFile(blocker, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	adapter := NewSurfaceAdapter(root, filepath.Join(root, "skills"), filepath.Join(root, ".codex", "agents"))
+	adapter := NewSurfaceAdapter(root, filepath.Join(root, "skills"), filepath.Join(root, ".codex", "agents"), "")
 	first := filepath.Join(root, ".codex", "agents", "first.toml")
 	err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{
 		{ID: "agent:first", Kind: capabilitypack.ActionCodexAgentFile, Target: first, Content: "first"},
@@ -93,7 +93,7 @@ func TestCodexResidualInspectionReportsDriftBeforeOwnedRemoval(t *testing.T) {
 	if err := os.WriteFile(target, []byte("owned"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	adapter := NewSurfaceAdapter(root, filepath.Join(root, "skills"), roles)
+	adapter := NewSurfaceAdapter(root, filepath.Join(root, "skills"), roles, "")
 	initial, exists, err := localprojection.FingerprintPath(target)
 	if err != nil || !exists {
 		t.Fatalf("fingerprint: %q %v %v", initial, exists, err)
