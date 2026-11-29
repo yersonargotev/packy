@@ -995,6 +995,47 @@ func TestFailedRegisterRemovesTheTrustPolicyRecordOfItsNewSnapshot(t *testing.T)
 	}
 }
 
+func TestRetainedSnapshotIsReplacedByTheReleaseANewTrustPolicyVerified(t *testing.T) {
+	root := t.TempDir()
+	private := mustRepository(t, "acme/private")
+	older, newer := strings.Repeat("c", 40), strings.Repeat("d", 40)
+	forged := catalogRelease(t, "acme/private", "acme/private", newer, validManifest("secret", "6.6.6"))
+	forged.AttestationVerified = false
+	forgedOlder := catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "6.6.6"))
+	forgedOlder.AttestationVerified = false
+	source := releasesByCommit{official.String(): {validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}, "acme/private": {forgedOlder, forged}}
+	store := catalogstore.New(root, source)
+	free := func(context.Context, catalogstore.Repository) error { return nil }
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Restore(context.Background(), private, older); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Unregister(context.Background(), private, free); err != nil {
+		t.Fatal(err)
+	}
+	source["acme/private"] = []catalogstore.Release{
+		catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "1.0.0")),
+		catalogRelease(t, "acme/private", "acme/private", newer, validManifest("secret", "2.0.0")),
+	}
+	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.Restore(context.Background(), private, older); err != nil {
+		t.Fatal(err)
+	}
+	for commit, want := range map[string]string{newer: "2.0.0", older: "1.0.0"} {
+		snapshot, err := store.Providing("secret", commit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := snapshot.Index.Packs[0].Version; got != want {
+			t.Fatalf("Providing() of %s under the attested policy serves version %s; want the attested release %s", commit, got, want)
+		}
+	}
+}
+
 func mustRepository(t *testing.T, value string) catalogstore.Repository {
 	t.Helper()
 	repository, err := catalogstore.ParseRepository(value)
@@ -1053,6 +1094,16 @@ func (s releasesSource) Release(_ context.Context, _ catalogstore.Registration, 
 		}
 	}
 	return catalogstore.Release{}, fmt.Errorf("no release of commit %s", commit)
+}
+
+type releasesByCommit map[string][]catalogstore.Release
+
+func (s releasesByCommit) Release(_ context.Context, registration catalogstore.Registration, commit string) (catalogstore.Release, error) {
+	releases := s[registration.Repository.String()]
+	if len(releases) == 0 {
+		return catalogstore.Release{}, fmt.Errorf("no release for %s", registration.Repository)
+	}
+	return releasesSource(releases).Release(context.Background(), registration, commit)
 }
 
 type catalogSource map[string]catalogstore.Release
