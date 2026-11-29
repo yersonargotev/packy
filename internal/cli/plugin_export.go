@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -22,16 +23,16 @@ type pluginExportReport struct {
 	Report        string `json:"report"`
 	Result        string `json:"result"`
 	*capabilitypack.PluginExportResult
-	Error *catalogValidationError `json:"error,omitempty"`
+	Error *failurecode.Error `json:"error,omitempty"`
 }
 
 func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
 	var surface, snapshotID, output string
 	var skills []string
 	var jsonOutput bool
-	failure := func(cmd *cobra.Command, code string, err error) error {
+	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
 		if jsonOutput {
-			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "failed", Error: &catalogValidationError{Code: code, Message: err.Error()}}); writeErr != nil {
+			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "failed", Error: familyFailure(err, code)}); writeErr != nil {
 				return writeErr
 			}
 		}
@@ -39,16 +40,16 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 	}
 	command := &cobra.Command{Use: "export <pack>", Short: "Export reviewed skills as a standalone local plugin", Long: "Export one reviewed Pack as an Agent Plugins package with --surface agents or a Claude plugin with --surface claude. Defaults to all format-eligible skills; --skill selects logical skill IDs and their complete native dependency closure. Uses the selected or explicitly retained local Catalog Snapshot without acquisition, installation, registration, or content execution. The output must be a new or empty directory whose parent already exists. Native clients own plugin installation and enablement; declared prerequisites are not verified.", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		if (surface != "agents" && surface != "claude") || output == "" {
-			return failure(cmd, "invalid_arguments", fmt.Errorf("export requires --surface agents or claude and --output <new-or-empty-directory>"))
+			return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("export requires --surface agents or claude and --output <new-or-empty-directory>"))
 		}
 		for _, skill := range skills {
 			if skill == "" {
-				return failure(cmd, "invalid_arguments", fmt.Errorf("--skill must name a logical skill ID"))
+				return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("--skill must name a logical skill ID"))
 			}
 		}
 		station, err := resolver.Resolve(workstation.Options{})
 		if err != nil {
-			return failure(cmd, "catalog_unavailable", err)
+			return failure(cmd, failurecode.CatalogUnavailable, err)
 		}
 		var root string
 		var identity capabilitypack.CatalogRef
@@ -65,18 +66,18 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		}
 		if err != nil {
 			if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {
-				return failure(cmd, "catalog_unavailable", err)
+				return failure(cmd, failurecode.CatalogUnavailable, err)
 			}
 			if snapshotID != "" {
-				return failure(cmd, "snapshot_unavailable", fmt.Errorf("required retained snapshot %s is unavailable, and a newer revision does not substitute for it: %w", snapshotID, err))
+				return failure(cmd, failurecode.SnapshotUnavailable, fmt.Errorf("required retained snapshot %s is unavailable, and a newer revision does not substitute for it: %w", snapshotID, err))
 			}
-			return failure(cmd, "catalog_unavailable", fmt.Errorf("local Catalog Snapshot unavailable; run `packy init` or `packy catalog refresh` to acquire it explicitly: %w", err))
+			return failure(cmd, failurecode.CatalogUnavailable, fmt.Errorf("local Catalog Snapshot unavailable; run `packy init` or `packy catalog refresh` to acquire it explicitly: %w", err))
 		}
 		destination := output
 		if !filepath.IsAbs(destination) {
 			directory, err := opts.Getwd()
 			if err != nil {
-				return failure(cmd, "export_failed", err)
+				return failure(cmd, failurecode.ExportFailed, err)
 			}
 			destination = filepath.Join(directory, destination)
 		}
@@ -85,7 +86,7 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		protected = append(protected, pluginClientContentDirectories(station.Home())...)
 		directory, wdErr := opts.Getwd()
 		if wdErr != nil {
-			return failure(cmd, "export_failed", wdErr)
+			return failure(cmd, failurecode.ExportFailed, wdErr)
 		}
 		protected = append(protected, pluginClientContentDirectories(directory)...)
 		if opts.localCandidate != nil {
@@ -93,12 +94,12 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		}
 		for _, boundary := range protected {
 			if err := checkPluginOutputBoundary(destination, boundary); err != nil {
-				return failure(cmd, "export_failed", err)
+				return failure(cmd, failurecode.ExportFailed, err)
 			}
 		}
 		result, err := capabilitypack.ExportPlugin(cmd.Context(), root, identity, args[0], capabilitypack.Surface(surface), skills, destination)
 		if err != nil {
-			return failure(cmd, "export_failed", err)
+			return failure(cmd, failurecode.ExportFailed, err)
 		}
 		if jsonOutput {
 			return json.NewEncoder(cmd.OutOrStdout()).Encode(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "exported", PluginExportResult: &result})

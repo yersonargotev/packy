@@ -7,11 +7,12 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 // configureCatalogArguments preserves the requested output format even when
 // strict argument parsing stops before reaching the final --json flag.
-func configureCatalogArguments(command *cobra.Command, jsonOutput *bool, failure func(*cobra.Command, string, error) error) {
+func configureCatalogArguments(command *cobra.Command, jsonOutput *bool, failure func(*cobra.Command, failurecode.Code, error) error) {
 	validate := command.Args
 	if validate == nil {
 		validate = cobra.NoArgs
@@ -49,13 +50,13 @@ func configureCatalogArguments(command *cobra.Command, jsonOutput *bool, failure
 		flags.ParseErrorsAllowlist.UnknownFlags = false
 		if err := flags.Parse(args); err != nil {
 			*jsonOutput = requestedJSON
-			return failure(cmd, "invalid_arguments", err)
+			return failure(cmd, failurecode.InvalidArguments, err)
 		}
 		if help, _ := flags.GetBool("help"); help {
 			return nil
 		}
 		if err := validate(cmd, flags.Args()); err != nil {
-			return failure(cmd, "invalid_arguments", err)
+			return failure(cmd, failurecode.InvalidArguments, err)
 		}
 		return nil
 	}

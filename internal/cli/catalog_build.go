@@ -6,6 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	packyversion "github.com/yersonargotev/packy/internal/version"
 )
 
@@ -17,15 +18,15 @@ type catalogBuildReport struct {
 	ArchivePath   string                              `json:"archive_path,omitempty"`
 	ChecksumPath  string                              `json:"checksum_path,omitempty"`
 	ArchiveSHA256 string                              `json:"archive_sha256,omitempty"`
-	Error         *catalogValidationError             `json:"error,omitempty"`
+	Error         *failurecode.Error                  `json:"error,omitempty"`
 }
 
 func newCatalogBuildCommand(opts Options) *cobra.Command {
 	var project, baseline, repository, sourceCommit, outputDir string
 	var jsonOutput bool
-	failure := func(cmd *cobra.Command, code string, err error) error {
+	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
 		if jsonOutput {
-			report := catalogBuildReport{SchemaVersion: 1, Report: "catalog-build", Result: "failed", Error: &catalogValidationError{Code: code, Message: err.Error()}}
+			report := catalogBuildReport{SchemaVersion: 1, Report: "catalog-build", Result: "failed", Error: familyFailure(err, code)}
 			if writeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); writeErr != nil {
 				return writeErr
 			}
@@ -38,16 +39,16 @@ func newCatalogBuildCommand(opts Options) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			resolver, cleanup, err := resolveCatalogOrigins(opts)
 			if err != nil {
-				return failure(cmd, "origin_setup_failed", err)
+				return failure(cmd, failurecode.OriginSetupFailed, err)
 			}
 			defer cleanup()
 			validation, err := cataloglayout.ValidateCatalogProject(cmd.Context(), project, baseline, resolver)
 			if err != nil {
-				return failure(cmd, "validation_failed", err)
+				return failure(cmd, failurecode.ValidationFailed, err)
 			}
 			result, err := cataloglayout.BuildCatalogSnapshot(cmd.Context(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: repository, Commit: sourceCommit, Builder: "yersonargotev/packy@" + packyversion.SourceCommit}, outputDir)
 			if err != nil {
-				return failure(cmd, "build_failed", err)
+				return failure(cmd, failurecode.BuildFailed, err)
 			}
 			if jsonOutput {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(catalogBuildReport{SchemaVersion: 1, Report: "catalog-build", Result: "built", Index: &result.Index, ArchivePath: result.ArchivePath, ChecksumPath: result.ChecksumPath, ArchiveSHA256: result.ArchiveSHA256})
