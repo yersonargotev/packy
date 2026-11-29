@@ -99,7 +99,6 @@ func isReported(err error) bool {
 	return errors.As(err, &done)
 }
 
-// reportedWhen marks err reported when the command wrote its JSON report.
 func reportedWhen(jsonOutput bool, err error) error {
 	if jsonOutput {
 		return reported(err)

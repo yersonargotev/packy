@@ -23,7 +23,6 @@ import (
 
 var snapshotPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// failure identifies an actionable retrieval failure without a partial success.
 func failure(code failurecode.Code, format string, args ...any) error {
 	return failurecode.Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }

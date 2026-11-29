@@ -41,7 +41,6 @@ type Result struct {
 	ArchiveSHA256 string
 }
 
-// failure identifies the failed publication boundary without exposing credentials.
 func failure(code failurecode.Code, format string, args ...any) error {
 	return failurecode.Error{Code: code, Message: fmt.Sprintf(format, args...)}
 }

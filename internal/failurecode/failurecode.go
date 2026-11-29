@@ -5,7 +5,6 @@ package failurecode
 
 import "errors"
 
-// Code is one stable Failure Report error code.
 type Code string
 
 const (
@@ -84,7 +83,6 @@ func Of(err error) Code {
 	return Unclassified
 }
 
-// For describes err as a Failure Report error object.
 func For(err error) Error {
 	return Error{Code: Of(err), Message: err.Error()}
 }

@@ -11,7 +11,6 @@ func classify(err error, code failurecode.Code) error {
 	return failurecode.Wrap(code, err)
 }
 
-// failureObject is the Failure Report error object of err.
 func failureObject(err error) *failurecode.Error {
 	problem := failurecode.For(err)
 	return &problem
