@@ -67,6 +67,8 @@ Clients parse one document and branch on `error.code`. Flag and argument errors
 in catalog commands and `get skill` now write `command-failure` with
 `usage_error` instead of their family report with `invalid_arguments`. A new
 failure without a code shows up as `unclassified`, and the table test that
-walks the command tree fails until it declares one. Outer `catalog candidate`
-workspace failures still have only stderr, because their `--json` belongs to the
-operation after `--`.
+walks the command tree fails until it declares one. An outer `catalog
+candidate` failure, such as an unusable workspace, has only stderr when `--json`
+appears only after `--`, because that `--json` belongs to the operation. The
+outer command defines no `--json`, so `--json` before `--` is an unknown flag and
+writes `command-failure` with `usage_error`.

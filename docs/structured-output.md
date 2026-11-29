@@ -106,7 +106,10 @@ For example:
 empty for a failure of the root command. Packy reads `--json` from the raw
 arguments up to `--`, so a parsing error that Cobra raises before the flag
 takes effect is still reported. Inside `catalog candidate`, the operation after
-`--` reports its own failures.
+`--` reports its own failures. An outer `catalog candidate` failure, such as an
+unusable workspace, has only stderr when `--json` appears only after `--`. The
+outer command defines no `--json`, so `--json` before `--` is an unknown flag and
+writes `command-failure` with `usage_error`.
 
 Each `error` is `{"code": "...", "message": "..."}`. Every failure schema
 enumerates the same closed vocabulary, and a client can branch on the code
