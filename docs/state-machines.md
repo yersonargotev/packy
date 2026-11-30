@@ -178,15 +178,15 @@ observed denial stays `false`.
 
 Controlled-check evidence is persisted in `$PACKY_HOME/controlled-checks.json`
 (mode 0600), one entry per slot of scope, project digest, Pack, and surface
-(`capabilitypack/controlled_check.go:345-347`). Writes take a flock and use an
-atomic rename (`capabilitypack/controlled_check.go:349-394`).
+(`capabilitypack/controlled_check.go:405-407`). Writes take a flock and use an
+atomic rename (`capabilitypack/controlled_check.go:409-454`).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:137-152` |
-| `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:319-343` |
-| `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:373-379` |
-| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections are unchanged | `current` (ACT-3, fixed in #1012) | `capabilitypack/controlled_check.go:298-339` |
+| `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:154-169` |
+| `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:379-403` |
+| `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:432-442` |
+| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections and same-name skill discovery are unchanged | `current` (ACT-3, fixed, #1012) | `capabilitypack/controlled_check.go:298-347` |
 
 One Pack, surface, and state should give the same readiness in every report.
 ACT-4 violates this invariant. Preview and Apply call `evaluateReadiness` with no
@@ -236,7 +236,7 @@ when the catalog cannot resolve the Pack (`capabilitypack/project_status.go:638-
 - A slow approval prompt does not stale a plan, because runtime timestamps are
   excluded from the observation digest.
 - `packy check` re-derives the identity and refuses a stale preview
-  (`capabilitypack/controlled_check.go:144-150`).
+  (`capabilitypack/controlled_check.go:161-167`).
 - Runtime modes and runtime fitness are pure derivations with no reachable
   invalid transition.
 

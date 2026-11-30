@@ -148,10 +148,9 @@ func TestFacadeControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t
 func TestFacadeControlledCheckRejectsStalePreviewAndReportsStaleEvidence(t *testing.T) {
 	pack := controlledCheckTestPack("app")
 	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
-	// The checked Pack's own projection changes between preview and record.
-	previewed := controlledCheckTestObservation("agents-v1", "1.2.3")
-	previewed.Projections[0].ObservedFingerprint = "drifted"
-	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{previewed, controlledCheckTestObservation("agents-v2", "1.2.3")}}
+	ownDrift := controlledCheckTestObservation("agents-v1", "1.2.3")
+	ownDrift.Projections[0].ObservedFingerprint = "drifted"
+	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{ownDrift, controlledCheckTestObservation("agents-v1", "1.2.3")}}
 	home := t.TempDir()
 	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(NewFileControlledCheckStore(home)))
 	preview, err := facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})

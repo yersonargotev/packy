@@ -246,7 +246,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	}
 	resources := controlledCheckResources(ResourceGraphForSurface(pack, selection, request.Surface, false))
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
-	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation.Projections, descriptor), descriptor.Instructions, nil
+	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation, descriptor), descriptor.Instructions, nil
 }
 
 func (f Facade) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
@@ -283,7 +283,7 @@ func (f Facade) projectControlledCheckIdentity(ctx context.Context, request Cont
 	}
 	resources := projectReceiptResources(installation.Lock, request.PackID, request.Surface)
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
-	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckProject, digest, resources, observation.Projections, descriptor), descriptor.Instructions, nil
+	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckProject, digest, resources, observation, descriptor), descriptor.Instructions, nil
 }
 
 func containsSurface(values []Surface, target Surface) bool {
@@ -295,18 +295,15 @@ func containsSurface(values []Surface, target Surface) bool {
 	return false
 }
 
-// controlledCheckIdentityFor binds evidence to the checked Pack's own observed
-// projections. The surface-wide observation revision also folds in other
-// Packs, unrelated user entries, and whole shared documents, so it would
-// invalidate evidence for changes outside the checked Pack.
-func controlledCheckIdentityFor(pack Pack, surface Surface, scope ControlledCheckScope, projectDigest string, resources []ResourceIdentity, projections []ObservedProjection, descriptor ControlledCheckDescriptor) ControlledCheckIdentity {
-	return ControlledCheckIdentity{Pack: pack.ID, PackVersion: pack.Version, Scope: scope, ProjectDigest: projectDigest, Surface: surface, Resources: resources, ProjectionRevision: controlledCheckProjectionRevision(projections), AdapterVersion: descriptor.AdapterVersion, HostVersion: descriptor.HostVersion}
+func controlledCheckIdentityFor(pack Pack, surface Surface, scope ControlledCheckScope, projectDigest string, resources []ResourceIdentity, observation SurfaceInspection, descriptor ControlledCheckDescriptor) ControlledCheckIdentity {
+	return ControlledCheckIdentity{Pack: pack.ID, PackVersion: pack.Version, Scope: scope, ProjectDigest: projectDigest, Surface: surface, Resources: resources, ProjectionRevision: controlledCheckProjectionRevision(observation), AdapterVersion: descriptor.AdapterVersion, HostVersion: descriptor.HostVersion}
 }
 
-// controlledCheckProjectionRevision digests the Pack-scoped facts of each
-// projection. It leaves out the rest of the action, which can carry whole
-// shared-document content and fingerprints.
-func controlledCheckProjectionRevision(projections []ObservedProjection) string {
+// Action content and commands can carry whole shared documents, so only the
+// action kind and target are digested. Skill discovery omits the desired-side
+// fingerprint because check reads it from the action source and status from
+// the target.
+func controlledCheckProjectionRevision(observation SurfaceInspection) string {
 	type projectionFact struct {
 		ID                  string
 		Goal                ProjectionGoal
@@ -320,8 +317,12 @@ func controlledCheckProjectionRevision(projections []ObservedProjection) string 
 		ActionKind          ProjectionActionKind
 		ActionTarget        string
 	}
-	facts := make([]projectionFact, 0, len(projections))
-	for _, p := range projections {
+	type discoveryFact struct {
+		Host                                        Surface
+		Name, Target, OtherTarget, OtherFingerprint string
+	}
+	facts := make([]projectionFact, 0, len(observation.Projections))
+	for _, p := range observation.Projections {
 		facts = append(facts, projectionFact{
 			ID: p.ID, Goal: p.Goal, Exists: p.Exists,
 			ObservedFingerprint: p.ObservedFingerprint, ExactFingerprint: p.ExactFingerprint, DesiredFingerprint: p.DesiredFingerprint,
@@ -335,7 +336,14 @@ func controlledCheckProjectionRevision(projections []ObservedProjection) string 
 		}
 		return facts[i].Goal < facts[j].Goal
 	})
-	return digestJSON(facts)
+	discovery := make([]discoveryFact, 0, len(observation.SkillDiscovery))
+	for _, f := range observation.SkillDiscovery {
+		discovery = append(discovery, discoveryFact{Host: f.Host, Name: f.Name, Target: f.Target, OtherTarget: f.OtherTarget, OtherFingerprint: f.OtherFingerprint})
+	}
+	return digestJSON(struct {
+		Projections []projectionFact
+		Discovery   []discoveryFact
+	}{facts, discovery})
 }
 
 func normalizedControlledCheckDescriptor(surface Surface, value ControlledCheckDescriptor) ControlledCheckDescriptor {
