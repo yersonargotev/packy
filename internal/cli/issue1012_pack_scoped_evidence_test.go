@@ -10,10 +10,6 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
-// Issue 1012: controlled-check evidence binds only the checked Pack's own
-// projections, so other Packs and unrelated user content on the same surface
-// leave it current while drift in the checked Pack's projections turns it stale.
-
 type issue1012Host struct {
 	issue1007Host
 	home    string
@@ -50,16 +46,6 @@ func (h issue1012Host) preview(t *testing.T, args ...string) issue1012Preview {
 	return preview
 }
 
-func issue1012Write(t *testing.T, path, content string) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func issue1012Replace(t *testing.T, path, old, next string) {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -69,26 +55,15 @@ func issue1012Replace(t *testing.T, path, old, next string) {
 	if !strings.Contains(string(data), old) {
 		t.Fatalf("%s does not contain %q:\n%s", path, old, data)
 	}
-	issue1012Write(t, path, strings.Replace(string(data), old, next, 1))
-}
-
-func issue1012Append(t *testing.T, path, content string) {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	issue1012Write(t, path, string(data)+content)
+	writeAuthoringFile(t, path, strings.Replace(string(data), old, next, 1))
 }
 
 type issue1012Case struct {
-	name    string
-	surface string
-	project bool
-	// resources selects the checked Pack's projections.
-	resources []string
-	// change mutates the surface after positive evidence is recorded.
-	change func(t *testing.T, h issue1012Host)
+	name        string
+	surface     string
+	project     bool
+	resources   []string
+	afterRecord func(t *testing.T, h issue1012Host)
 }
 
 func (c issue1012Case) scopeArgs() []string {
@@ -112,6 +87,9 @@ func (c issue1012Case) setUp(t *testing.T) issue1012Host {
 	}
 	h.mustRun(t, append(args, "--yes")...)
 	h.mustRun(t, append(append([]string{"check", h.packID}, c.scopeArgs()...), "--result", "positive")...)
+	if out := h.mustRun(t, append(append([]string{"status", h.packID}, c.scopeArgs()...), "--json")...); !strings.Contains(out, `"controlled_check":{"state":"current"`) {
+		t.Fatalf("status does not report recorded evidence as current:\n%s", out)
+	}
 	return h
 }
 
@@ -127,18 +105,18 @@ func issue1012OtherPack(id, surface string, project bool, extra ...string) func(
 
 func TestIssue1012UnrelatedSurfaceChangesKeepControlledCheckCurrent(t *testing.T) {
 	for _, c := range []issue1012Case{
-		{name: "agents-other-pack-skill", surface: "agents", resources: []string{"skill:helper"}, change: issue1012OtherPack("issue1012-skill", "agents", false)},
-		{name: "agents-user-skill-directory", surface: "agents", resources: []string{"skill:helper"}, change: func(t *testing.T, h issue1012Host) {
-			issue1012Write(t, filepath.Join(h.home, ".agents", "skills", "user-notes", "SKILL.md"), "---\nname: user-notes\ndescription: Unmanaged user skill.\n---\n\nUser content.\n")
+		{name: "agents-other-pack-skill", surface: "agents", resources: []string{"skill:helper"}, afterRecord: issue1012OtherPack("issue1012-skill", "agents", false)},
+		{name: "agents-user-skill-directory", surface: "agents", resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			writeAuthoringFile(t, filepath.Join(h.home, ".agents", "skills", "user-notes", "SKILL.md"), "---\nname: user-notes\ndescription: Unmanaged user skill.\n---\n\nUser content.\n")
 		}},
-		{name: "claude-other-pack-skill", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, change: issue1012OtherPack("issue1012-skill", "claude", false)},
-		{name: "claude-other-pack-instruction", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, change: issue1012OtherPack("issue1012-variants", "claude", false, "--resource", "instruction:sample-instruction")},
-		{name: "claude-user-instructions-edit", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, change: func(t *testing.T, h issue1012Host) {
-			issue1012Append(t, filepath.Join(h.home, ".claude", "CLAUDE.md"), "\n# User notes\n\nUnmanaged user guidance.\n")
+		{name: "claude-other-pack-skill", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, afterRecord: issue1012OtherPack("issue1012-skill", "claude", false)},
+		{name: "claude-other-pack-instruction", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, afterRecord: issue1012OtherPack("issue1012-variants", "claude", false, "--resource", "instruction:sample-instruction")},
+		{name: "claude-user-instructions-edit", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			appendTestFile(t, filepath.Join(h.home, ".claude", "CLAUDE.md"), "\n# User notes\n\nUnmanaged user guidance.\n")
 		}},
-		{name: "project-agents-other-pack", surface: "agents", project: true, resources: []string{"skill:helper"}, change: issue1012OtherPack("issue1012-guidance", "agents", true)},
-		{name: "project-agents-user-skill-directory", surface: "agents", project: true, resources: []string{"skill:helper"}, change: func(t *testing.T, h issue1012Host) {
-			issue1012Write(t, filepath.Join(h.project, ".agents", "skills", "user-notes", "SKILL.md"), "---\nname: user-notes\ndescription: Unmanaged user skill.\n---\n\nUser content.\n")
+		{name: "project-agents-other-pack", surface: "agents", project: true, resources: []string{"skill:helper"}, afterRecord: issue1012OtherPack("issue1012-guidance", "agents", true)},
+		{name: "project-agents-user-skill-directory", surface: "agents", project: true, resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			writeAuthoringFile(t, filepath.Join(h.project, ".agents", "skills", "user-notes", "SKILL.md"), "---\nname: user-notes\ndescription: Unmanaged user skill.\n---\n\nUser content.\n")
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -147,7 +125,7 @@ func TestIssue1012UnrelatedSurfaceChangesKeepControlledCheckCurrent(t *testing.T
 			if before.CurrentEvidence.State != "current" {
 				t.Fatalf("recorded evidence is %q before the unrelated change", before.CurrentEvidence.State)
 			}
-			c.change(t, h)
+			c.afterRecord(t, h)
 			after := h.preview(t, c.scopeArgs()...)
 			if after.CurrentEvidence.State != "current" || after.ProjectionRevision != before.ProjectionRevision {
 				t.Fatalf("unrelated change invalidated evidence: state=%q projection_revision %s -> %s", after.CurrentEvidence.State, before.ProjectionRevision, after.ProjectionRevision)
@@ -164,20 +142,31 @@ func TestIssue1012UnrelatedSurfaceChangesKeepControlledCheckCurrent(t *testing.T
 
 func TestIssue1012OwnProjectionDriftTurnsControlledCheckStale(t *testing.T) {
 	for _, c := range []issue1012Case{
-		{name: "agents-skill-file", surface: "agents", resources: []string{"skill:helper"}, change: func(t *testing.T, h issue1012Host) {
-			issue1012Append(t, filepath.Join(h.home, ".agents", "skills", "helper", "SKILL.md"), "\nLocally edited.\n")
+		{name: "agents-skill-file", surface: "agents", resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			appendTestFile(t, filepath.Join(h.home, ".agents", "skills", "helper", "SKILL.md"), "\nLocally edited.\n")
 		}},
-		{name: "claude-instruction-contribution", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, change: func(t *testing.T, h issue1012Host) {
+		{name: "claude-instruction-contribution", surface: "claude", resources: []string{"skill:helper", "instruction:guidance"}, afterRecord: func(t *testing.T, h issue1012Host) {
 			issue1012Replace(t, filepath.Join(h.home, ".claude", "CLAUDE.md"), "Synthetic capability-rich guidance.", "Locally edited guidance.")
 		}},
-		{name: "project-agents-skill-file", surface: "agents", project: true, resources: []string{"skill:helper"}, change: func(t *testing.T, h issue1012Host) {
-			issue1012Append(t, filepath.Join(h.project, ".agents", "skills", "helper", "SKILL.md"), "\nLocally edited.\n")
+		{name: "project-agents-skill-file", surface: "agents", project: true, resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			appendTestFile(t, filepath.Join(h.project, ".agents", "skills", "helper", "SKILL.md"), "\nLocally edited.\n")
+		}},
+		{name: "agents-skill-removed", surface: "agents", resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			if err := os.RemoveAll(filepath.Join(h.home, ".agents", "skills", "helper")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{name: "agents-shadowing-skill", surface: "agents", resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			writeAuthoringFile(t, filepath.Join(h.project, ".agents", "skills", "helper", "SKILL.md"), "---\nname: helper\ndescription: Shadowing user skill.\n---\n\nShadow content.\n")
+		}},
+		{name: "project-agents-shadowing-skill", surface: "agents", project: true, resources: []string{"skill:helper"}, afterRecord: func(t *testing.T, h issue1012Host) {
+			writeAuthoringFile(t, filepath.Join(h.home, ".agents", "skills", "helper", "SKILL.md"), "---\nname: helper\ndescription: Shadowing user skill.\n---\n\nShadow content.\n")
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := c.setUp(t)
 			before := h.preview(t, c.scopeArgs()...)
-			c.change(t, h)
+			c.afterRecord(t, h)
 			after := h.preview(t, c.scopeArgs()...)
 			if after.CurrentEvidence.State != "stale" || after.ProjectionRevision == before.ProjectionRevision {
 				t.Fatalf("own projection drift kept evidence: state=%q projection_revision %s -> %s", after.CurrentEvidence.State, before.ProjectionRevision, after.ProjectionRevision)
