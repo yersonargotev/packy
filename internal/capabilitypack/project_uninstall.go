@@ -318,8 +318,8 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	return report, nil
 }
 
-// convergedProjectUninstall reports a Pack the project does not declare: its
-// uninstall already holds and changes nothing.
+// convergedProjectUninstall reports an undeclared Pack with empty projections and
+// contracts, keeping the requested surface as the scope.
 func convergedProjectUninstall(report JSONProjectUninstallPreview) JSONProjectUninstallPreview {
 	report.Pack = ProjectManifestPack{ID: report.request.PackID}
 	report.Surface, report.Scope = report.request.Surface, ProjectUninstallPack
