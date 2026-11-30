@@ -107,6 +107,9 @@ func validateCatalog(ctx context.Context, projectRoot, overrideID, overrideRoot 
 		if err != nil {
 			return CatalogValidation{}, fmt.Errorf("evaluate Pack %q runtime fitness: %w", name, err)
 		}
+		if err := capabilitypack.ValidatePluginExports(ctx, runtimePack); err != nil {
+			return CatalogValidation{}, fmt.Errorf("validate Pack %q plugin exports: %w", name, err)
+		}
 		runtimePacks = append(runtimePacks, runtimePack)
 		result.FitnessRows += len(fitness.Rows)
 		result.Packs = append(result.Packs, validation)

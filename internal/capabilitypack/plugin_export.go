@@ -112,37 +112,41 @@ func ExportPlugin(ctx context.Context, snapshotRoot string, ref CatalogRef, pack
 	return plan.result, nil
 }
 
-func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Surface, skills []string) (pluginPlan, error) {
-	format := AgentPluginsFormat
-	if surface == SurfaceClaude {
-		format = ClaudePluginFormat
+// ValidatePluginExports plans the default whole-Pack export on each plugin
+// surface where the Pack is selectable, exactly as export would, so a catalog
+// cannot publish a reviewed contract that export rejects. A surface with no
+// exportable skill has nothing to package and is not an error.
+func ValidatePluginExports(ctx context.Context, pack Pack) error {
+	for _, surface := range []Surface{SurfaceAgents, SurfaceClaude} {
+		if !pack.Selectable || !slices.Contains(pack.Surfaces, surface) {
+			continue
+		}
+		format := pluginFormat(surface)
+		resolved := withSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
+		roots, excluded, err := pluginExportRoots(resolved, surface, format, nil)
+		if err == nil && len(roots) > 0 {
+			_, err = planPluginRoots(ctx, resolved, CatalogRef{}, surface, format, roots, excluded)
+		}
+		if err != nil {
+			return fmt.Errorf("export on %s: %w", surface, err)
+		}
 	}
+	return nil
+}
+
+func pluginFormat(surface Surface) string {
+	if surface == SurfaceClaude {
+		return ClaudePluginFormat
+	}
+	return AgentPluginsFormat
+}
+
+func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Surface, skills []string) (pluginPlan, error) {
+	format := pluginFormat(surface)
 	pack = withSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
-	roots := []ResourceIdentity{}
-	excluded := []ExcludedSkill{}
-	if len(skills) == 0 {
-		for _, resource := range pack.Resources {
-			if resource.Kind != "skill" {
-				continue
-			}
-			exclusion, err := pluginRootExclusion(pack, resource, surface, format)
-			if err != nil {
-				return pluginPlan{}, err
-			}
-			if exclusion != nil {
-				excluded = append(excluded, *exclusion)
-				continue
-			}
-			roots = append(roots, ResourceIdentity{Kind: "skill", ID: resource.ID})
-		}
-		slices.SortFunc(excluded, func(a, b ExcludedSkill) int { return strings.Compare(a.Skill, b.Skill) })
-	} else {
-		for _, id := range skills {
-			if !idPattern.MatchString(id) {
-				return pluginPlan{}, fmt.Errorf("export skill %q must be a logical skill ID within Pack %s", id, pack.ID)
-			}
-			roots = append(roots, ResourceIdentity{Kind: "skill", ID: id})
-		}
+	roots, excluded, err := pluginExportRoots(pack, surface, format, skills)
+	if err != nil {
+		return pluginPlan{}, err
 	}
 	if len(roots) == 0 {
 		summary := "none"
@@ -155,6 +159,43 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 		}
 		return pluginPlan{}, fmt.Errorf("Pack %s has no skill exportable as %s on %s; excluded: %s", pack.ID, format, surface, summary)
 	}
+	return planPluginRoots(ctx, pack, ref, surface, format, roots, excluded)
+}
+
+// pluginExportRoots selects the root skills of an export: the requested skills,
+// or every skill exportable from the surface-resolved Pack with the rest excluded.
+func pluginExportRoots(pack Pack, surface Surface, format string, skills []string) ([]ResourceIdentity, []ExcludedSkill, error) {
+	roots := []ResourceIdentity{}
+	excluded := []ExcludedSkill{}
+	if len(skills) == 0 {
+		for _, resource := range pack.Resources {
+			if resource.Kind != "skill" {
+				continue
+			}
+			exclusion, err := pluginRootExclusion(pack, resource, surface, format)
+			if err != nil {
+				return nil, nil, err
+			}
+			if exclusion != nil {
+				excluded = append(excluded, *exclusion)
+				continue
+			}
+			roots = append(roots, ResourceIdentity{Kind: "skill", ID: resource.ID})
+		}
+		slices.SortFunc(excluded, func(a, b ExcludedSkill) int { return strings.Compare(a.Skill, b.Skill) })
+	} else {
+		for _, id := range skills {
+			if !idPattern.MatchString(id) {
+				return nil, nil, fmt.Errorf("export skill %q must be a logical skill ID within Pack %s", id, pack.ID)
+			}
+			roots = append(roots, ResourceIdentity{Kind: "skill", ID: id})
+		}
+	}
+	return roots, excluded, nil
+}
+
+// planPluginRoots plans the closure of the selected roots of a surface-resolved Pack.
+func planPluginRoots(ctx context.Context, pack Pack, ref CatalogRef, surface Surface, format string, roots []ResourceIdentity, excluded []ExcludedSkill) (pluginPlan, error) {
 	selection, err := canonicalSelection(ResourceSelection{Mode: SelectionCustom, Roots: roots})
 	if err != nil {
 		return pluginPlan{}, err
