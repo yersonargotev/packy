@@ -143,7 +143,7 @@ func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resou
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
 		}
-		contributor := "pack:" + pack.ID + ":" + resource.ID
+		contributor := instructionContributorID(pack.ID, resource.ID)
 		merged, err := UpsertInstructionContribution(string(*instructionDocument), InstructionContribution{ContributorID: contributor, Content: string(content)})
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
@@ -223,7 +223,7 @@ func (a *SurfaceAdapter) inspectLockedProject(ctx context.Context, projectRoot s
 			observed, exists, err = claudeProjectTreeFingerprint(target)
 		case "instruction":
 			action.Kind = capabilitypack.ActionClaudeProjectInstruction
-			contribution := "pack:" + pack.ID + ":" + locked.Resource.ID
+			contribution := instructionContributorID(pack.ID, locked.Resource.ID)
 			observed, exists = observeInstructionContribution(target, contribution)
 			if goal == capabilitypack.ProjectionAbsent && exists {
 				action.Content, err = RemoveInstructionContribution(instructionDocument, contribution)

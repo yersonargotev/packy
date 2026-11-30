@@ -75,7 +75,7 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 			if binding == nil {
 				continue
 			}
-			id := resource.Kind + ":" + name
+			id := claudeProjectionID(intent.PackID, resource, *binding)
 			if recorded[id] {
 				continue
 			}
@@ -103,7 +103,7 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 			} else if resource.Kind == "instruction" {
 				record.Kind, record.Target = string(ActionInstructionContribution), o.layout.InstructionsFile
 				observation := ObserveInstructions(record.Target)
-				record.ContributorID = "pack:" + intent.PackID + ":" + resource.ID
+				record.ContributorID = instructionContributorID(intent.PackID, resource.ID)
 				record.Contributors = []string{record.ContributorID}
 				record.Fingerprint = observation.Contributions[record.ContributorID]
 			} else if resource.Kind == "agent" {

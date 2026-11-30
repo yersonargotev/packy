@@ -18,6 +18,12 @@ Depending on the selected Pack resources, Packy may manage:
 | `~/.claude/CLAUDE.md` | Deterministic content inside the marked Packy block. |
 | `~/.claude/agents/<name>.md` | Reviewed native custom-agent document. |
 
+Each Pack's instruction is its own marked contribution inside the Packy block,
+identified as `instruction:<pack>:<resource>`. Several Packs may bind
+instructions with the same name: each Pack owns, verifies, reports drift for,
+and removes only its own contribution. Skills and agents keep exclusive
+host-native names, so a second Pack cannot claim one already owned.
+
 Packy does not project direct MCP servers, hooks, or commands, and it does not
 convert retired command resources into skills. It leaves `~/.claude.json`,
 `~/.claude/settings.json`, plugins, caches, authentication, and model selection
