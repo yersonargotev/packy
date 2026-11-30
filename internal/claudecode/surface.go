@@ -402,7 +402,7 @@ func resourceProjectionRetained(pack capabilitypack.Pack, prior capabilitypack.R
 	for _, resource := range pack.Resources {
 		if resource.Kind == prior.Kind && resource.ID == prior.ID {
 			binding, ok := claudeBinding(resource)
-			return ok && binding.Projection == priorBinding.Projection && binding.Name == priorBinding.Name
+			return ok && claudeProjectionID(pack.ID, resource, binding) == claudeProjectionID(pack.ID, prior, priorBinding)
 		}
 	}
 	return false
