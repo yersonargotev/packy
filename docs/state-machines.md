@@ -171,8 +171,10 @@ observation (`capabilitypack/status.go:758-804`).
 
 Readiness is three dimensions, `configured`, `authorized`, and `usable`,
 each `true`, `false`, or `unknown`. Any `false` makes the dimension false,
-and otherwise any `unknown` makes it unknown (`capabilitypack/readiness.go:212-230`).
-It is not persisted.
+and otherwise any `unknown` makes it unknown (`capabilitypack/readiness.go:225-243`).
+It is not persisted. Current positive controlled-check evidence sets an
+unobserved `authorized` to `true` with reason `authorization-inferred`; an
+observed denial stays `false`.
 
 Controlled-check evidence is persisted in `$PACKY_HOME/controlled-checks.json`
 (mode 0600), one entry per slot of scope, project digest, Pack, and surface

@@ -90,10 +90,11 @@ packy status matty --surface claude
 packy status matty --surface claude --require usable
 ```
 
-`--require usable` is a gate automation can read. It passes only when the
-surface is observed configured, authorized, and usable; usable needs current
-positive evidence that a person records interactively with `packy check` on
-that workstation. See [controlled runtime checks](capability-packs.md#controlled-runtime-checks).
+`--require usable` is a gate automation can read. It passes only when every
+projection is configured and a person has recorded a current positive
+`packy check` for the same installation on that workstation. That check also
+stands in for the policy and tool-permission evidence Packy cannot observe;
+an authorization denial that Packy does observe still fails the gate. See [controlled runtime checks](capability-packs.md#controlled-runtime-checks).
 
 ## No authentication or model calls
 
