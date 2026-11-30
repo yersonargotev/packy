@@ -92,6 +92,31 @@ The previous stable release is `v0.2.39`.
   `.packy-stage-*`, `.packy-tree-stage-*`, and `.packy-batch-stage-*`
   directories beside the reported skill, after renaming its `*.backup` back to
   the skill name if the skill directory itself is missing.
+- `packy search` without `--surface` now says `--surface is required` with
+  code `invalid_arguments`. Its text output adds a `REASON` column, and an
+  incompatible skill now reads `is not reviewed for on-demand access` in
+  `search`, `show --surface`, and `get skill`, text and JSON alike.
+- `packy status --surface HOST` without a Pack prints the global overview
+  for that surface. `packy status --project` without a project Pack contract
+  prints the `project_contract_absent` finding that `verify` prints.
+- `packy doctor` before `packy init` fails the `pack-catalog` check and
+  names `packy init` instead of reporting `status=healthy`. It also fails that
+  check when a registered catalog has no usable Catalog Snapshot, even with no
+  active Pack, as `packy list` already does.
+- `packy uninstall PACK` in a project that does not declare the Pack, or has
+  no `packy.json`, prints `PACK is not installed in the project; no changes`
+  and exits 0. With `--json` it writes a `no-op` `project-uninstall-apply`
+  report. Uninstalling the last Pack removes `.agents/skills`, `.agents`,
+  `.claude/skills`, and `.claude` when they are left empty.
+- Project lifecycle commands with `--yes` print each approval question once.
+  `activate --project` and `deactivate --project` on a Pack that needs no
+  runtime activation name its version and end with
+  `needs no runtime activation in the project; no changes`.
+- Adding resources to an active Pack with `activate --resource` lists only the
+  new resources as `added`. Resources and notices already active appear
+  under `retained` in `--verbose` and `--json`.
+- The ownership blocker for an unmanaged existing global target names the
+  target and says to move or remove it, then activate again.
 
 Catalog content and Pack versions are published independently. This engine
 release does not publish a Catalog Snapshot or change installed Packs.

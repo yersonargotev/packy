@@ -50,7 +50,7 @@ func TestIssue454PackWideUninstallPreviewsEveryRemovalWithoutMutation(t *testing
 }
 
 func TestIssue454PackWideUninstallRemovesOnlyExactOwnedContent(t *testing.T) {
-	terminal := &fakeTerminal{interactive: true, approve: true}
+	terminal := &fakeTerminal{interactive: true, approve: true, echo: true}
 	pack := testsupport.PortableAllSurfaces("project-uninstall")
 	fixture := newSyntheticCLIFixture(t, terminal, pack)
 	opts := fixture.options
@@ -118,7 +118,7 @@ func TestIssue454SurfaceUninstallRemovesOnlyTheSelectedContributor(t *testing.T)
 	opts, project := installation.options, installation.project
 	packID := installation.pack.Manifest().ID
 	terminal := opts.Terminal.(*fakeTerminal)
-	terminal.calls = 0
+	terminal.calls, terminal.echo = 0, true
 
 	out, err := executeCommand(t, NewRootCommand(opts), "uninstall", packID, "--surface", "agents")
 	if err != nil {

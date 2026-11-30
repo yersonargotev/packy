@@ -43,7 +43,7 @@ func TestIssue459DeclarativeProjectActivationIsNotRequired(t *testing.T) {
 	}
 	terminal.calls = 0
 	out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents", "--project")
-	if err != nil || !strings.Contains(out, "Runtime activation: not-required") {
+	if err != nil || !strings.Contains(out, "needs no runtime activation in the project; no changes") {
 		t.Fatalf("declarative activation: %v\n%s", err, out)
 	}
 	if terminal.calls != 0 {

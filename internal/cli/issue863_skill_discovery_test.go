@@ -242,7 +242,7 @@ func checkIssue863Failures(t *testing.T, binary string) {
 		name, reason string
 		edit         func(map[string]any)
 	}{
-		{"unreviewed", "reviewed on_demand", func(m map[string]any) { delete(accessResource(m, "guide"), "on_demand") }},
+		{"unreviewed", "is not reviewed for on-demand access", func(m map[string]any) { delete(accessResource(m, "guide"), "on_demand") }},
 		{"excluded", "Agents is not reviewed", func(m map[string]any) {
 			r := accessResource(m, "guide")
 			b := r["bindings"].([]any)
@@ -279,7 +279,7 @@ func checkIssue863Failures(t *testing.T, binary string) {
 			}{
 				{[]string{"show", "reviewed", "--surface", "opencode", "--json"}, failurecode.UnsupportedSurface},
 				{[]string{"show", "reviewed", "--surface", "unknown", "--json"}, failurecode.UnsupportedSurface},
-				{[]string{"show", "reviewed", "--surface=", "--json"}, failurecode.UnsupportedSurface},
+				{[]string{"show", "reviewed", "--surface=", "--json"}, failurecode.InvalidArguments},
 				{[]string{"show", "absent", "--surface", "agents", "--json"}, failurecode.UnknownPack},
 				{[]string{"show", "--surface", "agents", "--json"}, failurecode.UsageError},
 				{[]string{"show", "reviewed", "--surface", "agents", "--unsupported", "--json"}, failurecode.UsageError},

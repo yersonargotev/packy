@@ -193,7 +193,11 @@ shareable report.
 
 ## State and safety
 
-Packy keeps workstation state beneath `~/.packy`. A successful global
+Packy keeps workstation state in two directories. `~/.packy` holds the
+installed Pack receipts in `packs.json`, controlled-check evidence, and their
+locks. `~/.local/share/packy` holds catalog data: catalog registrations and
+retained Catalog Snapshots under `catalog/`, and the skill trees that
+`packy get skill` prepares under `skill-access/`. A successful global
 activation or project installation records an installed Pack receipt with the
 Pack identity and version, surface, selected resource closure, projected paths,
 content digests, and project projection file modes.

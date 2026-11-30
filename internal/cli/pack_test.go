@@ -822,7 +822,7 @@ func TestPackStatusRequiresCompleteTarget(t *testing.T) {
 		want string
 	}{
 		{[]string{"status", packID}, "--surface is required"},
-		{[]string{"status", "--surface", "agents"}, "a pack is required"},
+		{[]string{"status", "--surface", "vscode"}, "unsupported CLI surface"},
 		{[]string{"status", packID, "--surface", "vscode"}, "unsupported CLI surface"},
 		{[]string{"status", "missing", "--surface", "agents"}, "unknown capability pack"},
 	} {

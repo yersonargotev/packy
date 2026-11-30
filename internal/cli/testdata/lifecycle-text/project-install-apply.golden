@@ -19,7 +19,6 @@ Readiness condition: type=surface-authorization scope=project pack=golden surfac
 Readiness condition: type=runtime-usability scope=project pack=golden surface=agents dimension=usable value=unknown reason=runtime-unobservable message=runtime usability cannot be observed evidence=agents also discovers an equivalent skill tree "guide" at <host-path>/guide; this grants no ownership and does not confirm runtime loading observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/runtime-usability
 Blockers: none
 Disposition: previewable
-Approve project installation for exact preview <hash-2>?
 Approve project installation for exact preview <hash-2>? yes (--yes)
 Verified project installation
 Readiness: configured=true, authorized=unknown, usable=unknown

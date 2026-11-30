@@ -62,13 +62,19 @@ live producer examples, and reject the checked-in negative project fixtures.
 | global Pack preview | `pack-lifecycle-preview` |
 | successful global Pack apply | `pack-lifecycle-apply` |
 | global Pack failure | `pack-lifecycle-failure` |
-| `packy status --json` | `pack-status-overview` |
+| `packy status [--surface HOST] --json` | `pack-status-overview` |
 | targeted global status | `pack-status` |
 | any other failing command | `command-failure` |
 
 Project lifecycle output is a newline-delimited stream because one command can
 emit a preview and an apply result. Installation reports shared project state;
-activation reports personal runtime state.
+activation reports personal runtime state. `uninstall` of a Pack that the
+project does not declare, including a project without `packy.json`, changes
+nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
+and exits 0, with or without `--dry-run`. A converged
+`project-deactivation-preview` names the installed `pack.version`, and its
+`runtime` is `not-required` when the installed Pack needs no personal runtime
+activation on that surface.
 
 The Pack audit report is a deterministic, read-only composition of existing
 health meanings. Its checks retain their owning severity: informational
@@ -128,7 +134,7 @@ without parsing the message:
 | Code | Meaning |
 | --- | --- |
 | `usage_error` | An unknown command or flag, a wrong argument count, a missing required flag, or a disallowed flag combination. |
-| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query or a malformed `--alias`. |
+| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query, a missing `--surface` for `search` or `show PACK --surface`, or a malformed `--alias`. |
 | `invalid_identity` | A qualified skill identity that is not lowercase kebab-case `<pack>:<skill>`. |
 | `unsupported_surface` | A surface the command does not support. |
 | `unknown_pack` | No Pack with that identity in the selected Catalog Snapshots. |
@@ -240,7 +246,10 @@ Human and TUI previews explain the same limitation. The update's target resource
 planned actions, and readiness remain available independently of the comparison.
 When the installed version matches the current catalog, Packy reconstructs the
 baseline using the receipt's selected resources. Available comparisons set
-`baseline_available` to true and omit `unavailable_reason`.
+`baseline_available` to true and omit `unavailable_reason`. An activation of
+an already active Pack compares against its active contract, so resources and
+notices that are already active are `retained` and `added` lists only new
+ones.
 
 ## Selected resource definitions
 

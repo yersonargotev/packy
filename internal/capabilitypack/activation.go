@@ -469,7 +469,7 @@ type ReconciliationPlan struct {
 	beforeIntentFacts      []ActivationIntent
 	ownershipFacts         []ProjectionOwnership
 	beforeCompositionFacts []Pack
-	updateContractFacts    []Pack
+	contractBaselineFacts  []Pack
 	aliases                []SurfaceAlias
 	previousAliases        []SurfaceAlias
 	selection              ResourceSelection
@@ -660,7 +660,7 @@ func (f Facade) previewUpdate(ctx context.Context, request UpdateRequest) (Recon
 		}
 		// The current immutable version and receipt closure support the prior contract.
 		// Comparison facts do not grant projection reconciliation authority.
-		plan.updateContractFacts = before.packs
+		plan.contractBaselineFacts = before.packs
 	}
 	plan.seal()
 	return plan, nil
@@ -922,6 +922,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 	}
 	previousAliases := []SurfaceAlias{}
 	previousSelection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
+	var contractBaselineFacts []Pack
 	if intent, ok := intentForPack(state, requested.ID, request.Surface); ok {
 		previousAliases = cloneAliases(intent.Aliases)
 		previousSelection, err = canonicalSelection(intent.Selection)
@@ -929,6 +930,11 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			return ReconciliationPlan{}, err
 		}
 		if operation == OperationActivate && intent.Active {
+			active, err := f.compose(requested, state, request.Surface, true)
+			if err != nil {
+				return ReconciliationPlan{}, err
+			}
+			contractBaselineFacts = active.packs
 			switch {
 			case selection.Mode == SelectionCustom && previousSelection.Mode == SelectionCustom:
 				selection, err = mergeCustomSelections(previousSelection, selection)
@@ -1002,7 +1008,11 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 				managedDrift = true
 			}
 			if projection.Exists && !owned && !managedDrift {
-				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content", request.Surface)})
+				remediation := "move or remove it"
+				if contributesToSharedTarget(projection) {
+					remediation = "remove its Packy contribution"
+				}
+				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s; %s, then activate again", request.Surface, projection.Action.Target, remediation)})
 				continue
 			}
 			if managedDrift {
@@ -1071,7 +1081,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 		pendingHumanActions = append(pendingHumanActions, reportSafeObservationText(action, observation.Projections))
 	}
 	sort.Strings(pendingHumanActions)
-	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.documentRevision, oldVersion: oldVersion, aliases: cloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: cloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: cloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, force: force}
+	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.documentRevision, oldVersion: oldVersion, aliases: cloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: cloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: cloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, contractBaselineFacts: contractBaselineFacts, force: force}
 	for _, resource := range pack.Resources {
 		plan.portable = append(plan.portable, PortableOutcome{Kind: resource.Kind, ID: resource.ID})
 	}
@@ -1804,7 +1814,7 @@ func (p ReconciliationPlan) sealPayload() any {
 		PartialSelection  bool
 		SelectionValidity SelectionValidity
 		Force             bool
-	}{p.pack.ID, p.pack.Version, p.operation, p.surface, p.intentRevision, p.documentRevision, p.oldVersion, p.observationFingerprint, p.phases, p.desired, p.portable, p.resolutions, p.runtimeModeResults, p.sensitiveEffects, p.readiness, p.pendingHumanActions, p.noOp, p.activations, p.blockers, p.compositionFacts, p.intentFacts, p.beforeIntentFacts, p.ownershipFacts, p.beforeCompositionFacts, p.updateContractFacts, p.aliases, p.previousAliases, p.selection, p.previousSelection, p.partialSelection, p.selectionValidity, p.force}
+	}{p.pack.ID, p.pack.Version, p.operation, p.surface, p.intentRevision, p.documentRevision, p.oldVersion, p.observationFingerprint, p.phases, p.desired, p.portable, p.resolutions, p.runtimeModeResults, p.sensitiveEffects, p.readiness, p.pendingHumanActions, p.noOp, p.activations, p.blockers, p.compositionFacts, p.intentFacts, p.beforeIntentFacts, p.ownershipFacts, p.beforeCompositionFacts, p.contractBaselineFacts, p.aliases, p.previousAliases, p.selection, p.previousSelection, p.partialSelection, p.selectionValidity, p.force}
 }
 
 func ownershipByID(values []ProjectionOwnership, id string) (ProjectionOwnership, bool) {
@@ -2096,6 +2106,12 @@ func forceRepairEligible(owners []ProjectionOwnership, projection ObservedProjec
 	return ok && owner.Target != "" && filepath.Clean(owner.Target) == filepath.Clean(projection.Action.Target) && owner.PackID == c.requested.ID && owner.Surface == c.surface
 }
 
+// contributesToSharedTarget reports whether a projection writes a block into a
+// file other content shares, so remediation removes the block, not the file.
+func contributesToSharedTarget(projection ObservedProjection) bool {
+	return strings.HasPrefix(projection.ID, "instruction:")
+}
+
 func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection, c composition) (PlanBlocker, bool) {
 	if !projection.Exists || projection.ExternallyManaged || projection.DesiredFingerprint == "" {
 		return PlanBlocker{}, false
@@ -2107,7 +2123,7 @@ func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection
 	switch {
 	case !ok:
 		remediation := "remove " + projection.Action.Target
-		if strings.HasPrefix(projection.ID, "instruction:") {
+		if contributesToSharedTarget(projection) {
 			remediation = "remove its Packy contribution from " + projection.Action.Target
 		}
 		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s; if an interrupted Apply left it, %s and activate again", c.surface, projection.Action.Target, remediation)}, true

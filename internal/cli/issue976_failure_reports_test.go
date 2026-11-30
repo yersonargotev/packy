@@ -54,6 +54,12 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		}
 		return opts
 	}
+	outsideGit := func(t *testing.T) Options {
+		opts := catalog(t)
+		directory := t.TempDir()
+		opts.Getwd = func() (string, error) { return directory, nil }
+		return opts
+	}
 	scratch := t.TempDir()
 	return map[string]*failureTrigger{
 		"version":          nil,
@@ -64,7 +70,7 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"search":           {options: catalog, args: []string{"search", "guide", "--surface", "opencode"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface},
 		"status":           {options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"install":          {options: catalog, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.UnknownPack},
-		"uninstall":        {options: catalog, args: []string{"uninstall", "issue976"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.NotInstalled},
+		"uninstall":        {options: outsideGit, args: []string{"uninstall", "issue976"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.ProjectUnavailable},
 		"activate":         {options: catalog, args: []string{"activate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
 		"update":           {options: catalog, args: []string{"update", "issue976", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.NotInstalled},
 		"deactivate":       {options: catalog, args: []string{"deactivate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
@@ -149,7 +155,7 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue976")
 	catalog := func(t *testing.T) Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack}, "status")
-	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"search", "review"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface}, "search")
+	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"search", "review"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments}, "search")
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"check", "matty", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "check")
 	outsideGit := func(t *testing.T) Options {
 		opts := catalog(t)
