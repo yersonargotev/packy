@@ -2283,6 +2283,33 @@ func TestUninitializedDashboardRequiresExplicitFocusedInitialization(t *testing.
 	}
 }
 
+func TestDashboardShowsAnInterruptedProjectAndKeepsItsActions(t *testing.T) {
+	backend := &fakeBackend{dashboard: tui.Dashboard{
+		Health: tui.Health{Status: "healthy"},
+		Project: tui.Scope{Available: true, Root: "/workspace/project", Packs: []tui.Pack{{
+			ID: "argote", Version: "1.0.0", Resources: []tui.Resource{{Identity: "skill:review", Role: "root"}},
+			SurfaceStatuses: []tui.SurfaceStatus{{Name: "agents", Supported: true}},
+		}}, Interruption: tui.Interruption{Code: "project_apply_interrupted", Cause: "the install of argote did not finish", Remediation: "run a project install, update, or uninstall to restore it"}},
+	}}
+	model := loadModel(t, backend)
+	view := ansi.Strip(model.View().Content)
+	for _, want := range []string{"Installation: interrupted", "project_apply_interrupted", "the install of argote did not finish", "Remediation: run a project install", "argote"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("interrupted project missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "No Git project") {
+		t.Fatalf("interrupted project was shown as no project:\n%s", view)
+	}
+	model, _ = model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	model, _ = model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	model, _ = model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	runModelMessage(t, model, tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if len(backend.previewRequests) != 1 || backend.previewRequests[0].Operation != "install" || backend.previewRequests[0].Scope != "project" || backend.previewRequests[0].ProjectRoot != "/workspace/project" {
+		t.Fatalf("interrupted project action did not request a project preview: %#v", backend.previewRequests)
+	}
+}
+
 func TestSetupBlockersDisableOnlyAffectedActions(t *testing.T) {
 	backend := &fakeBackend{dashboard: tui.Dashboard{
 		Health: tui.Health{Status: "warnings", Warnings: 1},

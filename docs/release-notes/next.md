@@ -4,6 +4,20 @@
 
 The previous stable release is `v0.2.39`.
 
+- A project `install`, `update`, or `uninstall` killed by SIGKILL or power
+  loss no longer leaves projections without a lock, or `packy.json` and
+  `packy.lock.json` out of step. Each project Apply first writes an undo
+  journal beneath Packy Home, and the next `install`, `update`, or
+  `uninstall` in the project, from the CLI or the TUI, restores the state
+  before the interrupted Apply and then continues; it prints one line such as
+  `Restored an interrupted install of matty in project`. `status --project`
+  reports the project as `interrupted` with the new code
+  `project_apply_interrupted` and changes nothing. A file edited after the
+  crash stops the recovery with `project_recovery_conflict`, which names the
+  paths and the journal. Project files are now synced to disk before Packy
+  reports success. Residue from a crash before this release still needs the
+  manual fix. See
+  [ADR 0051](https://github.com/yersonargotev/packy/blob/main/docs/adr/0051-recover-interrupted-project-applies-with-an-undo-journal.md).
 - `--yes` (or `-y`) on `install`, `uninstall`, `activate`, `update`, and
   `deactivate`, global or `--project`, approves every consent the fresh plan
   declares in one invocation, including the personal activation `install`

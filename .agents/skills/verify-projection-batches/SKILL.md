@@ -34,12 +34,12 @@ Last synchronized against product code at **`a1bdb3c6e4ac295ab0d146e6fcb8b3dec14
 | Code in `internal/localprojection/localprojection.go` | Model/replay responsibility |
 | --- | --- |
 | `Executor.Apply` | Carries action preconditions into `FilesystemChange`; adapter before the modeled transaction |
-| `ApplyFilesystemChanges`, staging loop | All payloads validated and `hadTarget` captured before the modeled initial state |
+| `ApplyFilesystemChanges`, staging loop | All payloads validated and `hadTarget` captured before the modeled initial state. **Gap, not modeled:** `recoverInterruptedBatch` residue recovery before staging and the `Settle` change, which only runs that recovery, are outside the model |
 | `filesystemChangeTargetFingerprint`, commit-loop comparison | `FingerprintMatches` or `FingerprintChanged` followed by prefix rollback; stale mask in the Go replay |
 | `renameTreePath(target, backup)` | `BackupTarget` or `BackupFailed`; one rename is one indivisible step |
 | Deletion branch and `renameTreePath(stage, target)` | `CommitDeletion`, `PublishTarget`, or `PublishFailed` |
 | Current-item backup restoration | `RestoreCurrent`; the current item is outside `items[:committed]` |
-| `rollbackFilesystemChanges` | `UndoRemove`, `UndoRestore`, then `ReturnFailure`; reverse commit order |
+| `rollbackFilesystemChanges`, `moveAside` | `UndoRemove`, `UndoRestore`, then `ReturnFailure`; reverse commit order. `UndoRemove` still matches `moveAside`, which renames the target to its stage path, as one step that leaves the target absent. **Gap, not modeled:** `renameTreePath` is now `durablefs.Rename`, which can return an error after the rename succeeded when the directory sync fails, so a failed backup, publication, or restore rename does not always leave paths unchanged as the bounds assume; rollback also continues past a failed item and joins the errors, which the model's successful-rollback bound cannot distinguish |
 | `succeeded` deferred cleanup | `CleanupBackup` on success; failed batches retain backups |
 | `internal/localprojection/formal_batch_test.go` | Replays all 320 bounded input/fault selections against the actual implementation |
 

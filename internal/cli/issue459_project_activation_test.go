@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,9 +48,10 @@ func TestIssue459DeclarativeProjectActivationIsNotRequired(t *testing.T) {
 	if terminal.calls != 0 {
 		t.Fatalf("declarative activation requested %d approvals", terminal.calls)
 	}
-	entries, readErr := os.ReadDir(filepath.Join(home, ".packy", "projects"))
-	if readErr == nil && len(entries) != 0 {
-		t.Fatalf("declarative activation persisted personal state: %v", entries)
+	if projects := filepath.Join(home, ".packy", "projects"); exists(projects) {
+		if files := projectTreeFiles(t, projects); len(files) != 0 {
+			t.Fatalf("declarative activation persisted personal state: %v", files)
+		}
 	}
 }
 

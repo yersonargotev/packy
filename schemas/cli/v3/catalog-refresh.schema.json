@@ -74,6 +74,8 @@
                   "catalog_acquisition_failed",
                   "catalog_in_use",
                   "project_unavailable",
+                  "project_apply_interrupted",
+                  "project_recovery_conflict",
                   "plan_blocked",
                   "plan_stale",
                   "approval_declined",

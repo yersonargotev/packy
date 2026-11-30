@@ -134,6 +134,32 @@ blocked `packy install` or `packy uninstall` name the one repair command:
 packy update matty --surface agents --project --force --yes
 ```
 
+## Interrupted Apply
+
+A project `install`, `update`, or `uninstall` writes an undo journal beneath
+Packy Home before it changes the project, and removes it after
+`packy.lock.json` is published or removed and verified. When SIGKILL or power
+loss stops the Apply in between, the project is `interrupted`:
+
+```sh
+packy status --project
+```
+
+reports `Installation: interrupted`, the code `project_apply_interrupted`,
+and the remediation "run a project install, update, or uninstall to restore
+it", and changes nothing. The next `packy install`,
+`packy update ... --project`, or `packy uninstall` in the project, or the
+same action in the TUI, restores the project to its state
+before the interrupted Apply, prints one line such as
+`Restored an interrupted install of matty in project`, and then continues. If
+the lock had already been published, it only removes the journal. A
+`--dry-run` reports the interruption and changes nothing.
+
+When a file the journal covers was edited after the crash, recovery changes no
+file beyond Packy's own staging residue and fails with `project_recovery_conflict`, the changed paths, and the
+journal path. Return each path to its content before or after the interrupted
+Apply, then re-run the command. There is no `--force` override.
+
 ## Deactivate and uninstall
 
 Personal deactivation clears the selected personal activation state without

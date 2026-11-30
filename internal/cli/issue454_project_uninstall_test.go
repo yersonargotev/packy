@@ -108,8 +108,10 @@ func TestIssue454PackWideUninstallRemovesOnlyExactOwnedContent(t *testing.T) {
 	if got := snapshotTree(t, filepath.Join(project, ".git")); got != gitBefore {
 		t.Fatal("uninstall mutated Git metadata")
 	}
-	if _, err := os.Stat(filepath.Join(opts.Env.Getenv("HOME"), ".packy", "projects")); !os.IsNotExist(err) {
-		t.Fatalf("uninstall retained recovery state: %v", err)
+	if projects := filepath.Join(opts.Env.Getenv("HOME"), ".packy", "projects"); exists(projects) {
+		if files := projectTreeFiles(t, projects); len(files) != 0 {
+			t.Fatalf("uninstall retained recovery state: %v", files)
+		}
 	}
 }
 
