@@ -186,8 +186,11 @@ contract.
 ### Plugin export
 
 The explicit production of a standalone native plugin projection from one
-reviewed Pack and its selected skill dependency closure. An export does not
-create Pack installation or client activation state.
+reviewed Pack and its selected skill dependency closure. Without explicit
+skills, the selection is the exportable subset: every skill whose complete
+closure is reviewed for the format. The export reports each excluded skill and
+its reason. An export does not create Pack installation or client activation
+state.
 
 ### Plugin compatibility
 

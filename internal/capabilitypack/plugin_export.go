@@ -33,6 +33,31 @@ type ExportedResource struct {
 	Roles       []PluginRole     `json:"roles,omitempty"`
 }
 
+type PluginExclusionReason string
+
+const (
+	ExclusionNoSurfaceBinding     PluginExclusionReason = "no_surface_binding"
+	ExclusionNotReviewedForFormat PluginExclusionReason = "not_reviewed_for_format"
+	ExclusionBlockedDependency    PluginExclusionReason = "blocked_dependency"
+)
+
+type ExcludedSkill struct {
+	Skill     string                `json:"skill"`
+	Reason    PluginExclusionReason `json:"reason"`
+	BlockedBy string                `json:"blocked_by,omitempty"`
+}
+
+func (e ExcludedSkill) Describe(surface Surface, format string) string {
+	switch e.Reason {
+	case ExclusionNoSurfaceBinding:
+		return e.Skill + ": no " + string(surface) + " binding"
+	case ExclusionNotReviewedForFormat:
+		return e.Skill + ": not reviewed for " + format
+	default:
+		return e.Skill + ": depends on " + e.BlockedBy + ", which cannot be exported"
+	}
+}
+
 type PluginExportResult struct {
 	SnapshotID      string             `json:"snapshot_id"`
 	PackID          string             `json:"pack_id"`
@@ -40,6 +65,7 @@ type PluginExportResult struct {
 	Surface         Surface            `json:"surface"`
 	Format          string             `json:"format"`
 	SelectedSkills  []string           `json:"selected_skills"`
+	ExcludedSkills  []ExcludedSkill    `json:"excluded_skills"`
 	Resources       []ExportedResource `json:"resources"`
 	PluginName      string             `json:"plugin_name"`
 	OutputDirectory string             `json:"output_directory"`
@@ -93,12 +119,23 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 	}
 	pack = withSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
 	roots := []ResourceIdentity{}
+	excluded := []ExcludedSkill{}
 	if len(skills) == 0 {
 		for _, resource := range pack.Resources {
-			if resource.Kind == "skill" && bindingForSurface(resource, surface) != nil && pluginContract(resource, format) != nil {
-				roots = append(roots, ResourceIdentity{Kind: "skill", ID: resource.ID})
+			if resource.Kind != "skill" {
+				continue
 			}
+			exclusion, err := pluginRootExclusion(pack, resource, surface, format)
+			if err != nil {
+				return pluginPlan{}, err
+			}
+			if exclusion != nil {
+				excluded = append(excluded, *exclusion)
+				continue
+			}
+			roots = append(roots, ResourceIdentity{Kind: "skill", ID: resource.ID})
 		}
+		slices.SortFunc(excluded, func(a, b ExcludedSkill) int { return strings.Compare(a.Skill, b.Skill) })
 	} else {
 		for _, id := range skills {
 			if !idPattern.MatchString(id) {
@@ -108,7 +145,15 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 		}
 	}
 	if len(roots) == 0 {
-		return pluginPlan{}, fmt.Errorf("Pack %s has no reviewed %s eligible skills", pack.ID, format)
+		summary := "none"
+		if len(excluded) > 0 {
+			reasons := make([]string, len(excluded))
+			for i, exclusion := range excluded {
+				reasons[i] = exclusion.Describe(surface, format)
+			}
+			summary = strings.Join(reasons, "; ")
+		}
+		return pluginPlan{}, fmt.Errorf("Pack %s has no skill exportable as %s on %s; excluded: %s", pack.ID, format, surface, summary)
 	}
 	selection, err := canonicalSelection(ResourceSelection{Mode: SelectionCustom, Roots: roots})
 	if err != nil {
@@ -146,7 +191,7 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 	sort.Slice(resources, func(i, j int) bool {
 		return resources[i].Kind+":"+resources[i].ID < resources[j].Kind+":"+resources[j].ID
 	})
-	result := PluginExportResult{SnapshotID: ref.Commit, PackID: pack.ID, PackVersion: pack.Version, Surface: surface, Format: format, PluginName: pack.ID, SelectedSkills: []string{}, Resources: []ExportedResource{}, Prerequisites: slices.Clone(pack.Requires.Tools)}
+	result := PluginExportResult{SnapshotID: ref.Commit, PackID: pack.ID, PackVersion: pack.Version, Surface: surface, Format: format, PluginName: pack.ID, SelectedSkills: []string{}, ExcludedSkills: excluded, Resources: []ExportedResource{}, Prerequisites: slices.Clone(pack.Requires.Tools)}
 	for _, root := range selection.Roots {
 		result.SelectedSkills = append(result.SelectedSkills, root.ID)
 	}
@@ -158,12 +203,11 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 	}
 	for _, resource := range resources {
 		identity := resource.Kind + ":" + resource.ID
-		switch resource.Kind {
-		case "skill":
+		if _, _, err := pluginResourceBlocker(resource, surface, format); err != nil {
+			return pluginPlan{}, err
+		}
+		if resource.Kind == "skill" {
 			contract := pluginContract(resource, format)
-			if bindingForSurface(resource, surface) == nil || contract == nil {
-				return pluginPlan{}, fmt.Errorf("required skill %s is not reviewed for %s on %s", identity, format, surface)
-			}
 			for _, existing := range names {
 				if existing == contract.Name {
 					return pluginPlan{}, fmt.Errorf("duplicate plugin skill name %s", existing)
@@ -174,35 +218,13 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 			for _, p := range contract.Prerequisites {
 				prereqs[p] = true
 			}
-			for _, dep := range resource.Requires {
-				if strings.HasPrefix(dep, "agent:") {
-					resolved := false
-					for _, role := range contract.Roles {
-						if role.Resource == dep {
-							resolved = true
-							if role.Resolution == "external" {
-								prereqs[dep+": "+role.Description] = true
-							}
-						}
-					}
-					if !resolved {
-						return pluginPlan{}, fmt.Errorf("skill %s requires a reviewed plugin adaptation or external prerequisite for %s", identity, dep)
-					}
+			for _, role := range contract.Roles {
+				if role.Resolution == "external" && slices.Contains(resource.Requires, role.Resource) {
+					prereqs[role.Resource+": "+role.Description] = true
 				}
 			}
-		case "asset", "notice":
+		} else if resource.Kind == "asset" || resource.Kind == "notice" {
 			targets[identity] = resource.Source
-		case "agent":
-		// Its native transitive dependencies and notices remain in the closure.
-		default:
-			return pluginPlan{}, fmt.Errorf("plugin closure cannot contain %s", identity)
-		}
-		if resource.Kind != "skill" {
-			for _, dep := range resource.Requires {
-				if strings.HasPrefix(dep, "agent:") {
-					return pluginPlan{}, fmt.Errorf("required role %s through %s has no reviewed plugin resolution", dep, identity)
-				}
-			}
 		}
 	}
 	files := map[string]pluginFile{}
@@ -325,6 +347,66 @@ func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Su
 	}
 	result.ContentSHA256 = pluginFilesDigest(files)
 	return pluginPlan{result: result, files: files}, nil
+}
+
+func pluginResourceBlocker(resource Resource, surface Surface, format string) (reason PluginExclusionReason, blockedBy string, err error) {
+	identity := resource.Kind + ":" + resource.ID
+	switch resource.Kind {
+	case "skill":
+		if bindingForSurface(resource, surface) == nil {
+			return ExclusionNoSurfaceBinding, "", fmt.Errorf("required skill %s is not reviewed for %s on %s", identity, format, surface)
+		}
+		contract := pluginContract(resource, format)
+		if contract == nil {
+			return ExclusionNotReviewedForFormat, "", fmt.Errorf("required skill %s is not reviewed for %s on %s", identity, format, surface)
+		}
+		for _, dep := range resource.Requires {
+			if strings.HasPrefix(dep, "agent:") && !slices.ContainsFunc(contract.Roles, func(role PluginRole) bool { return role.Resource == dep }) {
+				return ExclusionBlockedDependency, dep, fmt.Errorf("skill %s requires a reviewed plugin adaptation or external prerequisite for %s", identity, dep)
+			}
+		}
+		return "", "", nil
+	case "asset", "notice", "agent":
+		for _, dep := range resource.Requires {
+			if strings.HasPrefix(dep, "agent:") {
+				return ExclusionBlockedDependency, dep, fmt.Errorf("required role %s through %s has no reviewed plugin resolution", dep, identity)
+			}
+		}
+		return "", "", nil
+	default:
+		return ExclusionBlockedDependency, identity, fmt.Errorf("plugin closure cannot contain %s", identity)
+	}
+}
+
+// pluginRootExclusion walks the closure breadth-first, so BlockedBy names the
+// blocked resource nearest to the root.
+func pluginRootExclusion(pack Pack, root Resource, surface Surface, format string) (*ExcludedSkill, error) {
+	if reason, blockedBy, err := pluginResourceBlocker(root, surface, format); err != nil {
+		return &ExcludedSkill{Skill: root.ID, Reason: reason, BlockedBy: blockedBy}, nil
+	}
+	resources := map[string]Resource{}
+	for _, resource := range pack.Resources {
+		resources[resource.Kind+":"+resource.ID] = resource
+	}
+	seen := map[string]bool{root.Kind + ":" + root.ID: true}
+	queue := slices.Clone(root.Requires)
+	for len(queue) > 0 {
+		identity := queue[0]
+		queue = queue[1:]
+		if seen[identity] {
+			continue
+		}
+		seen[identity] = true
+		resource, ok := resources[identity]
+		if !ok {
+			return nil, fmt.Errorf("skill:%s requires %s, which does not exist in Pack %s", root.ID, identity, pack.ID)
+		}
+		if _, _, err := pluginResourceBlocker(resource, surface, format); err != nil {
+			return &ExcludedSkill{Skill: root.ID, Reason: ExclusionBlockedDependency, BlockedBy: identity}, nil
+		}
+		queue = append(queue, resource.Requires...)
+	}
+	return nil, nil
 }
 
 func pluginSourceFiles(ctx context.Context, root *os.Root, source, target string, tree bool) (map[string]pluginFile, error) {
