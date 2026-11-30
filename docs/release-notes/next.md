@@ -25,9 +25,21 @@ The previous stable release is `v0.2.39`.
   terminal, `check --result` now says that a person must record the result
   on this workstation and that `--yes` is not accepted. Help and guides say
   that `status --require usable` is a gate automation can read: it passes
-  only when the surface is observed configured, authorized, and usable, and
-  usable needs evidence a person records interactively with `packy check`. See
+  only when every projection is configured and a person has recorded a
+  current positive `packy check` interactively. See
   [controlled runtime checks](https://github.com/yersonargotev/packy/blob/main/docs/capability-packs.md#controlled-runtime-checks).
+- `packy status PACK --surface agents|claude --require usable` now passes
+  after a person records a current positive `packy check`, globally and with
+  `--project`. Neither host exposes authorization to Packy, so `authorized`
+  stayed `unknown` and the gate always failed. A current positive check
+  proves that the host ran the Pack, so status now reports `authorized=true`
+  with the new readiness reason `authorization-inferred` and the check as
+  evidence. An authorization denial the host reports still fails, and
+  negative, stale, or missing evidence still leaves `authorized=unknown`.
+  With such a check, Claude Code status also stops listing the policy and
+  runtime evidence requests under pending human actions. The `pack-status`
+  v13 and `pack-lifecycle` v14 schemas add `authorization-inferred` to
+  their reason enum in place.
 - Lifecycle previews, Apply results, and `packy status <pack>` without
   `--project` now print a short Lifecycle summary: the decision, the exact
   actions, the blockers, and what you approve. A verified Apply ends with one line, such as

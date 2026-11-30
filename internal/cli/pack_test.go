@@ -29,9 +29,6 @@ type controlledCheckHostAdapter struct {
 func (a *controlledCheckHostAdapter) InspectSurface(ctx context.Context, transition capabilitypack.SurfaceTransition) (capabilitypack.SurfaceInspection, error) {
 	inspection, err := a.delegate.InspectSurface(ctx, transition)
 	inspection.ControlledCheck.HostVersion = a.hostVersion
-	// This test host separately observes authorization; the shared filesystem adapter cannot.
-	inspection.Readiness.AuthorizationObserved = true
-	inspection.Readiness.Authorized = true
 	return inspection, err
 }
 
@@ -217,7 +214,7 @@ func TestControlledRuntimeCheckIsExplicitPersonalEvidenceAndSatisfiesStrictStatu
 		t.Fatalf("unknown status: err=%v\n%s", err, unknown)
 	}
 	focusedUnknown, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--resource", resourceID, "--require", "usable")
-	if err == nil || !strings.Contains(focusedUnknown, "Focused resource: "+resourceID+" configured=true authorized=true usable=unknown") {
+	if err == nil || !strings.Contains(focusedUnknown, "Focused resource: "+resourceID+" configured=true authorized=unknown usable=unknown") {
 		t.Fatalf("focused unknown strict status: err=%v\n%s", err, focusedUnknown)
 	}
 	preview, err := executeCommand(t, NewRootCommand(opts), "check", packID, "--surface", "agents", "--dry-run")
