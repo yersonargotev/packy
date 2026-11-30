@@ -664,7 +664,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 					if request.force {
 						state = "outdated"
 					} else {
-						blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Resource: resource, Target: target, Detail: "Packy-owned project target differs from the locked content", Remediation: projectRepairCommand(pack.ID, request.Surface)})
+						blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Resource: resource, Target: target, Detail: "Packy-owned project target differs from the locked content", Remediation: projectTargetRepair(request.ProjectRoot, target, projectRepairCommand(pack.ID, request.Surface))})
 					}
 				} else if lockedProjection.DesiredFingerprint != projection.DesiredFingerprint {
 					state = "outdated"
