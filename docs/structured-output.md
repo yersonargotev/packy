@@ -150,6 +150,7 @@ without parsing the message:
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
+| `approval_declined` | A person declined an approval prompt, so the step it guarded did not run. A refusal without a terminal is a `usage_error`. |
 | `preparation_failed` | A skill tree could not be prepared. |
 | `export_failed` | A plugin export could not be written. |
 | `origin_setup_failed` | A catalog baseline origin could not be prepared. |

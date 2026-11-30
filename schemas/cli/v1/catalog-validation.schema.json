@@ -90,6 +90,7 @@
             "project_unavailable",
             "plan_blocked",
             "plan_stale",
+            "approval_declined",
             "preparation_failed",
             "export_failed",
             "origin_setup_failed",

@@ -25,6 +25,7 @@ const (
 	ProjectUnavailable        Code = "project_unavailable"
 	PlanBlocked               Code = "plan_blocked"
 	PlanStale                 Code = "plan_stale"
+	ApprovalDeclined          Code = "approval_declined"
 	PreparationFailed         Code = "preparation_failed"
 	ExportFailed              Code = "export_failed"
 	OriginSetupFailed         Code = "origin_setup_failed"
@@ -44,7 +45,7 @@ func Codes() []Code {
 		UsageError, InvalidArguments, InvalidIdentity, UnsupportedSurface,
 		UnknownPack, AmbiguousPack, NotInstalled, UnknownSkill, IncompatibleResource,
 		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, CatalogInUse, ProjectUnavailable,
-		PlanBlocked, PlanStale, PreparationFailed, ExportFailed,
+		PlanBlocked, PlanStale, ApprovalDeclined, PreparationFailed, ExportFailed,
 		OriginSetupFailed, ValidationFailed, BuildFailed, TransitionFailed,
 		AssetsInvalid, TransportFailed, PublicationConflict, PublicationFailed,
 		Unclassified,

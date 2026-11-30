@@ -16,6 +16,11 @@ var errInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Mes
 
 var errControlledCheckInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "recording a controlled runtime result requires an interactive terminal; a person must run packy check on this workstation after observing the check, and --yes is not accepted"}
 
+// approvalDeclined reports that a person answered no at an approval prompt.
+func approvalDeclined(format string, args ...any) error {
+	return failurecode.Error{Code: failurecode.ApprovalDeclined, Message: fmt.Sprintf(format, args...)}
+}
+
 // approver answers the consent prompts of one lifecycle command. An explicit
 // --yes approves every prompt without reading input; otherwise an interactive
 // terminal asks.
