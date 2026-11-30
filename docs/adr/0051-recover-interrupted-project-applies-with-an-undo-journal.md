@@ -39,8 +39,8 @@ allows one journal per project.
   any batch the crash interrupted, so every target holds its last committed
   content. It then restores every changed target to its `before` image with
   the restore semantics of `mutationRollback` and verifies the result:
-  `packy.lock.json` first, in its own batch, then every other changed target
-  in one atomic batch. Restoring the lock first means a lock that still holds
+  `packy.lock.json` first, in its own batch, then every other changed target,
+  in one atomic batch per surface. Restoring the lock first means a lock that still holds
   its `written` content always has every other target at its own, so a crash
   during the restore leaves a state that the next recovery reads correctly as
   committed or as still to restore.

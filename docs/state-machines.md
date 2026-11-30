@@ -341,9 +341,9 @@ target's `written` fingerprint and writes the rollback to the journal before
 its first project write.
 `ApplyProjectInstall` (`capabilitypack/project_install_apply.go:40-179`)
 handles install and update. `ApplyProjectUninstall`
-(`capabilitypack/project_uninstall.go:495-576`) has the same shape. Its
-non-lock removals commit at `:553`, and the lock write or removal follows at
-`:559`.
+(`capabilitypack/project_uninstall.go:517-599`) has the same shape. Its
+non-lock removals commit at `:575`, and the lock write or removal follows at
+`:581`.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|

@@ -165,7 +165,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	var interrupted capabilitypack.ProjectApplyInterruptedError
 	if errors.As(err, &interrupted) {
 		dashboard.Project = tui.Scope{Available: true, Root: projectRoot, Packs: catalogPacksForTUI(currentDetails, nil, nil), Interruption: tui.Interruption{
-			Code: string(interrupted.FailureCode()), Cause: err.Error(), Remediation: capabilitypack.ProjectApplyInterruptedRemediation,
+			Code: string(interrupted.FailureCode()), Cause: fmt.Sprintf("the %s of %s did not finish (journal %s)", interrupted.Operation, interrupted.PackID, interrupted.Journal), Remediation: capabilitypack.ProjectApplyInterruptedRemediation,
 		}}
 		return dashboard, nil
 	}
