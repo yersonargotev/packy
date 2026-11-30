@@ -32,9 +32,15 @@ type AttestationVerifier interface {
 // AttestationRejectedError reports that none of the attestation bundles of a
 // catalog's archive verified, as ErrNoAttestationVerified marks. A failure to
 // fetch the bundles or to load a Sigstore trust root is not a rejection.
+// ReleaseAttestationOnly reports that every bundle was GitHub's release
+// attestation, as ErrOnlyReleaseAttestation marks. Private reports that the
+// repository was read with a token because GitHub hid it from an anonymous
+// read.
 type AttestationRejectedError struct {
-	Repository string
-	Err        error
+	Repository             string
+	ReleaseAttestationOnly bool
+	Private                bool
+	Err                    error
 }
 
 func (e *AttestationRejectedError) Error() string {
@@ -49,10 +55,12 @@ type Credential func(context.Context) (githubauth.Token, error)
 // NewGitHubSource constructs the production GitHub release source. The caller
 // owns HTTP timeouts. Acquisition of an attested catalog fails closed when
 // verifier is nil or cannot verify the archive's build-provenance attestation.
-// Acquisition of an access-controlled catalog always calls credential. An
-// attested catalog calls it only after an anonymous read of the release
-// answers 404, as GitHub does for a private repository, and then reads its
-// release, assets, and attestations with the token. Only requests to
+// Acquisition of an access-controlled catalog always calls credential. When an
+// anonymous read of an attested catalog's release answers 404, the source
+// reads the repository anonymously. A public repository fails without a
+// token, because it has no such release. Otherwise, as GitHub answers 404 for
+// a private repository, the source calls credential and reads the release,
+// assets, and attestations with the token. Only requests to
 // api.github.com carry the token. NewGitHubSource replaces the CheckRedirect
 // of client with one that enforces that rule.
 func NewGitHubSource(client *http.Client, verifier AttestationVerifier, credential Credential) Source {
@@ -118,14 +126,22 @@ func (source *gitHubSource) Release(ctx context.Context, registration Registrati
 			Size   int64  `json:"size"`
 		} `json:"assets"`
 	}
-	endpoint, name := "/releases/latest", "latest catalog release"
+	endpoint, name, missing := "/releases/latest", "latest catalog release", "stable Catalog Snapshot release"
 	if commit != "" {
 		endpoint, name = "/releases/tags/catalog-"+commit, "catalog release catalog-"+commit
+		missing = "Catalog Snapshot release catalog-" + commit
 	}
 	address := "https://api.github.com/repos/" + repository + endpoint
 	err := source.getJSON(ctx, address, token, &wire, maxAPIResponseBytes)
 	var status *statusErr
 	if token == nil && errors.As(err, &status) && status.code == http.StatusNotFound {
+		public, visibilityErr := source.publicRepository(ctx, repository)
+		if visibilityErr != nil {
+			return Release{}, fmt.Errorf("read %s of %s: %w; %w", name, repository, err, visibilityErr)
+		}
+		if public {
+			return Release{}, fmt.Errorf("read %s of %s: %w; the public repository %s has no %s", name, repository, err, repository, missing)
+		}
 		found, tokenErr := source.token(ctx)
 		if tokenErr != nil {
 			return Release{}, fmt.Errorf("read %s of %s: %w; if the repository is private, %w", name, repository, err, tokenErr)
@@ -174,7 +190,7 @@ func (source *gitHubSource) Release(ctx context.Context, registration Registrati
 	}
 	if err := source.verifier.Verify(ctx, bundles, repository, subject, repository+"/"+attested.Workflow); err != nil {
 		if errors.Is(err, ErrNoAttestationVerified) {
-			return Release{}, &AttestationRejectedError{Repository: repository, Err: err}
+			return Release{}, &AttestationRejectedError{Repository: repository, ReleaseAttestationOnly: errors.Is(err, ErrOnlyReleaseAttestation), Private: token != nil, Err: err}
 		}
 		return Release{}, fmt.Errorf("verify catalog %s artifact attestation: %w", repository, err)
 	}
@@ -191,6 +207,27 @@ func (source *gitHubSource) token(ctx context.Context) (githubauth.Token, error)
 		return githubauth.Token{}, fmt.Errorf("a private catalog needs a GitHub token that can read its repository: %w; see %s", err, privateCatalogGuide)
 	}
 	return token, nil
+}
+
+// publicRepository reports whether an anonymous read of the repository answers
+// that it is public. GitHub answers 404 for a private or missing repository;
+// any other failure is an error, because it says nothing about visibility.
+func (source *gitHubSource) publicRepository(ctx context.Context, repository string) (bool, error) {
+	var visibility struct {
+		Private *bool `json:"private"`
+	}
+	err := source.getJSON(ctx, "https://api.github.com/repos/"+repository, nil, &visibility, maxAPIResponseBytes)
+	var status *statusErr
+	if errors.As(err, &status) && status.code == http.StatusNotFound {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read repository visibility: %w", err)
+	}
+	if visibility.Private == nil {
+		return false, errors.New("GitHub did not report whether the repository is private")
+	}
+	return !*visibility.Private, nil
 }
 
 func (source *gitHubSource) privateAccess(ctx context.Context, repository string) (githubauth.Token, error) {

@@ -17,7 +17,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
 | `packy catalog add OWNER/REPO --json` | `schemas/cli/v1/catalog-add.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
-| `packy catalog refresh --json` | `schemas/cli/v2/catalog-refresh.schema.json` |
+| `packy catalog refresh --json` | `schemas/cli/v3/catalog-refresh.schema.json` |
 | `packy catalog remove OWNER/REPO --json` | `schemas/cli/v1/catalog-remove.schema.json` |
 | `packy check PACK --surface HOST --dry-run --json` | `schemas/cli/v1/controlled-check-preview.schema.json` |
 | `packy check PACK --surface HOST --result positive\|negative --json` | `schemas/cli/v1/controlled-check-record.schema.json` |
@@ -157,8 +157,8 @@ without parsing the message:
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
 Global lifecycle v14, project lifecycle v2, and each failed entry of catalog
-refresh v2 carry this error object. The earlier generations
-`project/v1.0.0` and `cli/v1` catalog refresh stay immutable.
+refresh v3 carry this error object. The earlier generations
+`project/v1.0.0` and `cli/v1` and `cli/v2` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
 
 ## Current-state contract
@@ -282,10 +282,12 @@ that catalog list v1 then shows for it. Catalog remove v1 reports the removed
 or the current project's lock still names fails with `catalog_in_use`;
 removing the official catalog fails with `invalid_arguments`.
 
-Catalog refresh v1 reports one entry for each refreshed catalog. `result` is
-`selected` or `failed`. `snapshot_id` is the snapshot that the catalog has
-selected after the refresh, so a failed refresh reports the previous selection
-and an `error`. `snapshot_id` is `null` when the catalog has no readable
+Catalog refresh v3 reports one entry for each refreshed catalog. `result` is
+`selected` when the refresh selected another Catalog Snapshot or the first
+one, `unchanged` when the latest Catalog Snapshot was already selected, or
+`failed`. `snapshot_id` is the snapshot that the catalog has selected after
+the refresh, so a failed refresh reports the previous selection and an
+`error`. `snapshot_id` is `null` when the catalog has no readable
 selection, and the `error` then says why. When any catalog fails, the command
 exits non-zero after it reports every catalog.
 

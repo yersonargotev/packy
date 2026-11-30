@@ -92,7 +92,14 @@ func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver
 	var rejected *catalogstore.AttestationRejectedError
 	if errors.As(err, &rejected) && rejected.Repository == repository.String() {
 		_, publication := catalogstore.TrustPolicyName(policy)
-		return classify(fmt.Errorf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`\ncause: %w", repository, publication, repository, repository, rejected.Err), failurecode.CatalogRegistrationFailed)
+		guidance := fmt.Sprintf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`", repository, publication, repository, repository)
+		switch {
+		case rejected.ReleaseAttestationOnly && rejected.Private:
+			guidance = fmt.Sprintf("catalog %s has only GitHub's release attestation, not a build-provenance attestation from publication workflow %s\nto trust GitHub access to the private repository instead, run `packy catalog add %s --trust access-controlled`", repository, publication, repository)
+		case rejected.ReleaseAttestationOnly:
+			guidance = fmt.Sprintf("catalog %s publishes only GitHub's release attestation\nan attested catalog needs a build-provenance attestation from its publication workflow %s", repository, publication)
+		}
+		return classify(fmt.Errorf("%s\ncause: %w", guidance, rejected.Err), failurecode.CatalogRegistrationFailed)
 	}
 	if err != nil {
 		return classify(err, failurecode.CatalogRegistrationFailed)
@@ -228,7 +235,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				if err != nil {
 					if jsonOutput {
 						failure := failurecode.For(err)
-						report := catalogRefreshReport{SchemaVersion: 2, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{{Repository: repository.String(), Result: "failed", Error: &failure}}}
+						report := catalogRefreshReport{SchemaVersion: 3, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{{Repository: repository.String(), Result: "failed", Error: &failure}}}
 						if encodeErr := json.NewEncoder(cmd.OutOrStdout()).Encode(report); encodeErr != nil {
 							return encodeErr
 						}
@@ -237,10 +244,13 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 				}
 				registrations = registrations[index : index+1]
 			}
-			report := catalogRefreshReport{SchemaVersion: 2, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
+			report := catalogRefreshReport{SchemaVersion: 3, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
 			failed := 0
 			err = store.RefreshCatalogs(cmd.Context(), registrations, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
 				entry := catalogRefreshEntry{Repository: refresh.Repository.String(), Result: "selected"}
+				if !refresh.Changed {
+					entry.Result = "unchanged"
+				}
 				if refresh.SnapshotID != "" {
 					entry.SnapshotID = &refresh.SnapshotID
 				}
@@ -398,7 +408,11 @@ func renderAccessControlledNote(w io.Writer, shown bool) error {
 }
 
 func renderCatalogRefresh(w io.Writer, entry catalogRefreshEntry) error {
-	if entry.Error == nil {
+	switch {
+	case entry.Result == "unchanged":
+		_, err := fmt.Fprintf(w, "packy catalog refresh: %s unchanged at Catalog Snapshot %s\n", entry.Repository, *entry.SnapshotID)
+		return err
+	case entry.Error == nil:
 		_, err := fmt.Fprintf(w, "packy catalog refresh: selected Catalog Snapshot %s of %s\n", *entry.SnapshotID, entry.Repository)
 		return err
 	}
