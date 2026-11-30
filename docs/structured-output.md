@@ -25,11 +25,11 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy get skill PACK:SKILL --surface HOST --json` | `schemas/cli/v1/skill-access.schema.json` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
 | `packy doctor --json` | `schemas/cli/v3/doctor.schema.json` |
-| `packy show PACK --json` | `schemas/cli/v7/pack-show.schema.json` |
+| `packy show PACK --json` | `schemas/cli/v8/pack-show.schema.json` |
 | global Pack status | `schemas/cli/v13/pack-status.schema.json` |
-| global Pack lifecycle | `schemas/cli/v14/pack-lifecycle.schema.json` |
+| global Pack lifecycle | `schemas/cli/v15/pack-lifecycle.schema.json` |
 | any other failing command | `schemas/cli/v1/command-failure.schema.json` |
-| project installation/update preview | `schemas/project/v5/project-preview.schema.json` |
+| project installation/update preview | `schemas/project/v6/project-preview.schema.json` |
 | project lock `packy.lock.json` | `schemas/project/v2/project-lock.schema.json` |
 | project Pack lifecycle failure | `schemas/project/v2/project-failure.schema.json` |
 | other project Pack lifecycle | `schemas/project/v1.0.0/` |
@@ -174,7 +174,7 @@ without parsing the message:
 | `publication_failed` | An unexpected publication error. |
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
-Global lifecycle v14, project lifecycle v2, and each failed entry of catalog
+Global lifecycle v15, project lifecycle v2, and each failed entry of catalog
 refresh v3 carry this error object. The earlier generations
 `project/v1.0.0` and `cli/v1` and `cli/v2` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
@@ -207,11 +207,11 @@ secret material are never recorded or emitted.
 Arrays representing sets use their schema-defined deterministic order. Arrays
 representing work preserve execution order.
 
-Global lifecycle v14 serializes each `blockers` entry as `kind`, `subject`, and
+Global lifecycle v15 serializes each `blockers` entry as `kind`, `subject`, and
 `detail`. A `pack-lifecycle-failure` plan reports the `dry_run` the command
 received.
 
-Pack show v7 exposes `catalog_state` as `current` when describing a Pack in the
+Pack show v8 exposes `catalog_state` as `current` when describing a Pack in the
 selected Catalog Snapshot, or `retained` when an installed Pack is resolved
 from its retained snapshot after withdrawal from the selected catalog. Its
 `catalog_identity` identifies the representative Pack metadata within an
@@ -249,7 +249,7 @@ longer supports them. A newer catalog version is distinct from an applicable
 update: human output, Doctor, and the TUI do not recommend an update on a
 surface the current catalog has retired.
 
-Global lifecycle v14 exposes `contract_diff.baseline_available`. When the applied
+Global lifecycle v15 exposes `contract_diff.baseline_available`. When the applied
 Pack version's contract cannot be reconstructed, it is false and
 `unavailable_reason` is `historical_contract_unavailable`. All four classification
 arrays are empty because added, changed, removed, and retained classifications
@@ -265,8 +265,8 @@ ones.
 
 ## Selected resource definitions
 
-Show v7, global status v13, and global lifecycle v14 expose `resource_definitions` in the
-surface lifecycle contract. Project installation/update preview v5 exposes the
+Show v8, global status v13, and global lifecycle v15 expose `resource_definitions` in the
+surface lifecycle contract. Project installation/update preview v6 exposes the
 same domain facts at the top level. Each entry preserves the logical resource
 identity and identifies its `surface`, `definition` (`common` or
 `surface_variant`), effective Pack-relative `source` when applicable, imported
@@ -285,7 +285,7 @@ carries `catalog_repository`, the catalog's GitHub `owner/repo`, next to
 `~/.packy/packs.json` use `schema_version` 2. The project lock
 `packy.lock.json` uses `schema_version` 2 and keeps the manifest
 `packy.json` at `schema_version` 1. Personal project activation state uses
-`schema_version` 2. Project installation/update preview v5 embeds the v2
+`schema_version` 2. Project installation/update preview v6 embeds the v2
 lock. Packy rejects each earlier version with an error that names
 [catalog adoption](catalog-adoption.md) and leaves the file unchanged. An
 earlier `packs.json` with no receipts loads as empty.
@@ -317,6 +317,24 @@ whose selected Catalog Snapshot provides it. The field is absent only when
 Packy reads a catalog root in place instead of a downloaded snapshot. Pack list
 v1 forbids additional properties, so the field needs a new generation. Pack
 list v1 remains historical documentation.
+
+## Catalog disclosure
+
+Global lifecycle v15 previews, project installation/update preview v6, and
+Pack show v8 carry `catalog`: the `repository` of the catalog that provides
+the Pack and the `trust` policy of its registration, `attested` or
+`access-controlled`. The official catalog is `attested`. `catalog` is
+absent when Packy reads a catalog root in place, and from a deactivation
+preview. The catalog and its trust policy are facts of the previewed plan:
+the lifecycle `digest` and the project preview `observation` seal them, so a
+plan whose catalog trust policy changed before Apply is stale.
+
+The human `activate`, `install`, and `update` previews and `packy show`
+print `Catalog: <owner/repo> (<trust>)`. For an `access-controlled` catalog,
+the weaker-trust note that `packy catalog list` prints follows it.
+`packy list` and `packy search` mark such a catalog as
+`<owner/repo> (access-controlled)`. Trust is disclosed, not approved: it is
+no consent kind, and `--yes` approves the same consents as before.
 
 ## Catalog validation and executable identity
 

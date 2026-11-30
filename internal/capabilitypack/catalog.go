@@ -485,11 +485,21 @@ func (p Pack) ResourceCounts() ResourceCounts {
 	return counts
 }
 
-// SelectedSnapshot names one Catalog Snapshot root and the catalog identity of
-// its Packs. The zero Ref names a catalog root that Packy reads in place.
+// SelectedSnapshot names one Catalog Snapshot root, the catalog identity of
+// its Packs, and the trust policy name of the catalog registration that
+// verified it. The zero Ref names a catalog root that Packy reads in place,
+// with no trust policy.
 type SelectedSnapshot struct {
-	Root string
-	Ref  CatalogRef
+	Root  string
+	Ref   CatalogRef
+	Trust string
+}
+
+// CatalogDisclosure names the catalog repository that a Pack comes from and
+// the trust policy of its registration.
+type CatalogDisclosure struct {
+	Repository string `json:"repository"`
+	Trust      string `json:"trust"`
 }
 
 // Catalog is the set of Packs in every selected Catalog Snapshot. Pack IDs are
@@ -690,6 +700,18 @@ func (c Catalog) roots() []string {
 	}
 	slices.Sort(roots)
 	return slices.Compact(roots)
+}
+
+// Disclosure returns the repository and trust policy of the registered catalog
+// that ref names, or nil when ref names no catalog with a trust policy, as for
+// a catalog root that Packy reads in place.
+func (c Catalog) Disclosure(ref CatalogRef) *CatalogDisclosure {
+	for _, snapshot := range c.snapshots {
+		if ref.Repository != "" && snapshot.Ref.Repository == ref.Repository && snapshot.Trust != "" {
+			return &CatalogDisclosure{Repository: ref.Repository, Trust: snapshot.Trust}
+		}
+	}
+	return nil
 }
 
 // bound reports whether the Catalog names the catalog of its Packs, as every

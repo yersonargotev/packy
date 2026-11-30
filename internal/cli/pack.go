@@ -431,6 +431,9 @@ func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONP
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Reviewed Pack: %s@%s\nLock receipt: %d resources, %d projections\n", report.Pack.ID, report.Pack.Version, len(report.Lock.ResourceGraph.Resources), len(report.Lock.Projections)); err != nil {
 		return err
 	}
+	if err := writeCatalogDisclosure(cmd.OutOrStdout(), report.Catalog); err != nil {
+		return err
+	}
 	for _, projection := range report.Projections {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Projection: %s -> %s mode=%s observed=%s\n", projection.Resource, projection.Target, projection.Mode, projection.ObservedState); err != nil {
 			return err
@@ -1351,6 +1354,9 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 	} else if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Version: %s\nIntent revision: %d\n", plan.Pack().Version, plan.IntentRevision()); err != nil {
 		return err
 	}
+	if err := writeCatalogDisclosure(cmd.OutOrStdout(), plan.Catalog()); err != nil {
+		return err
+	}
 	selection := plan.Selection()
 	if selection.Client != "" {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Custom-agent client: %s · scope: global\n", selection.Client); err != nil {
@@ -2237,10 +2243,6 @@ func newPackListCommand(opts Options, workstationResolver *workstation.Resolver)
 			if jsonOutput {
 				return renderPackListJSON(cmd.OutOrStdout(), packs)
 			}
-			accessControlled, err := accessControlledCatalogs(opts, workstationResolver)
-			if err != nil {
-				return err
-			}
 			writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 			fmt.Fprintln(writer, "PACK\tVERSION\tCATALOG\tDESCRIPTION\tAVAILABLE ON")
 			weaker := false
@@ -2249,12 +2251,9 @@ func newPackListCommand(opts Options, workstationResolver *workstation.Resolver)
 				for i, surface := range pack.Surfaces {
 					surfaces[i] = string(surface)
 				}
-				catalog := packCatalog(pack.CatalogRef)
-				if accessControlled[pack.CatalogRef.Repository] {
-					catalog += " (" + accessControlledName + ")"
-					weaker = true
-				}
-				fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", pack.ID, pack.Version, catalog, pack.Description, strings.Join(surfaces, ", "))
+				label, marked := catalogColumn(catalog, pack.CatalogRef)
+				weaker = weaker || marked
+				fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", pack.ID, pack.Version, label, pack.Description, strings.Join(surfaces, ", "))
 			}
 			if err := writer.Flush(); err != nil {
 				return err
@@ -2364,7 +2363,7 @@ func loadInvocationCatalog(ctx context.Context, sources invocationSources) (capa
 		if err != nil {
 			return capabilitypack.Catalog{}, err
 		}
-		selected = append(selected, capabilitypack.SelectedSnapshot{Root: snapshot.Root, Ref: ref})
+		selected = append(selected, capabilitypack.SelectedSnapshot{Root: snapshot.Root, Ref: ref, Trust: sources.trust[ref.Repository]})
 	}
 	if sources.candidate != nil {
 		return capabilitypack.DiscoverRetainedForDurableIntents(ctx, selected, func(ctx context.Context, ref capabilitypack.CatalogRef) (string, error) {

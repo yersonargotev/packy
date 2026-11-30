@@ -337,24 +337,6 @@ func registeredIndex(registrations []catalogstore.Registration, repository catal
 	return index, nil
 }
 
-func accessControlledCatalogs(opts Options, resolver *workstation.Resolver) (map[string]bool, error) {
-	store, _, err := registryStore(opts, resolver)
-	if err != nil {
-		return nil, err
-	}
-	registrations, err := store.Registrations()
-	if err != nil {
-		return nil, err
-	}
-	result := map[string]bool{}
-	for _, registration := range registrations {
-		if _, ok := registration.Trust.(catalogstore.AccessControlled); ok {
-			result[registration.Repository.String()] = true
-		}
-	}
-	return result, nil
-}
-
 func currentProjectLockFromCatalog(station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
 	projectRoot, err := currentProjectRoot(station)
 	if errors.As(err, new(capabilitypack.ProjectNotFoundError)) {
@@ -404,6 +386,33 @@ func renderAccessControlledNote(w io.Writer, shown bool) error {
 		return nil
 	}
 	_, err := fmt.Fprintf(w, "\n%s %s.\n", accessControlledName, accessControlledNote)
+	return err
+}
+
+// catalogColumn labels the catalog of ref in a Pack or skill table and marks
+// an access-controlled catalog. It reports whether it marked one.
+func catalogColumn(catalog capabilitypack.Catalog, ref capabilitypack.CatalogRef) (string, bool) {
+	label := packCatalog(ref)
+	if disclosure := catalog.Disclosure(ref); disclosure != nil && disclosure.Trust == accessControlledName {
+		return label + " (" + accessControlledName + ")", true
+	}
+	return label, false
+}
+
+// writeCatalogDisclosure writes the catalog repository and trust policy of a
+// previewed or inspected Pack, and the weaker-trust note when the catalog is
+// access-controlled. A Pack read in place from a catalog root has neither.
+func writeCatalogDisclosure(w io.Writer, catalog *capabilitypack.CatalogDisclosure) error {
+	if catalog == nil {
+		return nil
+	}
+	if _, err := fmt.Fprintf(w, "Catalog: %s (%s)\n", catalog.Repository, catalog.Trust); err != nil {
+		return err
+	}
+	if catalog.Trust != accessControlledName {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "%s %s.\n", accessControlledName, accessControlledNote)
 	return err
 }
 

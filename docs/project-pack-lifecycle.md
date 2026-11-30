@@ -39,6 +39,11 @@ hooks, commands, and their runtime setup projections are rejected.
 Packy never stages or commits these files. Review and commit them with the
 project change.
 
+The preview names the catalog that provides the Pack and its trust policy,
+such as `Catalog: yersonargotev/packy-catalog (attested)`. A Pack from an
+[`access-controlled` catalog](private-catalogs.md#know-what-access-controlled-trusts)
+also prints that this is a weaker trust level.
+
 Omitting `--resource` installs the complete Pack. Repeat `--resource` to select
 roots plus their intra-Pack dependencies. Install another Pack with another
 command; it receives an independent manifest entry and receipt.

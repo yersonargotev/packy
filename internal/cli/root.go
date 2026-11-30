@@ -510,6 +510,7 @@ type invocationSources struct {
 	isDefault   bool
 	snapshot    catalogstore.Snapshot
 	others      []catalogstore.Snapshot
+	trust       map[string]string
 	store       *catalogstore.Store
 	candidate   *catalogcandidate.Workspace
 }
@@ -542,7 +543,9 @@ func resolveInvocationSources(ctx context.Context, opts Options, snapshot workst
 		return invocationSources{}, err
 	}
 	var others []catalogstore.Snapshot
+	trust := map[string]string{}
 	for _, registration := range registrations {
+		trust[registration.Repository.String()], _ = catalogstore.TrustPolicyName(registration.Trust)
 		if registration.Repository == catalogstore.Official().Repository {
 			continue
 		}
@@ -557,6 +560,7 @@ func resolveInvocationSources(ctx context.Context, opts Options, snapshot workst
 		isDefault:   true,
 		snapshot:    selected,
 		others:      others,
+		trust:       trust,
 		store:       store,
 	}, nil
 }

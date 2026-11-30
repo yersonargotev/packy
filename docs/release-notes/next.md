@@ -161,6 +161,16 @@ The previous stable release is `v0.2.39`.
   under `retained` in `--verbose` and `--json`.
 - The ownership blocker for an unmanaged existing global target names the
   target and says to move or remove it, then activate again.
+- The `activate`, `install`, and `update` previews and `packy show` name the
+  Pack's catalog and its trust policy, such as
+  `Catalog: team/private-packs (access-controlled)`, followed by the
+  weaker-trust note for an `access-controlled` catalog. Their JSON reports add
+  `catalog` with `repository` and `trust` and move to `pack-lifecycle` v15,
+  `project-preview` v6, and `pack-show` v8. The trust policy is part of the
+  previewed plan, so a plan whose catalog trust changed before Apply is stale.
+  `packy search` marks an access-controlled catalog as `packy list` does.
+  Consent and `--yes` are unchanged. See
+  [catalog disclosure](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#catalog-disclosure).
 
 Catalog content and Pack versions are published independently. This engine
 release does not publish a Catalog Snapshot or change installed Packs.

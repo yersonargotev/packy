@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	ProjectInstallPreviewSchemaVersion = 5
+	ProjectInstallPreviewSchemaVersion = 6
 	projectManifestSchemaVersion       = 1
 	projectLockSchemaVersion           = 2
 )
@@ -146,6 +146,7 @@ type JSONProjectInstallPreview struct {
 	DryRun              bool                      `json:"dry_run"`
 	ProjectRoot         string                    `json:"project_root"`
 	Pack                ProjectManifestPack       `json:"pack"`
+	Catalog             *CatalogDisclosure        `json:"catalog,omitempty"`
 	Surface             Surface                   `json:"surface"`
 	Selection           ProjectSelectionPreview   `json:"selection"`
 	Manifest            ProjectContractProposal   `json:"manifest"`
@@ -778,7 +779,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	report := JSONProjectInstallPreview{
 		ResourceDefinitions: ResourceDefinitionsFor(selectedPack, request.Surface),
 		SchemaVersion:       ProjectInstallPreviewSchemaVersion, Report: "project-install-preview", DryRun: true,
-		ProjectRoot: "<project-root>", Pack: manifestPack, Surface: request.Surface, projectRoot: request.ProjectRoot, pack: selectedPack, actions: actions, request: request,
+		ProjectRoot: "<project-root>", Pack: manifestPack, Catalog: f.catalog.Disclosure(pack.CatalogRef), Surface: request.Surface, projectRoot: request.ProjectRoot, pack: selectedPack, actions: actions, request: request,
 		Selection:   ProjectSelectionPreview{Mode: selection.Mode, Resources: graph.Resources},
 		Manifest:    ProjectContractProposal{Path: "packy.json", SchemaVersion: projectManifestSchemaVersion, Packs: manifestPacks},
 		Lock:        ProjectLockProposal{Path: "packy.lock.json", SchemaVersion: projectLockSchemaVersion, ResourceGraph: graph, Bindings: lockBindings, Degradations: lockDegradations, Modes: lockModes, Sensitive: lockSensitive, Projections: lockProjections},
