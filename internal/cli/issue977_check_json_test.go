@@ -87,8 +87,8 @@ func TestIssue977NonInteractiveCheckResultRecordsNothing(t *testing.T) {
 	if status == 0 || !strings.Contains(stderr, errControlledCheckInteractiveRequired.Message) || check.terminal.calls != 0 {
 		t.Fatalf("status=%d calls=%d stderr=%s", status, check.terminal.calls, stderr)
 	}
-	if !strings.HasPrefix(stdout, "CONTROLLED RUNTIME CHECK PREVIEW\n") {
-		t.Fatalf("text preview changed:\n%s", stdout)
+	if stdout != "" {
+		t.Fatalf("check --result without a terminal printed a preview:\n%s", stdout)
 	}
 	check.assertNoEvidence(t)
 }

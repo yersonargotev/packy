@@ -53,6 +53,9 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		return ProjectInstallApplyResult{}, err
 	}
 	defer guard.Close()
+	if err := checkPendingProjectApply(request.PackyHome, preview.projectRoot); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
 
 	freshRequest := preview.request
 	var fresh JSONProjectInstallPreview
@@ -124,6 +127,19 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if err != nil {
 		return ProjectInstallApplyResult{}, err
 	}
+	commit, operation := "", "install"
+	if writeLock {
+		commit = lockPath
+	}
+	if fresh.updateRequest.PackID != "" {
+		operation = "update"
+	}
+	if err := rollback.plan(forward, commit); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
+	if err := beginProjectApplyJournal(request.PackyHome, fresh.projectRoot, operation, fresh.Pack.ID, rollback); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
 	fail := func(cause error) (ProjectInstallApplyResult, error) {
 		return ProjectInstallApplyResult{}, rollbackProjectMutation(ctx, request.Adapter, rollback, cause)
 	}
@@ -156,12 +172,18 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		}
 		return fail(err)
 	}
+	if err := removeProjectApplyJournal(rollback.journal); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
 	return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "verified", Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: cloneReadinessConditions(verified.Conditions), Projections: len(verified.Projections)}, nil
 }
 
 func rollbackProjectMutation(ctx context.Context, adapter SurfaceAdapter, rollback *mutationRollback, cause error) error {
 	if err := rollback.restore(ctx, adapter); err != nil {
 		return fmt.Errorf("project mutation failed (%v) and rollback failed: %w", cause, err)
+	}
+	if err := removeProjectApplyJournal(rollback.journal); err != nil {
+		return fmt.Errorf("project mutation failed (%v) and its verified rollback kept the journal: %w", cause, err)
 	}
 	return ProjectMutationError{Cause: cause, RollbackVerified: true}
 }
@@ -549,6 +571,21 @@ func acquireProjectInstallGuard(ctx context.Context, root string) (*projectInsta
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+}
+
+func tryProjectInstallGuard(root string) (*projectInstallGuard, bool, error) {
+	file, err := os.Open(root)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != nil {
+		file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+			return nil, true, nil
+		}
+		return nil, false, err
+	}
+	return &projectInstallGuard{file: file}, false, nil
 }
 
 func (guard *projectInstallGuard) Close() error {

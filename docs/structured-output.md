@@ -107,12 +107,21 @@ the command runs, always writes `command-failure`, whatever the command's
 family: an unknown command or flag, a wrong argument count, a missing required
 flag, `--yes` with `--dry-run`, or `--verbose` with `--json`. Once a lifecycle command runs, every
 failure writes its family report, including a flag combination the command
-rejects as `usage_error`. A global `activate`, `update`, or `deactivate`
-writes `pack-lifecycle-failure`; `install`, `uninstall`, and `--project`
-operations write `project-lifecycle-failure`. A global failure before any plan
-exists, such as `catalog_unavailable` or `unsupported_surface`, has `stage`
-`preview`, `actions_executed` 0, `approval_requested` false, and no `plan`.
-For example:
+rejects as `usage_error`. Each lifecycle command writes the Failure Report
+in this table:
+
+| Command | Failure Report | `project-lifecycle-failure` `operation` |
+| --- | --- | --- |
+| `install` or `uninstall` | `project-lifecycle-failure` | `install`, `uninstall` |
+| `activate`, `update`, or `deactivate` with `--project` | `project-lifecycle-failure` | `activate`, `update`, `deactivate` |
+| `status --project` or `check --project` | `project-lifecycle-failure` | `status`, `check` |
+| Global `activate`, `update`, or `deactivate` | `pack-lifecycle-failure` | |
+| Global `status` or `check` | `command-failure` | |
+
+A `pack-lifecycle-failure` written before any plan exists, such as for
+`catalog_unavailable` or `unsupported_surface`, has `stage` `preview`,
+`actions_executed` 0, `approval_requested` false, and no `plan`. A global
+`status` failure writes, for example:
 
 ```json
 {"schema_version":1,"report":"command-failure","command":"status","error":{"code":"unknown_pack","message":"unknown capability pack \"nonexistent\" in the current catalog; run `packy list` to see available packs"}}
@@ -148,6 +157,8 @@ without parsing the message:
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
 | `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
+| `project_apply_interrupted` | A project install, update, or uninstall stopped before it finished; the next project install, update, or uninstall restores it first. |
+| `project_recovery_conflict` | An interrupted project Apply cannot be restored because the listed paths changed after the interruption. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
 | `approval_declined` | A person declined an approval prompt, so the step it guarded did not run. A refusal without a terminal is a `usage_error`. |

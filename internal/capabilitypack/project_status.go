@@ -282,6 +282,11 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			return report, err
 		}
 	}
+	if request.PackyHome != "" {
+		if err := CheckInterruptedProjectApply(request.PackyHome, request.ProjectRoot); err != nil {
+			return report, err
+		}
+	}
 	manifestMissing, err := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.json"))
 	if err != nil {
 		return report, err

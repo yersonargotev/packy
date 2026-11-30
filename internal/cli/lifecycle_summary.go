@@ -200,6 +200,16 @@ func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypa
 	return err
 }
 
+func projectRecoverySummary(recovery capabilitypack.ProjectRecovery) string {
+	if recovery.Operation == "" {
+		return ""
+	}
+	if recovery.Committed {
+		return fmt.Sprintf("Completed an interrupted %s of %s in project", recovery.Operation, recovery.PackID)
+	}
+	return fmt.Sprintf("Restored an interrupted %s of %s in project", recovery.Operation, recovery.PackID)
+}
+
 func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.JSONProjectActivationPreview) error {
 	switch preview.Disposition {
 	case capabilitypack.ProjectActivationConverged:

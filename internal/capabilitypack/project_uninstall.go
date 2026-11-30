@@ -527,6 +527,9 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 		return ProjectUninstallApplyResult{}, err
 	}
 	defer guard.Close()
+	if err := checkPendingProjectApply(request.PackyHome, preview.projectRoot); err != nil {
+		return ProjectUninstallApplyResult{}, err
+	}
 	fresh, err := PreviewProjectUninstall(ctx, preview.request, request.Adapters)
 	if err != nil {
 		return ProjectUninstallApplyResult{}, err
@@ -560,6 +563,12 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	if err != nil {
 		return ProjectUninstallApplyResult{}, err
 	}
+	if err := rollback.plan(forward, lockAction.Target); err != nil {
+		return ProjectUninstallApplyResult{}, err
+	}
+	if err := beginProjectApplyJournal(request.PackyHome, fresh.projectRoot, "uninstall", fresh.Pack.ID, rollback); err != nil {
+		return ProjectUninstallApplyResult{}, err
+	}
 	fail := func(cause error) (ProjectUninstallApplyResult, error) {
 		return ProjectUninstallApplyResult{}, rollbackProjectMutation(ctx, adapter, rollback, cause)
 	}
@@ -581,6 +590,9 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 		}
 	} else if err := verifyProjectRegularFile(lockAction.Target, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
 		return fail(err)
+	}
+	if err := removeProjectApplyJournal(rollback.journal); err != nil {
+		return ProjectUninstallApplyResult{}, err
 	}
 	removeEmptyProjectionParents(fresh.projectRoot, fresh.actions)
 	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil

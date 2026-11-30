@@ -258,19 +258,27 @@ Persisted in the project root:
 - The projections (P): `.agents/skills/<x>`, `.claude/skills/<x>`, and marked
   blocks in `AGENTS.md` or `CLAUDE.md`.
 
-There is no journal. M and L are the only durable intent.
+Persisted beneath Packy Home: the undo journal (J) of an unfinished project
+Apply, `<PackyHome>/projects/<digest>/apply-journal/journal.json`
+(`capabilitypack/project_apply_journal.go`, ADR 0051). M and L are the durable
+intent; J is the durable rollback of one Apply.
 
-| State | M | L | N and P | Reachable by |
-|---|---|---|---|---|
-| Absent | no | no | none Packy-owned | initial, complete uninstall |
-| Installed | yes | yes, covers M exactly | match receipt digests | install, update, uninstall of one surface |
-| Drifted | yes | yes | some differ | user edits |
-| Lockless residue (invalid) | yes | no | written | crash in the first install (PRJ-1) |
-| Skewed M and L (invalid) | yes | yes, not matching M | mixed | crash in a later install, update, or uninstall (PRJ-2) |
-| Manifestless lock (invalid) | no | yes | removed | crash in the last-Pack uninstall (PRJ-3) |
+| State | M | L | N and P | J | Reachable by |
+|---|---|---|---|---|---|
+| Absent | no | no | none Packy-owned | no | initial, complete uninstall |
+| Installed | yes | yes, covers M exactly | match receipt digests | no | install, update, uninstall of one surface |
+| Drifted | yes | yes | some differ | no | user edits |
+| Interrupted | any | any | mixed | yes | SIGKILL or power loss during a project Apply |
+| Lockless residue (invalid) | yes | no | written | no | crash in the first install before this journal existed (PRJ-1) |
+| Skewed M and L (invalid) | yes | yes, not matching M | mixed | no | crash in a later install, update, or uninstall before this journal existed (PRJ-2) |
+| Manifestless lock (invalid) | no | yes | removed | no | crash in the last-Pack uninstall before this journal existed (PRJ-3) |
 
 Status reports `absent`, `installed`, `drifted`, or `blocked`
-(`capabilitypack/project_status.go:21-24`), and errors on the invalid states.
+(`capabilitypack/project_status.go:21-24`). With a pending journal it reports
+`interrupted` as a `project_apply_interrupted` failure whose remediation is
+"run a project install, update, or uninstall to restore it", and changes
+nothing. While a live Apply holds the project guard, its journal is not
+reported. It errors on the invalid states.
 
 ```mermaid
 stateDiagram-v2
@@ -280,9 +288,11 @@ stateDiagram-v2
 	Installed --> Absent: uninstall last Pack
 	Installed --> Drifted: user edit
 	Drifted --> Installed: update --project --force
-	Absent --> LocklessResidue: crash before lock write
-	Installed --> SkewedManifestAndLock: crash before lock write
-	Installed --> ManifestlessLock: crash before lock removal
+	Absent --> Interrupted: SIGKILL or power loss during Apply
+	Installed --> Interrupted: SIGKILL or power loss during Apply
+	Interrupted --> Absent: mutating command restores the prior state
+	Interrupted --> Installed: mutating command restores the prior state, or the lock had committed
+	Interrupted --> Interrupted: a journaled target changed, project_recovery_conflict
 ```
 
 Invariants, checked on read and never repaired:
@@ -312,42 +322,53 @@ Invariants, checked on read and never repaired:
 | Installed | uninstall one surface of P | no drift, or `--force` | Installed | `capabilitypack/project_uninstall.go:236-254` |
 | Installed | uninstall P, other Packs remain | no drift | Installed | `capabilitypack/project_uninstall.go:264-283` |
 | Installed | uninstall the last Pack | no drift | Absent | `capabilitypack/project_uninstall.go:284-288` |
-| Lockless residue | any command | - | unchanged, install blocked with `foreign_target`, uninstall fails with "project lock is missing" | PRJ-1 |
-| Skewed M and L | any command | - | unchanged, every Pack in the project blocked | PRJ-2 |
-| Manifestless lock | any command | - | unchanged, blocked | PRJ-3 |
+| Interrupted | install, update, or uninstall with project scope, CLI or TUI | journal parses and every target is safe | the state before the Apply, or the committed state when L matches its journaled fingerprint, then the command continues | `RecoverProjectApply` |
+| Interrupted | the same command | a target matches neither its `before` nor its `written` fingerprint | unchanged, journal kept, `project_recovery_conflict` with the paths and the journal | `ProjectRecoveryConflictError` |
+| Interrupted | `status --project`, TUI dashboard, `--dry-run` | the project guard is free; while a live Apply holds it, they report as without a journal | unchanged, `project_apply_interrupted` | `CheckInterruptedProjectApply` |
+| Lockless residue | any command | - | unchanged, install blocked with `foreign_target`, uninstall fails with "project lock is missing" | PRJ-1, residue from before the journal |
+| Skewed M and L | any command | - | unchanged, every Pack in the project blocked | PRJ-2, residue from before the journal |
+| Manifestless lock | any command | - | unchanged, blocked | PRJ-3, residue from before the journal |
 
-No command leaves the three invalid states. The user must edit files by hand.
+A crash now leaves Interrupted, which every mutating command leaves. The three
+invalid states remain only for residue that a binary before the journal left,
+and the user still edits those files by hand.
 
 ### Project apply transaction
 
-Persisted: the project files. The rollback copy is the in-memory
-`mutationRollback` that global Apply uses.
-`ApplyProjectInstall` (`capabilitypack/project_install_apply.go:40-165`)
+Persisted: the project files and the undo journal. The rollback copy is the
+`mutationRollback` that global Apply uses; a project Apply also plans each
+target's `written` fingerprint and writes the rollback to the journal before
+its first project write.
+`ApplyProjectInstall` (`capabilitypack/project_install_apply.go:40-179`)
 handles install and update. `ApplyProjectUninstall`
-(`capabilitypack/project_uninstall.go:486-560`) has the same shape. Its
-non-lock removals commit at `:540`, and the lock write or removal follows at
-`:546`.
+(`capabilitypack/project_uninstall.go:517-599`) has the same shape. Its
+non-lock removals commit at `:575`, and the lock write or removal follows at
+`:581`.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
 | Previewed | user approval | preview actionable or converged | GuardWait | `cli/pack.go:298-313` |
-| GuardWait | flock on the project root, polled every 5 ms | context not done | Revalidating | `capabilitypack/project_install_apply.go:51`, `:803-822` |
-| Revalidating | fresh preview, which takes the catalog lock | fresh observation equals previewed, else `StalePlanError` | Converged or Capturing | `capabilitypack/project_install_apply.go:57-83` |
-| Capturing | back up every forward target | - | NonLockApplying | `capabilitypack/project_install_apply.go:119-131` |
-| NonLockApplying | `ApplyProjections` of projections, M, and N | - | Verifying | `capabilitypack/project_install_apply.go:135` |
-| Verifying | inspect surface, M bytes, N block | - | LockPublishing | `capabilitypack/project_install_apply.go:138-146` |
-| LockPublishing | `ApplyProjections` of L | - | Reverifying | `capabilitypack/project_install_apply.go:147-151` |
-| Reverifying | fresh preview is converged | - | Done | `capabilitypack/project_install_apply.go:152-164` |
-| any of the above | error | - | rollback with a 30 s budget on an uncancellable context | `capabilitypack/project_install_apply.go:167-181`, `mutationRollback.restore` |
-| NonLockApplying to LockPublishing | SIGKILL or power loss | - | an invalid contract state (PRJ-1, PRJ-2, PRJ-3) | no journal |
+| GuardWait | flock on the project root, polled every 5 ms | context not done, and no pending journal, else `project_apply_interrupted` | Revalidating | `capabilitypack/project_install_apply.go:51-58`, `acquireProjectInstallGuard`, `CheckInterruptedProjectApply` |
+| Revalidating | fresh preview, which takes the catalog lock | fresh observation equals previewed, else `StalePlanError` | Converged or Capturing | `capabilitypack/project_install_apply.go:60-86` |
+| Capturing | back up every forward target and plan its `written` fingerprint | - | Journaling | `captureMutationRollback`, `mutationRollback.plan` |
+| Journaling | write J: synced temporary file, rename, synced directory | - | NonLockApplying | `beginProjectApplyJournal` |
+| NonLockApplying | `ApplyProjections` of projections, M, and N | every target matches its planned fingerprint | Verifying | `mutationRollback.apply` |
+| Verifying | inspect surface, M bytes, N block | - | LockPublishing | `capabilitypack/project_install_apply.go:149-157` |
+| LockPublishing | `ApplyProjections` of L, the commit point | - | Reverifying | `capabilitypack/project_install_apply.go:158-162` |
+| Reverifying | fresh preview is converged | - | Done, J removed and its directory synced | `removeProjectApplyJournal` |
+| any of the above | error | - | rollback with a 30 s budget on an uncancellable context, L restored first in its own batch, J removed once the rollback verifies | `rollbackProjectMutation`, `mutationRollback.restore` |
+| Journaling to Reverifying | SIGKILL or power loss | - | Interrupted | J pending |
+| Interrupted | recovery under the guard | - | settle interrupted batches, then committed (L matches `written`, J removed), conflict, or restore L first in its own batch, then every other changed target in one batch, and verify, then J removed | `RecoverProjectApply`, `mutationRollback.settle`, `.committed`, `.conflicts`, `.restore` |
 
-An interrupted update leaves M at the new version and L at the old one.
-`validateProjectInstallation` rejects that version mismatch
-(`capabilitypack/project_status.go:995-997`), so an update reaches the PRJ-2
-state too. This case follows from code reading. The repro drove only the
-second-Pack install. Staged files are written with no fsync
-(`localprojection/localprojection.go:518`), so power loss can also truncate the
-lock (PRJ-4).
+Before the journal, an interrupted update left M at the new version and L at
+the old one, which `validateProjectInstallation` rejects (PRJ-2). Now recovery
+restores both. Staged files and trees are synced before they are renamed into
+place, and every rename and removal syncs its parent directory
+(`internal/durablefs`), so power loss cannot truncate the lock (PRJ-4).
+`TestInterruptedProjectApplyRecoversBeforeTheNextCommandConverges` covers
+first install, second-Pack install, update, partial uninstall, and last-Pack
+uninstall at four crash phases, and
+`TestProjectInstallRestoresAnApplyKilledBySIGKILL` kills the real binary.
 
 ### Checked and safe
 
@@ -397,7 +418,8 @@ stateDiagram-v2
 	BackedUp --> Published: rename S to T
 	Published --> CleanSuccess: batch succeeded, remove S and B
 	Staged --> RolledBack: later item failed
-	Published --> RolledBack: later item failed
+	Published --> BackedUp: later item failed, rollback renames T to S
+	BackedUp --> RolledBack: rollback renames B to T
 	Staged --> OrphanStage: SIGKILL, power loss
 	Published --> OrphanBackup: SIGKILL, power loss before cleanup
 	RolledBack --> OrphanBackup: rollback error
@@ -418,7 +440,8 @@ stateDiagram-v2
 | P1 | rename T to B | `hadTarget` | P2 | `localprojection/localprojection.go:562-569` |
 | P1 or P2 | rename S to T | - | P3 | `localprojection/localprojection.go:574-588` |
 | all P3 | loop ends | - | P4, deferred removal of S and B | `localprojection/localprojection.go:446-452`, `:590` |
-| fail | roll back items in reverse | - | P5, every item is tried and errors are joined | `localprojection/localprojection.go:613-625` |
+| fail | roll back items in reverse: rename T to S, then B to T | - | P2 for a moment, then P5, every item is tried and errors are joined | `rollbackFilesystemChanges`, `moveAside` |
+| any | a settle change for T | - | `recoverInterruptedBatch` only, nothing else changes | `ApplyFilesystemChanges`, `Settle` |
 | fail | deferred cleanup | not succeeded | S removed, B kept | `localprojection/localprojection.go:446-452` |
 | any | SIGKILL, power loss | - | X1 or X2 | no deferred function runs |
 
@@ -435,7 +458,13 @@ Invariants:
 - B is absent before T is renamed to B. `recoverInterruptedBatch` removes a
   leftover B, or restores it to an absent T, during validation.
 
-X1 and X2 heal on the next batch for T. LP-6, LP-7, and LP-8 remain.
+X1 and X2 heal on the next batch for T. A rollback renames T to its stage
+path before it restores B, so a crash during rollback leaves P2 (T absent, B
+intact), which the next batch restores, rather than a partial T beside B
+(LP-11). Project recovery sends a settle change for every journaled target to
+reach the same state before it classifies the targets. Staged files and trees
+are synced before publication, and every rename and removal syncs its parent
+directory. LP-6, LP-7, and LP-8 remain.
 
 ### Host-effect locks
 
@@ -783,23 +812,23 @@ approvals tied to their preview: a result for another request is dropped, and
 
 ## Known invalid states
 
-Rows are ordered by impact. "Needs design (#992)" waits for a choice between a
-journal and adopting identical output. "Open, not filed" has no issue. ACT-8,
+Rows are ordered by impact. #992 chose an undo journal over adopting identical
+output (ADR 0051). "Open, not filed" has no issue. ACT-8,
 LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 
 | ID | Finding | Impact | Evidence | Issue | Fix | Status |
 |---|---|---|---|---|---|---|
 | SIG-1 | SIGTERM and SIGHUP end Packy with no rollback or cleanup, because the context listens only for `os.Interrupt` (`cmd/packy/main.go:13`). | high | real binary | #991 | #1000 | fixed in #1000 |
 | ACT-1 | A `converged` activation of Pack B takes ownership of Pack A's byte-identical files, or of a user's lookalike, with no approval, and deactivating B deletes them. | high | confirmed by test | #990 | #1002 | fixed in #1002 |
-| PRJ-1 | A crash between the non-lock writes and the lock write of a first project install leaves projections, `packy.json`, and notices with no lock, and install and uninstall both refuse to proceed. | high | confirmed by test, real binary | #992 | — | needs design (#992) |
-| PRJ-2 | A crash before the lock write of a second-Pack install, an update, or a partial uninstall leaves `packy.json` and the lock out of step, which blocks every Pack in the project. | high | confirmed by test (install), code reading (update, uninstall) | #992 | — | needs design (#992) |
+| PRJ-1 | A crash between the non-lock writes and the lock write of a first project install leaves projections, `packy.json`, and notices with no lock, and install and uninstall both refuse to proceed. | high | confirmed by test, real binary | #992 | — | fixed for #992 (ADR 0051) |
+| PRJ-2 | A crash before the lock write of a second-Pack install, an update, or a partial uninstall leaves `packy.json` and the lock out of step, which blocks every Pack in the project. | high | confirmed by test (install), code reading (update, uninstall) | #992 | — | fixed for #992 (ADR 0051) |
 | LP-1 | A killed Claude global Apply leaves `claude-host-effect.lock`, and every later Claude global Apply fails until the user deletes the file. After #1000 the lock is a directory flock; an old `claude-host-effect.lock` file is ignored and left in place. | high | real binary | #991 | #1000 | fixed in #1000 |
 | TUI-1 | Keys pressed while a preview loads reopen the action menu over the arriving preview, so further Enter presses approve and apply a plan the user cannot see. | high | confirmed by test | #989 | #998 | fixed in #998 |
 | TUI-2 | A second preview result replaces the preview during consent, which crashes the TUI or applies one Pack with approvals given on another Pack's screen. | high | confirmed by test | #989 | #998 | fixed in #998 |
 | ACT-2 | A failure after the local projection writes and before the receipt save leaves files with no receipt, which status calls `inactive-clean` while deactivate is blocked. The #1002 rollback restores local files only; an external command that already succeeded, such as a tool install, is not undone. | medium | confirmed by test | #990 | #1002 | fixed in #1002 |
 | LP-3 | Claude global Apply commits skills before it writes agent files and `CLAUDE.md`, and a failure in the second step leaves live skills with no receipt. | medium | real binary | #990 | #1002 | fixed in #1002 |
 | LP-2 | A crash after a tree replacement and before cleanup leaves `.packy-stage-*.backup` in a skills directory, which blocks later installs and the documented drift repair with `host_discovery_conflict` and makes the next tree replacement fail. | medium | real binary, confirmed by test | #991 | #1000 | fixed in #1000 |
-| PRJ-3 | A crash during the last-Pack uninstall leaves only `packy.lock.json`, which blocks install, uninstall, and status. | medium | confirmed by test | #992 | — | needs design (#992) |
+| PRJ-3 | A crash during the last-Pack uninstall leaves only `packy.lock.json`, which blocks install, uninstall, and status. | medium | confirmed by test | #992 | — | fixed for #992 (ADR 0051) |
 | CAT-2 | Snapshots retained under one trust policy resolve under a different policy after `catalog remove` and `catalog add`. | medium | confirmed by test | #994 | #999 | fixed in #999 |
 | TUI-3 | Esc during a preview load leaves project scope instead of canceling, and a later retry targets a global Pack. | medium | confirmed by test | #989 | #998 | fixed in #998 |
 | TUI-4 | Retry and follow-up after Apply target the row index of the reloaded dashboard, which can be another Pack. | medium | confirmed by test (model), code reading (real backend) | #989 | #998 | fixed in #998 |
@@ -809,7 +838,7 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | CAT-4 | A killed snapshot acquisition leaves `.staging-*` or `.discarded-*` directories, which nothing removes. | low | confirmed by test (SIGTERM) | #994 | #999 | fixed in #999 |
 | CAT-6 | `Unregister` removes the registration before the selection, so a failed second remove reports failure for a catalog that is already gone. | low | code reading | #994 | #999 | fixed in #999 |
 | LP-4 | `rollbackFilesystemChanges` returns at the first error and leaves the rest of the batch and its backups in place. | low | code reading | #991 | #1000 | fixed in #1000 |
-| PRJ-4 | Project files are written with no fsync, so power loss can leave a truncated `packy.lock.json` that wedges the project like PRJ-2. | low | code reading | #992 | — | needs design (#992) |
+| PRJ-4 | Project files are written with no fsync, so power loss can leave a truncated `packy.lock.json` that wedges the project like PRJ-2. | low | code reading | #992 | — | fixed for #992 (ADR 0051) |
 | PRJ-5 | CLI `uninstall` applies the personal deactivation before it previews or approves the project uninstall, and the TUI uses the opposite order. | low | confirmed by test | #993 | #997 | fixed in #997 |
 | TUI-5 | Keys pressed during a preview load move the hidden cursor, so `r` regenerates the preview for another Pack or a reset selection. | low | confirmed by test | #989 | #998 | fixed in #998 |
 | ACT-4 | `activate` and its JSON result report readiness without controlled-check evidence, so they disagree with `status`. | low | confirmed by test | none | — | open, not filed |
@@ -828,5 +857,6 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | LP-8 | A Claude global skill link change has no precondition, so it can replace a copy that batch recovery just restored, as before #1002. | low | code reading, #1000 tradeoff | none | — | open, not filed |
 | LP-9 | With #1002 and #1000 combined, a refused batch whose recovery restored the only copy of a target was rolled back to the pre-Apply "missing" state, deleting that copy. Found by the combined test run before either PR merged. | high | confirmed by test (combined branches) | none | #1000 | fixed in #1000 |
 | LP-10 | A Claude global rollback restore ran on the executor path without the host-effect lock, so it could recover another process's in-flight backup. Found in review before #1000 merged. | medium | code reading | none | #1000 | fixed in #1000 |
+| LP-11 | A crash during a rollback `RemoveAll(target)` can leave a partial target beside the good `.packy-stage-*.backup`, and the next batch treats the partial target as current and removes the backup. Found in the #991 review. | medium | code reading | #992 | — | fixed for #992 |
 | CAT-8 | `writeDocument` temp files `.selected.json-*` and `.registration.json-*` in the catalog directory are not removed after a crash. | low | code reading, #999 review | none | — | open, not filed |
 | CAT-9 | `Selected` and `Resolve` read without the store lock and can race a byte replacement in `restoreSnapshot`. | low | code reading, #999 review | none | — | open, not filed |

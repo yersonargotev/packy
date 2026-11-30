@@ -103,6 +103,7 @@ type Preview struct {
 	ProjectionRevision                  string
 	Stale                               bool
 	StaleReason                         string
+	Recovery                            string
 }
 
 type Health struct {
@@ -210,9 +211,14 @@ type ReadinessCondition struct {
 }
 
 type Scope struct {
-	Available bool
-	Root      string
-	Packs     []Pack
+	Available    bool
+	Root         string
+	Packs        []Pack
+	Interruption Interruption
+}
+
+type Interruption struct {
+	Code, Cause, Remediation string
 }
 
 type Dashboard struct {
@@ -1566,6 +1572,9 @@ func (m Model) renderProjectScope(packs []Pack, empty string, width int) string 
 		}, "\n")
 	}
 	content := m.renderScope("Current project", packs, m.projectRow, m.project, empty, width)
+	if interruption := m.dashboard.Project.Interruption; interruption.Code != "" {
+		content += "\n" + severityMarker("FAIL") + " Installation: interrupted · " + interruption.Code + "\n" + interruption.Cause + "\nRemediation: " + interruption.Remediation
+	}
 	return content + "\n" + dimStyle.Render(m.dashboard.Project.Root)
 }
 
@@ -2062,6 +2071,9 @@ func (m Model) renderPreview(preview Preview) string {
 	}
 	if preview.ProjectRoot != "" {
 		lines = append(lines, "Project root: "+preview.ProjectRoot)
+	}
+	if preview.Recovery != "" {
+		lines = append(lines, preview.Recovery)
 	}
 	if preview.ValidityIdentity != "" {
 		lines = append(lines, "Validity identity: "+preview.ValidityIdentity)

@@ -23,6 +23,8 @@ const (
 	CatalogAcquisitionFailed  Code = "catalog_acquisition_failed"
 	CatalogInUse              Code = "catalog_in_use"
 	ProjectUnavailable        Code = "project_unavailable"
+	ProjectApplyInterrupted   Code = "project_apply_interrupted"
+	ProjectRecoveryConflict   Code = "project_recovery_conflict"
 	PlanBlocked               Code = "plan_blocked"
 	PlanStale                 Code = "plan_stale"
 	ApprovalDeclined          Code = "approval_declined"
@@ -45,6 +47,7 @@ func Codes() []Code {
 		UsageError, InvalidArguments, InvalidIdentity, UnsupportedSurface,
 		UnknownPack, AmbiguousPack, NotInstalled, UnknownSkill, IncompatibleResource,
 		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, CatalogInUse, ProjectUnavailable,
+		ProjectApplyInterrupted, ProjectRecoveryConflict,
 		PlanBlocked, PlanStale, ApprovalDeclined, PreparationFailed, ExportFailed,
 		OriginSetupFailed, ValidationFailed, BuildFailed, TransitionFailed,
 		AssetsInvalid, TransportFailed, PublicationConflict, PublicationFailed,
