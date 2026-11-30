@@ -52,7 +52,7 @@ func TestIssue793TUIRefreshUsesCatalogStoreAndPreservesActivePack(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []tui.CatalogRefresh{{Repository: "yersonargotev/packy-catalog", SnapshotID: updatedCommit}}; !reflect.DeepEqual(refreshes, want) {
+	if want := []tui.CatalogRefresh{{Repository: "yersonargotev/packy-catalog", SnapshotID: updatedCommit, Changed: true}}; !reflect.DeepEqual(refreshes, want) {
 		t.Fatalf("RefreshCatalogs() = %#v, want %#v", refreshes, want)
 	}
 	afterReceipts, err := os.ReadFile(filepath.Join(env["HOME"], ".packy", "packs.json"))

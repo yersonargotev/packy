@@ -112,17 +112,24 @@ func (t *redirectTransport) RoundTrip(request *http.Request) (*http.Response, er
 
 // AttestationVerifier stands in for Sigstore verification of GitHub build
 // provenance. It accepts an archive when a fixture bundle names its digest and
-// the expected signer workflow.
+// the expected signer workflow, and it reports ErrOnlyReleaseAttestation when
+// every bundle is a release attestation.
 type AttestationVerifier struct{}
 
 var _ catalogstore.AttestationVerifier = AttestationVerifier{}
 
 func (AttestationVerifier) Verify(_ context.Context, bundles []json.RawMessage, repository, subjectSHA256, signerWorkflow string) error {
+	releaseOnly := len(bundles) > 0
 	for _, raw := range bundles {
 		var candidate attestation
-		if json.Unmarshal(raw, &candidate) == nil && candidate.SubjectSHA256 == subjectSHA256 && candidate.SignerWorkflow == signerWorkflow {
+		decoded := json.Unmarshal(raw, &candidate) == nil
+		releaseOnly = releaseOnly && decoded && candidate.ReleaseAttestation
+		if decoded && !candidate.ReleaseAttestation && candidate.SubjectSHA256 == subjectSHA256 && candidate.SignerWorkflow == signerWorkflow {
 			return nil
 		}
+	}
+	if releaseOnly {
+		return fmt.Errorf("%w: %w: fixture attestation for %s names the release identity", catalogstore.ErrNoAttestationVerified, catalogstore.ErrOnlyReleaseAttestation, repository)
 	}
 	return fmt.Errorf("%w: no fixture attestation for %s was signed by %s", catalogstore.ErrNoAttestationVerified, repository, signerWorkflow)
 }

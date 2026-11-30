@@ -233,11 +233,13 @@ type Catalog struct {
 	Packs       int
 }
 
-// CatalogRefresh is the result of refreshing one registered catalog. A failed
-// refresh keeps its previous selection in SnapshotID.
+// CatalogRefresh is the result of refreshing one registered catalog. Changed
+// reports that it selected another Catalog Snapshot. A failed refresh keeps
+// its previous selection in SnapshotID.
 type CatalogRefresh struct {
 	Repository string
 	SnapshotID string
+	Changed    bool
 	Err        error
 }
 
@@ -1660,7 +1662,11 @@ func (m Model) catalogRefreshLines() []string {
 	}
 	for _, refresh := range m.catalogRefreshes {
 		if refresh.Err == nil {
-			lines = append(lines, header("PASS", refresh.Repository), "  selected Catalog Snapshot "+refresh.SnapshotID)
+			outcome := "  unchanged at Catalog Snapshot "
+			if refresh.Changed {
+				outcome = "  selected Catalog Snapshot "
+			}
+			lines = append(lines, header("PASS", refresh.Repository), outcome+refresh.SnapshotID)
 			continue
 		}
 		lines = append(lines, header("FAIL", refresh.Repository))

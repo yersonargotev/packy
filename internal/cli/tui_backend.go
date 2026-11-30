@@ -267,7 +267,7 @@ func (b *tuiBackend) RefreshCatalogs(ctx context.Context, progress func(string))
 	err = store.RefreshCatalogs(ctx, registrations, func(repository catalogstore.Repository) {
 		progress("Acquiring the latest Catalog Snapshot of " + repository.String())
 	}, func(refresh catalogstore.Refresh) error {
-		refreshes = append(refreshes, tui.CatalogRefresh{Repository: refresh.Repository.String(), SnapshotID: refresh.SnapshotID, Err: refresh.Err})
+		refreshes = append(refreshes, tui.CatalogRefresh{Repository: refresh.Repository.String(), SnapshotID: refresh.SnapshotID, Changed: refresh.Changed, Err: refresh.Err})
 		return ctx.Err()
 	})
 	return refreshes, err

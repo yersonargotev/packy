@@ -1,11 +1,16 @@
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "report": "catalog-refresh",
   "catalogs": [
     {
       "repository": "yersonargotev/packy-catalog",
       "result": "selected",
       "snapshot_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "repository": "team/private-packs",
+      "result": "unchanged",
+      "snapshot_id": "cccccccccccccccccccccccccccccccccccccccc"
     },
     {
       "repository": "acme/packs",

@@ -3,12 +3,15 @@ package catalogstore
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/sigstore/sigstore-go/pkg/bundle"
@@ -23,6 +26,15 @@ const githubOIDCIssuer = "https://token.actions.githubusercontent.com"
 // to a verifier verified for the expected signer workflow. Sigstore trust-root
 // failures do not wrap it.
 var ErrNoAttestationVerified = errors.New("no catalog attestation verified")
+
+// ErrOnlyReleaseAttestation reports, together with ErrNoAttestationVerified,
+// that every attestation bundle was GitHub's immutable-release attestation and
+// none was build provenance.
+var ErrOnlyReleaseAttestation = errors.New("only GitHub's release attestation was found")
+
+// releaseAttestationIdentity is the certificate identity with which GitHub
+// signs the attestation of an immutable release.
+const releaseAttestationIdentity = "https://dotcom.releases.github.com"
 
 //go:embed sigstore/tuf-repo.github.com/root.json
 var githubTUFRoot []byte
@@ -94,17 +106,26 @@ func (v githubAttestationVerifier) Verify(ctx context.Context, bundles []json.Ra
 	expectedRepository := "https://github.com/" + repository
 	verifiers := map[string]*verify.Verifier{}
 	var lastErr, trustErr error
+	releaseOnly := len(bundles) > 0
 	for _, raw := range bundles {
 		var attestation bundle.Bundle
 		if err := attestation.UnmarshalJSON(raw); err != nil {
+			releaseOnly = false
 			lastErr = fmt.Errorf("decode attestation bundle: %w", err)
 			continue
 		}
-		issuer, err := leafIssuer(&attestation)
+		certificate, err := leafCertificate(&attestation)
 		if err != nil {
+			releaseOnly = false
 			lastErr = err
 			continue
 		}
+		releaseOnly = releaseOnly && slices.ContainsFunc(certificate.URIs, func(uri *url.URL) bool { return uri.String() == releaseAttestationIdentity })
+		if len(certificate.Issuer.Organization) != 1 {
+			lastErr = errors.New("attestation certificate issuer names no single organization")
+			continue
+		}
+		issuer := certificate.Issuer.Organization[0]
 		verifier, initialized := verifiers[issuer]
 		if !initialized {
 			instance, known := v.instances[issuer]
@@ -139,6 +160,9 @@ func (v githubAttestationVerifier) Verify(ctx context.Context, bundles []json.Ra
 	if lastErr == nil {
 		lastErr = errors.New("no build-provenance attestations were returned")
 	}
+	if releaseOnly {
+		return fmt.Errorf("%w: %w: %w", ErrNoAttestationVerified, ErrOnlyReleaseAttestation, lastErr)
+	}
 	return fmt.Errorf("%w: %w", ErrNoAttestationVerified, lastErr)
 }
 
@@ -154,17 +178,14 @@ func (instance sigstoreInstance) verifier(ctx context.Context) (*verify.Verifier
 	return verifier, nil
 }
 
-func leafIssuer(attestation *bundle.Bundle) (string, error) {
+func leafCertificate(attestation *bundle.Bundle) (*x509.Certificate, error) {
 	content, err := attestation.VerificationContent()
 	if err != nil {
-		return "", fmt.Errorf("read attestation verification material: %w", err)
+		return nil, fmt.Errorf("read attestation verification material: %w", err)
 	}
 	certificate := content.Certificate()
 	if certificate == nil {
-		return "", errors.New("attestation is not signed with a certificate")
+		return nil, errors.New("attestation is not signed with a certificate")
 	}
-	if len(certificate.Issuer.Organization) != 1 {
-		return "", errors.New("attestation certificate issuer names no single organization")
-	}
-	return certificate.Issuer.Organization[0], nil
+	return certificate, nil
 }

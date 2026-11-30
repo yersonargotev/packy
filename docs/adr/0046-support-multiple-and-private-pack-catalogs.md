@@ -92,7 +92,10 @@ timestamp authority instead of a public transparency log. Packy verifies them
 against that instance's trusted root, refreshed over TUF from
 `https://tuf-repo.github.com` with an embedded TUF root, and requires the same
 publisher identity as for the public instance. An `attested` catalog is read
-without a token first, and Packy reads a token only when GitHub answers 404.
+without a token first. When GitHub answers 404, Packy reads the repository
+without a token. A public repository then fails because it has no stable
+Catalog Snapshot release, and only a repository that GitHub hides, private or
+missing, makes Packy read a token.
 
 Packy never stores credentials. Only explicit network operations (registration,
 Catalog Refresh, and `packy catalog restore`) read `GH_TOKEN`, `GITHUB_TOKEN`,

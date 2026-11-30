@@ -16,11 +16,26 @@ plugin name, and each selected skill appears under
 `skills/<reviewed-name>/SKILL.md`. The manifest declares the Pack name, version,
 and description; Agent Plugins also declares its format schema.
 
-Default selection includes all skills with an explicit reviewed compatibility
-contract for this format and surface. `--skill` selects logical IDs within the
-one named Pack. Both forms resolve effective surface definitions before adding
-transitive same-Pack native `requires` dependencies and legal notices. Explicit
-incompatible selections and incompatible required skills fail the entire export.
+Both selection forms resolve effective surface definitions before adding
+transitive same-Pack native `requires` dependencies and legal notices.
+
+Default selection exports every skill whose complete closure is exportable: each
+skill in it has a surface binding and an explicit reviewed compatibility contract
+for the format, and every required role has a reviewed resolution. The report
+lists every other skill in the Pack under `excluded_skills` with one reason:
+
+- `no_surface_binding`: the skill has no binding for the surface.
+- `not_reviewed_for_format`: the skill has no reviewed contract for the format.
+- `blocked_dependency`: the skill, or a resource in its closure, needs something
+  that cannot be exported. `blocked_by` names the blocking identity nearest to
+  the skill: a required resource that cannot be exported, such as `skill:arena`,
+  or the skill's own unresolved `agent:<id>` role.
+
+When no skill is exportable, export fails before writing and lists the
+exclusions. `--skill` selects logical IDs within the one named Pack and reports
+no exclusions. An explicit skill whose closure is not exportable fails the
+entire export with its specific error. A reviewed skill whose packaged content
+is invalid for the format fails the export under either form.
 Native installation bindings and `on_demand` declarations never imply eligibility;
 on-demand dependencies do not replace the native dependency graph.
 
@@ -137,8 +152,10 @@ operational dependencies, including instruction contributions, fail export.
 
 The version-1 [`plugin-export` schema](../schemas/cli/v1/plugin-export.schema.json)
 is authoritative. Success reports identify the retained snapshot, Pack/version,
-surface/format, selected roots, complete native resource closure, plugin name,
-absolute output directory, content digest, and prerequisites. Failures report
+surface/format, selected roots, excluded skills, complete native resource
+closure, plugin name, absolute output directory, content digest, and
+prerequisites. Text reports print selected skills, excluded skills, and
+prerequisites one item per line. Failures report
 `result: "failed"` and an actionable `error.code`/`error.message`. Prerequisites
 remain declarations rather than configured, authorized, or usable evidence.
 
