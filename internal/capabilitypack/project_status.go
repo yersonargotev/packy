@@ -95,7 +95,7 @@ type JSONProjectPackStatus struct {
 	RequirementSatisfied           bool                         `json:"requirement_satisfied"`
 	readinessObservation           ReadinessObservation
 	readinessRevision              string
-	controlledCheck                ControlledCheckDescriptor
+	controlledCheckObservation     SurfaceInspection
 }
 
 type JSONProjectStatusReport struct {
@@ -458,7 +458,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			if runtimeRequired {
 				runtime, effects = projectPersonalRuntimeStatus(ctx, adapter, request.PackyHome, request.ProjectRoot, surfacePack, surface, state, packLock, categories)
 			}
-			status := JSONProjectPackStatus{Pack: surfacePack, Surface: surface, Installation: state, Runtime: runtime, RuntimeRequired: runtimeRequired, RuntimeEffects: effects, Readiness: readiness, Conditions: conditions, Projections: projections, Blockers: blockers, PendingHumanActions: append([]string{}, observation.Readiness.PendingHumanActions...), Evidence: append([]string{}, observation.Readiness.Evidence...), ControlledCheck: controlledCheck, ControlledCheckActionAvailable: controlledCheckActionAvailable(readiness, conditions), RequirementSatisfied: true, readinessObservation: observation.Readiness, readinessRevision: observation.Revision, controlledCheck: observation.ControlledCheck}
+			status := JSONProjectPackStatus{Pack: surfacePack, Surface: surface, Installation: state, Runtime: runtime, RuntimeRequired: runtimeRequired, RuntimeEffects: effects, Readiness: readiness, Conditions: conditions, Projections: projections, Blockers: blockers, PendingHumanActions: append([]string{}, observation.Readiness.PendingHumanActions...), Evidence: append([]string{}, observation.Readiness.Evidence...), ControlledCheck: controlledCheck, ControlledCheckActionAvailable: controlledCheckActionAvailable(readiness, conditions), RequirementSatisfied: true, readinessObservation: observation.Readiness, readinessRevision: observation.Revision, controlledCheckObservation: SurfaceInspection{Projections: observation.Projections, SkillDiscovery: observation.SkillDiscovery, ControlledCheck: observation.ControlledCheck}}
 			switch runtime {
 			case ProjectRuntimePending, ProjectRuntimeStale:
 				if runtimeRequired {
@@ -667,8 +667,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 			if digestErr != nil {
 				return report, digestErr
 			}
-			observation := SurfaceInspection{Revision: status.readinessRevision, ControlledCheck: status.controlledCheck}
-			identity := controlledCheckIdentityFor(pack, status.Surface, ControlledCheckProject, digest, projectReceiptResources(installation.Lock, status.Pack.ID, status.Surface), observation, normalizedControlledCheckDescriptor(status.Surface, status.controlledCheck))
+			identity := controlledCheckIdentityFor(pack, status.Surface, ControlledCheckProject, digest, projectReceiptResources(installation.Lock, status.Pack.ID, status.Surface), status.controlledCheckObservation, normalizedControlledCheckDescriptor(status.Surface, status.controlledCheckObservation.ControlledCheck))
 			status.ControlledCheck, err = store.Status(ctx, identity)
 			if err != nil {
 				return report, err

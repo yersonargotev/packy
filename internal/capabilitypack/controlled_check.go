@@ -296,11 +296,54 @@ func containsSurface(values []Surface, target Surface) bool {
 }
 
 func controlledCheckIdentityFor(pack Pack, surface Surface, scope ControlledCheckScope, projectDigest string, resources []ResourceIdentity, observation SurfaceInspection, descriptor ControlledCheckDescriptor) ControlledCheckIdentity {
-	revision := observation.Revision
-	if revision == "" {
-		revision = observationDigest(observation)
+	return ControlledCheckIdentity{Pack: pack.ID, PackVersion: pack.Version, Scope: scope, ProjectDigest: projectDigest, Surface: surface, Resources: resources, ProjectionRevision: controlledCheckProjectionRevision(observation), AdapterVersion: descriptor.AdapterVersion, HostVersion: descriptor.HostVersion}
+}
+
+// Action content and commands can carry whole shared documents, so only the
+// action kind and target are digested. Skill discovery omits the desired-side
+// fingerprint because check reads it from the action source and status from
+// the target.
+func controlledCheckProjectionRevision(observation SurfaceInspection) string {
+	type projectionFact struct {
+		ID                  string
+		Goal                ProjectionGoal
+		Exists              bool
+		ObservedFingerprint string
+		ExactFingerprint    string
+		DesiredFingerprint  string
+		NeedsReconciliation bool
+		AdapterProvenance   string
+		ExternallyManaged   bool
+		ActionKind          ProjectionActionKind
+		ActionTarget        string
 	}
-	return ControlledCheckIdentity{Pack: pack.ID, PackVersion: pack.Version, Scope: scope, ProjectDigest: projectDigest, Surface: surface, Resources: resources, ProjectionRevision: revision, AdapterVersion: descriptor.AdapterVersion, HostVersion: descriptor.HostVersion}
+	type discoveryFact struct {
+		Host                                        Surface
+		Name, Target, OtherTarget, OtherFingerprint string
+	}
+	facts := make([]projectionFact, 0, len(observation.Projections))
+	for _, p := range observation.Projections {
+		facts = append(facts, projectionFact{
+			ID: p.ID, Goal: p.Goal, Exists: p.Exists,
+			ObservedFingerprint: p.ObservedFingerprint, ExactFingerprint: p.ExactFingerprint, DesiredFingerprint: p.DesiredFingerprint,
+			NeedsReconciliation: p.NeedsReconciliation, AdapterProvenance: p.AdapterProvenance, ExternallyManaged: p.ExternallyManaged,
+			ActionKind: p.Action.Kind, ActionTarget: p.Action.Target,
+		})
+	}
+	sort.Slice(facts, func(i, j int) bool {
+		if facts[i].ID != facts[j].ID {
+			return facts[i].ID < facts[j].ID
+		}
+		return facts[i].Goal < facts[j].Goal
+	})
+	discovery := make([]discoveryFact, 0, len(observation.SkillDiscovery))
+	for _, f := range observation.SkillDiscovery {
+		discovery = append(discovery, discoveryFact{Host: f.Host, Name: f.Name, Target: f.Target, OtherTarget: f.OtherTarget, OtherFingerprint: f.OtherFingerprint})
+	}
+	return digestJSON(struct {
+		Projections []projectionFact
+		Discovery   []discoveryFact
+	}{facts, discovery})
 }
 
 func normalizedControlledCheckDescriptor(surface Surface, value ControlledCheckDescriptor) ControlledCheckDescriptor {
