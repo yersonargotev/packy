@@ -50,9 +50,18 @@ access.
 ## Know what access-controlled trusts
 
 `access-controlled` relies on GitHub access control to the repository instead
-of build provenance. It is a weaker trust level, and `packy catalog list` and
-`packy list` say so. Packy accepts it only when the GitHub API reports the
-repository as private. Register a public repository with `--trust attested`.
+of build provenance. It is a weaker trust level, and `packy catalog list`,
+`packy list`, and `packy search` say so. Packy accepts it only when the GitHub
+API reports the repository as private. Register a public repository with
+`--trust attested`.
+
+The `activate`, `install`, and `update` previews and `packy show` name the
+catalog of the Pack and its trust policy in a line such as
+`Catalog: <owner/repo> (access-controlled)`, followed by the same note. Their
+JSON reports carry it as `catalog.repository` and `catalog.trust`, as
+[catalog disclosure](structured-output.md#catalog-disclosure) describes.
+Registering the catalog is the trust decision: these previews ask for no
+further approval, and `--yes` works as it does for any other catalog.
 
 ## Provide a GitHub token
 
