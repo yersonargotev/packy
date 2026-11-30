@@ -75,11 +75,14 @@ writes `command-failure` with `usage_error`.
 
 ## Amendment: check and status failures
 
-[Issue #1013](https://github.com/yersonargotev/packy/issues/1013) names every
-lifecycle command in the project failure family. Since
+Amended 2026-11-29 for
+[issue #1013](https://github.com/yersonargotev/packy/issues/1013) to name every
+command that writes `project-lifecycle-failure`.
+`install` and `uninstall` write `project-lifecycle-failure`. `activate`,
+`update`, and `deactivate` write it with `--project`. `status --project`
+writes it with `operation` `status`. Since
 [issue #977](https://github.com/yersonargotev/packy/issues/977),
-`check --project` and `status --project` write `project-lifecycle-failure`
-with `operation` `check` and `status`, beside `install`, `uninstall`, and
-`activate`, `update`, or `deactivate` with `--project`. Global `check` and
-global `status` write `command-failure`. Global `activate`, `update`, and
-`deactivate` write `pack-lifecycle-failure`. This amendment changes no report.
+`check --project` also writes it, with `operation` `check`. Global `check`
+and global `status` write `command-failure`. Global `activate`, `update`,
+and `deactivate` write `pack-lifecycle-failure`. This amendment changes no
+report.
