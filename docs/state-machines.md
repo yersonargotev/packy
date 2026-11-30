@@ -178,15 +178,15 @@ observed denial stays `false`.
 
 Controlled-check evidence is persisted in `$PACKY_HOME/controlled-checks.json`
 (mode 0600), one entry per slot of scope, project digest, Pack, and surface
-(`capabilitypack/controlled_check.go:345-347`). Writes take a flock and use an
-atomic rename (`capabilitypack/controlled_check.go:349-394`).
+(`capabilitypack/controlled_check.go:405-407`). Writes take a flock and use an
+atomic rename (`capabilitypack/controlled_check.go:409-454`).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:137-152` |
-| `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:319-343` |
-| `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:373-379` |
-| `current` | an unrelated directory changes in `~/.agents/skills` | - | `stale` (invalid, ACT-3) | `agents/surface.go:200-208` |
+| `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:154-169` |
+| `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:379-403` |
+| `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:432-442` |
+| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections and same-name skill discovery are unchanged | `current` | `capabilitypack/controlled_check.go:298-347` |
 
 One Pack, surface, and state should give the same readiness in every report.
 ACT-4 violates this invariant. Preview and Apply call `evaluateReadiness` with no
@@ -236,7 +236,7 @@ when the catalog cannot resolve the Pack (`capabilitypack/project_status.go:638-
 - A slow approval prompt does not stale a plan, because runtime timestamps are
   excluded from the observation digest.
 - `packy check` re-derives the identity and refuses a stale preview
-  (`capabilitypack/controlled_check.go:144-150`).
+  (`capabilitypack/controlled_check.go:161-167`).
 - Runtime modes and runtime fitness are pure derivations with no reachable
   invalid transition.
 
@@ -833,7 +833,7 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | TUI-3 | Esc during a preview load leaves project scope instead of canceling, and a later retry targets a global Pack. | medium | confirmed by test | #989 | #998 | fixed in #998 |
 | TUI-4 | Retry and follow-up after Apply target the row index of the reloaded dashboard, which can be another Pack. | medium | confirmed by test (model), code reading (real backend) | #989 | #998 | fixed in #998 |
 | CAT-1 | `catalog remove` can pass its in-use check while an activation or install from that catalog is still applying, which leaves a receipt naming an unregistered catalog. | medium | code reading | none | — | open, not filed |
-| ACT-3 | Controlled-check evidence turns stale when any unrelated skill directory changes, so `status --require usable` fails. | medium | confirmed by test | none | — | open, not filed |
+| ACT-3 | Controlled-check evidence turns stale when any unrelated skill directory changes, so `status --require usable` fails. The projection revision now covers only the checked Pack's own projections. | medium | confirmed by test | #1012 | #1037 | fixed in #1037 |
 | CAT-3 | `SelectedID` reports a selected but missing snapshot as no selection, so `catalog list` prints `none` and exits 0 while every Pack command fails. | low | real binary | #994 | #999 | fixed in #999 |
 | CAT-4 | A killed snapshot acquisition leaves `.staging-*` or `.discarded-*` directories, which nothing removes. | low | confirmed by test (SIGTERM) | #994 | #999 | fixed in #999 |
 | CAT-6 | `Unregister` removes the registration before the selection, so a failed second remove reports failure for a catalog that is already gone. | low | code reading | #994 | #999 | fixed in #999 |
