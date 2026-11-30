@@ -42,6 +42,9 @@ type SkillDiscoveryReport struct {
 const SkillDiscoveryLimitation = "Prerequisites are known declarations, not verified; unknown requirements may exist. Compatibility describes resource access, not native registration, runtime readiness, or workflow success."
 
 func validateDiscoverySurface(surface Surface) error {
+	if surface == "" {
+		return failurecode.Error{Code: failurecode.InvalidArguments, Message: "--surface is required: use --surface agents or --surface claude"}
+	}
 	if surface != SurfaceAgents && surface != SurfaceClaude {
 		return failurecode.Error{Code: failurecode.UnsupportedSurface, Message: fmt.Sprintf("unsupported on-demand discovery surface %q; use --surface agents or --surface claude", surface)}
 	}

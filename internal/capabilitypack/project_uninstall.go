@@ -94,12 +94,21 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		return report, errors.New("project uninstall preview requires the project root, pack, and adapters")
 	}
 	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	if failurecode.Of(err) == failurecode.NotInstalled {
+		lockMissing, lockErr := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.lock.json"))
+		if lockErr != nil {
+			return report, lockErr
+		}
+		if lockMissing {
+			return convergedProjectUninstall(report), nil
+		}
+	}
 	if err != nil {
 		return report, err
 	}
 	pack, installed := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
 	if !installed {
-		return report, fmt.Errorf("capability pack %q is not declared by this project installation", request.PackID)
+		return convergedProjectUninstall(report), nil
 	}
 	report.Pack = pack
 	surfaces := pack.Surfaces
@@ -307,6 +316,19 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	report.actions = actions
 	report.Observation = sealProjectUninstallPreview(report)
 	return report, nil
+}
+
+// convergedProjectUninstall reports an undeclared Pack with empty projections and
+// contracts, keeping the requested surface as the scope.
+func convergedProjectUninstall(report JSONProjectUninstallPreview) JSONProjectUninstallPreview {
+	report.Pack = ProjectManifestPack{ID: report.request.PackID}
+	report.Surface, report.Scope = report.request.Surface, ProjectUninstallPack
+	if report.Surface != "" {
+		report.Scope = ProjectUninstallSurface
+	}
+	report.Projections, report.Contracts, report.Disposition = []ProjectProjectionStatus{}, []string{}, ProjectInstallConverged
+	report.Observation = sealProjectUninstallPreview(report)
+	return report
 }
 
 func projectUninstallDriftBlocker(projection ProjectProjectionStatus, remediation string) ProjectInstallBlocker {
@@ -560,7 +582,26 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	} else if err := verifyProjectRegularFile(lockAction.Target, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
 		return fail(err)
 	}
+	removeEmptyProjectionParents(fresh.projectRoot, fresh.actions)
 	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
+}
+
+// removeEmptyProjectionParents removes each real directory between a deleted
+// target and the project root that the deletion left empty. os.Remove refuses
+// a non-empty directory, so other content and its parents stay.
+func removeEmptyProjectionParents(projectRoot string, actions []ProjectionAction) {
+	root := filepath.Clean(projectRoot)
+	for _, action := range actions {
+		if action.Mode != ProjectionDeleteTarget {
+			continue
+		}
+		for directory := filepath.Dir(action.Target); strings.HasPrefix(directory, root+string(filepath.Separator)); directory = filepath.Dir(directory) {
+			info, err := os.Lstat(directory)
+			if err != nil || !info.IsDir() || os.Remove(directory) != nil {
+				break
+			}
+		}
+	}
 }
 
 func planProjectNoticeRemoval(projectRoot string, pack ProjectManifestPack, surface Surface, lock ProjectLockProposal) (ProjectionAction, []ProjectInstallBlocker, error) {

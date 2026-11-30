@@ -61,7 +61,7 @@ func resolveOnDemand(packs []Pack, qualified string, surface Surface, selectable
 				return fmt.Errorf("skill %s:%s is excluded or unbound for %s", packID, resource.ID, surface)
 			}
 			if resource.OnDemand == nil || resource.OnDemand.Protocol != "skill-tree-v1" {
-				return fmt.Errorf("skill %s:%s needs a reviewed on_demand skill-tree-v1 contract", packID, resource.ID)
+				return fmt.Errorf("skill %s:%s is not reviewed for on-demand access", packID, resource.ID)
 			}
 			for _, capability := range binding.Capabilities {
 				if (capability.Type == SurfaceCapabilitySkillTemplate || capability.Type == SurfaceCapabilityClaudeCompositeSkill) && resource.OnDemand.AccessEntry() == "SKILL.md" {

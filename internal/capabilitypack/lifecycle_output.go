@@ -630,10 +630,10 @@ func (p ReconciliationPlan) JSONReport(dryRun bool) JSONLifecyclePlan {
 	})
 	contract := p.LifecycleContract()
 	before := p.beforeCompositionFacts
-	if p.operation == OperationUpdate {
-		before = p.updateContractFacts
+	if p.operation != OperationDeactivate {
+		before = p.contractBaselineFacts
 	}
-	baselineAvailable := p.operation != OperationUpdate || p.updateContractFacts != nil
+	baselineAvailable := p.operation != OperationUpdate || p.contractBaselineFacts != nil
 	diff := lifecycleContractDiff(before, p.compositionFacts, baselineAvailable)
 	selection, _ := canonicalSelection(p.selection)
 	return JSONLifecyclePlan{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-preview", PlanID: p.id,

@@ -94,10 +94,7 @@ func VerifyProject(ctx context.Context, projectRoot string, adapters map[Surface
 	}
 	if len(status.Packs) == 0 {
 		report.Result = ProjectVerificationFailed
-		report.Findings = append(report.Findings, ProjectVerificationFinding{
-			Code: "project_contract_absent", Detail: "the project has no installed Pack contract",
-			Remediation: "run packy install for a Pack and surface, then commit packy.json, packy.lock.json, notices, and projections",
-		})
+		report.Findings = append(report.Findings, projectContractAbsentFinding())
 		report.Summary.Findings = 1
 		return report
 	}
@@ -156,4 +153,11 @@ func verificationFindings(blockers []ProjectInstallBlocker) []ProjectVerificatio
 		findings = append(findings, finding)
 	}
 	return findings
+}
+
+func projectContractAbsentFinding() ProjectVerificationFinding {
+	return ProjectVerificationFinding{
+		Code: "project_contract_absent", Detail: "the project has no installed Pack contract",
+		Remediation: "run packy install for a Pack and surface, then commit packy.json, packy.lock.json, notices, and projections",
+	}
 }

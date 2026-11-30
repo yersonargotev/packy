@@ -49,9 +49,9 @@ func renderSkillSearch(w io.Writer, report capabilitypack.SkillSearchReport, str
 		}{1, "skill-search", report})
 	}
 	writer := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(writer, "SKILL\tCATALOG\tCOMPATIBLE\tDESCRIPTION")
+	fmt.Fprintln(writer, "SKILL\tCATALOG\tCOMPATIBLE\tREASON\tDESCRIPTION")
 	for _, skill := range report.Skills {
-		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\n", skill.QualifiedSkill, packCatalog(capabilitypack.CatalogRef{Repository: skill.Catalog}), yesNo(skill.Compatible), skill.Description)
+		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", skill.QualifiedSkill, packCatalog(capabilitypack.CatalogRef{Repository: skill.Catalog}), yesNo(skill.Compatible), skill.Reason, skill.Description)
 	}
 	if err := writer.Flush(); err != nil {
 		return err

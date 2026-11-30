@@ -201,8 +201,11 @@ func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypa
 }
 
 func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.JSONProjectActivationPreview) error {
-	if preview.Disposition == capabilitypack.ProjectActivationConverged {
+	switch preview.Disposition {
+	case capabilitypack.ProjectActivationConverged:
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "active")
+	case capabilitypack.ProjectActivationNotRequired:
+		return renderProjectRuntimeNotRequired(cmd, preview.Pack, preview.Surface)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Project activation preview\nProject root: %s\nPack: %s %s\nSurface: %s\nRuntime activation: %s\n", preview.ProjectRoot, preview.Pack.ID, preview.Pack.Version, preview.Surface, preview.Disposition)
@@ -220,8 +223,20 @@ func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.J
 }
 
 func renderProjectNoChange(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface, state string) error {
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s %s on %s is already %s in the project; no changes\n", pack.ID, pack.Version, surface, state)
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s is already %s in the project; no changes\n", projectPackName(pack), surface, state)
 	return err
+}
+
+func renderProjectRuntimeNotRequired(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface) error {
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s needs no runtime activation in the project; no changes\n", projectPackName(pack), surface)
+	return err
+}
+
+func projectPackName(pack capabilitypack.ProjectManifestPack) string {
+	if pack.Version == "" {
+		return pack.ID
+	}
+	return pack.ID + " " + pack.Version
 }
 
 func writeAuthorityOrigins(w io.Writer, origins []capabilitypack.SensitiveEffectOrigin) error {
