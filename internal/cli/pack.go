@@ -1632,10 +1632,12 @@ func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolve
 		Use: "status [pack]", Short: "Inspect capability pack status",
 		Long: `Inspect capability pack status.
 
---require usable is a gate automation can read. It passes only when the
-surface is observed configured, authorized, and usable; usable needs current
-positive controlled runtime evidence that a person records interactively with
-packy check on this workstation.`,
+--require usable is a gate automation can read. It passes only when every
+projection is configured and a person has recorded a current positive packy
+check for the same installation on this workstation. That check proves the
+host ran the Pack, so when the host does not expose authorization, status
+reports it as authorized (authorization-inferred). An authorization denial the
+host reports still fails the gate.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			return projectLifecycleArgs(cmd, args, cobra.MaximumNArgs(1), jsonOutput, project, "status")
 		},

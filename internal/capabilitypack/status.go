@@ -79,14 +79,15 @@ type ResourceStatus struct {
 // ReadinessObservation is fresh host-owned evidence. Observed distinguishes a
 // negative observation from an adapter that cannot inspect that dimension.
 type ReadinessObservation struct {
-	SkillDiscovery        []SkillDiscoveryFact
-	AuthorizationObserved bool
-	Authorized            bool
-	UsabilityObserved     bool
-	Usable                bool
-	OptionalAuthorities   []OptionalAuthorityObservation
-	PendingHumanActions   []string
-	Evidence              []string
+	SkillDiscovery           []SkillDiscoveryFact
+	AuthorizationObserved    bool
+	Authorized               bool
+	UsabilityObserved        bool
+	Usable                   bool
+	OptionalAuthorities      []OptionalAuthorityObservation
+	PendingHumanActions      []string
+	ControlledCheckSatisfies []string
+	Evidence                 []string
 }
 
 type OptionalAuthorityState string
@@ -669,6 +670,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	}
 	entry.Readiness, entry.Conditions = evaluateReadiness(evaluation)
 	entry.ControlledCheckActionAvailable = controlledCheckActionAvailable(entry.Readiness, entry.Conditions)
+	entry.PendingHumanActions = pendingAfterControlledCheck(entry.PendingHumanActions, fresh, &entry.ControlledCheck)
 	if entry.Intent.Active {
 		entry.Resources = deriveResourceStatuses(graph, evaluation)
 	}

@@ -233,6 +233,7 @@
             "authorization-confirmed",
             "authorization-denied",
             "authorization-unobservable",
+            "authorization-inferred",
             "runtime-confirmed",
             "runtime-rejected",
             "runtime-unobservable"

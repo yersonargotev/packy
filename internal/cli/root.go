@@ -100,9 +100,8 @@ asks for each consent kind separately; an explicit --yes approves every consent
 the fresh plan declares without asking. JSON and piped input are not consent.
 A verified Apply can succeed while login, trust, permissions, reload, or runtime
 loading remain pending. Targeted status with --require usable is a gate
-automation can read; it passes only when the surface is observed configured,
-authorized, and usable, and usable needs current positive evidence that a
-person records interactively with packy check on this workstation.
+automation can read; it passes only when every projection is configured and a
+person has recorded a current positive packy check on this workstation.
 
 After a stale plan, repeat the original lifecycle verb to inspect fresh state
 and receive a new Preview. Packy never retries it automatically.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -485,5 +486,51 @@ func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 	}
 	if requirement.Value != ReadinessTrue || requirement.Reason != ReasonRequirementAvailable {
 		t.Fatalf("project activation requirement = %#v", requirement)
+	}
+}
+
+func TestControlledCheckEvidenceInfersOnlyUnobservedAuthorization(t *testing.T) {
+	pack := Pack{ID: "app", Version: "1.0.0", ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization}}
+	check := func(state ControlledCheckState, result ReadinessValue) ControlledCheckStatus {
+		return ControlledCheckStatus{State: state, Result: result, ObservedAt: "2026-11-29T00:00:00Z", ValidityIdentity: "check-v1"}
+	}
+	inferred := ReadinessReason("authorization-inferred")
+	for _, test := range []struct {
+		name        string
+		observation ReadinessObservation
+		check       ControlledCheckStatus
+		authorized  ReadinessValue
+		reason      ReadinessReason
+		usable      bool
+	}{
+		{name: "unobserved with current positive evidence", check: check(ControlledCheckCurrent, ReadinessTrue), authorized: ReadinessTrue, reason: inferred, usable: true},
+		{name: "observed denial with current positive evidence", observation: ReadinessObservation{AuthorizationObserved: true}, check: check(ControlledCheckCurrent, ReadinessTrue), authorized: ReadinessFalse, reason: ReasonAuthorizationDenied},
+		{name: "unobserved with current negative evidence", check: check(ControlledCheckCurrent, ReadinessFalse), authorized: ReadinessUnknown, reason: ReasonAuthorizationUnknown},
+		{name: "unobserved with stale positive evidence", check: check(ControlledCheckStale, ReadinessTrue), authorized: ReadinessUnknown, reason: ReasonAuthorizationUnknown},
+		{name: "unobserved without evidence", check: ControlledCheckStatus{State: ControlledCheckUnknown}, authorized: ReadinessUnknown, reason: ReasonAuthorizationUnknown},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			status, conditions := evaluateReadiness(readinessEvaluation{
+				Pack: pack, Surface: SurfaceAgents, Scope: ReadinessScopeGlobal, Revision: "synthetic-v1",
+				Projections: []ProjectionStatus{{ID: "skill:guide", Health: ProjectionVerified}},
+				Observation: test.observation, ControlledCheck: &test.check,
+			})
+			if status.Authorized != test.authorized || status.SatisfiesUsable() != test.usable {
+				t.Fatalf("readiness = %#v, want authorized=%s usable gate=%t", status, test.authorized, test.usable)
+			}
+			for _, condition := range conditions {
+				if condition.Type != ConditionSurfaceAuthorization {
+					continue
+				}
+				if condition.Value != test.authorized || condition.Reason != test.reason {
+					t.Fatalf("authorization condition = %#v", condition)
+				}
+				if test.reason == inferred && (!reflect.DeepEqual(condition.Evidence, []string{"controlled-check:check-v1"}) || condition.Freshness != (ReadinessFreshness{ObservedAt: "2026-11-29T00:00:00Z", ValidityIdentity: "check-v1"}) || !strings.Contains(condition.Message, "controlled runtime check")) {
+					t.Fatalf("inferred authorization condition = %#v", condition)
+				}
+				return
+			}
+			t.Fatalf("no authorization condition in %#v", conditions)
+		})
 	}
 }

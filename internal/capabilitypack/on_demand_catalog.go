@@ -68,6 +68,11 @@ func resolveOnDemand(packs []Pack, qualified string, surface Surface, selectable
 					return fmt.Errorf("skill %s:%s requires a reviewed standalone entry_document separate from native rendering or composition", packID, resource.ID)
 				}
 			}
+			for _, dependency := range resource.Requires {
+				if strings.HasPrefix(dependency, "agent:") {
+					return fmt.Errorf("skill %s:%s requires custom agent role %s; on-demand access does not support custom agent roles; use packy activate or packy install instead", packID, resource.ID, dependency)
+				}
+			}
 		case "asset", "notice":
 		default:
 			return fmt.Errorf("unsupported on-demand dependency %s", key)

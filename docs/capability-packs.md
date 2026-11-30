@@ -170,15 +170,18 @@ result. Inspect the strict usability gate against the same installation:
 packy status thermos --surface agents --require usable
 ```
 
-This exits non-zero for unknown or negative usability; a positive current result
-can satisfy strict usability. Recording usability does not establish unrelated
-host authorization.
+This exits non-zero for unknown, negative, or stale evidence. A current
+positive result satisfies strict usability. It shows that the host ran the
+selected capability, so it also shows that the host authorized it: when the
+host does not expose authorization, status reports `authorized=true` with
+reason `authorization-inferred` and the controlled check as evidence. An
+authorization denial that the host reports still fails the gate.
 
-`--require usable` is a gate automation can read. It passes only when the
-surface is observed configured, authorized, and usable; usable needs current
-positive evidence that a person records interactively with `packy check` on
-that workstation. `--result` requires an interactive terminal
-and explicit approval, and `check` accepts no `--yes`. Automation such as a CI
+`--require usable` is a gate automation can read. It passes only when every
+projection is configured and a person has recorded a current positive
+`packy check` for the same installation on that workstation. `--result`
+requires an interactive terminal and explicit approval, and `check` accepts no
+`--yes`. Automation such as a CI
 job starts with its own Packy Home, so it has no evidence to read unless a
 person recorded it there. If the previewed validity identity changes, repeat the
 preview and runtime exercise before recording a result for the new identity.

@@ -2,6 +2,7 @@ package capabilitypack
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 )
@@ -45,6 +46,7 @@ const (
 	ReasonAuthorizationConfirmed  ReadinessReason = "authorization-confirmed"
 	ReasonAuthorizationDenied     ReadinessReason = "authorization-denied"
 	ReasonAuthorizationUnknown    ReadinessReason = "authorization-unobservable"
+	ReasonAuthorizationInferred   ReadinessReason = "authorization-inferred"
 	ReasonRuntimeConfirmed        ReadinessReason = "runtime-confirmed"
 	ReasonRuntimeRejected         ReadinessReason = "runtime-rejected"
 	ReasonRuntimeUnobservable     ReadinessReason = "runtime-unobservable"
@@ -163,7 +165,13 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		switch obligation {
 		case ReadinessSurfaceAuthorization:
 			value, reason, message := observedReadiness(input.Observation.AuthorizationObserved, input.Observation.Authorized, ReasonAuthorizationConfirmed, ReasonAuthorizationDenied, ReasonAuthorizationUnknown, "surface authorization is confirmed", "surface authorization was denied", "surface authorization cannot be observed")
-			conditions = append(conditions, ReadinessCondition{Type: ConditionSurfaceAuthorization, Scope: baseScope, Dimension: ReadinessAuthorized, Value: value, Reason: reason, Message: message, Evidence: readinessEvidence(input.Observation.Evidence, input.Revision), Freshness: freshness(string(obligation))})
+			evidence, authorizationFreshness := readinessEvidence(input.Observation.Evidence, input.Revision), freshness(string(obligation))
+			if !input.Observation.AuthorizationObserved && currentPositiveControlledCheck(input.ControlledCheck) {
+				value, reason, message = ReadinessTrue, ReasonAuthorizationInferred, "surface authorization is inferred from the current positive controlled runtime check"
+				evidence = []string{"controlled-check:" + input.ControlledCheck.ValidityIdentity}
+				authorizationFreshness = ReadinessFreshness{ObservedAt: input.ControlledCheck.ObservedAt, ValidityIdentity: input.ControlledCheck.ValidityIdentity}
+			}
+			conditions = append(conditions, ReadinessCondition{Type: ConditionSurfaceAuthorization, Scope: baseScope, Dimension: ReadinessAuthorized, Value: value, Reason: reason, Message: message, Evidence: evidence, Freshness: authorizationFreshness})
 		case ReadinessRuntimeUsability:
 			if len(skillDiscoveryBlockers(input.Observation.SkillDiscovery)) > 0 {
 				continue
@@ -193,6 +201,23 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		Authorized: aggregateReadinessDimension(conditions, ReadinessAuthorized),
 		Usable:     aggregateReadinessDimension(conditions, ReadinessUsable),
 	}, conditions
+}
+
+func currentPositiveControlledCheck(check *ControlledCheckStatus) bool {
+	return check != nil && check.State == ControlledCheckCurrent && check.Result == ReadinessTrue
+}
+
+func pendingAfterControlledCheck(actions []string, observation ReadinessObservation, check *ControlledCheckStatus) []string {
+	if !currentPositiveControlledCheck(check) {
+		return actions
+	}
+	result := make([]string, 0, len(actions))
+	for _, action := range actions {
+		if !slices.Contains(observation.ControlledCheckSatisfies, action) {
+			result = append(result, action)
+		}
+	}
+	return result
 }
 
 func controlledCheckReadiness(check *ControlledCheckStatus) (ReadinessValue, ReadinessReason, string, []string, ReadinessFreshness) {

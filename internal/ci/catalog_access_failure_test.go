@@ -41,6 +41,13 @@ func testAccessCatalogFailures(t *testing.T, executable string, buildEnvironment
 			r["variants"] = slices.DeleteFunc(r["variants"].([]any), func(v any) bool { return v.(map[string]any)["surface"] == "agents" })
 			r["surface_exclusions"] = []any{map[string]any{"surface": "agents", "mode": "optional", "code": "unreviewed", "reason": "Not reviewed for Agents"}}
 		}},
+		{name: "custom agent role", diagnostic: "skill beta:leaf requires custom agent role agent:reviewer; on-demand access does not support custom agent roles; use packy activate or packy install instead", edit: func(m map[string]any) {
+			accessCatalogSkill(m, "leaf")["requires"] = []string{"agent:reviewer"}
+			m["resources"] = append([]any{map[string]any{"kind": "agent", "id": "reviewer", "source": "agents/reviewer.md", "description": "Reviewed role", "mode": "subagent", "tools": []string{}, "permissions": []string{}, "requires": []string{}, "conflicts": []string{}, "notices": []string{"notice:mit"}, "bindings": []any{
+				map[string]any{"surface": "agents", "projection": "agent", "name": "reviewer", "invocation": "reviewer", "mode": "native", "sharing": "exclusive", "capabilities": []any{}, "client_projection": map[string]any{"client": "codex", "scopes": []string{"global"}}},
+				map[string]any{"surface": "claude", "projection": "agent", "name": "reviewer", "invocation": "reviewer", "mode": "native", "sharing": "exclusive", "capabilities": []any{}, "client_projection": map[string]any{"client": "claude", "scopes": []string{"global", "project"}}},
+			}, "surface_exclusions": []any{}}}, m["resources"].([]any)...)
+		}, file: "packs/beta/agents/reviewer.md", body: "Reviewed role instructions\n"},
 		{name: "invalid access reference", diagnostic: "directive", file: "packs/beta/skills/leaf-agents/ACCESS.md", body: "{{packy.access:alpha::root}}\n"},
 		{name: "unsupported vocabulary in unrelated Pack", diagnostic: "unknown field", edit: func(m map[string]any) {
 			accessCatalogSkill(m, "root")["on_demand"].(map[string]any)["future_protocol"] = true
@@ -164,6 +171,13 @@ func writeAccessArchive(t *testing.T, files map[string][]byte, incompatible bool
 	for i := range index.Packs {
 		pack := &index.Packs[i]
 		pack.Files = slices.DeleteFunc(pack.Files, func(file cataloglayout.FileRecord) bool { _, ok := files["packs/"+pack.ID+"/"+file.Path]; return !ok })
+		for name := range files {
+			relative, ok := strings.CutPrefix(name, "packs/"+pack.ID+"/")
+			if ok && !slices.ContainsFunc(pack.Files, func(file cataloglayout.FileRecord) bool { return file.Path == relative }) {
+				pack.Files = append(pack.Files, cataloglayout.FileRecord{Path: relative, Mode: "100644"})
+			}
+		}
+		slices.SortFunc(pack.Files, func(a, b cataloglayout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
 		hash := sha256.New()
 		for j := range pack.Files {
 			file := &pack.Files[j]

@@ -2496,6 +2496,7 @@ func inspectSurface(ctx context.Context, adapter SurfaceAdapter, transition Surf
 
 	sort.Strings(observation.PendingHumanActions)
 	sort.Strings(observation.Readiness.PendingHumanActions)
+	sort.Strings(observation.Readiness.ControlledCheckSatisfies)
 	sort.Strings(observation.Readiness.Evidence)
 	sort.Slice(observation.Readiness.OptionalAuthorities, func(i, j int) bool {
 		if observation.Readiness.OptionalAuthorities[i].ModeID != observation.Readiness.OptionalAuthorities[j].ModeID {
@@ -2586,6 +2587,7 @@ func cloneSurfaceInspection(value SurfaceInspection) SurfaceInspection {
 	value.Unrepresentable = append([]UnrepresentableResource(nil), value.Unrepresentable...)
 	value.Readiness.SkillDiscovery = append([]SkillDiscoveryFact(nil), value.Readiness.SkillDiscovery...)
 	value.Readiness.PendingHumanActions = append([]string(nil), value.Readiness.PendingHumanActions...)
+	value.Readiness.ControlledCheckSatisfies = append([]string(nil), value.Readiness.ControlledCheckSatisfies...)
 	value.Readiness.Evidence = append([]string(nil), value.Readiness.Evidence...)
 	value.Readiness.OptionalAuthorities = cloneOptionalAuthorities(value.Readiness.OptionalAuthorities)
 	return value
