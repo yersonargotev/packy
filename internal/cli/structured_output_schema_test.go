@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -383,6 +386,64 @@ func TestPackOperatorSchemasRejectCanonicalNegativeTwins(t *testing.T) {
 				t.Fatalf("out-of-order canonical facts passed: %s", encoded)
 			}
 		})
+	}
+}
+
+func TestControlledCheckRecordSchemaMatchesPreviewSchema(t *testing.T) {
+	load := func(name string) map[string]any {
+		data, err := os.ReadFile(filepath.Join("..", "..", "schemas", "cli", "v1", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var document map[string]any
+		if err := json.Unmarshal(data, &document); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		return document
+	}
+	preview := load("controlled-check-preview.schema.json")
+	record := load("controlled-check-record.schema.json")
+
+	recordProperties := record["properties"].(map[string]any)
+	if _, ok := recordProperties["recorded_evidence"]; !ok {
+		t.Fatal("record schema lacks properties.recorded_evidence")
+	}
+	delete(recordProperties, "recorded_evidence")
+	required := record["required"].([]any)
+	before := len(required)
+	record["required"] = slices.DeleteFunc(required, func(value any) bool { return value == "recorded_evidence" })
+	if removed := before - len(record["required"].([]any)); removed != 1 {
+		t.Fatalf("record schema requires recorded_evidence %d times, want 1", removed)
+	}
+	for name, document := range map[string]map[string]any{"preview": preview, "record": record} {
+		properties := document["properties"].(map[string]any)
+		if _, ok := properties["report"]; !ok {
+			t.Fatalf("%s schema lacks properties.report", name)
+		}
+		delete(properties, "report")
+		delete(document, "$id")
+		delete(document, "title")
+	}
+
+	if !reflect.DeepEqual(preview, record) {
+		var differences []string
+		compare := func(prefix string, left, right map[string]any) {
+			keys := maps.Clone(left)
+			maps.Copy(keys, right)
+			for _, key := range slices.Sorted(maps.Keys(keys)) {
+				if !reflect.DeepEqual(left[key], right[key]) {
+					leftJSON, _ := json.Marshal(left[key])
+					rightJSON, _ := json.Marshal(right[key])
+					differences = append(differences, fmt.Sprintf("%s%s:\n  preview: %s\n  record:  %s", prefix, key, leftJSON, rightJSON))
+				}
+			}
+		}
+		previewProperties := preview["properties"].(map[string]any)
+		compare("properties.", previewProperties, recordProperties)
+		delete(preview, "properties")
+		delete(record, "properties")
+		compare("", preview, record)
+		t.Fatalf("controlled-check record schema drifted from preview schema:\n%s", strings.Join(differences, "\n"))
 	}
 }
 
