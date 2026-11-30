@@ -158,6 +158,14 @@ reviewed compatibility. Missing, cyclic, excluded, and incompatible dependencies
 fail without a successful partial result. Repeated and diamond dependencies share
 one complete prepared tree with deterministic references and ownership.
 
+A skill whose native `requires` include an `agent:` role cannot declare
+`on_demand`, and neither can a skill whose on-demand closure reaches one.
+Preparation does not package custom agent roles, and
+[ADR 0045](adr/0045-focus-surfaces-on-agents-and-claude.md) forbids dropping a
+required role or replacing it with a generic one. Catalog validation, build,
+and consumption fail with an error that names the skill and the role. Use
+`packy activate` or `packy install` for such a skill instead.
+
 `entry_document` is optional and defaults to `SKILL.md`. A native template or
 Claude composite skill must supply a distinct reviewed standalone entry document
 inside its source tree, preserving its native instructions. `reference_files` is
