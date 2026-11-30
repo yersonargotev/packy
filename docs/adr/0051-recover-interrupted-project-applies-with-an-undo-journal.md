@@ -37,9 +37,13 @@ allows one journal per project.
   interrupted rollback is either still committed or still recoverable.
 - **Recovery is rollback only.** Recovery first lets `localprojection` settle
   any batch the crash interrupted, so every target holds its last committed
-  content. It then restores every changed target to its `before` image in
-  reverse order, with the restore semantics of `mutationRollback`, and
-  verifies the result.
+  content. It then restores every changed target to its `before` image with
+  the restore semantics of `mutationRollback` and verifies the result:
+  `packy.lock.json` first, in its own batch, then every other changed target
+  in one atomic batch. Restoring the lock first means a lock that still holds
+  its `written` content always has every other target at its own, so a crash
+  during the restore leaves a state that the next recovery reads correctly as
+  committed or as still to restore.
 - **Mutating commands recover first.** CLI and TUI install, update, and
   uninstall with project scope recover a pending journal under the project
   guard before they preview. Recovery needs no consent, because it undoes
@@ -52,7 +56,10 @@ allows one journal per project.
 - **Read-only commands report and never repair.** `status --project`, human
   and `--json`, and the TUI dashboard report the `interrupted` state with
   the failure code `project_apply_interrupted` and the remediation
-  "re-run any project command".
+  "run a project install, update, or uninstall to restore it"; `status` and
+  `activate` never recover. They and `--dry-run` try the project guard
+  without waiting. A journal whose guard another process holds belongs to a
+  live Apply, so they report the project as they would without it.
 - **Conflicts are all-or-nothing.** When a target matches neither its
   `before` nor its `written` fingerprint, recovery changes no target beyond
   settling interrupted batches, keeps the journal, and fails with `project_recovery_conflict`, the conflicting

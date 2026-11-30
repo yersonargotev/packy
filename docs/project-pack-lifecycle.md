@@ -146,9 +146,10 @@ packy status --project
 ```
 
 reports `Installation: interrupted`, the code `project_apply_interrupted`,
-and the remediation "re-run any project command", and changes nothing. The next
-`packy install`, `packy update ... --project`, or `packy uninstall` in the
-project, or the same action in the TUI, restores the project to its state
+and the remediation "run a project install, update, or uninstall to restore
+it", and changes nothing. The next `packy install`,
+`packy update ... --project`, or `packy uninstall` in the project, or the
+same action in the TUI, restores the project to its state
 before the interrupted Apply, prints one line such as
 `Restored an interrupted install of matty in project`, and then continues. If
 the lock had already been published, it only removes the journal. A

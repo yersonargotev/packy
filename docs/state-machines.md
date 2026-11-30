@@ -276,8 +276,9 @@ intent; J is the durable rollback of one Apply.
 Status reports `absent`, `installed`, `drifted`, or `blocked`
 (`capabilitypack/project_status.go:21-24`). With a pending journal it reports
 `interrupted` as a `project_apply_interrupted` failure whose remediation is
-"re-run any project command", and changes nothing. It errors on the invalid
-states.
+"run a project install, update, or uninstall to restore it", and changes
+nothing. While a live Apply holds the project guard, its journal is not
+reported. It errors on the invalid states.
 
 ```mermaid
 stateDiagram-v2
@@ -323,7 +324,7 @@ Invariants, checked on read and never repaired:
 | Installed | uninstall the last Pack | no drift | Absent | `capabilitypack/project_uninstall.go:284-288` |
 | Interrupted | install, update, or uninstall with project scope, CLI or TUI | journal parses and every target is safe | the state before the Apply, or the committed state when L matches its journaled fingerprint, then the command continues | `RecoverProjectApply` |
 | Interrupted | the same command | a target matches neither its `before` nor its `written` fingerprint | unchanged, journal kept, `project_recovery_conflict` with the paths and the journal | `ProjectRecoveryConflictError` |
-| Interrupted | `status --project`, TUI dashboard, `--dry-run` | - | unchanged, `project_apply_interrupted` | `CheckInterruptedProjectApply` |
+| Interrupted | `status --project`, TUI dashboard, `--dry-run` | the project guard is free; while a live Apply holds it, they report as without a journal | unchanged, `project_apply_interrupted` | `CheckInterruptedProjectApply` |
 | Lockless residue | any command | - | unchanged, install blocked with `foreign_target`, uninstall fails with "project lock is missing" | PRJ-1, residue from before the journal |
 | Skewed M and L | any command | - | unchanged, every Pack in the project blocked | PRJ-2, residue from before the journal |
 | Manifestless lock | any command | - | unchanged, blocked | PRJ-3, residue from before the journal |
@@ -357,7 +358,7 @@ non-lock removals commit at `:553`, and the lock write or removal follows at
 | Reverifying | fresh preview is converged | - | Done, J removed and its directory synced | `removeProjectApplyJournal` |
 | any of the above | error | - | rollback with a 30 s budget on an uncancellable context, L restored first in its own batch, J removed once the rollback verifies | `rollbackProjectMutation`, `mutationRollback.restore` |
 | Journaling to Reverifying | SIGKILL or power loss | - | Interrupted | J pending |
-| Interrupted | recovery under the guard | - | settle interrupted batches, then committed (L matches `written`, J removed), conflict, or restore in reverse order and verify, then J removed | `RecoverProjectApply`, `mutationRollback.settle`, `.committed`, `.conflicts`, `.restore` |
+| Interrupted | recovery under the guard | - | settle interrupted batches, then committed (L matches `written`, J removed), conflict, or restore L first in its own batch, then every other changed target in one batch, and verify, then J removed | `RecoverProjectApply`, `mutationRollback.settle`, `.committed`, `.conflicts`, `.restore` |
 
 Before the journal, an interrupted update left M at the new version and L at
 the old one, which `validateProjectInstallation` rejects (PRJ-2). Now recovery
