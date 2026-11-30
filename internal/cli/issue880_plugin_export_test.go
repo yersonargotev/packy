@@ -43,6 +43,8 @@ func TestIssue880ClaudePluginExportExecutable(t *testing.T) {
 						x["plugin_exports"] = []any{c}
 					}
 				}
+				// The Claude-only frontmatter below is not legal under agent-plugins.
+				r["plugin_exports"] = []any{}
 			} else {
 				r["plugin_exports"] = append(r["plugin_exports"].([]any), c)
 			}

@@ -293,6 +293,9 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 			edit func(map[string]any)
 			file string
 			body string
+			// catalogRejects marks a contract catalog validation now rejects; its
+			// snapshot stands for one sealed before that gate existed.
+			catalogRejects bool
 		}{
 			{name: "incompatible dependency", edit: func(m map[string]any) {
 				for _, value := range m["resources"].([]any) {
@@ -309,10 +312,10 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 						r["plugin_exports"].([]any)[0].(map[string]any)["references"].([]any)[0].(map[string]any)["file"] = "missing.md"
 					}
 				}
-			}},
-			{name: "unresolved marker", file: "skills/plugin-guide/references/detail.md", body: "{{packy.export:undeclared}}"},
-			{name: "unsupported native metadata", file: "skills/plugin-guide/SKILL.md", body: "---\nname: guide\ndescription: Reviewed skill.\nagent: native-role\n---\nMust use reviewed adaptation"},
-			{name: "invalid skill metadata", file: "skills/plugin-guide/SKILL.md", body: "---\nname: guide\ndescription: 123\n---\ninvalid metadata"},
+			}, catalogRejects: true},
+			{name: "unresolved marker", file: "skills/plugin-guide/references/detail.md", body: "{{packy.export:undeclared}}", catalogRejects: true},
+			{name: "unsupported native metadata", file: "skills/plugin-guide/SKILL.md", body: "---\nname: guide\ndescription: Reviewed skill.\nagent: native-role\n---\nMust use reviewed adaptation", catalogRejects: true},
+			{name: "invalid skill metadata", file: "skills/plugin-guide/SKILL.md", body: "---\nname: guide\ndescription: 123\n---\ninvalid metadata", catalogRejects: true},
 			{name: "instruction dependency", edit: func(m map[string]any) {
 				for _, value := range m["resources"].([]any) {
 					r := value.(map[string]any)
@@ -328,7 +331,12 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 				if test.file != "" {
 					writePluginFixtureFile(t, filepath.Join(project, "packs/reviewed", test.file), test.body, 0644)
 				}
-				assets := pluginExportAssets(t, project, strings.Repeat("f", 40))
+				var assets string
+				if test.catalogRejects {
+					assets = ungatedPluginExportAssets(t, project, strings.Repeat("f", 40))
+				} else {
+					assets = pluginExportAssets(t, project, strings.Repeat("f", 40))
+				}
 				workspace := filepath.Join(t.TempDir(), "candidate")
 				output := filepath.Join(t.TempDir(), "plugin")
 				out, _, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t), "catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--", "export", "reviewed", "--surface", "agents", "--skill", "guide", "--output", output, "--json")
@@ -521,6 +529,25 @@ func pluginExportAssets(t *testing.T, project, commit string) string {
 	return assets
 }
 
+// ungatedPluginExportAssets seals a Catalog Snapshot whose plugin contract
+// catalog validation rejects, as published before that gate existed, so export
+// keeps rejecting such snapshots on its own.
+func ungatedPluginExportAssets(t *testing.T, project, commit string) string {
+	t.Helper()
+	if _, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil); err == nil || !strings.Contains(err.Error(), "plugin exports") {
+		t.Fatalf("catalog validation accepted a plugin contract export rejects: %v", err)
+	}
+	pack, err := cataloglayout.ValidateCatalogPack(context.Background(), project, "reviewed", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assets := filepath.Join(t.TempDir(), "assets")
+	if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, cataloglayout.CatalogValidation{Packs: []cataloglayout.Validation{pack}}, cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
+		t.Fatal(err)
+	}
+	return assets
+}
+
 func TestIssue879PluginCompatibilitySchemaMatchesCatalog(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "schemas/pack/v3/pack.schema.json"))
 	if err != nil {
@@ -564,6 +591,7 @@ func TestIssue879PluginCompatibilitySchemaMatchesCatalog(t *testing.T) {
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			notice := "notice"
 			project := pluginExportProject(t, func(m map[string]any) {
 				if test.edit == nil {
 					return
@@ -571,10 +599,23 @@ func TestIssue879PluginCompatibilitySchemaMatchesCatalog(t *testing.T) {
 				for _, value := range m["resources"].([]any) {
 					r := value.(map[string]any)
 					if r["kind"] == "skill" && r["id"] == "guide" {
-						test.edit(r["plugin_exports"].([]any)[0].(map[string]any))
+						contract := r["plugin_exports"].([]any)[0].(map[string]any)
+						test.edit(contract)
+						if references, ok := contract["references"].([]any); ok {
+							if id, ok := references[4].(map[string]any)["id"].(string); ok {
+								notice = id
+							}
+						}
 					}
 				}
 			})
+			// The guide's authored marker follows its reviewed reference identity.
+			guide := filepath.Join(project, "packs/reviewed/skills/plugin-guide/SKILL.md")
+			content, err := os.ReadFile(guide)
+			if err != nil {
+				t.Fatal(err)
+			}
+			writePluginFixtureFile(t, guide, strings.Replace(string(content), "{{packy.export:notice}}", "{{packy.export:"+notice+"}}", 1), 0644)
 			data, err := os.ReadFile(filepath.Join(project, "packs/reviewed/pack.json"))
 			if err != nil {
 				t.Fatal(err)

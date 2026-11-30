@@ -305,6 +305,8 @@ Packy release is available; this engine change does not update that pin.
 Skills may independently declare [reviewed plugin export compatibility](plugin-export.md).
 Format-specific source adaptations are part of the same declared, provenance-checked
 Pack closure; native bindings and on-demand compatibility do not imply eligibility.
+Validation rejects a Pack whose default plugin export on `agents` or `claude`
+would fail.
 
 ### Exercise local candidates
 
