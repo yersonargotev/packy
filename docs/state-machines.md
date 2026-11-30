@@ -171,7 +171,7 @@ observation (`capabilitypack/status.go:758-804`).
 
 Readiness is three dimensions, `configured`, `authorized`, and `usable`,
 each `true`, `false`, or `unknown`. Any `false` makes the dimension false,
-and otherwise any `unknown` makes it unknown (`capabilitypack/readiness.go:225-243`).
+and otherwise any `unknown` makes it unknown (`capabilitypack/readiness.go:237-255`).
 It is not persisted. Current positive controlled-check evidence sets an
 unobserved `authorized` to `true` with reason `authorization-inferred`; an
 observed denial stays `false`.

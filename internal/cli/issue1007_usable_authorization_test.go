@@ -10,8 +10,6 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
-// issue1007Host runs the CLI with the production surface adapters: no test
-// adapter observes or fakes host authorization.
 type issue1007Host struct {
 	options Options
 	packID  string
@@ -32,7 +30,6 @@ func (h issue1007Host) run(t *testing.T, args ...string) (int, string) {
 	return status, stdout + stderr
 }
 
-// mustRun returns only stdout, so a --json document can be validated.
 func (h issue1007Host) mustRun(t *testing.T, args ...string) string {
 	t.Helper()
 	status, stdout, stderr := h.execute(args...)
@@ -81,7 +78,6 @@ func TestIssue1007CurrentPositiveControlledCheckSatisfiesRequireUsable(t *testin
 					t.Fatalf("status omitted %s:\n%s", want, out)
 				}
 			}
-			// The check supplies the evidence these pending actions ask for.
 			for _, action := range issue1007EvidenceActions[surface] {
 				if !strings.Contains(before, action) || strings.Contains(out, action) {
 					t.Fatalf("pending action %q before the check:\n%s\nafter the check:\n%s", action, before, out)
@@ -115,7 +111,6 @@ func TestIssue1007NegativeOrStaleControlledCheckStillFailsRequireUsable(t *testi
 			host := newIssue1007Host(t, testsupport.CapabilityRich("issue1007-stale-"+surface))
 			host.mustRun(t, "activate", host.packID, "--surface", surface, "--resource", "skill:helper", "--yes")
 			host.mustRun(t, "check", host.packID, "--surface", surface, "--result", "positive")
-			// Widening the selection changes the validity identity of the evidence.
 			host.mustRun(t, "activate", host.packID, "--surface", surface, "--resource", "skill:workflow", "--yes")
 			status, out := host.run(t, "status", host.packID, "--surface", surface, "--require", "usable", "--json")
 			if status == 0 || !strings.Contains(out, `"authorized":"unknown"`) || !strings.Contains(out, `"reason":"runtime-check-stale"`) {

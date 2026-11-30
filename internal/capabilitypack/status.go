@@ -79,16 +79,13 @@ type ResourceStatus struct {
 // ReadinessObservation is fresh host-owned evidence. Observed distinguishes a
 // negative observation from an adapter that cannot inspect that dimension.
 type ReadinessObservation struct {
-	SkillDiscovery        []SkillDiscoveryFact
-	AuthorizationObserved bool
-	Authorized            bool
-	UsabilityObserved     bool
-	Usable                bool
-	OptionalAuthorities   []OptionalAuthorityObservation
-	PendingHumanActions   []string
-	// ControlledCheckSatisfies names the PendingHumanActions that only ask for
-	// authorization or runtime evidence. Current positive controlled-check
-	// evidence supplies that evidence, so status omits them.
+	SkillDiscovery           []SkillDiscoveryFact
+	AuthorizationObserved    bool
+	Authorized               bool
+	UsabilityObserved        bool
+	Usable                   bool
+	OptionalAuthorities      []OptionalAuthorityObservation
+	PendingHumanActions      []string
 	ControlledCheckSatisfies []string
 	Evidence                 []string
 }

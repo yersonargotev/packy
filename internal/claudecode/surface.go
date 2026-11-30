@@ -25,7 +25,6 @@ const (
 	ActionAgentFile               capabilitypack.ProjectionActionKind = "claude-agent-file"
 )
 
-// Requests for evidence that a current positive controlled check supplies.
 const (
 	policyEvidenceAction  = "provide explicit observable Claude Code policy and tool-permission evidence"
 	runtimeEvidenceAction = "supply explicit current Claude Code runtime evidence for every included resource"

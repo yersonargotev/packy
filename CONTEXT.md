@@ -327,7 +327,7 @@ time; and validity identity.
 
 ### Readiness dimensions
 
-The three independent readiness meanings. **Configured** means Packy's
+The three readiness meanings. **Configured** means Packy's
 reviewed projection is in the required state; **authorized** means the required
 host authorization is established; **usable** means the required runtime
 behavior is observed. A false condition dominates a dimension, otherwise an
@@ -340,7 +340,8 @@ An explicit, approved operation separate from activation that records positive
 or negative personal workstation evidence for host behavior Packy cannot
 otherwise observe. Its evidence is stored only in Packy Home and is stale when
 its Pack, surface, selected resources, projection, adapter, or observable host
-identity changes.
+identity changes. Current positive evidence also establishes authorization the
+host does not expose; an observed denial still wins.
 
 ### Issue delivery
 

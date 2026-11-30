@@ -166,8 +166,6 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		case ReadinessSurfaceAuthorization:
 			value, reason, message := observedReadiness(input.Observation.AuthorizationObserved, input.Observation.Authorized, ReasonAuthorizationConfirmed, ReasonAuthorizationDenied, ReasonAuthorizationUnknown, "surface authorization is confirmed", "surface authorization was denied", "surface authorization cannot be observed")
 			evidence, authorizationFreshness := readinessEvidence(input.Observation.Evidence, input.Revision), freshness(string(obligation))
-			// A person-recorded positive check proves the host ran the capability,
-			// so it also proves the host authorized it. An observed denial wins.
 			if !input.Observation.AuthorizationObserved && currentPositiveControlledCheck(input.ControlledCheck) {
 				value, reason, message = ReadinessTrue, ReasonAuthorizationInferred, "surface authorization is inferred from the current positive controlled runtime check"
 				evidence = []string{"controlled-check:" + input.ControlledCheck.ValidityIdentity}
@@ -209,8 +207,6 @@ func currentPositiveControlledCheck(check *ControlledCheckStatus) bool {
 	return check != nil && check.State == ControlledCheckCurrent && check.Result == ReadinessTrue
 }
 
-// pendingAfterControlledCheck omits the pending human actions that current
-// positive controlled-check evidence satisfies.
 func pendingAfterControlledCheck(actions []string, observation ReadinessObservation, check *ControlledCheckStatus) []string {
 	if !currentPositiveControlledCheck(check) {
 		return actions
