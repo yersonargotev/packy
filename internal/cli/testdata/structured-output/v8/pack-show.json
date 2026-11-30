@@ -1,0 +1,43 @@
+{
+  "schema_version": 8,
+  "report": "pack-show",
+  "catalog_state": "current",
+  "catalog": {
+    "repository": "yersonargotev/packy-catalog",
+    "trust": "attested"
+  },
+  "id": "engram",
+  "version": "1.0.1",
+  "description": "Persistent memory for agent work",
+  "catalog_identity": {
+    "pack_id": "engram",
+    "version": "1.0.1",
+    "schema_version": 1,
+    "limitation": "The selected or retained immutable Catalog Snapshot is the Pack content and provenance authority."
+  },
+  "surfaces": [
+    "agents",
+    "claude"
+  ],
+  "requires": {
+    "tools": [
+      "engram"
+    ]
+  },
+  "resource_counts": {},
+  "resource_inventory": [
+    {
+      "resource": {
+        "kind": "instruction",
+        "id": "engram-memory"
+      },
+      "description": "Guides agents to recall prior project work and preserve durable decisions and discoveries",
+      "role": "operational",
+      "dependencies": [],
+      "notices": []
+    }
+  ],
+  "lifecycle_availability": {},
+  "surface_contracts": [],
+  "resource_graph": {}
+}

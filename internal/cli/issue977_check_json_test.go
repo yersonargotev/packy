@@ -101,3 +101,41 @@ func TestIssue977CheckRejectsYesAsAnUnknownFlag(t *testing.T) {
 	}
 	check.assertNoEvidence(t)
 }
+
+func TestIssue1015ProjectCheckResultJSONRecordsOneProjectReport(t *testing.T) {
+	pack := testsupport.PortableAllSurfaces("issue1015")
+	terminal := &fakeTerminal{interactive: true, approve: true, echo: true}
+	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	opts := fixture.options
+	if stdout, stderr, status := runIssue985(t, opts, "install", "issue1015", "--surface", "agents", "--resource", "instruction:guidance"); status != 0 {
+		t.Fatalf("install: status=%d stdout=%s stderr=%q", status, stdout, stderr)
+	}
+	terminal.calls, terminal.prompts = 0, nil
+	stdout, stderr, status := runIssue985(t, opts, "check", "issue1015", "--surface", "agents", "--project", "--result", "positive", "--json")
+	if status != 0 {
+		t.Fatalf("status=%d stderr=%s stdout=%s", status, stderr, stdout)
+	}
+	if terminal.calls != 1 || strings.Contains(stdout, terminal.prompts[0]) || strings.Contains(stdout, "CONTROLLED RUNTIME CHECK PREVIEW") || !strings.Contains(stderr, terminal.prompts[0]) || !strings.Contains(stderr, "CONTROLLED RUNTIME CHECK PREVIEW") {
+		t.Fatalf("approval prompt and preview must go to stderr only\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
+	}
+	var record capabilitypack.ControlledCheckRecord
+	if err := json.Unmarshal([]byte(issue985Document(t, stdout, "controlled-check-record.schema.json")), &record); err != nil {
+		t.Fatal(err)
+	}
+	recorded := record.RecordedEvidence
+	if record.Report != "controlled-check-record" || record.Scope != capabilitypack.ControlledCheckProject || record.ProjectDigest == "" || recorded.State != capabilitypack.ControlledCheckCurrent || recorded.Result != capabilitypack.ReadinessTrue || recorded.ValidityIdentity != record.ValidityIdentity {
+		t.Fatalf("record report = %s", stdout)
+	}
+	stdout, stderr, status = runIssue985(t, opts, "check", "issue1015", "--surface", "agents", "--project", "--dry-run", "--json")
+	if status != 0 || stderr != "" {
+		t.Fatalf("dry run: status=%d stderr=%q stdout=%s", status, stderr, stdout)
+	}
+	var preview capabilitypack.ControlledCheckPreview
+	if err := json.Unmarshal([]byte(issue985Document(t, stdout, "controlled-check-preview.schema.json")), &preview); err != nil {
+		t.Fatal(err)
+	}
+	current := preview.CurrentEvidence
+	if current.State != capabilitypack.ControlledCheckCurrent || current.Result != capabilitypack.ReadinessTrue || current.ValidityIdentity != record.ValidityIdentity || preview.ProjectDigest != record.ProjectDigest {
+		t.Fatalf("dry run after recording = %s", stdout)
+	}
+}

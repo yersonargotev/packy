@@ -29,12 +29,12 @@ var structuredOutputFixtures = []struct {
 	{"v2", "pack-list.json", "pack-list.schema.json"},
 	{"v3", "catalog-refresh.json", "catalog-refresh.schema.json"},
 	{"v3", "doctor.json", "doctor.schema.json"},
-	{"v7", "pack-show.json", "pack-show.schema.json"},
+	{"v8", "pack-show.json", "pack-show.schema.json"},
 	{"v13", "pack-status.json", "pack-status.schema.json"},
-	{"v14", "pack-lifecycle-apply.json", "pack-lifecycle.schema.json"},
-	{"v14", "pack-lifecycle-failure.json", "pack-lifecycle.schema.json"},
-	{"v14", "pack-lifecycle-preview.json", "pack-lifecycle.schema.json"},
-	{"v14", "pack-lifecycle-unavailable-preview.json", "pack-lifecycle.schema.json"},
+	{"v15", "pack-lifecycle-apply.json", "pack-lifecycle.schema.json"},
+	{"v15", "pack-lifecycle-failure.json", "pack-lifecycle.schema.json"},
+	{"v15", "pack-lifecycle-preview.json", "pack-lifecycle.schema.json"},
+	{"v15", "pack-lifecycle-unavailable-preview.json", "pack-lifecycle.schema.json"},
 }
 
 func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
@@ -171,7 +171,7 @@ func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
 
 func TestLifecycleSchemaRejectsInvalidContractDiffBaseline(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v14", "pack-lifecycle-preview.json"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v15", "pack-lifecycle-preview.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestPackStatusSchemaAcceptsUnobservableExternalRequirementReason(t *testing
 
 func TestPackLifecycleSchemaRejectsIncompleteReadinessCondition(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v14", "pack-lifecycle-preview.json"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v15", "pack-lifecycle-preview.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,7 +682,7 @@ func assertProjectStructuredOutput(t *testing.T, root, schemaName, instance stri
 func validateProjectStructuredOutput(t *testing.T, root, schemaName, instance string) error {
 	t.Helper()
 	compiler := jsonschema.NewCompiler()
-	for _, generation := range []string{"v1.0.0", "v2", "v4", "v5"} {
+	for _, generation := range []string{"v1.0.0", "v2", "v4", "v5", "v6"} {
 		schemaRoot := filepath.Join(root, "schemas", "project", generation)
 		entries, err := os.ReadDir(schemaRoot)
 		if err != nil {

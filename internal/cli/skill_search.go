@@ -32,7 +32,7 @@ func newSkillSearchCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			return renderSkillSearch(cmd.OutOrStdout(), report, jsonOutput)
+			return renderSkillSearch(cmd.OutOrStdout(), catalog, report, jsonOutput)
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "Search the effective skills of agents or claude")
@@ -40,7 +40,7 @@ func newSkillSearchCommand(opts Options, workstationResolver *workstation.Resolv
 	return cmd
 }
 
-func renderSkillSearch(w io.Writer, report capabilitypack.SkillSearchReport, structured bool) error {
+func renderSkillSearch(w io.Writer, catalog capabilitypack.Catalog, report capabilitypack.SkillSearchReport, structured bool) error {
 	if structured {
 		return json.NewEncoder(w).Encode(struct {
 			SchemaVersion int    `json:"schema_version"`
@@ -50,10 +50,16 @@ func renderSkillSearch(w io.Writer, report capabilitypack.SkillSearchReport, str
 	}
 	writer := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(writer, "SKILL\tCATALOG\tCOMPATIBLE\tREASON\tDESCRIPTION")
+	weaker := false
 	for _, skill := range report.Skills {
-		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", skill.QualifiedSkill, packCatalog(capabilitypack.CatalogRef{Repository: skill.Catalog}), yesNo(skill.Compatible), skill.Reason, skill.Description)
+		label, marked := catalogColumn(catalog, capabilitypack.CatalogRef{Repository: skill.Catalog})
+		weaker = weaker || marked
+		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", skill.QualifiedSkill, label, yesNo(skill.Compatible), skill.Reason, skill.Description)
 	}
 	if err := writer.Flush(); err != nil {
+		return err
+	}
+	if err := renderAccessControlledNote(w, weaker); err != nil {
 		return err
 	}
 	_, err := fmt.Fprintln(w, capabilitypack.SkillDiscoveryLimitation)
