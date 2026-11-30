@@ -107,7 +107,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			if !approved {
-				return errors.New("project uninstall was not approved")
+				return approvalDeclined("project uninstall was not approved")
 			}
 			result, err := capabilitypack.ApplyProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapters: adapters})
 			if err != nil {
@@ -310,7 +310,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				return err
 			}
 			if !approved {
-				return errors.New("project installation was not approved")
+				return approvalDeclined("project installation was not approved")
 			}
 			result, err := facade.ApplyProjectInstall(cmd.Context(), capabilitypack.ProjectInstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapter: adapter})
 			if err != nil {
@@ -608,7 +608,7 @@ func approveProjectDeactivation(approver approver, preview capabilitypack.JSONPr
 		return err
 	}
 	if !approved {
-		return errors.New("personal project deactivation was not approved")
+		return approvalDeclined("personal project deactivation was not approved")
 	}
 	return nil
 }
@@ -768,7 +768,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 		return err
 	}
 	if !approved {
-		return errors.New("project update was not approved")
+		return approvalDeclined("project update was not approved")
 	}
 	destructiveCleanupApproved := false
 	if len(report.Retirements) > 0 {
@@ -777,7 +777,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 			return err
 		}
 		if !destructiveCleanupApproved {
-			return errors.New("project update destructive-cleanup phase was not approved")
+			return approvalDeclined("project update destructive-cleanup phase was not approved")
 		}
 	}
 	result, err := facade.ApplyProjectInstall(cmd.Context(), capabilitypack.ProjectInstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapter: adapter, DestructiveCleanupApproved: destructiveCleanupApproved})
@@ -823,7 +823,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 			if plan.Operation() == capabilitypack.OperationActivate {
 				operation = "activation"
 			}
-			return lifecycleFailure(cmd, jsonOutput, "approval", fmt.Errorf("%s cancelled; plan %s was not approved", operation, plan.ID()), &plan)
+			return lifecycleFailure(cmd, jsonOutput, "approval", approvalDeclined("%s cancelled; plan %s was not approved", operation, plan.ID()), &plan)
 		}
 		receipts = append(receipts, facade.Approve(plan, phase.Kind))
 	}
@@ -1045,7 +1045,7 @@ func approveAndApplyProjectActivation(cmd *cobra.Command, opts Options, facade c
 			return err
 		}
 		if !approved {
-			return fmt.Errorf("%s; %s was not approved", cancellation, category.Kind)
+			return approvalDeclined("%s; %s was not approved", cancellation, category.Kind)
 		}
 		approvals = append(approvals, facade.ApproveProjectActivation(preview, category.Kind))
 	}
@@ -1575,7 +1575,7 @@ approval prompt then go to stderr.`,
 				return err
 			}
 			if !approved {
-				return errors.New("controlled runtime check result was not approved")
+				return approvalDeclined("controlled runtime check result was not approved")
 			}
 			value := capabilitypack.ReadinessTrue
 			if result == "negative" {
