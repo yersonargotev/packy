@@ -107,12 +107,21 @@ the command runs, always writes `command-failure`, whatever the command's
 family: an unknown command or flag, a wrong argument count, a missing required
 flag, `--yes` with `--dry-run`, or `--verbose` with `--json`. Once a lifecycle command runs, every
 failure writes its family report, including a flag combination the command
-rejects as `usage_error`. A global `activate`, `update`, or `deactivate`
-writes `pack-lifecycle-failure`; `install`, `uninstall`, and `--project`
-operations write `project-lifecycle-failure`. A global failure before any plan
-exists, such as `catalog_unavailable` or `unsupported_surface`, has `stage`
-`preview`, `actions_executed` 0, `approval_requested` false, and no `plan`.
-For example:
+rejects as `usage_error`. Each lifecycle command writes the Failure Report
+in this table:
+
+| Command | Failure Report | `project-lifecycle-failure` `operation` |
+| --- | --- | --- |
+| `install` or `uninstall` | `project-lifecycle-failure` | `install`, `uninstall` |
+| `activate`, `update`, or `deactivate` with `--project` | `project-lifecycle-failure` | `activate`, `update`, `deactivate` |
+| `status --project` or `check --project` | `project-lifecycle-failure` | `status`, `check` |
+| Global `activate`, `update`, or `deactivate` | `pack-lifecycle-failure` | |
+| Global `status` or `check` | `command-failure` | |
+
+A `pack-lifecycle-failure` written before any plan exists, such as for
+`catalog_unavailable` or `unsupported_surface`, has `stage` `preview`,
+`actions_executed` 0, `approval_requested` false, and no `plan`. A global
+`status` failure writes, for example:
 
 ```json
 {"schema_version":1,"report":"command-failure","command":"status","error":{"code":"unknown_pack","message":"unknown capability pack \"nonexistent\" in the current catalog; run `packy list` to see available packs"}}
@@ -152,6 +161,7 @@ without parsing the message:
 | `project_recovery_conflict` | An interrupted project Apply cannot be restored because the listed paths changed after the interruption. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
+| `approval_declined` | A person declined an approval prompt, so the step it guarded did not run. A refusal without a terminal is a `usage_error`. |
 | `preparation_failed` | A skill tree could not be prepared. |
 | `export_failed` | A plugin export could not be written. |
 | `origin_setup_failed` | A catalog baseline origin could not be prepared. |

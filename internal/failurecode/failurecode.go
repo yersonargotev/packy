@@ -27,6 +27,7 @@ const (
 	ProjectRecoveryConflict   Code = "project_recovery_conflict"
 	PlanBlocked               Code = "plan_blocked"
 	PlanStale                 Code = "plan_stale"
+	ApprovalDeclined          Code = "approval_declined"
 	PreparationFailed         Code = "preparation_failed"
 	ExportFailed              Code = "export_failed"
 	OriginSetupFailed         Code = "origin_setup_failed"
@@ -47,7 +48,7 @@ func Codes() []Code {
 		UnknownPack, AmbiguousPack, NotInstalled, UnknownSkill, IncompatibleResource,
 		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, CatalogInUse, ProjectUnavailable,
 		ProjectApplyInterrupted, ProjectRecoveryConflict,
-		PlanBlocked, PlanStale, PreparationFailed, ExportFailed,
+		PlanBlocked, PlanStale, ApprovalDeclined, PreparationFailed, ExportFailed,
 		OriginSetupFailed, ValidationFailed, BuildFailed, TransitionFailed,
 		AssetsInvalid, TransportFailed, PublicationConflict, PublicationFailed,
 		Unclassified,
