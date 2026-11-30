@@ -186,7 +186,7 @@ atomic rename (`capabilitypack/controlled_check.go:349-394`).
 | `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:137-152` |
 | `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:319-343` |
 | `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:373-379` |
-| `current` | an unrelated directory changes in `~/.agents/skills` | - | `stale` (invalid, ACT-3) | `agents/surface.go:200-208` |
+| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections are unchanged | `current` (ACT-3, fixed in #1012) | `capabilitypack/controlled_check.go:298-339` |
 
 One Pack, surface, and state should give the same readiness in every report.
 ACT-4 violates this invariant. Preview and Apply call `evaluateReadiness` with no
@@ -804,7 +804,7 @@ LP-6 to LP-8, and CAT-7 to CAT-9 are residual states found in fix PR reviews.
 | TUI-3 | Esc during a preview load leaves project scope instead of canceling, and a later retry targets a global Pack. | medium | confirmed by test | #989 | #998 | fixed in #998 |
 | TUI-4 | Retry and follow-up after Apply target the row index of the reloaded dashboard, which can be another Pack. | medium | confirmed by test (model), code reading (real backend) | #989 | #998 | fixed in #998 |
 | CAT-1 | `catalog remove` can pass its in-use check while an activation or install from that catalog is still applying, which leaves a receipt naming an unregistered catalog. | medium | code reading | none | — | open, not filed |
-| ACT-3 | Controlled-check evidence turns stale when any unrelated skill directory changes, so `status --require usable` fails. | medium | confirmed by test | none | — | open, not filed |
+| ACT-3 | Controlled-check evidence turns stale when any unrelated skill directory changes, so `status --require usable` fails. The projection revision now covers only the checked Pack's own projections. | medium | confirmed by test | #1012 | — | fixed |
 | CAT-3 | `SelectedID` reports a selected but missing snapshot as no selection, so `catalog list` prints `none` and exits 0 while every Pack command fails. | low | real binary | #994 | #999 | fixed in #999 |
 | CAT-4 | A killed snapshot acquisition leaves `.staging-*` or `.discarded-*` directories, which nothing removes. | low | confirmed by test (SIGTERM) | #994 | #999 | fixed in #999 |
 | CAT-6 | `Unregister` removes the registration before the selection, so a failed second remove reports failure for a catalog that is already gone. | low | code reading | #994 | #999 | fixed in #999 |

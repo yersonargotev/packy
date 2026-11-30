@@ -246,7 +246,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	}
 	resources := controlledCheckResources(ResourceGraphForSurface(pack, selection, request.Surface, false))
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
-	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation, descriptor), descriptor.Instructions, nil
+	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation.Projections, descriptor), descriptor.Instructions, nil
 }
 
 func (f Facade) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
@@ -283,7 +283,7 @@ func (f Facade) projectControlledCheckIdentity(ctx context.Context, request Cont
 	}
 	resources := projectReceiptResources(installation.Lock, request.PackID, request.Surface)
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
-	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckProject, digest, resources, observation, descriptor), descriptor.Instructions, nil
+	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckProject, digest, resources, observation.Projections, descriptor), descriptor.Instructions, nil
 }
 
 func containsSurface(values []Surface, target Surface) bool {
@@ -295,12 +295,47 @@ func containsSurface(values []Surface, target Surface) bool {
 	return false
 }
 
-func controlledCheckIdentityFor(pack Pack, surface Surface, scope ControlledCheckScope, projectDigest string, resources []ResourceIdentity, observation SurfaceInspection, descriptor ControlledCheckDescriptor) ControlledCheckIdentity {
-	revision := observation.Revision
-	if revision == "" {
-		revision = observationDigest(observation)
+// controlledCheckIdentityFor binds evidence to the checked Pack's own observed
+// projections. The surface-wide observation revision also folds in other
+// Packs, unrelated user entries, and whole shared documents, so it would
+// invalidate evidence for changes outside the checked Pack.
+func controlledCheckIdentityFor(pack Pack, surface Surface, scope ControlledCheckScope, projectDigest string, resources []ResourceIdentity, projections []ObservedProjection, descriptor ControlledCheckDescriptor) ControlledCheckIdentity {
+	return ControlledCheckIdentity{Pack: pack.ID, PackVersion: pack.Version, Scope: scope, ProjectDigest: projectDigest, Surface: surface, Resources: resources, ProjectionRevision: controlledCheckProjectionRevision(projections), AdapterVersion: descriptor.AdapterVersion, HostVersion: descriptor.HostVersion}
+}
+
+// controlledCheckProjectionRevision digests the Pack-scoped facts of each
+// projection. It leaves out the rest of the action, which can carry whole
+// shared-document content and fingerprints.
+func controlledCheckProjectionRevision(projections []ObservedProjection) string {
+	type projectionFact struct {
+		ID                  string
+		Goal                ProjectionGoal
+		Exists              bool
+		ObservedFingerprint string
+		ExactFingerprint    string
+		DesiredFingerprint  string
+		NeedsReconciliation bool
+		AdapterProvenance   string
+		ExternallyManaged   bool
+		ActionKind          ProjectionActionKind
+		ActionTarget        string
 	}
-	return ControlledCheckIdentity{Pack: pack.ID, PackVersion: pack.Version, Scope: scope, ProjectDigest: projectDigest, Surface: surface, Resources: resources, ProjectionRevision: revision, AdapterVersion: descriptor.AdapterVersion, HostVersion: descriptor.HostVersion}
+	facts := make([]projectionFact, 0, len(projections))
+	for _, p := range projections {
+		facts = append(facts, projectionFact{
+			ID: p.ID, Goal: p.Goal, Exists: p.Exists,
+			ObservedFingerprint: p.ObservedFingerprint, ExactFingerprint: p.ExactFingerprint, DesiredFingerprint: p.DesiredFingerprint,
+			NeedsReconciliation: p.NeedsReconciliation, AdapterProvenance: p.AdapterProvenance, ExternallyManaged: p.ExternallyManaged,
+			ActionKind: p.Action.Kind, ActionTarget: p.Action.Target,
+		})
+	}
+	sort.Slice(facts, func(i, j int) bool {
+		if facts[i].ID != facts[j].ID {
+			return facts[i].ID < facts[j].ID
+		}
+		return facts[i].Goal < facts[j].Goal
+	})
+	return digestJSON(facts)
 }
 
 func normalizedControlledCheckDescriptor(surface Surface, value ControlledCheckDescriptor) ControlledCheckDescriptor {
