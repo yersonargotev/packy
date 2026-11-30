@@ -140,15 +140,15 @@ status. Catalog discovery alone does not establish this installed identity.
 
 The check preview identifies the exact Pack version, CLI surface, scope,
 selected resource closure, projection revision, adapter version, observable host
-version, validity identity, and instructions. The projection revision covers only
-the checked Pack's own projections and same-name skills that shadow them, so
-other Packs and unrelated user content on the same surface leave its evidence
+version, validity identity, and instructions. The projection revision covers
+only the checked Pack's own projections and same-name skills that shadow them,
+so other Packs and unrelated user content on the same surface leave its evidence
 current. Recording with `--json` still asks a person for approval: the preview
 and prompt go to stderr, and stdout holds one `controlled-check-record` report.
-Activation and generated role files establish configured content only. A successful preview neither runs the
-workflow nor proves client authorization or runtime usability. Before a real
-check, evidence can remain `unknown`, with `authorized=unknown` and
-`usable=unknown` even when `configured=true`.
+Activation and generated role files establish configured content only. A
+successful preview neither runs the workflow nor proves client authorization or
+runtime usability. Before a real check, evidence can remain `unknown`, with
+`authorized=unknown` and `usable=unknown` even when `configured=true`.
 
 Separately, with the user's runtime approval, perform the previewed instructions
 in Codex against this installed selection and observe the actual behavior.
