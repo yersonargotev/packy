@@ -88,6 +88,17 @@ func TestGitHubSourceMarksOnlyUnverifiedAttestationsAsRejected(t *testing.T) {
 	if !errors.As(err, &rejected) || rejected.Repository != "acme/packs" || !strings.Contains(err.Error(), "verify catalog acme/packs artifact attestation: no catalog attestation verified: signed by another workflow") {
 		t.Fatalf("Release() error = %v", err)
 	}
+	if rejected.ReleaseAttestationOnly || rejected.Private {
+		t.Fatalf("a foreign workflow rejection = %#v", rejected)
+	}
+	releaseOnly := fmt.Errorf("%w: %w: certificate names the release identity", ErrNoAttestationVerified, ErrOnlyReleaseAttestation)
+	for _, private := range []bool{false, true} {
+		github := newFakeGitHub(t, "acme/packs", private)
+		_, err := NewGitHubSource(github.client(), &recordingVerifier{err: releaseOnly}, github.credential).Release(context.Background(), registration, "")
+		if !errors.As(err, &rejected) || !rejected.ReleaseAttestationOnly || rejected.Private != private {
+			t.Fatalf("Release() of a release-only catalog (private %t) = %#v, %v", private, rejected, err)
+		}
+	}
 	failure := fmt.Errorf("initialize Sigstore trust metadata: %w", context.DeadlineExceeded)
 	_, err = NewGitHubSource(newFakeGitHub(t, "acme/packs", false).client(), &recordingVerifier{err: failure}, nil).Release(context.Background(), registration, "")
 	if errors.As(err, &rejected) || !errors.Is(err, failure) || !strings.Contains(err.Error(), "verify catalog acme/packs artifact attestation") {
@@ -263,10 +274,13 @@ func TestGitHubSourceReadsAPrivateAttestedCatalogWithTheToken(t *testing.T) {
 		t.Fatalf("first request = %#v, want an anonymous read of the latest release", first)
 	}
 	attestations := 0
-	for _, request := range github.requests[1:] {
+	if second := github.requests[1]; second.url != api || second.authorization != "" {
+		t.Fatalf("second request = %#v, want an anonymous read of the repository", second)
+	}
+	for _, request := range github.requests[2:] {
 		switch {
 		case request.url == api:
-			t.Errorf("an attested catalog read the repository visibility")
+			t.Errorf("an attested catalog read the repository visibility with the token")
 		case strings.HasPrefix(request.url, "https://api.github.com/"):
 			if request.authorization != "Bearer "+testToken {
 				t.Errorf("API request %s carried authorization %q", request.url, request.authorization)
@@ -288,7 +302,7 @@ func TestGitHubSourceExplainsARefusedPrivateAttestedCatalog(t *testing.T) {
 	github := newFakeGitHub(t, "team/private", true)
 	github.credentialErr = githubauth.ErrMissing
 	_, err := NewGitHubSource(github.client(), &recordingVerifier{}, github.credential).Release(context.Background(), registration, "")
-	if err == nil || len(github.requests) != 1 || strings.Count(err.Error(), privateCatalogGuide) != 1 {
+	if err == nil || len(github.requests) != 2 || strings.Count(err.Error(), privateCatalogGuide) != 1 {
 		t.Fatalf("Release() without a token = %v after %d requests", err, len(github.requests))
 	}
 	for _, want := range []string{"read latest catalog release of team/private", "404", "if the repository is private, a private catalog needs a GitHub token", "gh auth login"} {
@@ -302,6 +316,61 @@ func TestGitHubSourceExplainsARefusedPrivateAttestedCatalog(t *testing.T) {
 	_, err = NewGitHubSource(github.client(), &recordingVerifier{}, github.credential).Release(context.Background(), registration, "")
 	if err == nil || !strings.Contains(err.Error(), "the token from GH_TOKEN needs read access") || strings.Contains(err.Error(), testToken) {
 		t.Fatalf("Release() with an insufficient token = %v", err)
+	}
+}
+
+func TestGitHubSourceExplainsAPublicRepositoryWithoutACatalogRelease(t *testing.T) {
+	registration := Registration{Repository: mustRepository(t, "acme/skills"), Trust: Attested{Workflow: DefaultWorkflow}}
+	for name, credentialErr := range map[string]error{"with a token": nil, "without a token": githubauth.ErrMissing} {
+		t.Run(name, func(t *testing.T) {
+			github := newFakeGitHub(t, "acme/skills", false)
+			github.releaseStatus = http.StatusNotFound
+			github.credentialErr = credentialErr
+			_, err := NewGitHubSource(github.client(), &recordingVerifier{}, github.credential).Release(context.Background(), registration, "")
+			if want := "read latest catalog release of acme/skills: GitHub returned 404 Not Found; the public repository acme/skills has no stable Catalog Snapshot release"; err == nil || err.Error() != want {
+				t.Fatalf("Release() = %v, want %q", err, want)
+			}
+			if github.credentialCalls != 0 {
+				t.Fatalf("Release() read a credential %d times", github.credentialCalls)
+			}
+			for _, request := range github.requests {
+				if request.authorization != "" {
+					t.Fatalf("request to %s carried a token", request.url)
+				}
+			}
+		})
+	}
+	t.Run("of a specific commit", func(t *testing.T) {
+		commit := strings.Repeat("a", 40)
+		github := newFakeGitHub(t, "acme/skills", false)
+		github.releaseStatus = http.StatusNotFound
+		_, err := NewGitHubSource(github.client(), &recordingVerifier{}, github.credential).Release(context.Background(), registration, commit)
+		if want := "read catalog release catalog-" + commit + " of acme/skills: GitHub returned 404 Not Found; the public repository acme/skills has no Catalog Snapshot release catalog-" + commit; err == nil || err.Error() != want {
+			t.Fatalf("Release(%s) = %v, want %q", commit, err, want)
+		}
+		if github.credentialCalls != 0 {
+			t.Fatalf("Release(%s) read a credential %d times", commit, github.credentialCalls)
+		}
+	})
+}
+
+func TestGitHubSourceReportsAFailedVisibilityReadWithoutReadingAToken(t *testing.T) {
+	registration := Registration{Repository: mustRepository(t, "acme/skills"), Trust: Attested{Workflow: DefaultWorkflow}}
+	github := newFakeGitHub(t, "acme/skills", false)
+	github.releaseStatus = http.StatusNotFound
+	client := &http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+		if request.URL.String() == "https://api.github.com/repos/acme/skills" {
+			github.requests = append(github.requests, fakeRequest{url: request.URL.String()})
+			return response(http.StatusForbidden, http.Header{"X-Ratelimit-Remaining": {"0"}}, ""), nil
+		}
+		return github.roundTrip(request)
+	})}
+	_, err := NewGitHubSource(client, &recordingVerifier{}, github.credential).Release(context.Background(), registration, "")
+	if want := "read latest catalog release of acme/skills: GitHub returned 404 Not Found; read repository visibility: GitHub returned 403 Forbidden; the GitHub API rate limit is exhausted, so try again later"; err == nil || err.Error() != want {
+		t.Fatalf("Release() = %v, want %q", err, want)
+	}
+	if github.credentialCalls != 0 {
+		t.Fatalf("Release() read a credential %d times", github.credentialCalls)
 	}
 }
 
@@ -384,7 +453,7 @@ func (g *fakeGitHub) roundTrip(request *http.Request) (*http.Response, error) {
 			return response(g.status, header, ""), nil
 		case g.private && authorization != "Bearer "+testToken:
 			return response(http.StatusNotFound, nil, `{"message":"Not Found"}`), nil
-		case g.releaseStatus != 0 && url == api+"/releases/latest":
+		case g.releaseStatus != 0 && (url == api+"/releases/latest" || strings.HasPrefix(url, api+"/releases/tags/")):
 			return response(g.releaseStatus, nil, `{"message":"Not Found"}`), nil
 		case g.attestationStatus != 0 && strings.HasPrefix(url, api+"/attestations/"):
 			return response(g.attestationStatus, nil, ""), nil

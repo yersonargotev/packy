@@ -456,7 +456,7 @@ func TestRefreshCatalogsKeepsAFailedSelectionAndRefreshesTheOthers(t *testing.T)
 		t.Fatalf("RefreshCatalogs() = %v, acquired %v", err, acquiring)
 	}
 	if len(refreshes) != 2 || refreshes[0].Repository != official || refreshes[0].SnapshotID != strings.Repeat("a", 40) || refreshes[0].Err == nil || !strings.Contains(refreshes[0].Err.Error(), "no release for "+official.String()) ||
-		refreshes[1] != (catalogstore.Refresh{Repository: acme, SnapshotID: strings.Repeat("c", 40)}) {
+		refreshes[1] != (catalogstore.Refresh{Repository: acme, SnapshotID: strings.Repeat("c", 40), Changed: true}) {
 		t.Fatalf("RefreshCatalogs() refreshes = %#v", refreshes)
 	}
 	if code := failurecode.Of(refreshes[0].Err); code != failurecode.CatalogAcquisitionFailed {
@@ -472,6 +472,13 @@ func TestRefreshCatalogsKeepsAFailedSelectionAndRefreshesTheOthers(t *testing.T)
 		acquiring = append(acquiring, repository)
 	}, func(catalogstore.Refresh) error { return stop }); !errors.Is(err, stop) || len(acquiring) != 1 {
 		t.Fatalf("RefreshCatalogs() with a failing caller = %v, acquired %v", err, acquiring)
+	}
+	refreshes = nil
+	if err := store.RefreshCatalogs(context.Background(), registrations[1:], func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
+		refreshes = append(refreshes, refresh)
+		return nil
+	}); err != nil || len(refreshes) != 1 || refreshes[0] != (catalogstore.Refresh{Repository: acme, SnapshotID: strings.Repeat("c", 40)}) {
+		t.Fatalf("a second RefreshCatalogs() = %v, %#v, want an unchanged selection", err, refreshes)
 	}
 }
 

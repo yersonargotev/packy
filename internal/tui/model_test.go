@@ -71,7 +71,7 @@ func TestCatalogInspectionAndExplicitRefreshRemainSeparateFromLifecycle(t *testi
 	backend := &fakeBackend{dashboard: initial}
 	backend.refresh = func(func(string)) ([]tui.CatalogRefresh, error) {
 		backend.dashboard = refreshed
-		return []tui.CatalogRefresh{{Repository: officialCatalog, SnapshotID: refreshed.Catalogs[0].SnapshotID}}, nil
+		return []tui.CatalogRefresh{{Repository: officialCatalog, SnapshotID: refreshed.Catalogs[0].SnapshotID, Changed: true}}, nil
 	}
 
 	model := loadModel(t, backend)
@@ -423,6 +423,33 @@ func TestNarrowCatalogRefreshResultElidesLongRepositoryNames(t *testing.T) {
 	}
 }
 
+func TestCatalogRefreshDistinguishesAnUnchangedSelection(t *testing.T) {
+	kept, selected := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	backend := &fakeBackend{dashboard: tui.Dashboard{
+		Health: tui.Health{Status: "healthy"},
+		Catalogs: []tui.Catalog{
+			{Repository: officialCatalog, Trust: "attested", SnapshotID: kept, Packs: 1},
+			{Repository: acmeCatalog, Trust: "attested", SnapshotID: selected, Packs: 1},
+		},
+		Global: tui.Scope{Available: true, Packs: []tui.Pack{{ID: "fixture", Version: "1.0.0", Catalog: officialCatalog}}},
+	}}
+	backend.refresh = func(func(string)) ([]tui.CatalogRefresh, error) {
+		return []tui.CatalogRefresh{{Repository: officialCatalog, SnapshotID: kept}, {Repository: acmeCatalog, SnapshotID: selected, Changed: true}}, nil
+	}
+	model := loadModel(t, backend)
+	model, command := model.Update(tea.KeyPressMsg(tea.Key{Code: 'c', Text: "c"}))
+	model = runModelCommand(t, model, command)
+	view := ansi.Strip(model.View().Content)
+	for _, want := range []string{"Catalog refresh succeeded", "[OK] " + officialCatalog, "  unchanged at Catalog Snapshot " + kept, "[OK] " + acmeCatalog, "  selected Catalog Snapshot " + selected} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("catalog refresh result missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "selected Catalog Snapshot "+kept) {
+		t.Fatalf("catalog refresh result reports the unchanged selection as selected:\n%s", view)
+	}
+}
+
 func TestPartialCatalogRefreshReportsEachCatalogAndKeepsFailedSelection(t *testing.T) {
 	previous, failed := strings.Repeat("a", 40), strings.Repeat("c", 40)
 	refreshed := strings.Repeat("b", 40)
@@ -437,7 +464,7 @@ func TestPartialCatalogRefreshReportsEachCatalogAndKeepsFailedSelection(t *testi
 	backend.refresh = func(func(string)) ([]tui.CatalogRefresh, error) {
 		backend.dashboard.Catalogs[0].SnapshotID = refreshed
 		return []tui.CatalogRefresh{
-			{Repository: officialCatalog, SnapshotID: refreshed},
+			{Repository: officialCatalog, SnapshotID: refreshed, Changed: true},
 			{Repository: acmeCatalog, SnapshotID: failed, Err: errors.New("latest release of acme/packs returned HTTP 500")},
 		}, nil
 	}

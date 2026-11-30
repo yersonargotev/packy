@@ -48,6 +48,9 @@ type Repository struct {
 	// AttestationWorkflow is the signer workflow that served attestations name.
 	// The default is <owner>/<repo>/.github/workflows/publish.yml.
 	AttestationWorkflow string `json:"attestation_workflow,omitempty"`
+	// ReleaseAttestationOnly serves only GitHub's immutable-release
+	// attestation in place of build provenance.
+	ReleaseAttestationOnly bool `json:"release_attestation_only,omitempty"`
 }
 
 // Release holds the GitHub release fields that the fake serves for one
@@ -77,8 +80,9 @@ type asset struct {
 }
 
 type attestation struct {
-	SubjectSHA256  string `json:"subject_sha256"`
-	SignerWorkflow string `json:"signer_workflow"`
+	SubjectSHA256      string `json:"subject_sha256"`
+	SignerWorkflow     string `json:"signer_workflow,omitempty"`
+	ReleaseAttestation bool   `json:"release_attestation,omitempty"`
 }
 
 // Publish makes the catalog-snapshot.tar.gz and SHA256SUMS in dist the latest
@@ -333,8 +337,11 @@ func (root fixtureRoot) attestations(w http.ResponseWriter, r *http.Request) {
 	for _, release := range releases {
 		for _, candidate := range release.assets {
 			if candidate.Digest == r.PathValue("subject") {
-				subject := strings.TrimPrefix(candidate.Digest, "sha256:")
-				writeBody(w, map[string]any{"attestations": []map[string]attestation{{"bundle": {SubjectSHA256: subject, SignerWorkflow: workflow}}}})
+				bundle := attestation{SubjectSHA256: strings.TrimPrefix(candidate.Digest, "sha256:"), SignerWorkflow: workflow}
+				if f.repository.ReleaseAttestationOnly {
+					bundle = attestation{SubjectSHA256: bundle.SubjectSHA256, ReleaseAttestation: true}
+				}
+				writeBody(w, map[string]any{"attestations": []map[string]attestation{{"bundle": bundle}}})
 				return
 			}
 		}

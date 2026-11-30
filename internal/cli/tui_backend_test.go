@@ -78,9 +78,9 @@ func TestTUIBackendListsEveryCatalogAndRefreshesEachIndependently(t *testing.T) 
 	if want := []string{"Acquiring the latest Catalog Snapshot of " + official, "Acquiring the latest Catalog Snapshot of " + acme, "Acquiring the latest Catalog Snapshot of " + private}; !reflect.DeepEqual(progress, want) {
 		t.Fatalf("RefreshCatalogs() progress = %q, want %q", progress, want)
 	}
-	if len(refreshes) != 3 || refreshes[0] != (tui.CatalogRefresh{Repository: official, SnapshotID: strings.Repeat("b", 40)}) ||
+	if len(refreshes) != 3 || refreshes[0] != (tui.CatalogRefresh{Repository: official, SnapshotID: strings.Repeat("b", 40), Changed: true}) ||
 		refreshes[1].Repository != acme || refreshes[1].SnapshotID != strings.Repeat("c", 40) || refreshes[1].Err == nil || !strings.Contains(refreshes[1].Err.Error(), "HTTP 500") ||
-		refreshes[2] != (tui.CatalogRefresh{Repository: private, SnapshotID: strings.Repeat("f", 40)}) {
+		refreshes[2] != (tui.CatalogRefresh{Repository: private, SnapshotID: strings.Repeat("f", 40), Changed: true}) {
 		t.Fatalf("RefreshCatalogs() = %#v", refreshes)
 	}
 	if got, want := catalogs(), []tui.Catalog{
@@ -138,16 +138,22 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 		errs: map[string]error{},
 	}
 	opts, backend := registeredCatalogsBackend(t, source, officialPack)
-	refresh := func(wantErr, want, wantJSON string, wantTUI []string) {
+	refreshText := func(wantErr, want string) {
 		t.Helper()
 		out, err := executeCommand(t, NewRootCommand(opts), "catalog", "refresh")
 		if err == nil || err.Error() != wantErr || out != want {
 			t.Fatalf("catalog refresh = %v\n%s\nwant\n%s", err, out, want)
 		}
-		out, err = executeCommand(t, NewRootCommand(opts), "catalog", "refresh", "--json")
-		if err == nil || err.Error() != wantErr || out != wantJSON+"\n" {
-			t.Fatalf("catalog refresh --json = %v\n%s\nwant\n%s", err, out, wantJSON)
+	}
+	refreshJSON := func(wantErr, want string) {
+		t.Helper()
+		out, err := executeCommand(t, NewRootCommand(opts), "catalog", "refresh", "--json")
+		if err == nil || err.Error() != wantErr || out != want+"\n" {
+			t.Fatalf("catalog refresh --json = %v\n%s\nwant\n%s", err, out, want)
 		}
+	}
+	refreshTUI := func(want ...string) {
+		t.Helper()
 		refreshes, err := backend.RefreshCatalogs(context.Background(), func(string) {})
 		if err != nil {
 			t.Fatal(err)
@@ -155,31 +161,48 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 		got := make([]string, 0, len(refreshes))
 		for _, refresh := range refreshes {
 			outcome := refresh.Repository + " " + refresh.SnapshotID
-			if refresh.Err != nil {
+			switch {
+			case refresh.Err != nil:
 				outcome += " " + refresh.Err.Error()
+			case refresh.Changed:
+				outcome += " selected"
+			default:
+				outcome += " unchanged"
 			}
 			got = append(got, outcome)
 		}
-		if !slices.Equal(got, wantTUI) {
-			t.Fatalf("RefreshCatalogs() = %q, want %q", got, wantTUI)
+		if !slices.Equal(got, want) {
+			t.Fatalf("RefreshCatalogs() = %q, want %q", got, want)
 		}
 	}
+	refresh := func(wantErr, want, wantJSON string, wantTUI []string) {
+		t.Helper()
+		refreshText(wantErr, want)
+		refreshJSON(wantErr, wantJSON)
+		refreshTUI(wantTUI...)
+	}
 
-	b, c, f := strings.Repeat("b", 40), strings.Repeat("c", 40), strings.Repeat("f", 40)
+	b, c, d, f := strings.Repeat("b", 40), strings.Repeat("c", 40), strings.Repeat("d", 40), strings.Repeat("f", 40)
 	source.releases[official] = catalogReleaseFixture(t, b, officialPack)
 	source.releases[private] = catalogRepositoryReleaseFixture(t, private, f, privatePack)
 	source.errs[acme] = errors.New("latest release of acme/packs returned HTTP 500")
 	acmeErr := "latest release of acme/packs returned HTTP 500"
-	refresh("1 of 3 catalogs failed to refresh and keep their previous Catalog Snapshot",
-		"packy catalog refresh: selected Catalog Snapshot "+b+" of "+official+"\n"+
-			"packy catalog refresh: acme/packs failed and keeps Catalog Snapshot "+c+": "+acmeErr+"\n"+
-			"packy catalog refresh: selected Catalog Snapshot "+f+" of "+private+"\n",
-		`{"schema_version":2,"report":"catalog-refresh","catalogs":[`+
-			`{"repository":"`+official+`","result":"selected","snapshot_id":"`+b+`"},`+
-			`{"repository":"acme/packs","result":"failed","snapshot_id":"`+c+`","error":{"code":"catalog_acquisition_failed","message":"`+acmeErr+`"}},`+
-			`{"repository":"`+private+`","result":"selected","snapshot_id":"`+f+`"}]}`,
-		[]string{official + " " + b, acme + " " + c + " " + acmeErr, private + " " + f},
-	)
+	failed := "1 of 3 catalogs failed to refresh and keep their previous Catalog Snapshot"
+	acmeLine := "packy catalog refresh: acme/packs failed and keeps Catalog Snapshot " + c + ": " + acmeErr + "\n"
+	acmeJSON := `{"repository":"acme/packs","result":"failed","snapshot_id":"` + c + `","error":{"code":"catalog_acquisition_failed","message":"` + acmeErr + `"}}`
+	refreshText(failed, "packy catalog refresh: selected Catalog Snapshot "+b+" of "+official+"\n"+acmeLine+"packy catalog refresh: selected Catalog Snapshot "+f+" of "+private+"\n")
+	refreshJSON(failed, `{"schema_version":3,"report":"catalog-refresh","catalogs":[`+
+		`{"repository":"`+official+`","result":"unchanged","snapshot_id":"`+b+`"},`+acmeJSON+`,`+
+		`{"repository":"`+private+`","result":"unchanged","snapshot_id":"`+f+`"}]}`)
+	refreshTUI(official+" "+b+" unchanged", acme+" "+c+" "+acmeErr, private+" "+f+" unchanged")
+
+	source.releases[official] = catalogReleaseFixture(t, d, officialPack)
+	refreshTUI(official+" "+d+" selected", acme+" "+c+" "+acmeErr, private+" "+f+" unchanged")
+	refreshText(failed, "packy catalog refresh: "+official+" unchanged at Catalog Snapshot "+d+"\n"+acmeLine+"packy catalog refresh: "+private+" unchanged at Catalog Snapshot "+f+"\n")
+	source.releases[private] = catalogRepositoryReleaseFixture(t, private, b, privatePack)
+	refreshJSON(failed, `{"schema_version":3,"report":"catalog-refresh","catalogs":[`+
+		`{"repository":"`+official+`","result":"unchanged","snapshot_id":"`+d+`"},`+acmeJSON+`,`+
+		`{"repository":"`+private+`","result":"selected","snapshot_id":"`+b+`"}]}`)
 
 	source.errs[private] = errors.New("latest release of zeta/private returned HTTP 404")
 	if err := os.WriteFile(filepath.Join(opts.Env.(MapEnv)["HOME"], ".local", "share", "packy", "catalog", "v2", "zeta", "private", "selected.json"), []byte("{}\n"), 0o644); err != nil {
@@ -189,14 +212,14 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 	officialErr := "check Pack IDs against catalog zeta/private: " + unreadable
 	privateErr := "latest release of zeta/private returned HTTP 404; the previous selection is unreadable: " + unreadable
 	refresh("3 of 3 catalogs failed to refresh and keep their previous Catalog Snapshot",
-		"packy catalog refresh: "+official+" failed and keeps Catalog Snapshot "+b+": "+officialErr+"\n"+
+		"packy catalog refresh: "+official+" failed and keeps Catalog Snapshot "+d+": "+officialErr+"\n"+
 			"packy catalog refresh: acme/packs failed and keeps Catalog Snapshot "+c+": "+acmeErr+"\n"+
 			"packy catalog refresh: zeta/private failed: "+privateErr+"\n",
-		`{"schema_version":2,"report":"catalog-refresh","catalogs":[`+
-			`{"repository":"`+official+`","result":"failed","snapshot_id":"`+b+`","error":{"code":"catalog_acquisition_failed","message":"`+officialErr+`"}},`+
+		`{"schema_version":3,"report":"catalog-refresh","catalogs":[`+
+			`{"repository":"`+official+`","result":"failed","snapshot_id":"`+d+`","error":{"code":"catalog_acquisition_failed","message":"`+officialErr+`"}},`+
 			`{"repository":"acme/packs","result":"failed","snapshot_id":"`+c+`","error":{"code":"catalog_acquisition_failed","message":"`+acmeErr+`"}},`+
 			`{"repository":"`+private+`","result":"failed","snapshot_id":null,"error":{"code":"catalog_acquisition_failed","message":"`+privateErr+`"}}]}`,
-		[]string{official + " " + b + " " + officialErr, acme + " " + c + " " + acmeErr, private + "  " + privateErr},
+		[]string{official + " " + d + " " + officialErr, acme + " " + c + " " + acmeErr, private + "  " + privateErr},
 	)
 }
 

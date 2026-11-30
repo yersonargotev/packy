@@ -24,7 +24,7 @@ var failureCodeEnums = []struct {
 	{"cli/v1/catalog-publication.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
 	{"cli/v1/catalog-candidate-transition.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
 	{"cli/v1/plugin-export.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
-	{"cli/v2/catalog-refresh.schema.json", []any{"properties", "catalogs", "items", "properties", "error", "properties", "code", "enum"}},
+	{"cli/v3/catalog-refresh.schema.json", []any{"properties", "catalogs", "items", "properties", "error", "properties", "code", "enum"}},
 	{"cli/v14/pack-lifecycle.schema.json", []any{"oneOf", 2, "properties", "error", "properties", "code", "enum"}},
 	{"project/v2/project-failure.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
 }
