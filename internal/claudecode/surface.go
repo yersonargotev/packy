@@ -25,6 +25,12 @@ const (
 	ActionAgentFile               capabilitypack.ProjectionActionKind = "claude-agent-file"
 )
 
+// Requests for evidence that a current positive controlled check supplies.
+const (
+	policyEvidenceAction  = "provide explicit observable Claude Code policy and tool-permission evidence"
+	runtimeEvidenceAction = "supply explicit current Claude Code runtime evidence for every included resource"
+)
+
 type RuntimeEvidenceObserver interface {
 	ObserveRuntimeEvidence(context.Context) []RuntimeEvidence
 }
@@ -328,21 +334,25 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 	}
 	authorizationObserved := versionObserved && auth.Err == nil && auth.PolicyObserved && auth.ToolPermissionObserved
 	authorized := authorizationObserved && configured && supported && !auth.Disabled && !auth.Shadowed
-	pending := []string{}
+	pending, checkSatisfies := []string{}, []string{}
 	if !supported {
 		pending = append(pending, ClassifyVersion(version).Remediation())
 	}
 	if auth.Err != nil || !auth.PolicyObserved || !auth.ToolPermissionObserved || auth.Disabled || auth.Shadowed {
-		pending = append(pending, "provide explicit observable Claude Code policy and tool-permission evidence")
+		pending = append(pending, policyEvidenceAction)
+		if !authorizationObserved {
+			checkSatisfies = append(checkSatisfies, policyEvidenceAction)
+		}
 	}
 	if !configured {
 		pending = append(pending, "converge every exact desired Claude Code projection")
 	}
 	usable, usabilityObserved, runtimeFacts := a.runtimeReadiness(ctx, pack, result.Projections, version, auth)
 	if !usabilityObserved {
-		pending = append(pending, "supply explicit current Claude Code runtime evidence for every included resource")
+		pending = append(pending, runtimeEvidenceAction)
+		checkSatisfies = append(checkSatisfies, runtimeEvidenceAction)
 	}
-	result.Readiness = capabilitypack.ReadinessObservation{AuthorizationObserved: authorizationObserved, Authorized: authorized, UsabilityObserved: usabilityObserved, Usable: authorized && usable, OptionalAuthorities: optionalAuthorities, PendingHumanActions: pending, Evidence: append([]string{"filesystem projections inspected; runtime use was not invoked"}, runtimeFacts...)}
+	result.Readiness = capabilitypack.ReadinessObservation{AuthorizationObserved: authorizationObserved, Authorized: authorized, UsabilityObserved: usabilityObserved, Usable: authorized && usable, OptionalAuthorities: optionalAuthorities, PendingHumanActions: pending, ControlledCheckSatisfies: checkSatisfies, Evidence: append([]string{"filesystem projections inspected; runtime use was not invoked"}, runtimeFacts...)}
 	result.RuntimeModeEvidence, err = capabilitypack.UnverifiedRuntimeModeEvidence(
 		readinessPack, time.Now().UTC(), result.Revision,
 	)

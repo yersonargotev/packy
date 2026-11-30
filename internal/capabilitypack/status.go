@@ -86,7 +86,11 @@ type ReadinessObservation struct {
 	Usable                bool
 	OptionalAuthorities   []OptionalAuthorityObservation
 	PendingHumanActions   []string
-	Evidence              []string
+	// ControlledCheckSatisfies names the PendingHumanActions that only ask for
+	// authorization or runtime evidence. Current positive controlled-check
+	// evidence supplies that evidence, so status omits them.
+	ControlledCheckSatisfies []string
+	Evidence                 []string
 }
 
 type OptionalAuthorityState string
@@ -669,6 +673,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	}
 	entry.Readiness, entry.Conditions = evaluateReadiness(evaluation)
 	entry.ControlledCheckActionAvailable = controlledCheckActionAvailable(entry.Readiness, entry.Conditions)
+	entry.PendingHumanActions = pendingAfterControlledCheck(entry.PendingHumanActions, fresh, &entry.ControlledCheck)
 	if entry.Intent.Active {
 		entry.Resources = deriveResourceStatuses(graph, evaluation)
 	}

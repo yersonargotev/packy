@@ -2,6 +2,7 @@ package capabilitypack
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 )
@@ -206,6 +207,21 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 
 func currentPositiveControlledCheck(check *ControlledCheckStatus) bool {
 	return check != nil && check.State == ControlledCheckCurrent && check.Result == ReadinessTrue
+}
+
+// pendingAfterControlledCheck omits the pending human actions that current
+// positive controlled-check evidence satisfies.
+func pendingAfterControlledCheck(actions []string, observation ReadinessObservation, check *ControlledCheckStatus) []string {
+	if !currentPositiveControlledCheck(check) {
+		return actions
+	}
+	result := make([]string, 0, len(actions))
+	for _, action := range actions {
+		if !slices.Contains(observation.ControlledCheckSatisfies, action) {
+			result = append(result, action)
+		}
+	}
+	return result
 }
 
 func controlledCheckReadiness(check *ControlledCheckStatus) (ReadinessValue, ReadinessReason, string, []string, ReadinessFreshness) {

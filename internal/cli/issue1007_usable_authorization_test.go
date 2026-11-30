@@ -57,13 +57,21 @@ func issue1007Repository(t *testing.T) string {
 	return repository
 }
 
+var issue1007EvidenceActions = map[string][]string{
+	"claude": {
+		"provide explicit observable Claude Code policy and tool-permission evidence",
+		"supply explicit current Claude Code runtime evidence for every included resource",
+	},
+}
+
 func TestIssue1007CurrentPositiveControlledCheckSatisfiesRequireUsable(t *testing.T) {
 	for _, surface := range []string{"agents", "claude"} {
 		t.Run(surface, func(t *testing.T) {
 			host := newIssue1007Host(t, testsupport.CapabilityRich("issue1007-"+surface))
 			host.mustRun(t, "activate", host.packID, "--surface", surface, "--resource", "skill:helper", "--yes")
-			if status, out := host.run(t, "status", host.packID, "--surface", surface, "--require", "usable"); status == 0 {
-				t.Fatalf("status --require usable passed without controlled-check evidence:\n%s", out)
+			status, before := host.run(t, "status", host.packID, "--surface", surface, "--require", "usable", "--json")
+			if status == 0 {
+				t.Fatalf("status --require usable passed without controlled-check evidence:\n%s", before)
 			}
 			host.mustRun(t, "check", host.packID, "--surface", surface, "--result", "positive")
 			out := host.mustRun(t, "status", host.packID, "--surface", surface, "--require", "usable", "--json")
@@ -71,6 +79,12 @@ func TestIssue1007CurrentPositiveControlledCheckSatisfiesRequireUsable(t *testin
 			for _, want := range []string{`"authorized":"true"`, `"usable":"true"`, `"satisfied":true`, `"reason":"authorization-inferred"`, `"controlled-check:`} {
 				if !strings.Contains(out, want) {
 					t.Fatalf("status omitted %s:\n%s", want, out)
+				}
+			}
+			// The check supplies the evidence these pending actions ask for.
+			for _, action := range issue1007EvidenceActions[surface] {
+				if !strings.Contains(before, action) || strings.Contains(out, action) {
+					t.Fatalf("pending action %q before the check:\n%s\nafter the check:\n%s", action, before, out)
 				}
 			}
 			text := host.mustRun(t, "status", host.packID, "--surface", surface, "--require", "usable")
@@ -91,6 +105,11 @@ func TestIssue1007NegativeOrStaleControlledCheckStillFailsRequireUsable(t *testi
 			if status == 0 || !strings.Contains(out, `"authorized":"unknown"`) || !strings.Contains(out, `"reason":"authorization-unobservable"`) || !strings.Contains(out, `"usable":"false"`) {
 				t.Fatalf("negative evidence: status=%d\n%s", status, out)
 			}
+			for _, action := range issue1007EvidenceActions[surface] {
+				if !strings.Contains(out, action) {
+					t.Fatalf("negative evidence dropped pending action %q:\n%s", action, out)
+				}
+			}
 		})
 		t.Run(surface+"/stale", func(t *testing.T) {
 			host := newIssue1007Host(t, testsupport.CapabilityRich("issue1007-stale-"+surface))
@@ -107,14 +126,18 @@ func TestIssue1007NegativeOrStaleControlledCheckStillFailsRequireUsable(t *testi
 }
 
 func TestIssue1007ProjectPositiveControlledCheckSatisfiesRequireUsable(t *testing.T) {
-	host := newIssue1007Host(t, testsupport.PortableAllSurfaces("issue1007-project"))
-	host.mustRun(t, "install", host.packID, "--surface", "agents", "--resource", "instruction:guidance", "--yes")
-	if status, out := host.run(t, "status", host.packID, "--surface", "agents", "--project", "--require", "usable"); status == 0 {
-		t.Fatalf("project status --require usable passed without controlled-check evidence:\n%s", out)
-	}
-	host.mustRun(t, "check", host.packID, "--surface", "agents", "--project", "--result", "positive")
-	out := host.mustRun(t, "status", host.packID, "--surface", "agents", "--project", "--require", "usable", "--json")
-	if !strings.Contains(out, `"authorized":"true"`) || !strings.Contains(out, `"reason":"authorization-inferred"`) {
-		t.Fatalf("project status:\n%s", out)
+	for _, surface := range []string{"agents", "claude"} {
+		t.Run(surface, func(t *testing.T) {
+			host := newIssue1007Host(t, testsupport.PortableAllSurfaces("issue1007-project-"+surface))
+			host.mustRun(t, "install", host.packID, "--surface", surface, "--resource", "instruction:guidance", "--yes")
+			if status, out := host.run(t, "status", host.packID, "--surface", surface, "--project", "--require", "usable"); status == 0 {
+				t.Fatalf("project status --require usable passed without controlled-check evidence:\n%s", out)
+			}
+			host.mustRun(t, "check", host.packID, "--surface", surface, "--project", "--result", "positive")
+			out := host.mustRun(t, "status", host.packID, "--surface", surface, "--project", "--require", "usable", "--json")
+			if !strings.Contains(out, `"authorized":"true"`) || !strings.Contains(out, `"reason":"authorization-inferred"`) {
+				t.Fatalf("project status:\n%s", out)
+			}
+		})
 	}
 }
