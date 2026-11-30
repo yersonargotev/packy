@@ -72,3 +72,17 @@ candidate` failure, such as an unusable workspace, has only stderr when `--json`
 appears only after `--`, because that `--json` belongs to the operation. The
 outer command defines no `--json`, so `--json` before `--` is an unknown flag and
 writes `command-failure` with `usage_error`.
+
+## Amendment: check and status failures
+
+Amended 2026-11-29 for
+[issue #1013](https://github.com/yersonargotev/packy/issues/1013) to name every
+command that writes `project-lifecycle-failure`.
+`install` and `uninstall` write `project-lifecycle-failure`. `activate`,
+`update`, and `deactivate` write it with `--project`. `status --project`
+writes it with `operation` `status`. Since
+[issue #977](https://github.com/yersonargotev/packy/issues/977),
+`check --project` also writes it, with `operation` `check`. Global `check`
+and global `status` write `command-failure`. Global `activate`, `update`,
+and `deactivate` write `pack-lifecycle-failure`. This amendment changes no
+report.
