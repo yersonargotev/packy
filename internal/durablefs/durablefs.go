@@ -44,20 +44,18 @@ func Sync(path string) error {
 	})
 }
 
-// Rename renames from to to and flushes the directories that changed.
 func Rename(from, to string) error {
 	if err := os.Rename(from, to); err != nil {
 		return err
 	}
 	if filepath.Dir(from) != filepath.Dir(to) {
-		if err := SyncDir(filepath.Dir(from)); err != nil {
+		if err := syncPath(filepath.Dir(from)); err != nil {
 			return err
 		}
 	}
-	return SyncDir(filepath.Dir(to))
+	return syncPath(filepath.Dir(to))
 }
 
-// RemoveAll removes path and flushes its parent directory.
 func RemoveAll(path string) error {
 	if _, err := os.Lstat(path); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -65,7 +63,7 @@ func RemoveAll(path string) error {
 	if err := os.RemoveAll(path); err != nil {
 		return err
 	}
-	return SyncDir(filepath.Dir(path))
+	return syncPath(filepath.Dir(path))
 }
 
 // MkdirAll creates dir and its missing parents, flushes the parent of each
@@ -87,16 +85,11 @@ func MkdirAll(dir string, perm fs.FileMode) ([]string, error) {
 		return nil, err
 	}
 	for _, created := range missing {
-		if err := SyncDir(filepath.Dir(created)); err != nil {
+		if err := syncPath(filepath.Dir(created)); err != nil {
 			return nil, err
 		}
 	}
 	return missing, nil
-}
-
-// SyncDir flushes the entries of dir to stable storage.
-func SyncDir(dir string) error {
-	return syncPath(dir)
 }
 
 var syncFile = (*os.File).Sync
