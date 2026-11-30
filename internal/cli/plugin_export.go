@@ -107,7 +107,7 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		}
 		excluded := make([]string, len(result.ExcludedSkills))
 		for i, exclusion := range result.ExcludedSkills {
-			excluded[i] = exclusion.Skill + ": " + exclusion.Explain(result.Surface, result.Format)
+			excluded[i] = exclusion.Describe(result.Surface, result.Format)
 		}
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Exported %s@%s as %s (%s)\nCatalog Snapshot: %s\nOutput directory: %s\n%s%sContent SHA256: %s\n%sPackage generated; installation and enablement belong to the consuming client.\n", result.PackID, result.PackVersion, result.PluginName, result.Format, result.SnapshotID, result.OutputDirectory, pluginExportList("Selected skills", result.SelectedSkills), pluginExportList("Excluded skills", excluded), result.ContentSHA256, pluginExportList("Declared prerequisites (not verified)", result.Prerequisites))
 		return err

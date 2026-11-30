@@ -4,7 +4,7 @@ Users export one reviewed Pack as a standalone Agent Plugins package (`--surface
 
 ## Sub-features
 
-- Default selection exports every skill whose complete native dependency closure is reviewed for the format. Each other skill is reported once with `no_surface_binding`, `not_reviewed_for_format`, or `blocked_dependency` and its first blocking identity.
+- Default selection exports every skill whose complete native dependency closure is reviewed for the format. Each other skill is reported once with `no_surface_binding`, `not_reviewed_for_format`, or `blocked_dependency` and, for `blocked_dependency`, the blocking identity nearest to it.
 - A default selection with no exportable skill fails with `export_failed` before creating output and lists the exclusions.
 - `--skill <id>` exports the named skills and their closure, computes no exclusions, and fails the whole export when the closure is not exportable.
 - Text output prints selected skills, excluded skills, and declared prerequisites one item per line, or `none`. `--json` reports the same lists as `selected_skills`, `excluded_skills`, and `prerequisites` under `schemas/cli/v1/plugin-export.schema.json`.

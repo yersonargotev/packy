@@ -41,9 +41,11 @@ func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {
 			}
 			return map[string]any{"kind": "skill", "id": id, "source": "skills/" + id, "description": "Reviewed " + id, "requires": requires, "conflicts": []string{}, "notices": []string{"notice:mit"}, "bindings": bindings, "surface_exclusions": exclusions, "plugin_exports": []any{pluginExportContract(id)}}
 		}
-		m["resources"] = append(resources, skill("blocked", []string{"skill:native-only"}, "agents", "claude"), skill("claude-only", []string{}, "claude"))
+		reviewer := map[string]any{"kind": "agent", "id": "reviewer", "source": "agents/reviewer.md", "description": "Reviewed role", "mode": "subagent", "tools": []string{}, "permissions": []string{}, "requires": []string{}, "conflicts": []string{}, "notices": []string{"notice:mit"}, "bindings": []any{map[string]any{"surface": "agents", "projection": "agent", "name": "reviewer", "invocation": "reviewer", "mode": "native", "sharing": "exclusive", "capabilities": []any{}, "client_projection": map[string]any{"client": "codex", "scopes": []string{"global"}}}, map[string]any{"surface": "claude", "projection": "agent", "name": "reviewer", "invocation": "reviewer", "mode": "native", "sharing": "exclusive", "capabilities": []any{}, "client_projection": map[string]any{"client": "claude", "scopes": []string{"global", "project"}}}}, "surface_exclusions": []any{}}
+		m["resources"] = append(resources, skill("blocked", []string{"skill:native-only"}, "agents", "claude"), skill("claude-only", []string{}, "claude"), skill("deep", []string{"skill:blocked", "skill:role-bound"}, "agents", "claude"), skill("role-bound", []string{"agent:reviewer"}, "agents", "claude"), reviewer)
 	})
-	for _, id := range []string{"blocked", "claude-only"} {
+	writePluginFixtureFile(t, filepath.Join(project, "packs/reviewed/agents/reviewer.md"), "Native reviewer instructions", 0644)
+	for _, id := range []string{"blocked", "claude-only", "deep", "role-bound"} {
 		writePluginFixtureFile(t, filepath.Join(project, "packs/reviewed/skills", id, "SKILL.md"), "---\nname: "+id+"\ndescription: Reviewed "+id+".\n---\nBody\n", 0644)
 	}
 	assets := pluginExportAssets(t, project, strings.Repeat("a", 40))
@@ -61,7 +63,9 @@ func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {
 	wantExcluded := []capabilitypack.ExcludedSkill{
 		{Skill: "blocked", Reason: capabilitypack.ExclusionBlockedDependency, BlockedBy: "skill:native-only"},
 		{Skill: "claude-only", Reason: capabilitypack.ExclusionNoSurfaceBinding},
+		{Skill: "deep", Reason: capabilitypack.ExclusionBlockedDependency, BlockedBy: "skill:role-bound"},
 		{Skill: "native-only", Reason: capabilitypack.ExclusionNotReviewedForFormat},
+		{Skill: "role-bound", Reason: capabilitypack.ExclusionBlockedDependency, BlockedBy: "agent:reviewer"},
 	}
 
 	t.Run("default selection exports the exportable subset and reports exclusions in JSON", func(t *testing.T) {
@@ -86,7 +90,12 @@ func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {
 				t.Fatalf("excluded skill %d = %+v, want %+v", i, report.ExcludedSkills[i], want)
 			}
 		}
-		for _, absent := range []string{"blocked", "claude-only", "native-only"} {
+		for _, present := range report.SelectedSkills {
+			if _, err := os.Stat(filepath.Join(output, "skills", present, "SKILL.md")); err != nil {
+				t.Fatalf("selected skill %s was not exported: %v", present, err)
+			}
+		}
+		for _, absent := range []string{"blocked", "claude-only", "deep", "native-only", "role-bound"} {
 			if _, err := os.Lstat(filepath.Join(output, "skills", absent)); !os.IsNotExist(err) {
 				t.Fatalf("excluded skill %s was exported", absent)
 			}
@@ -100,7 +109,7 @@ func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {
 		}
 		for _, block := range []string{
 			"Selected skills:\n  - guide\n  - helper\n  - leaf\n",
-			"Excluded skills:\n  - blocked: depends on skill:native-only, which cannot be exported\n  - claude-only: no agents binding\n  - native-only: not reviewed for agent-plugins\n",
+			"Excluded skills:\n  - blocked: depends on skill:native-only, which cannot be exported\n  - claude-only: no agents binding\n  - deep: depends on skill:role-bound, which cannot be exported\n  - native-only: not reviewed for agent-plugins\n  - role-bound: depends on agent:reviewer, which cannot be exported\n",
 			"Declared prerequisites (not verified):\n  - Bash for the generated wizard\n  - Git repository for the project\n",
 		} {
 			if !strings.Contains(out, block) {
@@ -172,7 +181,7 @@ func TestIssue980PluginExportWithoutExportableRootFailsBeforeOutput(t *testing.T
 	if code := pluginExportFailureCode(t, string(out)); code != "export_failed" {
 		t.Fatalf("failure code = %q: %s", code, out)
 	}
-	for _, exclusion := range []string{"guide: depends on skill:leaf, which cannot be exported", "helper: not reviewed for agent-plugins", "leaf: not reviewed for agent-plugins", "native-only: not reviewed for agent-plugins"} {
+	for _, exclusion := range []string{"guide: depends on skill:helper, which cannot be exported", "helper: not reviewed for agent-plugins", "leaf: not reviewed for agent-plugins", "native-only: not reviewed for agent-plugins"} {
 		if !strings.Contains(string(out), exclusion) {
 			t.Fatalf("failure does not list %q: %s", exclusion, out)
 		}

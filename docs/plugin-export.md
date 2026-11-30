@@ -27,8 +27,9 @@ lists every other skill in the Pack under `excluded_skills` with one reason:
 - `no_surface_binding`: the skill has no binding for the surface.
 - `not_reviewed_for_format`: the skill has no reviewed contract for the format.
 - `blocked_dependency`: the skill, or a resource in its closure, needs something
-  that cannot be exported. `blocked_by` names the first blocking identity in
-  dependency order, such as `skill:arena` or an unresolved `agent:<id>` role.
+  that cannot be exported. `blocked_by` names the blocking identity nearest to
+  the skill: a required resource that cannot be exported, such as `skill:arena`,
+  or the skill's own unresolved `agent:<id>` role.
 
 When no skill is exportable, export fails before writing and lists the
 exclusions. `--skill` selects logical IDs within the one named Pack and reports
