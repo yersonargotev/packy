@@ -35,7 +35,10 @@ When no skill is exportable, export fails before writing and lists the
 exclusions. `--skill` selects logical IDs within the one named Pack and reports
 no exclusions. An explicit skill whose closure is not exportable fails the
 entire export with its specific error. A reviewed skill whose packaged content
-is invalid for the format fails the export under either form.
+is invalid for the format fails the export under either form. `packy catalog validate`
+and `packy catalog build` plan the default export of every selectable Pack on
+`agents` and `claude`, so they reject a Catalog Project whose reviewed contracts
+export would reject.
 Native installation bindings and `on_demand` declarations never imply eligibility;
 on-demand dependencies do not replace the native dependency graph.
 
