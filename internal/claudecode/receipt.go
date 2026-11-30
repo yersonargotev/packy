@@ -30,7 +30,7 @@ func (a *SurfaceAdapter) inspectReceipt(owners []capabilitypack.ProjectionOwners
 		var err error
 		switch parts[0] {
 		case "instruction":
-			if len(parts) != 2 || owner.Target != a.layout.InstructionsFile {
+			if len(parts) != 3 || parts[1] != owner.PackID || owner.Target != a.layout.InstructionsFile {
 				return result, fmt.Errorf("Claude receipt instruction target changed")
 			}
 			if err = localprojection.ValidateReceiptTarget(a.layout.ConfigDir, owner.Target, false); err != nil {
@@ -40,7 +40,7 @@ func (a *SurfaceAdapter) inspectReceipt(owners []capabilitypack.ProjectionOwners
 			if observation.Err != nil {
 				return result, observation.Err
 			}
-			p.ObservedFingerprint, p.Exists = observation.Contributions["pack:"+owner.PackID+":"+parts[1]]
+			p.ObservedFingerprint, p.Exists = observation.Contributions[instructionContributorID(owner.PackID, parts[2])]
 			if !p.Exists {
 				p.ObservedFingerprint = "missing"
 			}

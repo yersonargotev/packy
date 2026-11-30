@@ -18,7 +18,7 @@ func TestReceiptInspectionRequiresExactInstructionContributor(t *testing.T) {
 	if err := os.MkdirAll(layout.ConfigDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	owner := capabilitypack.ProjectionOwnership{ID: "instruction:guide", PackID: "historical", Surface: capabilitypack.SurfaceClaude, Target: layout.InstructionsFile, Fingerprint: Fingerprint([]byte("installed guidance"))}
+	owner := capabilitypack.ProjectionOwnership{ID: "instruction:historical:guide", PackID: "historical", Surface: capabilitypack.SurfaceClaude, Target: layout.InstructionsFile, Fingerprint: Fingerprint([]byte("installed guidance"))}
 	adapter := NewSurfaceAdapter("", layout, "", "", nil, OwnershipSnapshotFunc(func(context.Context) (OwnershipSnapshot, error) {
 		t.Fatal("receipt inspection resolved a historical contract")
 		return OwnershipSnapshot{}, nil

@@ -93,7 +93,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 		if r.Kind != b.Projection || (r.Kind != "skill" && r.Kind != "instruction" && r.Kind != "agent") {
 			return result, fmt.Errorf("unsupported Claude %s projection for %s:%s", b.Projection, r.Kind, r.ID)
 		}
-		id := r.Kind + ":" + b.Name
+		id := claudeProjectionID(pack.ID, r, b)
 		switch b.Projection {
 		case "skill":
 			if err := capabilitypack.ValidateClaudeSkillAssetClosure(pack, r, a.catalogRoot); err != nil {
@@ -179,7 +179,8 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 				instructionDocument = append([]byte(nil), instructionOriginal...)
 				instructionLoaded = true
 			}
-			merged, err := UpsertInstructionContribution(string(instructionDocument), InstructionContribution{ContributorID: "pack:" + pack.ID + ":" + r.ID, Content: string(content)})
+			contributor := instructionContributorID(pack.ID, r.ID)
+			merged, err := UpsertInstructionContribution(string(instructionDocument), InstructionContribution{ContributorID: contributor, Content: string(content)})
 			if err != nil {
 				return result, err
 			}
@@ -190,7 +191,6 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 			if io.Err != nil {
 				return result, io.Err
 			}
-			contributor := "pack:" + pack.ID + ":" + r.ID
 			observed, exists := io.Contributions[contributor]
 			if !exists {
 				observed = "missing"
@@ -251,7 +251,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 					instructionDocument = append([]byte(nil), instructionOriginal...)
 					instructionLoaded = true
 				}
-				merged, err := RemoveInstructionContribution(string(instructionDocument), "pack:"+transition.Prior.ID+":"+r.ID)
+				merged, err := RemoveInstructionContribution(string(instructionDocument), instructionContributorID(transition.Prior.ID, r.ID))
 				if err != nil {
 					return result, err
 				}
@@ -402,13 +402,13 @@ func resourceProjectionRetained(pack capabilitypack.Pack, prior capabilitypack.R
 	for _, resource := range pack.Resources {
 		if resource.Kind == prior.Kind && resource.ID == prior.ID {
 			binding, ok := claudeBinding(resource)
-			return ok && binding.Projection == priorBinding.Projection && binding.Name == priorBinding.Name
+			return ok && claudeProjectionID(pack.ID, resource, binding) == claudeProjectionID(pack.ID, prior, priorBinding)
 		}
 	}
 	return false
 }
 func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypack.Resource, b capabilitypack.Binding, ownership OwnershipSnapshot) (capabilitypack.ObservedProjection, string, error) {
-	id := r.Kind + ":" + b.Name
+	id := claudeProjectionID(pack.ID, r, b)
 	switch b.Projection {
 	case "skill":
 		if r.RequestsSurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilitySkillTemplate) {
@@ -441,7 +441,7 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, "", err
 		}
-		contributor := "pack:" + pack.ID + ":" + r.ID
+		contributor := instructionContributorID(pack.ID, r.ID)
 		merged, err := RemoveInstructionContribution(string(current), contributor)
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, "", err
@@ -952,7 +952,7 @@ func RuntimeEvidencePolicyFingerprint(pack capabilitypack.Pack, auth Authorizati
 func portableProjectionIdentity(pack capabilitypack.Pack, projectionID string) string {
 	for _, resource := range pack.Resources {
 		binding, ok := claudeBinding(resource)
-		if ok && resource.Kind+":"+binding.Name == projectionID {
+		if ok && claudeProjectionID(pack.ID, resource, binding) == projectionID {
 			return resource.Kind + ":" + resource.ID
 		}
 	}
@@ -1185,6 +1185,21 @@ func firstID(a []capabilitypack.ProjectionAction) string {
 	}
 	return "batch"
 }
+
+// claudeProjectionID names one global Claude projection. Skills and agents
+// own exclusive host-native names; instructions are contributions to the
+// shared CLAUDE.md, so each Pack owns its own contribution identity.
+func claudeProjectionID(packID string, r capabilitypack.Resource, b capabilitypack.Binding) string {
+	if b.Projection == "instruction" {
+		return "instruction:" + packID + ":" + r.ID
+	}
+	return r.Kind + ":" + b.Name
+}
+
+func instructionContributorID(packID, resourceID string) string {
+	return "pack:" + packID + ":" + resourceID
+}
+
 func claudeBinding(r capabilitypack.Resource) (capabilitypack.Binding, bool) {
 	for _, b := range r.Bindings {
 		if b.Surface == capabilitypack.SurfaceClaude {

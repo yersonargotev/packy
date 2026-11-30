@@ -61,25 +61,25 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 		return "<!-- packy:claude:start -->\n<!-- contributor:pack:alpha:guidance -->\n" + body + "<!-- /contributor:pack:alpha:guidance -->\n<!-- packy:claude:end -->\n"
 	}
 	cases := []struct {
-		name, surface, resource, target, content string
-		want                                     func(target string) string
+		name, surface, resource, projection, target, content string
+		want                                                 func(target string) string
 	}{
 		{
-			name: "skill", surface: "agents", resource: "skill:helper",
+			name: "skill", surface: "agents", resource: "skill:helper", projection: "skill:helper",
 			target: filepath.Join(".agents", "skills", "helper", "SKILL.md"), content: "---\nname: helper\ndescription: Mine.\n---\n",
 			want: func(target string) string {
 				return "projection is unmanaged or drifted; preserving existing agents content at " + filepath.Dir(target) + "; move or remove it, then activate again"
 			},
 		},
 		{
-			name: "drifted instruction", surface: "claude", resource: "instruction:guidance",
+			name: "drifted instruction", surface: "claude", resource: "instruction:guidance", projection: "instruction:alpha:guidance",
 			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("Mine.\n"),
 			want: func(target string) string {
 				return "projection is unmanaged or drifted; preserving existing claude content at " + target + "; remove its Packy contribution, then activate again"
 			},
 		},
 		{
-			name: "interrupted instruction", surface: "claude", resource: "instruction:guidance",
+			name: "interrupted instruction", surface: "claude", resource: "instruction:guidance", projection: "instruction:alpha:guidance",
 			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("# Alpha capabilities\n\nSynthetic capability-rich guidance.\n"),
 			want: func(target string) string {
 				return "projection is unmanaged; preserving existing claude content at " + target + "; if an interrupted Apply left it, remove its Packy contribution from " + target + " and activate again"
@@ -99,7 +99,7 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 			}
 
 			out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", alpha.ID(), "--surface", tc.surface, "--resource", tc.resource, "--yes")
-			want := "Blocker: ownership " + tc.resource + " — " + tc.want(target) + "\n"
+			want := "Blocker: ownership " + tc.projection + " — " + tc.want(target) + "\n"
 			if err == nil || !strings.Contains(out, want) {
 				t.Fatalf("activation did not block with %q: err=%v\n%s", want, err, out)
 			}

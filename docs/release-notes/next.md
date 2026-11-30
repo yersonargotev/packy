@@ -4,6 +4,13 @@
 
 The previous stable release is `v0.2.39`.
 
+- Several Packs can now contribute instructions with the same name to
+  `~/.claude/CLAUDE.md`. Each Pack owns, verifies, and removes only its own
+  contribution, so activating a second Pack no longer makes the first one
+  `ambiguous` and fail `status --require usable`. A Claude instruction
+  activated by an earlier version reads as `unmanaged` after the upgrade.
+  Run `packy deactivate <pack> --surface claude --force --yes`, activate the
+  Pack again, and record a new `packy check`.
 - A project `install`, `update`, or `uninstall` killed by SIGKILL or power
   loss no longer leaves projections without a lock, or `packy.json` and
   `packy.lock.json` out of step. Each project Apply first writes an undo

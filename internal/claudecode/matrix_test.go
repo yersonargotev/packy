@@ -471,3 +471,25 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 		t.Fatalf("sealed removal retained a contribution:\n%s", removed)
 	}
 }
+
+func TestRenamedInstructionBindingKeepsItsContribution(t *testing.T) {
+	home := t.TempDir()
+	bundle := filepath.Join(home, "bundle")
+	if err := os.MkdirAll(bundle, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(bundle, "one.md"), []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pack := func(name string) capabilitypack.Pack {
+		return capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{{Kind: "instruction", ID: "one", Source: "one.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: name}}}}}
+	}
+	a := NewSurfaceAdapter(bundle, NewCanonicalLayout(home), filepath.Join(home, "state"), "", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
+	update, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Prior: pack("before"), Desired: pack("after")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(update.Projections) != 1 || update.Projections[0].Goal != capabilitypack.ProjectionPresent || !strings.Contains(update.Projections[0].Action.Content, "pack:p:one") {
+		t.Fatalf("renamed binding did not keep one present contribution: %#v", update.Projections)
+	}
+}
