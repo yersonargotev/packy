@@ -73,6 +73,9 @@ const (
 	ActionRestoreLink              ProjectionActionKind = "restore-link"
 	ProjectionRemoveContent        ProjectionActionMode = "remove-content"
 	ProjectionDeleteTarget         ProjectionActionMode = "delete-target"
+	// ProjectionSettleTarget only recovers a batch an interruption left at
+	// the target and changes nothing else.
+	ProjectionSettleTarget ProjectionActionMode = "settle-target"
 )
 
 type StalePlanError struct{ Precondition string }

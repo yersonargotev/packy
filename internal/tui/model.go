@@ -103,6 +103,7 @@ type Preview struct {
 	ProjectionRevision                  string
 	Stale                               bool
 	StaleReason                         string
+	Recovery                            string
 }
 
 type Health struct {
@@ -2062,6 +2063,9 @@ func (m Model) renderPreview(preview Preview) string {
 	}
 	if preview.ProjectRoot != "" {
 		lines = append(lines, "Project root: "+preview.ProjectRoot)
+	}
+	if preview.Recovery != "" {
+		lines = append(lines, preview.Recovery)
 	}
 	if preview.ValidityIdentity != "" {
 		lines = append(lines, "Validity identity: "+preview.ValidityIdentity)

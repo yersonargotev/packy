@@ -148,6 +148,8 @@ without parsing the message:
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
 | `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
+| `project_apply_interrupted` | A project install, update, or uninstall stopped before it finished; any project-mutating command restores it first. |
+| `project_recovery_conflict` | An interrupted project Apply cannot be restored because the listed paths changed after the interruption. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
 | `preparation_failed` | A skill tree could not be prepared. |

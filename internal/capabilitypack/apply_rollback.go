@@ -14,14 +14,21 @@ import (
 
 const mutationRollbackTimeout = 30 * time.Second
 
+// mutationRollback restores the targets of one Apply to their content before
+// it. After plan, it also knows each target's planned fingerprint and the
+// commit target, whose change commits the Apply, so a journal of it lets
+// recovery roll back an interrupted Apply or recognize that it committed.
 type mutationRollback struct {
-	images []rollbackImage
+	images  []rollbackImage
+	commit  string
+	journal string
 }
 
 type rollbackImage struct {
 	restore      ProjectionAction
 	before       string
 	written      string
+	planned      string
 	recaptureErr error
 }
 
@@ -77,13 +84,71 @@ func captureRollbackImage(restore ProjectionAction) (rollbackImage, error) {
 	return rollbackImage{restore: restore, before: before}, err
 }
 
+// plan records, for each target, the fingerprint actions leave it with, and
+// records commit as the target whose change commits the Apply.
+func (r *mutationRollback) plan(actions []ProjectionAction, commit string) error {
+	if commit != "" {
+		r.commit = filepath.Clean(commit)
+	}
+	for i := range r.images {
+		image := &r.images[i]
+		for _, action := range actions {
+			if filepath.Clean(action.Target) != image.restore.Target {
+				continue
+			}
+			planned, err := plannedFingerprint(action, image.restore.Kind)
+			if err != nil {
+				return fmt.Errorf("plan %s: %w", image.restore.Target, err)
+			}
+			image.planned = planned
+		}
+	}
+	return nil
+}
+
+func plannedFingerprint(action ProjectionAction, restoreKind ProjectionActionKind) (string, error) {
+	if action.Mode == ProjectionDeleteTarget {
+		return "missing", nil
+	}
+	switch action.Kind {
+	case ActionSkillLink, ActionRestoreLink:
+		resolved, err := filepath.EvalSymlinks(action.Source)
+		if err != nil {
+			return "broken", nil
+		}
+		return contentTreeFingerprint(resolved)
+	case ActionSkillTree, ActionAgentsProjectSkillTree, ActionClaudeProjectSkillTree, ActionRestoreTree:
+		if restoreKind == ActionRestoreTree {
+			return action.Version, nil
+		}
+		if action.TreeFiles == nil {
+			return contentTreeFingerprint(action.Source)
+		}
+		parts := make([]string, len(action.TreeFiles))
+		for i, file := range action.TreeFiles {
+			parts[i] = file.Path + "=" + fingerprintProjectBytes(file.Content)
+		}
+		sort.Strings(parts)
+		return fingerprintProjectBytes([]byte(strings.Join(parts, "\n"))), nil
+	}
+	return fingerprintProjectBytes([]byte(action.Content)), nil
+}
+
 func (r *mutationRollback) apply(ctx context.Context, adapter SurfaceAdapter, actions []ProjectionAction) *ProjectionActionError {
 	err := adapter.ApplyProjections(ctx, actions)
 	r.observe()
 	if err != nil {
 		r.adoptRestoredAsBaseline(err.RestoredFromInterruptedBatch)
+		return err
 	}
-	return err
+	for _, action := range actions {
+		for _, image := range r.images {
+			if image.restore.Target == filepath.Clean(action.Target) && image.planned != "" && image.written != image.planned {
+				return &ProjectionActionError{ID: action.ID, Err: fmt.Errorf("%s does not match the journaled result of Apply", image.restore.Target)}
+			}
+		}
+	}
+	return nil
 }
 
 func (r *mutationRollback) adoptRestoredAsBaseline(targets []string) {
@@ -111,6 +176,45 @@ func (r *mutationRollback) observe() {
 	}
 }
 
+// settle recovers every batch an interruption left at a target, so each target
+// holds its last committed content before recovery classifies it.
+func (r *mutationRollback) settle(ctx context.Context, adapter SurfaceAdapter) error {
+	actions := make([]ProjectionAction, len(r.images))
+	for i, image := range r.images {
+		actions[i] = ProjectionAction{ID: image.restore.ID, Surface: image.restore.Surface, Kind: image.restore.Kind, Target: image.restore.Target, Mode: ProjectionSettleTarget, Description: "recover an interrupted batch at " + image.restore.Target}
+	}
+	if err := adapter.ApplyProjections(ctx, actions); err != nil {
+		return err
+	}
+	return nil
+}
+
+// committed reports whether the commit target changed to its planned content.
+func (r *mutationRollback) committed() bool {
+	for _, image := range r.images {
+		if r.commit != "" && image.restore.Target == r.commit && image.before != image.written {
+			current, err := rollbackFingerprint(image.restore)
+			return err == nil && current == image.written
+		}
+	}
+	return false
+}
+
+// conflicts lists the targets that cannot be read or match neither their
+// content before nor after the Apply.
+func (r *mutationRollback) conflicts() []string {
+	var targets []string
+	for _, image := range r.images {
+		if current, err := rollbackFingerprint(image.restore); err != nil || (current != image.before && current != image.written) {
+			targets = append(targets, image.restore.Target)
+		}
+	}
+	return targets
+}
+
+// restore returns every changed target to its content before Apply. It
+// restores the commit target first, so an interrupted restore is either still
+// committed or recoverable from its journal.
 func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), mutationRollbackTimeout)
 	defer cancel()
@@ -132,18 +236,29 @@ func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) 
 			pending = append(pending, image)
 		}
 	}
-	if len(pending) > 0 {
-		actions := make([]ProjectionAction, len(pending))
-		for i, image := range pending {
+	var commit, rest []rollbackImage
+	for _, image := range pending {
+		if r.commit != "" && image.restore.Target == r.commit {
+			commit = append(commit, image)
+		} else {
+			rest = append(rest, image)
+		}
+	}
+	for _, batch := range [][]rollbackImage{commit, rest} {
+		if len(batch) == 0 {
+			continue
+		}
+		actions := make([]ProjectionAction, len(batch))
+		for i, image := range batch {
 			actions[i] = image.restore
 		}
 		if err := adapter.ApplyProjections(ctx, actions); err != nil {
 			failures = append(failures, err.Error())
-		} else {
-			for _, image := range pending {
-				if !image.restored() {
-					failures = append(failures, image.restore.Target+": does not match its state before Apply")
-				}
+			break
+		}
+		for _, image := range batch {
+			if !image.restored() {
+				failures = append(failures, image.restore.Target+": does not match its state before Apply")
 			}
 		}
 	}

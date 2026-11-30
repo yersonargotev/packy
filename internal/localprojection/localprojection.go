@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/durablefs"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 
@@ -69,10 +70,10 @@ func (e Executor) Apply(actions []capabilitypack.ProjectionAction) error {
 	changes := make([]FilesystemChange, 0, len(actions))
 	targets := map[string]int{}
 	for _, action := range actions {
-		change := FilesystemChange{ID: action.ID, Target: action.Target, Delete: action.Mode == capabilitypack.ProjectionDeleteTarget, errorVerb: "commit"}
+		change := FilesystemChange{ID: action.ID, Target: action.Target, Delete: action.Mode == capabilitypack.ProjectionDeleteTarget, Settle: action.Mode == capabilitypack.ProjectionSettleTarget, errorVerb: "commit"}
 		change.ExpectedTargetFingerprint = action.Precondition
 		change.ExactTreeTarget = e.TreeKinds[action.Kind]
-		if !change.Delete {
+		if !change.Delete && !change.Settle {
 			switch {
 			case e.SymlinkKinds[action.Kind]:
 				change.SymlinkSource = action.Source
@@ -159,29 +160,6 @@ func FingerprintCopiedTree(root string, directoryMode fs.FileMode) (string, erro
 		return "", err
 	}
 	return FingerprintTreeFiles(files, directoryMode)
-}
-
-func ensureDir(dir string) ([]string, error) {
-	var missing []string
-	for current := dir; ; current = filepath.Dir(current) {
-		if _, err := os.Stat(current); err == nil {
-			break
-		} else if !os.IsNotExist(err) {
-			return nil, err
-		}
-		missing = append(missing, current)
-		parent := filepath.Dir(current)
-		if parent == current {
-			break
-		}
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
-	for i, j := 0, len(missing)-1; i < j; i, j = i+1, j-1 {
-		missing[i], missing[j] = missing[j], missing[i]
-	}
-	return missing, nil
 }
 
 func FingerprintBytes(data []byte) string {
@@ -424,7 +402,9 @@ type FilesystemChange struct {
 	FileContent               []byte
 	FileMode                  fs.FileMode
 	Delete                    bool
-	errorVerb                 string
+	// Settle only recovers a batch an interruption left at Target.
+	Settle    bool
+	errorVerb string
 }
 
 type stagedFilesystemChange struct {
@@ -444,9 +424,9 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 	succeeded := false
 	defer func() {
 		for _, item := range items {
-			_ = os.RemoveAll(item.stage)
+			_ = durablefs.RemoveAll(item.stage)
 			if succeeded {
-				_ = os.RemoveAll(item.backup)
+				_ = durablefs.RemoveAll(item.backup)
 			}
 		}
 		if !succeeded {
@@ -473,6 +453,16 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 		targets[target] = true
 		tree := len(change.TreeFiles) > 0 || change.ExpectedTreeFingerprint != ""
 		file := change.RegularFile
+		if change.Settle {
+			if change.Delete || tree || file || change.SymlinkSource != "" {
+				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem settle must not contain a payload")}
+			}
+			stage, backup := StagePaths(target)
+			if _, err := recoverInterruptedBatch(target, stage, backup); err != nil {
+				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("recover interrupted batch: %w", err)}
+			}
+			continue
+		}
 		if change.Delete {
 			if tree || file || change.SymlinkSource != "" {
 				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem deletion must not contain replacement payload")}
@@ -480,7 +470,7 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 		} else if boolCount(tree, file, change.SymlinkSource != "") != 1 {
 			return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem change must contain exactly one symlink, regular-file, or tree payload")}
 		}
-		dirs, err := ensureDir(filepath.Dir(target))
+		dirs, err := durablefs.MkdirAll(filepath.Dir(target), 0o700)
 		if err != nil {
 			return capabilitypack.ProjectionActionError{ID: change.ID, Err: err}
 		}
@@ -524,6 +514,9 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 			staged, err := os.ReadFile(stage)
 			if err != nil || string(staged) != string(change.FileContent) {
 				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("validate staged: content mismatch")}
+			}
+			if err := durablefs.Sync(stage); err != nil {
+				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("sync staged: %w", err)}
 			}
 		} else {
 			normalized, err := normalizedTreeFiles(change.TreeFiles)
@@ -604,7 +597,7 @@ func StagePaths(target string) (stage, backup string) {
 }
 
 func recoverInterruptedBatch(target, stage, backup string) (bool, error) {
-	if err := os.RemoveAll(stage); err != nil {
+	if err := durablefs.RemoveAll(stage); err != nil {
 		return false, err
 	}
 	if _, err := os.Lstat(backup); os.IsNotExist(err) {
@@ -617,7 +610,7 @@ func recoverInterruptedBatch(target, stage, backup string) (bool, error) {
 	} else if err != nil {
 		return false, err
 	}
-	return false, os.RemoveAll(backup)
+	return false, durablefs.RemoveAll(backup)
 }
 
 func filesystemChangeTargetFingerprint(change FilesystemChange) (string, error) {
@@ -643,7 +636,7 @@ func rollbackFilesystemChanges(items []stagedFilesystemChange) error {
 	var errs []error
 	for i := len(items) - 1; i >= 0; i-- {
 		item := items[i]
-		if err := os.RemoveAll(item.change.Target); err != nil {
+		if err := moveAside(item.change.Target, item.stage); err != nil {
 			errs = append(errs, capabilitypack.ProjectionActionError{ID: item.change.ID, Err: err})
 			continue
 		}
@@ -656,6 +649,17 @@ func rollbackFilesystemChanges(items []stagedFilesystemChange) error {
 	return errors.Join(errs...)
 }
 
+// moveAside renames a published target to its stage path, which batch cleanup
+// and recovery remove, so a crash never leaves part of it beside its backup.
+func moveAside(target, stage string) error {
+	if _, err := os.Lstat(target); os.IsNotExist(err) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	return renameTreePath(target, stage)
+}
+
 func boolCount(values ...bool) int {
 	count := 0
 	for _, value := range values {
@@ -666,7 +670,7 @@ func boolCount(values ...bool) int {
 	return count
 }
 
-var renameTreePath = os.Rename
+var renameTreePath = durablefs.Rename
 
 // ReplaceTrees stages and verifies every replacement before publishing any
 // host-visible target, then rolls the complete batch back if a later commit
@@ -722,6 +726,9 @@ func stageTree(stage string, files []TreeFile, expectedFingerprint string, direc
 	}
 	if fingerprint != expectedFingerprint {
 		return errors.New("staged composite tree fingerprint mismatch")
+	}
+	if err := durablefs.Sync(stage); err != nil {
+		return fmt.Errorf("sync staged composite tree: %w", err)
 	}
 	return nil
 }

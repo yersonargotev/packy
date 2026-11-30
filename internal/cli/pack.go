@@ -58,6 +58,9 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err != nil {
 				return err
 			}
+			if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
+				return err
+			}
 			adapters := projectUninstallAdapters()
 			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force}, adapters)
 			if err != nil {
@@ -272,6 +275,9 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			}
 			if surface == "" {
 				return usageErrorf("--surface is required when installing a pack")
+			}
+			if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
+				return err
 			}
 			composition, err := resolvePackComposition(cmd.Context(), opts, workstationResolver)
 			if err != nil {
@@ -732,6 +738,9 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	}
 	projectRoot, err := currentProjectRoot(snapshot)
 	if err != nil {
+		return err
+	}
+	if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 		return err
 	}
 	composition, err := resolvePackComposition(cmd.Context(), opts, workstationResolver)
@@ -1694,6 +1703,13 @@ host reports still fails the gate.`,
 					facade = fullFacade
 				}
 				report, err := facade.InspectProjectStatus(cmd.Context(), statusRequest)
+				var interrupted capabilitypack.ProjectApplyInterruptedError
+				if !jsonOutput && errors.As(err, &interrupted) {
+					if _, writeErr := fmt.Fprintf(cmd.OutOrStdout(), "Installation: interrupted\nFailure: %s\nInterrupted: %s of %s\nRemediation: %s\nJournal: %s\n", failurecode.ProjectApplyInterrupted, interrupted.Operation, interrupted.PackID, capabilitypack.ProjectApplyInterruptedRemediation, interrupted.Journal); writeErr != nil {
+						return writeErr
+					}
+					return reported(err)
+				}
 				if err != nil {
 					return err
 				}
@@ -1825,6 +1841,26 @@ func renderProjectVerification(cmd *cobra.Command, report capabilitypack.Project
 		}
 	}
 	return nil
+}
+
+// recoverProjectApply recovers an interrupted project Apply before a
+// project-mutating command previews, and prints its summary line to stderr
+// under --json so stdout keeps only the report. A dry run changes nothing, so
+// it fails with the interruption instead.
+func recoverProjectApply(cmd *cobra.Command, snapshot workstation.Snapshot, projectRoot string, dryRun, jsonOutput bool) error {
+	if dryRun {
+		return capabilitypack.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot)
+	}
+	recovery, err := capabilitypack.RecoverProjectApply(cmd.Context(), capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: projectOfflineAdapter("")})
+	if err != nil || recovery.Operation == "" {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if jsonOutput {
+		out = cmd.ErrOrStderr()
+	}
+	_, err = fmt.Fprintln(out, recovery.Summary())
+	return err
 }
 
 func projectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {

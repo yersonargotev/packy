@@ -53,6 +53,9 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		return ProjectInstallApplyResult{}, err
 	}
 	defer guard.Close()
+	if err := CheckInterruptedProjectApply(request.PackyHome, preview.projectRoot); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
 
 	freshRequest := preview.request
 	var fresh JSONProjectInstallPreview
@@ -124,6 +127,19 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if err != nil {
 		return ProjectInstallApplyResult{}, err
 	}
+	commit, operation := "", "install"
+	if writeLock {
+		commit = lockPath
+	}
+	if fresh.updateRequest.PackID != "" {
+		operation = "update"
+	}
+	if err := rollback.plan(forward, commit); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
+	if err := beginProjectApplyJournal(request.PackyHome, fresh.projectRoot, operation, fresh.Pack.ID, rollback); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
 	fail := func(cause error) (ProjectInstallApplyResult, error) {
 		return ProjectInstallApplyResult{}, rollbackProjectMutation(ctx, request.Adapter, rollback, cause)
 	}
@@ -156,12 +172,18 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		}
 		return fail(err)
 	}
+	if err := removeProjectApplyJournal(rollback.journal); err != nil {
+		return ProjectInstallApplyResult{}, err
+	}
 	return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "verified", Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: cloneReadinessConditions(verified.Conditions), Projections: len(verified.Projections)}, nil
 }
 
 func rollbackProjectMutation(ctx context.Context, adapter SurfaceAdapter, rollback *mutationRollback, cause error) error {
 	if err := rollback.restore(ctx, adapter); err != nil {
 		return fmt.Errorf("project mutation failed (%v) and rollback failed: %w", cause, err)
+	}
+	if err := removeProjectApplyJournal(rollback.journal); err != nil {
+		return fmt.Errorf("project mutation failed (%v) and its verified rollback kept the journal: %w", cause, err)
 	}
 	return ProjectMutationError{Cause: cause, RollbackVerified: true}
 }
