@@ -75,6 +75,10 @@ The previous stable release is `v0.2.39`.
   unchanged.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or
   `incompatible_resource` instead of `unclassified`.
+- Declining an approval prompt with `--json` now reports the new code
+  `approval_declined` instead of `unclassified`. Human output and exit codes
+  are unchanged, and a refusal without a terminal still reports
+  `usage_error`.
 - An unknown command followed by a flag, such as `packy bogus --json`, now
   reports `unknown command "bogus" for "packy"` instead of an unknown flag.
 - Before `packy init`, commands say `no Catalog Snapshot of <repo> is
