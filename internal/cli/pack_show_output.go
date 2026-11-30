@@ -10,7 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 )
 
-const packShowJSONSchemaVersion = 7
+const packShowJSONSchemaVersion = 8
 
 func sortedStrings(values []string) []string {
 	result := append([]string{}, values...)
@@ -55,6 +55,7 @@ type packShowJSON struct {
 	SchemaVersion         int                                  `json:"schema_version"`
 	Report                string                               `json:"report"`
 	CatalogState          string                               `json:"catalog_state"`
+	Catalog               *capabilitypack.CatalogDisclosure    `json:"catalog,omitempty"`
 	ID                    string                               `json:"id"`
 	Version               string                               `json:"version"`
 	Description           string                               `json:"description"`
@@ -83,7 +84,7 @@ func packShowDocument(report capabilitypack.ShowReport) packShowJSON {
 		})
 	}
 	return packShowJSON{
-		SchemaVersion: packShowJSONSchemaVersion, Report: "pack-show", CatalogState: report.CatalogState,
+		SchemaVersion: packShowJSONSchemaVersion, Report: "pack-show", CatalogState: report.CatalogState, Catalog: report.Catalog,
 		ID: pack.ID, Version: pack.Version, Description: pack.Description,
 		CatalogIdentity: packShowCatalogIdentityJSON{
 			PackID: report.CatalogIdentity.PackID, Version: report.CatalogIdentity.Version,
@@ -139,6 +140,9 @@ func renderPackShowHuman(w io.Writer, report capabilitypack.ShowReport) error {
 		yesNo(document.LifecycleAvailability.FreshActivationAvailable), yesNo(document.LifecycleAvailability.CatalogUpdateAvailable),
 		yesNo(document.LifecycleAvailability.LifecycleVerbsAvailable), yesNo(document.LifecycleAvailability.AutomaticDowngrade),
 	); err != nil {
+		return err
+	}
+	if err := writeCatalogDisclosure(w, document.Catalog); err != nil {
 		return err
 	}
 	for _, resource := range report.ResourceInventory {

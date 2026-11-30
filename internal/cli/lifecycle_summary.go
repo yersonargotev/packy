@@ -42,6 +42,9 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 		heading = words.plan + " dry-run plan"
 	}
 	fmt.Fprintf(&b, "%s %s\nPack: %s %s\nSurface: %s\n", heading, plan.ID(), plan.Pack().ID, version, plan.Surface())
+	if err := writeCatalogDisclosure(&b, plan.Catalog()); err != nil {
+		return err
+	}
 	if plan.Operation() == capabilitypack.OperationUpdate {
 		fmt.Fprintf(&b, "Version: %s -> %s (catalog-current)\n", plan.OldVersion(), plan.Pack().Version)
 	}
@@ -150,7 +153,11 @@ func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONP
 		header = "Project install dry-run"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s\nProject root: %s\nPack: %s %s\nSurface: %s\nSelection: %s (%d resources)\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface, report.Selection.Mode, len(report.Selection.Resources))
+	fmt.Fprintf(&b, "%s\nProject root: %s\nPack: %s %s\nSurface: %s\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface)
+	if err := writeCatalogDisclosure(&b, report.Catalog); err != nil {
+		return err
+	}
+	fmt.Fprintf(&b, "Selection: %s (%d resources)\n", report.Selection.Mode, len(report.Selection.Resources))
 	for _, projection := range report.Projections {
 		fmt.Fprintf(&b, "Projection: %s -> %s mode=%s observed=%s\n", projection.Resource, projection.Target, projection.Mode, projection.ObservedState)
 		if client := projection.ClientProjection; client != nil {

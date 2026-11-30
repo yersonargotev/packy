@@ -63,6 +63,7 @@ type DescriptiveResource struct {
 // ShowReport is the detached domain result used by pack show renderers.
 type ShowReport struct {
 	CatalogState          string
+	Catalog               *CatalogDisclosure
 	Detail                CatalogDetail
 	CatalogIdentity       PackCatalogIdentity
 	ResourceCounts        ResourceCounts
@@ -205,6 +206,7 @@ func (f Facade) show(ctx context.Context, id string) (ShowReport, error) {
 	pack := detail.Pack
 	report := ShowReport{
 		CatalogState:      "current",
+		Catalog:           f.catalog.Disclosure(pack.CatalogRef),
 		Detail:            detail,
 		CatalogIdentity:   packCatalogIdentity(pack),
 		ResourceCounts:    pack.ResourceCounts(),

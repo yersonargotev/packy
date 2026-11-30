@@ -480,6 +480,7 @@ type ReconciliationPlan struct {
 	partialSelection       bool
 	selectionValidity      SelectionValidity
 	force                  bool
+	catalog                *CatalogDisclosure
 }
 
 type projectionExpectation struct {
@@ -497,6 +498,16 @@ func (p ReconciliationPlan) Aliases() []SurfaceAlias      { return cloneAliases(
 func (p ReconciliationPlan) Selection() ResourceSelection { return cloneSelection(p.selection) }
 func (p ReconciliationPlan) SensitiveEffects() []SensitiveEffectOrigin {
 	return cloneSensitiveEffectOrigins(p.sensitiveEffects)
+}
+
+// Catalog returns the catalog repository and trust policy of the planned Pack,
+// or nil when the Pack comes from a catalog root that Packy reads in place.
+func (p ReconciliationPlan) Catalog() *CatalogDisclosure {
+	if p.catalog == nil {
+		return nil
+	}
+	catalog := *p.catalog
+	return &catalog
 }
 func (p ReconciliationPlan) OldVersion() string  { return p.oldVersion }
 func (p ReconciliationPlan) IntentRevision() int { return p.intentRevision }
@@ -1084,7 +1095,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 		pendingHumanActions = append(pendingHumanActions, reportSafeObservationText(action, observation.Projections))
 	}
 	sort.Strings(pendingHumanActions)
-	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.documentRevision, oldVersion: oldVersion, aliases: cloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: cloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: cloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, contractBaselineFacts: contractBaselineFacts, force: force}
+	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.documentRevision, oldVersion: oldVersion, aliases: cloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: cloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: cloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, contractBaselineFacts: contractBaselineFacts, force: force, catalog: f.catalog.Disclosure(requested.CatalogRef)}
 	for _, resource := range pack.Resources {
 		plan.portable = append(plan.portable, PortableOutcome{Kind: resource.Kind, ID: resource.ID})
 	}
@@ -1588,6 +1599,9 @@ func (f Facade) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	if digestJSON(pack) != digestJSON(plan.pack) {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog-current pack changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
+	if plan.operation != OperationDeactivate && digestJSON(f.catalog.Disclosure(pack.CatalogRef)) != digestJSON(plan.catalog) {
+		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog trust policy changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
+	}
 	loadedIntentRevision := state.Intent.Revision
 	currentAliases := []SurfaceAlias{}
 	if intent, ok := intentForPack(state, plan.pack.ID, plan.surface); ok {
@@ -1817,7 +1831,8 @@ func (p ReconciliationPlan) sealPayload() any {
 		PartialSelection  bool
 		SelectionValidity SelectionValidity
 		Force             bool
-	}{p.pack.ID, p.pack.Version, p.operation, p.surface, p.intentRevision, p.documentRevision, p.oldVersion, p.observationFingerprint, p.phases, p.desired, p.portable, p.resolutions, p.runtimeModeResults, p.sensitiveEffects, p.readiness, p.pendingHumanActions, p.noOp, p.activations, p.blockers, p.compositionFacts, p.intentFacts, p.beforeIntentFacts, p.ownershipFacts, p.beforeCompositionFacts, p.contractBaselineFacts, p.aliases, p.previousAliases, p.selection, p.previousSelection, p.partialSelection, p.selectionValidity, p.force}
+		Catalog           *CatalogDisclosure
+	}{p.pack.ID, p.pack.Version, p.operation, p.surface, p.intentRevision, p.documentRevision, p.oldVersion, p.observationFingerprint, p.phases, p.desired, p.portable, p.resolutions, p.runtimeModeResults, p.sensitiveEffects, p.readiness, p.pendingHumanActions, p.noOp, p.activations, p.blockers, p.compositionFacts, p.intentFacts, p.beforeIntentFacts, p.ownershipFacts, p.beforeCompositionFacts, p.contractBaselineFacts, p.aliases, p.previousAliases, p.selection, p.previousSelection, p.partialSelection, p.selectionValidity, p.force, p.catalog}
 }
 
 func ownershipByID(values []ProjectionOwnership, id string) (ProjectionOwnership, bool) {

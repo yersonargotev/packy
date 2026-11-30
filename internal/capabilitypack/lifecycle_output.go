@@ -11,7 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/reportredaction"
 )
 
-const LifecycleJSONSchemaVersion = 14
+const LifecycleJSONSchemaVersion = 15
 
 type ResourceRole string
 
@@ -577,6 +577,7 @@ type JSONLifecyclePlan struct {
 	Digest              string                  `json:"digest"`
 	Pack                string                  `json:"pack"`
 	PackVersion         string                  `json:"pack_version"`
+	Catalog             *CatalogDisclosure      `json:"catalog,omitempty"`
 	Surface             Surface                 `json:"surface"`
 	IntentRevision      int                     `json:"intent_revision"`
 	DocumentRevision    int                     `json:"document_revision"`
@@ -637,7 +638,7 @@ func (p ReconciliationPlan) JSONReport(dryRun bool) JSONLifecyclePlan {
 	diff := lifecycleContractDiff(before, p.compositionFacts, baselineAvailable)
 	selection, _ := canonicalSelection(p.selection)
 	return JSONLifecyclePlan{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-preview", PlanID: p.id,
-		Operation: p.operation, Disposition: p.Disposition(), Digest: p.digest, Pack: p.pack.ID, PackVersion: p.pack.Version,
+		Operation: p.operation, Disposition: p.Disposition(), Digest: p.digest, Pack: p.pack.ID, PackVersion: p.pack.Version, Catalog: p.Catalog(),
 		Surface: p.surface, IntentRevision: p.intentRevision, DocumentRevision: p.documentRevision, Selection: selection, ResourceGraph: ResourceGraphForSurface(p.pack, selection, p.surface, false),
 		SensitiveEffects: p.SensitiveEffects(), Contract: contract, Aliases: contract.Aliases,
 		Blockers: blockers, Phases: phases, PendingHumanActions: sortedCopy(p.pendingHumanActions),
