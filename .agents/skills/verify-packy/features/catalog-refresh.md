@@ -27,5 +27,5 @@ Preconditions: Doctor passed. Build the controlled transport binary with `go bui
 
 ## Gotchas
 
-- The fake signs every asset it serves. Fake an attestation failure only through `attestation_workflow` in `repository.json`.
+- The fake signs every asset it serves. Fake an attestation failure only through `repository.json`: `attestation_workflow` signs from another workflow, and `release_attestation_only` serves only GitHub's release attestation, as in [Catalog registration](catalog-registration.md).
 - Production `cmd/packy` reaches real GitHub. Use it only for the official catalog and record a missing network as incomplete.

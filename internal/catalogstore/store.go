@@ -109,36 +109,49 @@ func New(dataRoot string, source Source) *Store {
 // AcquireLatest downloads, fully validates, retains, and finally selects the
 // latest immutable snapshot of a registered catalog.
 func (s *Store) AcquireLatest(ctx context.Context, repository Repository) (Snapshot, error) {
+	snapshot, _, err := s.acquireLatest(ctx, repository)
+	return snapshot, err
+}
+
+// acquireLatest is AcquireLatest that also reports whether the selection
+// changed.
+func (s *Store) acquireLatest(ctx context.Context, repository Repository) (Snapshot, bool, error) {
 	guard, err := s.lock(ctx)
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, false, err
 	}
 	defer guard.Release()
 	return s.selectLatest(ctx, repository)
 }
 
-func (s *Store) selectLatest(ctx context.Context, repository Repository) (Snapshot, error) {
+// selectLatest retains and selects the latest snapshot under the store lock.
+// changed reports that the selection names another snapshot than before, or
+// that the previous selection was absent or unreadable.
+func (s *Store) selectLatest(ctx context.Context, repository Repository) (snapshot Snapshot, changed bool, err error) {
 	registration, err := s.registration(repository)
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, false, err
 	}
-	snapshot, _, err := s.retain(ctx, registration, "")
+	snapshot, _, err = s.retain(ctx, registration, "")
 	if err != nil {
-		return Snapshot{}, err
+		return Snapshot{}, false, err
 	}
+	before, beforeErr := s.readSelection(repository)
 	if err := writeDocument(s.catalog(repository), selectionFile, newSelection(repository, snapshot.ID)); err != nil {
-		return Snapshot{}, fmt.Errorf("select Catalog Snapshot: %w", err)
+		return Snapshot{}, false, fmt.Errorf("select Catalog Snapshot: %w", err)
 	}
-	return snapshot, nil
+	return snapshot, beforeErr != nil || before != snapshot.ID, nil
 }
 
 // Refresh is the outcome of refreshing one registered catalog. SnapshotID
-// names the selection after the refresh. A failed refresh keeps the previous
-// selection. SnapshotID is empty when the catalog had none or when Err reports
-// it unreadable.
+// names the selection after the refresh. Changed reports that a successful
+// refresh selected another Catalog Snapshot than the one selected before it,
+// or the first one. A failed refresh keeps the previous selection. SnapshotID
+// is empty when the catalog had none or when Err reports it unreadable.
 type Refresh struct {
 	Repository Repository
 	SnapshotID string
+	Changed    bool
 	Err        error
 }
 
@@ -150,9 +163,9 @@ func (s *Store) RefreshCatalogs(ctx context.Context, registrations []Registratio
 	for _, registration := range registrations {
 		acquiring(registration.Repository)
 		refresh := Refresh{Repository: registration.Repository}
-		snapshot, err := s.AcquireLatest(ctx, registration.Repository)
+		snapshot, changed, err := s.acquireLatest(ctx, registration.Repository)
 		if err == nil {
-			refresh.SnapshotID = snapshot.ID
+			refresh.SnapshotID, refresh.Changed = snapshot.ID, changed
 		} else {
 			if failurecode.Of(err) == failurecode.Unclassified {
 				err = failurecode.Wrap(failurecode.CatalogAcquisitionFailed, err)
@@ -196,7 +209,7 @@ func (s *Store) Register(ctx context.Context, registration Registration) (Snapsh
 		return Snapshot{}, fmt.Errorf("inspect catalog %s registration: %w", registration.Repository, err)
 	}
 	if _, err := s.readSelection(Official().Repository); errors.Is(err, fs.ErrNotExist) {
-		if _, err := s.selectLatest(ctx, Official().Repository); err != nil {
+		if _, _, err := s.selectLatest(ctx, Official().Repository); err != nil {
 			return Snapshot{}, fmt.Errorf("select the official catalog first: %w", err)
 		}
 	} else if err != nil {
