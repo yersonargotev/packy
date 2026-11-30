@@ -40,6 +40,11 @@ The previous stable release is `v0.2.39`.
   runtime evidence requests under pending human actions. The `pack-status`
   v13 and `pack-lifecycle` v14 schemas add `authorization-inferred` to
   their reason enum in place.
+- Recorded `packy check` evidence now stays current when another Pack or an
+  unrelated user skill or `CLAUDE.md` edit changes the same surface. The
+  projection revision covers only the checked Pack's own projections and
+  same-name skills that shadow them, so their drift still makes the evidence
+  stale. Evidence recorded by an earlier version reads as stale once.
 - Lifecycle previews, Apply results, and `packy status <pack>` without
   `--project` now print a short Lifecycle summary: the decision, the exact
   actions, the blockers, and what you approve. A verified Apply ends with one line, such as

@@ -186,7 +186,7 @@ atomic rename (`capabilitypack/controlled_check.go:409-454`).
 | `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:154-169` |
 | `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:379-403` |
 | `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:432-442` |
-| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections and same-name skill discovery are unchanged | `current` (ACT-3, fixed, #1012) | `capabilitypack/controlled_check.go:298-347` |
+| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections and same-name skill discovery are unchanged | `current` | `capabilitypack/controlled_check.go:298-347` |
 
 One Pack, surface, and state should give the same readiness in every report.
 ACT-4 violates this invariant. Preview and Apply call `evaluateReadiness` with no

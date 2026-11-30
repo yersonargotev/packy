@@ -143,8 +143,7 @@ selected resource closure, projection revision, adapter version, observable host
 version, validity identity, and instructions. The projection revision covers only
 the checked Pack's own projections and same-name skills that shadow them, so
 other Packs and unrelated user content on the same surface leave its evidence
-current. Recording with `--json` still
-asks a person for approval: the preview and prompt go to stderr, and stdout
+current. Recording with `--json` still asks a person for approval: the preview and prompt go to stderr, and stdout
 holds one `controlled-check-record` report. Activation and generated role files
 establish configured content only. A successful preview neither runs the
 workflow nor proves client authorization or runtime usability. Before a real
