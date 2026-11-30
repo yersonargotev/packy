@@ -37,8 +37,9 @@ The previous stable release is `v0.2.39`.
   evidence. An authorization denial the host reports still fails, and
   negative, stale, or missing evidence still leaves `authorized=unknown`.
   With such a check, Claude Code status also stops listing the policy and
-  runtime evidence requests under pending human actions. The `pack-status` v13 and `pack-lifecycle` v14 schemas add
-  `authorization-inferred` to their reason enum in place.
+  runtime evidence requests under pending human actions. The `pack-status`
+  v13 and `pack-lifecycle` v14 schemas add `authorization-inferred` to
+  their reason enum in place.
 - Lifecycle previews, Apply results, and `packy status <pack>` without
   `--project` now print a short Lifecycle summary: the decision, the exact
   actions, the blockers, and what you approve. A verified Apply ends with one line, such as
