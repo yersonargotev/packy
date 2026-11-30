@@ -162,6 +162,13 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	if err == nil {
 		status, err = statusFacade.InspectProjectStatus(ctx, request)
 	}
+	var interrupted capabilitypack.ProjectApplyInterruptedError
+	if errors.As(err, &interrupted) {
+		dashboard.Project = tui.Scope{Available: true, Root: projectRoot, Packs: catalogPacksForTUI(currentDetails, nil, nil), Interruption: tui.Interruption{
+			Code: string(interrupted.FailureCode()), Cause: err.Error(), Remediation: capabilitypack.ProjectApplyInterruptedRemediation,
+		}}
+		return dashboard, nil
+	}
 	if err != nil {
 		dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 			Cause:           fmt.Sprintf("inspect current project: %v", err),
@@ -303,7 +310,7 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 			}
 		}
 		preview, err := b.previewProject(ctx, request, operation, surface, snapshot, projectRoot)
-		preview.Recovery = recovery.Summary()
+		preview.Recovery = projectRecoverySummary(recovery)
 		return preview, err
 	}
 	if request.Scope != "global" {

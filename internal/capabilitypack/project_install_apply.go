@@ -53,7 +53,7 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		return ProjectInstallApplyResult{}, err
 	}
 	defer guard.Close()
-	if err := CheckInterruptedProjectApply(request.PackyHome, preview.projectRoot); err != nil {
+	if err := checkPendingProjectApply(request.PackyHome, preview.projectRoot); err != nil {
 		return ProjectInstallApplyResult{}, err
 	}
 
@@ -571,6 +571,21 @@ func acquireProjectInstallGuard(ctx context.Context, root string) (*projectInsta
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+}
+
+func tryProjectInstallGuard(root string) (*projectInstallGuard, bool, error) {
+	file, err := os.Open(root)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := syscall.Flock(int(file.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		file.Close()
+		if errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN) {
+			return nil, true, nil
+		}
+		return nil, false, err
+	}
+	return &projectInstallGuard{file: file}, false, nil
 }
 
 func (guard *projectInstallGuard) Close() error {

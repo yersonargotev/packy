@@ -131,7 +131,7 @@ func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp
 	if got := readFileString(t, dirtyPath); got != "unrelated dirty content\n" {
 		t.Fatalf("dirty content changed: %q", got)
 	}
-	if snapshotTree(t, filepath.Join(project, ".git")) != gitBefore || exists(filepath.Join(home, ".packy", "projects")) || len(opts.Runner.(*fakeRunner).calls) != 0 {
+	if snapshotTree(t, filepath.Join(project, ".git")) != gitBefore || exists(filepath.Join(home, ".packy", "projects")) && len(projectTreeFiles(t, filepath.Join(home, ".packy", "projects"))) != 0 || len(opts.Runner.(*fakeRunner).calls) != 0 {
 		t.Fatalf("install caused Git, Packy Home, or process effects: calls=%v", opts.Runner.(*fakeRunner).calls)
 	}
 

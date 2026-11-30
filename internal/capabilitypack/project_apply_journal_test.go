@@ -409,7 +409,7 @@ func TestProjectStatusReportsAnInterruptedApplyWithoutChangingFiles(t *testing.T
 
 	_, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
 	report := capabilitypack.JSONProjectFailureFor("status", "command", err)
-	if report.Error.Code != "project_apply_interrupted" || !strings.Contains(report.Error.Message, "interrupted") || !strings.Contains(report.Error.Message, "re-run any project command") {
+	if report.Error.Code != "project_apply_interrupted" || !strings.Contains(report.Error.Message, "interrupted") || !strings.Contains(report.Error.Message, capabilitypack.ProjectApplyInterruptedRemediation) {
 		t.Fatalf("status failure = %#v, want an interrupted install of %s", report.Error, journalBeta)
 	}
 	if differences := diffProjectFiles(before, projectFiles(t, h.project)); len(differences) > 0 {

@@ -111,12 +111,6 @@ func plannedFingerprint(action ProjectionAction, restoreKind ProjectionActionKin
 		return "missing", nil
 	}
 	switch action.Kind {
-	case ActionSkillLink, ActionRestoreLink:
-		resolved, err := filepath.EvalSymlinks(action.Source)
-		if err != nil {
-			return "broken", nil
-		}
-		return contentTreeFingerprint(resolved)
 	case ActionSkillTree, ActionAgentsProjectSkillTree, ActionClaudeProjectSkillTree, ActionRestoreTree:
 		if restoreKind == ActionRestoreTree {
 			return action.Version, nil

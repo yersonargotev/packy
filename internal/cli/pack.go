@@ -1859,7 +1859,7 @@ func recoverProjectApply(cmd *cobra.Command, snapshot workstation.Snapshot, proj
 	if jsonOutput {
 		out = cmd.ErrOrStderr()
 	}
-	_, err = fmt.Fprintln(out, recovery.Summary())
+	_, err = fmt.Fprintln(out, projectRecoverySummary(recovery))
 	return err
 }
 

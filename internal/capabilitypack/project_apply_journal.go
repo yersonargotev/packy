@@ -47,9 +47,7 @@ type projectJournalFile struct {
 	Mode    uint32 `json:"mode"`
 }
 
-// ProjectApplyInterruptedRemediation is the remediation that
-// ProjectApplyInterruptedError and the human project status print.
-const ProjectApplyInterruptedRemediation = "re-run any project command"
+const ProjectApplyInterruptedRemediation = "run a project install, update, or uninstall to restore it"
 
 // ProjectApplyInterruptedError reports a project Apply that stopped before it
 // committed or rolled back. The next install, update, or uninstall in the
@@ -75,7 +73,7 @@ type ProjectRecoveryConflictError struct {
 }
 
 func (e ProjectRecoveryConflictError) Error() string {
-	return fmt.Sprintf("cannot restore the interrupted %s of %s: %s changed after the interruption; make each path match its content before or after that Apply, then re-run any project command (journal %s)", e.Operation, e.PackID, strings.Join(e.Paths, ", "), e.Journal)
+	return fmt.Sprintf("cannot restore the interrupted %s of %s: %s changed after the interruption; make each path match its content before or after that Apply, then run a project install, update, or uninstall again (journal %s)", e.Operation, e.PackID, strings.Join(e.Paths, ", "), e.Journal)
 }
 
 func (e ProjectRecoveryConflictError) FailureCode() failurecode.Code {
@@ -94,18 +92,6 @@ type ProjectRecovery struct {
 	Operation string
 	PackID    string
 	Committed bool
-}
-
-// Summary returns the lifecycle summary line of a recovery, or "" when no
-// Apply was pending.
-func (r ProjectRecovery) Summary() string {
-	if r.Operation == "" {
-		return ""
-	}
-	if r.Committed {
-		return fmt.Sprintf("Completed an interrupted %s of %s in project", r.Operation, r.PackID)
-	}
-	return fmt.Sprintf("Restored an interrupted %s of %s in project", r.Operation, r.PackID)
 }
 
 // RecoverProjectApply rolls back the interrupted project Apply of the project
@@ -156,8 +142,20 @@ func RecoverProjectApply(ctx context.Context, request ProjectRecoveryRequest) (P
 }
 
 // CheckInterruptedProjectApply reports a pending project Apply journal without
-// changing anything.
+// changing anything. A journal whose project guard another process holds
+// belongs to a live Apply, so it reports nothing then.
 func CheckInterruptedProjectApply(packyHome, projectRoot string) error {
+	guard, held, err := tryProjectInstallGuard(projectRoot)
+	if err != nil || held {
+		return err
+	}
+	defer guard.Close()
+	return checkPendingProjectApply(packyHome, projectRoot)
+}
+
+// checkPendingProjectApply reports a pending journal. Its caller holds the
+// project guard.
+func checkPendingProjectApply(packyHome, projectRoot string) error {
 	path, err := projectApplyJournalPath(packyHome, projectRoot)
 	if err != nil {
 		return err
@@ -241,13 +239,7 @@ func removeProjectApplyJournal(path string) error {
 	if path == "" {
 		return nil
 	}
-	if err := durablefs.RemoveAll(filepath.Dir(path)); err != nil {
-		return err
-	}
-	directory := filepath.Dir(filepath.Dir(path))
-	_ = os.Remove(directory)
-	_ = os.Remove(filepath.Dir(directory))
-	return nil
+	return durablefs.RemoveAll(filepath.Dir(path))
 }
 
 func journalTarget(projectRoot, target string) (string, error) {

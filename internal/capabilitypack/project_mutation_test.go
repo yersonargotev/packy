@@ -168,3 +168,30 @@ func TestMutationRollbackRefusesATargetItCouldNotRecaptureAfterRecovery(t *testi
 		t.Fatalf("target after rollback = %q (%v); want the recovered copy", data, err)
 	}
 }
+
+func TestCheckInterruptedProjectApplyIgnoresTheJournalOfALiveApply(t *testing.T) {
+	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
+	if err := beginProjectApplyJournal(packyHome, project, "install", "live", &mutationRollback{}); err != nil {
+		t.Fatal(err)
+	}
+	guard, err := acquireProjectInstallGuard(context.Background(), project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var interrupted ProjectApplyInterruptedError
+	if err := CheckInterruptedProjectApply(packyHome, project); err != nil {
+		t.Fatalf("journal of a live Apply was reported: %v", err)
+	}
+	if _, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{ProjectRoot: project, PackyHome: packyHome}); errors.As(err, &interrupted) {
+		t.Fatalf("status reported the journal of a live Apply: %v", err)
+	}
+	if err := guard.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckInterruptedProjectApply(packyHome, project); !errors.As(err, &interrupted) || interrupted.PackID != "live" {
+		t.Fatalf("journal without a live Apply = %v", err)
+	}
+	if _, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{ProjectRoot: project, PackyHome: packyHome}); !errors.As(err, &interrupted) {
+		t.Fatalf("status of an interrupted project = %v", err)
+	}
+}

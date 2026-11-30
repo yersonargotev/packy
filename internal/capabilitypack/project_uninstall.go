@@ -527,7 +527,7 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 		return ProjectUninstallApplyResult{}, err
 	}
 	defer guard.Close()
-	if err := CheckInterruptedProjectApply(request.PackyHome, preview.projectRoot); err != nil {
+	if err := checkPendingProjectApply(request.PackyHome, preview.projectRoot); err != nil {
 		return ProjectUninstallApplyResult{}, err
 	}
 	fresh, err := PreviewProjectUninstall(ctx, preview.request, request.Adapters)
