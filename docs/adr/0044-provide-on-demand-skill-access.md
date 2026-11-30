@@ -129,3 +129,16 @@ complete rendered bytes and modes. Results keep each owner's Pack version and
 prerequisites and the root's surface and immutable snapshot. Existing public
 `--snapshot` carries this same identity into nested requests after refresh; no
 new acquisition or version-selection mechanism is introduced.
+
+## Amendment: custom agent roles
+
+[Issue #1001](https://github.com/yersonargotev/packy/issues/1001) keeps
+on-demand access failing closed for a skill whose native `requires` include an
+`agent:` role. Preparation packages skills, assets, and notices only, and
+[ADR 0045](0045-focus-surfaces-on-agents-and-claude.md) forbids dropping a
+required role or replacing it with a generic one. Complete-catalog validation,
+construction, and consumption reject such a skill, as a root or as a
+dependency, with an error that names the skill and the role and points to
+`packy activate` or `packy install`. Other unsupported resource kinds keep a
+generic error. Packaging custom agent roles for on-demand access is a separate
+future feature that needs its own decision.

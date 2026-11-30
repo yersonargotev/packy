@@ -84,6 +84,13 @@ The previous stable release is `v0.2.39`.
   Pack whose notice lists itself can declare `on_demand` skills, and catalog
   validation no longer reports an `on-demand dependency cycle` for it. Cycles
   in `requires` edges and on-demand skill edges still fail.
+- A skill that requires a custom agent role (an `agent:` entry in
+  `requires`) still cannot declare `on_demand`. Catalog validation and
+  `packy catalog build` now say
+  `skill <pack>:<skill> requires custom agent role agent:<id>; on-demand access
+  does not support custom agent roles; use packy activate or packy install
+  instead` instead of `unsupported on-demand dependency`. See the
+  [reviewed catalog contract](https://github.com/yersonargotev/packy/blob/main/docs/on-demand-skills.md#reviewed-catalog-contract).
 - Retained snapshots of third-party catalogs from earlier releases fail until
   `packy catalog refresh` or `packy catalog restore` verifies them again.
 - An interrupted or concurrent lifecycle command no longer leaves staging
