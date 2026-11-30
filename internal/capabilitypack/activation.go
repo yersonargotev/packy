@@ -934,8 +934,6 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			if err != nil {
 				return ReconciliationPlan{}, err
 			}
-			// An additive activation compares against the active contract so
-			// already active resources are retained, not added.
 			contractBaselineFacts = active.packs
 			switch {
 			case selection.Mode == SelectionCustom && previousSelection.Mode == SelectionCustom:
@@ -1011,7 +1009,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			}
 			if projection.Exists && !owned && !managedDrift {
 				remediation := "move or remove it"
-				if strings.HasPrefix(projection.ID, "instruction:") {
+				if contributesToSharedTarget(projection) {
 					remediation = "remove its Packy contribution"
 				}
 				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s; %s, then activate again", request.Surface, projection.Action.Target, remediation)})
@@ -2108,6 +2106,12 @@ func forceRepairEligible(owners []ProjectionOwnership, projection ObservedProjec
 	return ok && owner.Target != "" && filepath.Clean(owner.Target) == filepath.Clean(projection.Action.Target) && owner.PackID == c.requested.ID && owner.Surface == c.surface
 }
 
+// contributesToSharedTarget reports whether a projection writes a block into a
+// file other content shares, so remediation removes the block, not the file.
+func contributesToSharedTarget(projection ObservedProjection) bool {
+	return strings.HasPrefix(projection.ID, "instruction:")
+}
+
 func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection, c composition) (PlanBlocker, bool) {
 	if !projection.Exists || projection.ExternallyManaged || projection.DesiredFingerprint == "" {
 		return PlanBlocker{}, false
@@ -2119,7 +2123,7 @@ func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection
 	switch {
 	case !ok:
 		remediation := "remove " + projection.Action.Target
-		if strings.HasPrefix(projection.ID, "instruction:") {
+		if contributesToSharedTarget(projection) {
 			remediation = "remove its Packy contribution from " + projection.Action.Target
 		}
 		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s; if an interrupted Apply left it, %s and activate again", c.surface, projection.Action.Target, remediation)}, true

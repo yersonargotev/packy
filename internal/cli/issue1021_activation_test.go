@@ -57,21 +57,52 @@ func TestIssue1021AdditiveActivationRetainsActiveResources(t *testing.T) {
 }
 
 func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) {
-	alpha := testsupport.CapabilityRich("alpha")
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha)
-	helper := filepath.Join(fixture.home, ".agents", "skills", "helper")
-	if err := os.MkdirAll(helper, 0o755); err != nil {
-		t.Fatal(err)
+	instructionBlock := func(body string) string {
+		return "<!-- packy:claude:start -->\n<!-- contributor:pack:alpha:guidance -->\n" + body + "<!-- /contributor:pack:alpha:guidance -->\n<!-- packy:claude:end -->\n"
 	}
-	if err := os.WriteFile(filepath.Join(helper, "SKILL.md"), []byte("---\nname: helper\ndescription: Mine.\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
+	cases := []struct {
+		name, surface, resource, target, content string
+		want                                     func(target string) string
+	}{
+		{
+			name: "skill", surface: "agents", resource: "skill:helper",
+			target: filepath.Join(".agents", "skills", "helper", "SKILL.md"), content: "---\nname: helper\ndescription: Mine.\n---\n",
+			want: func(target string) string {
+				return "projection is unmanaged or drifted; preserving existing agents content at " + filepath.Dir(target) + "; move or remove it, then activate again"
+			},
+		},
+		{
+			name: "drifted instruction", surface: "claude", resource: "instruction:guidance",
+			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("Mine.\n"),
+			want: func(target string) string {
+				return "projection is unmanaged or drifted; preserving existing claude content at " + target + "; remove its Packy contribution, then activate again"
+			},
+		},
+		{
+			name: "interrupted instruction", surface: "claude", resource: "instruction:guidance",
+			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("# Alpha capabilities\n\nSynthetic capability-rich guidance.\n"),
+			want: func(target string) string {
+				return "projection is unmanaged; preserving existing claude content at " + target + "; if an interrupted Apply left it, remove its Packy contribution from " + target + " and activate again"
+			},
+		},
 	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			alpha := testsupport.CapabilityRich("alpha")
+			fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha)
+			target := filepath.Join(fixture.home, tc.target)
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(target, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
 
-	out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", alpha.ID(), "--surface", "agents", "--resource", "skill:helper", "--yes")
-	if err == nil || !strings.Contains(out, "unmanaged or drifted") {
-		t.Fatalf("activation did not block on the unmanaged target: err=%v\n%s", err, out)
-	}
-	if !strings.Contains(out, "content at "+helper+"; move or remove it, then activate again") {
-		t.Fatalf("blocker does not name the target and its remediation:\n%s", out)
+			out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", alpha.ID(), "--surface", tc.surface, "--resource", tc.resource, "--yes")
+			want := "Blocker: ownership " + tc.resource + " — " + tc.want(target) + "\n"
+			if err == nil || !strings.Contains(out, want) {
+				t.Fatalf("activation did not block with %q: err=%v\n%s", want, err, out)
+			}
+		})
 	}
 }
