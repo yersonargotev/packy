@@ -1503,7 +1503,8 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 record the result a person observed after performing its instructions.
 
 Recording with --result needs an interactive terminal and explicit approval.
---yes is not accepted: the evidence is a human observation, kept only in this
+Without one, check fails before the preview; --dry-run shows it. --yes is
+not accepted: the evidence is a human observation, kept only in this
 workstation's Packy Home. Automation can read it with status --require usable
 but cannot record it.
 
@@ -1528,6 +1529,9 @@ approval prompt then go to stderr.`,
 			}
 			if !dryRun && result != "positive" && result != "negative" {
 				return usageErrorf("--result must be positive or negative when recording a controlled runtime check")
+			}
+			if !dryRun && !opts.Terminal.Interactive(cmd.InOrStdin()) {
+				return errControlledCheckInteractiveRequired
 			}
 			snapshot, err := workstationResolver.Resolve(workstation.Options{})
 			if err != nil {
@@ -1565,9 +1569,6 @@ approval prompt then go to stderr.`,
 			}
 			if dryRun {
 				return nil
-			}
-			if !opts.Terminal.Interactive(cmd.InOrStdin()) {
-				return errControlledCheckInteractiveRequired
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
 			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), human, prompt)

@@ -181,7 +181,8 @@ authorization denial that the host reports still fails the gate.
 projection is configured and a person has recorded a current positive
 `packy check` for the same installation on that workstation. `--result`
 requires an interactive terminal and explicit approval, and `check` accepts no
-`--yes`. Automation such as a CI
+`--yes`. Without a terminal, `check --result` fails before it shows the
+preview; use `--dry-run` to read the preview. Automation such as a CI
 job starts with its own Packy Home, so it has no evidence to read unless a
 person recorded it there. If the previewed validity identity changes, repeat the
 preview and runtime exercise before recording a result for the new identity.

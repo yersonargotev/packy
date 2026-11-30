@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -240,6 +241,15 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 		var failure commandFailureReport
 		if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != errControlledCheckInteractiveRequired.Message {
 			t.Fatalf("%v --json without a terminal: failure report %s", trigger.args, report)
+		}
+		for _, args := range [][]string{trigger.args, append(slices.Clone(trigger.args), "--json")} {
+			stdout, stderr, status := runIssue985(t, opts, args...)
+			if status != 1 || strings.Contains(stdout+stderr, "CONTROLLED RUNTIME CHECK") || strings.Count(strings.TrimSpace(stderr), "\n") != 0 || !strings.Contains(stderr, errControlledCheckInteractiveRequired.Message) {
+				t.Fatalf("%v without a terminal must print only its diagnostic: status=%d\nstdout:\n%s\nstderr:\n%s", args, status, stdout, stderr)
+			}
+			if !slices.Contains(args, "--json") && stdout != "" {
+				t.Fatalf("%v without a terminal wrote stdout:\n%s", args, stdout)
+			}
 		}
 	}
 	if _, err := os.Stat(filepath.Join(fixture.home, ".packy", "controlled-checks.json")); !os.IsNotExist(err) || terminal.calls != 0 {

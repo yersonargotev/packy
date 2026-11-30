@@ -14,7 +14,7 @@ import (
 
 var errInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "Apply requires an interactive terminal or --yes"}
 
-var errControlledCheckInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "recording a controlled runtime result requires an interactive terminal; a person must run packy check on this workstation after observing the check, and --yes is not accepted"}
+var errControlledCheckInteractiveRequired = failurecode.Error{Code: failurecode.UsageError, Message: "recording a controlled runtime result requires an interactive terminal; a person must run packy check on this workstation after observing the check, and --yes is not accepted; use --dry-run to read the preview without a terminal"}
 
 // approvalDeclined reports that a person answered no at an approval prompt.
 func approvalDeclined(format string, args ...any) error {
