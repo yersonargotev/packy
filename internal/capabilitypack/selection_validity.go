@@ -87,14 +87,15 @@ func (validity SelectionValidity) MarshalJSON() ([]byte, error) {
 }
 
 func SelectionValidityFor(pack Pack, surface Surface) SelectionValidity {
-	all, _ := selectionAvailability(pack, ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, surface)
+	resolved := ResolvePackForSurface(pack, surface)
+	all, _ := resolvedSelectionAvailability(resolved, ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, surface)
 	result := SelectionValidity{All: all, Roots: []ResourceSelectability{}}
 	for _, resource := range pack.Resources {
 		if resource.Kind == "asset" || resource.Kind == "notice" {
 			continue
 		}
 		root := ResourceIdentity{Kind: resource.Kind, ID: resource.ID}
-		availability, err := selectionAvailability(pack, ResourceSelection{
+		availability, err := resolvedSelectionAvailability(resolved, ResourceSelection{
 			Mode: SelectionCustom, Roots: []ResourceIdentity{root},
 		}, surface)
 		if err != nil {
@@ -115,7 +116,12 @@ func SelectionValidityFor(pack Pack, surface Surface) SelectionValidity {
 }
 
 func selectionAvailability(pack Pack, selection ResourceSelection, surface Surface) (SelectionAvailability, error) {
-	pack = ResolvePackForSurface(pack, surface)
+	return resolvedSelectionAvailability(ResolvePackForSurface(pack, surface), selection, surface)
+}
+
+// resolvedSelectionAvailability is selectionAvailability of a Pack already
+// resolved for surface.
+func resolvedSelectionAvailability(pack Pack, selection ResourceSelection, surface Surface) (SelectionAvailability, error) {
 	selection, err := canonicalSelection(selection)
 	if err != nil {
 		return SelectionAvailability{}, err

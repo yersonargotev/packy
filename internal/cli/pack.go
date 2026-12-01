@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
@@ -1273,17 +1274,21 @@ func activationFacade(ctx context.Context, opts Options, workstationResolver *wo
 
 func withControlledCheckFacts(ctx context.Context, opts Options, surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
 	if surface == capabilitypack.SurfaceAgents {
-		return capabilitypack.WithControlledCheckDescriptor(adapter, capabilitypack.ControlledCheckDescriptor{
-			AdapterVersion: "packy/" + packyversion.Value + "/agents-surface/v1",
-			HostVersion:    "unobservable",
-			Instructions:   []string{"In your explicitly selected client, exercise the selected Pack behavior. Projected content alone does not establish authorization or runtime usability."},
+		return capabilitypack.WithControlledCheckDescriptor(adapter, func() capabilitypack.ControlledCheckDescriptor {
+			return capabilitypack.ControlledCheckDescriptor{
+				AdapterVersion: "packy/" + packyversion.Value + "/agents-surface/v1",
+				HostVersion:    "unobservable",
+				Instructions:   []string{"In your explicitly selected client, exercise the selected Pack behavior. Projected content alone does not establish authorization or runtime usability."},
+			}
 		})
 	}
-	return capabilitypack.WithControlledCheckDescriptor(adapter, capabilitypack.ControlledCheckDescriptor{
-		AdapterVersion: "packy/" + packyversion.Value + "/" + string(surface) + "-surface/v1",
-		HostVersion:    observableSurfaceVersion(ctx, opts.Runner, string(surface)),
-		Instructions:   []string{fmt.Sprintf("In a fresh %s session, exercise the selected Pack behavior and record whether it succeeds.", surface)},
-	})
+	return capabilitypack.WithControlledCheckDescriptor(adapter, sync.OnceValue(func() capabilitypack.ControlledCheckDescriptor {
+		return capabilitypack.ControlledCheckDescriptor{
+			AdapterVersion: "packy/" + packyversion.Value + "/" + string(surface) + "-surface/v1",
+			HostVersion:    observableSurfaceVersion(ctx, opts.Runner, string(surface)),
+			Instructions:   []string{fmt.Sprintf("In a fresh %s session, exercise the selected Pack behavior and record whether it succeeds.", surface)},
+		}
+	}))
 }
 
 func observableSurfaceVersion(ctx context.Context, runner Runner, command string) string {

@@ -102,6 +102,7 @@ type Store struct {
 	root       string
 	source     Source
 	mu         sync.Mutex
+	checking   sync.Mutex // held while a check runs, so concurrent reads check once
 	checked    map[checkKey]Snapshot
 	generation int
 	observe    func(Repository, string)
@@ -472,6 +473,8 @@ func (s *Store) retained(repository Repository, snapshotID string) (Snapshot, er
 // already passed. Failures are never remembered.
 func (s *Store) validateRetained(registration Registration, id string) (Snapshot, error) {
 	key := checkKey{registration, id}
+	s.checking.Lock()
+	defer s.checking.Unlock()
 	s.mu.Lock()
 	snapshot, ok := s.checked[key]
 	generation, observe := s.generation, s.observe

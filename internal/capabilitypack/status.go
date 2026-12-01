@@ -4,8 +4,10 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -453,7 +455,13 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 			}
 		}
 	}
-	var report StatusReport
+	type inspection struct {
+		pack    Pack
+		surface Surface
+		state   ActivationState
+		current bool
+	}
+	var inspections []inspection
 	for _, pack := range packs {
 		for _, surface := range statusSurfaces() {
 			if request.Surface != "" && request.Surface != surface {
@@ -484,17 +492,40 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 					continue
 				}
 			}
-			entry, err := f.statusEntryWithStateAt(ctx, inspectionPack, surface, state, request.PackyHome)
+			inspections = append(inspections, inspection{pack: inspectionPack, surface: surface, state: state, current: current})
+		}
+	}
+	// Each entry only observes the surfaces and the held catalog, so the
+	// entries are inspected concurrently and reported in order.
+	report := StatusReport{Entries: make([]StatusEntry, len(inspections))}
+	errs := make([]error, len(inspections))
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for i, job := range inspections {
+		limit <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-limit }()
+			entry, err := f.statusEntryWithStateAt(ctx, job.pack, job.surface, job.state, request.PackyHome)
 			if err != nil {
-				return StatusReport{}, fmt.Errorf("inspect pack %q on %s: %w", inspectionPack.ID, surface, err)
+				errs[i] = fmt.Errorf("inspect pack %q on %s: %w", job.pack.ID, job.surface, err)
+				return
 			}
-			entry.CatalogCurrent = current
+			entry.CatalogCurrent = job.current
 			if !entry.CatalogCurrent {
 				entry.UpdateAvailable = false
 				entry.UpdateActionAvailable = false
 			}
-			report.Entries = append(report.Entries, entry)
+			report.Entries[i] = entry
+		})
+	}
+	wg.Wait()
+	for _, err := range errs {
+		if err != nil {
+			return StatusReport{}, err
 		}
+	}
+	if len(report.Entries) == 0 {
+		report.Entries = nil
 	}
 	if request.PackID != "" && len(report.Entries) == 0 {
 		return StatusReport{}, fmt.Errorf("pack %q does not support CLI surface %q", request.PackID, request.Surface)

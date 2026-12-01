@@ -65,7 +65,7 @@ func TestCatalogObservationReadsOneCatalogGeneration(t *testing.T) {
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "bundle")
 	manifest := filepath.Join(writeCurrentPackFixture(t, root, "alpha"), "pack.json")
-	catalog, err := DiscoverRetainedForDurableIntents(ctx, []SelectedSnapshot{{Root: root, Ref: testCatalogRef("a")}}, func(context.Context, CatalogRef) (string, error) { return root, nil })
+	catalog, err := DiscoverValidatedForDurableIntents(ctx, root, func(context.Context) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,5 +163,38 @@ func TestActivationRefusesAReceiptWithoutACatalog(t *testing.T) {
 	}
 	if _, err := facade.PreviewUpdate(ctx, UpdateRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "names no catalog") {
 		t.Fatalf("update over a receipt without a catalog = %v", err)
+	}
+}
+
+// Retained Catalog Snapshots are immutable, so every observation of a Catalog
+// discovered from them serves the Packs it discovered.
+func TestRetainedCatalogServesTheGenerationItDiscovered(t *testing.T) {
+	ctx := context.Background()
+	root := filepath.Join(t.TempDir(), "bundle")
+	manifest := filepath.Join(writeCurrentPackFixture(t, root, "alpha"), "pack.json")
+	resolved := 0
+	catalog, err := DiscoverRetainedForDurableIntents(ctx, []SelectedSnapshot{{Root: root, Ref: testCatalogRef("a")}}, func(context.Context, CatalogRef) (string, error) {
+		resolved++
+		return root, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.ReadFile(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, []byte(strings.Replace(string(original), "\"description\": \"Example Pack\"", "\"description\": \"Changed Pack\"", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := resolved
+	if pack, err := catalog.Show(ctx, "alpha"); err != nil || pack.Description != "Example Pack" {
+		t.Fatalf("Show in the next observation = %q, %v; want the discovered generation", pack.Description, err)
+	}
+	if packs, err := catalog.ListCurrent(ctx); err != nil || len(packs) != 1 || packs[0].Description != "Example Pack" {
+		t.Fatalf("ListCurrent in the next observation = %+v, %v; want the discovered generation", packs, err)
+	}
+	if resolved == before {
+		t.Fatal("a later observation did not resolve the retained snapshot through the resolver again")
 	}
 }

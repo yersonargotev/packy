@@ -291,17 +291,19 @@ type SurfaceAdapter interface {
 
 type controlledCheckSurfaceAdapter struct {
 	SurfaceAdapter
-	descriptor ControlledCheckDescriptor
+	describe func() ControlledCheckDescriptor
 }
 
 // WithControlledCheckDescriptor binds observable adapter and host facts to all
 // inspection paths without moving readiness policy into a driving adapter.
-func WithControlledCheckDescriptor(adapter SurfaceAdapter, descriptor ControlledCheckDescriptor) SurfaceAdapter {
-	return controlledCheckSurfaceAdapter{SurfaceAdapter: adapter, descriptor: descriptor}
+// describe runs only when an inspection needs the facts, so a command that
+// inspects no surface does not observe the host.
+func WithControlledCheckDescriptor(adapter SurfaceAdapter, describe func() ControlledCheckDescriptor) SurfaceAdapter {
+	return controlledCheckSurfaceAdapter{SurfaceAdapter: adapter, describe: describe}
 }
 
 func (a controlledCheckSurfaceAdapter) controlledCheckDescriptor() ControlledCheckDescriptor {
-	return a.descriptor
+	return a.describe()
 }
 
 type ActivationIntent struct {
