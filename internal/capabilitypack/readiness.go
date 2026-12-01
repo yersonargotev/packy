@@ -118,9 +118,6 @@ type readinessEvaluation struct {
 }
 
 func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessCondition) {
-	if input.ObservedAt.IsZero() {
-		input.ObservedAt = time.Now().UTC().Truncate(time.Second)
-	}
 	baseScope := ReadinessScope{Kind: input.Scope, Pack: input.Pack.ID, Surface: input.Surface, Resource: input.Resource}
 	validity := fmt.Sprintf("%s@%s/%s/%s/%s", input.Pack.ID, input.Pack.Version, input.Surface, input.Scope, input.Revision)
 	conditions := make([]ReadinessCondition, 0, len(input.Projections)+len(input.Resolutions)+len(input.UnobservedRequirements)+len(input.Pack.ReadinessObligations))

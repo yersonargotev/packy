@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -130,6 +131,7 @@ type ProjectStatusRequest struct {
 	Adapters         map[Surface]SurfaceAdapter
 	Resolver         ExecutableResolver
 	InspectionScope  ProjectInspectionScope
+	ObservedAt       time.Time
 }
 
 type ProjectInstallation struct {
@@ -343,7 +345,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			}
 			readiness, conditions := evaluateReadiness(readinessEvaluation{
 				Pack:    Pack{ID: request.PackID, Version: version, ReadinessObligations: []ReadinessObligation{}},
-				Surface: request.Surface, Scope: ReadinessScopeProject, Revision: "project-installation-absent",
+				Surface: request.Surface, Scope: ReadinessScopeProject, Revision: "project-installation-absent", ObservedAt: request.ObservedAt,
 			})
 			report.Packs = append(report.Packs, JSONProjectPackStatus{
 				Pack:    ProjectManifestPack{ID: request.PackID, Version: version, CatalogRef: catalogRef, Surfaces: []Surface{request.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}},
@@ -460,7 +462,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			}
 			readiness, conditions := evaluateReadiness(readinessEvaluation{
 				Pack: readinessPack, Surface: surface, Scope: ReadinessScopeProject,
-				Projections: projectReadinessProjections(projections, state), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements, Observation: observation.Readiness, Revision: observation.Revision,
+				Projections: projectReadinessProjections(projections, state), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements, Observation: observation.Readiness, Revision: observation.Revision, ObservedAt: request.ObservedAt,
 				ControlledCheck: &controlledCheck,
 			})
 			runtime := ProjectRuntimeNotRequired
@@ -620,7 +622,7 @@ func inspectOrphanedProjectActivationDocument(ctx context.Context, request Proje
 	blockers := []ProjectInstallBlocker{}
 	readiness, conditions := evaluateReadiness(readinessEvaluation{
 		Pack: Pack{ID: document.State.PackID, Version: document.State.Version, ReadinessObligations: []ReadinessObligation{}}, Surface: document.State.Surface,
-		Scope: ReadinessScopeProject, Revision: "project-installation-absent",
+		Scope: ReadinessScopeProject, Revision: "project-installation-absent", ObservedAt: request.ObservedAt,
 	})
 	return JSONProjectPackStatus{
 		Pack:    ProjectManifestPack{ID: document.State.PackID, Version: document.State.Version, CatalogRef: document.State.CatalogRef, Surfaces: []Surface{document.State.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}},
@@ -642,6 +644,7 @@ func orphanedProjectRequirement(request ProjectStatusRequest) string {
 }
 
 func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JSONProjectStatusReport, error) {
+	request.ObservedAt = f.observationTime()
 	report, err := InspectProjectStatus(ctx, request)
 	if err != nil {
 		return report, err
@@ -699,7 +702,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 		status.Readiness, status.Conditions = evaluateReadiness(readinessEvaluation{
 			Pack: pack, Surface: status.Surface, Scope: ReadinessScopeProject,
 			Projections: projectReadinessProjections(status.Projections, status.Installation), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
-			Observation: status.readinessObservation, Revision: status.readinessRevision, ObservedAt: f.observationTime(), ControlledCheck: &status.ControlledCheck,
+			Observation: status.readinessObservation, Revision: status.readinessRevision, ObservedAt: request.ObservedAt, ControlledCheck: &status.ControlledCheck,
 		})
 		status.ControlledCheckActionAvailable = controlledCheckActionAvailable(status.Readiness, status.Conditions)
 		if request.RequireUsable {
