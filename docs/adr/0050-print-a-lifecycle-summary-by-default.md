@@ -51,8 +51,9 @@ what blocks it, and what the user consents to:
 plus a `Remediation:` line under each global plan blocker. `--json` stays the
 stable machine contract and is unchanged. `--verbose` with `--json` is a
 `usage_error` that writes `command-failure`, like `--yes` with `--dry-run`.
-`--verbose` on `status` requires one Pack and accepts `--project`. The TUI keeps its layout; each
-global plan blocker shows its detail followed by its remediation.
+`--verbose` on `status` requires one Pack and accepts `--project`. The TUI
+keeps its layout; each global plan blocker shows its detail followed by its
+remediation.
 
 Each text renderer keeps its complete output as the verbose view and renders
 the summary from the same typed plan, result, or status. The summary is not
