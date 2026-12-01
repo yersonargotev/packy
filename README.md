@@ -149,9 +149,9 @@ packy uninstall <pack> [--surface <surface>]
 
 Inspection and `--dry-run` do not mutate Pack state or CLI surfaces. Lifecycle
 commands operate on one Pack and receipt at a time. Their previews, results, and
-`packy status <pack>` without `--project` print a short Lifecycle summary; add
-`--verbose` for the complete evidence or `--json` for the versioned report.
-`packy status <pack> --project` keeps its full output. `packy catalog add`
+`packy status <pack>`, global or `--project`, print a short Lifecycle summary;
+add `--verbose` for the complete evidence or `--json` for the versioned report.
+`packy catalog add`
 registers another GitHub catalog next to the official one and selects its first
 snapshot. A private repository needs a GitHub token. It registers as `attested`
 when its releases carry GitHub artifact attestations, and as
