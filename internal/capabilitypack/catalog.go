@@ -848,7 +848,7 @@ func (c Catalog) Show(ctx context.Context, id string) (Pack, error) {
 func (c Catalog) showUnlocked(id string) (Pack, error) {
 	for _, pack := range c.packs {
 		if pack.ID == id {
-			if c.deferSourceValidation {
+			if c.deferSourceValidation && !c.snapshotsValidateSources() {
 				if err := validatePackResourceSources(pack, ""); err != nil {
 					return Pack{}, fmt.Errorf("invalid catalog-current pack %q: %w", id, err)
 				}
@@ -858,6 +858,12 @@ func (c Catalog) showUnlocked(id string) (Pack, error) {
 	}
 	return Pack{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q; run `packy list` to see available packs", id)}
 }
+
+// snapshotsValidateSources reports that every snapshot root of the catalog
+// comes from a SnapshotResolver. Its Catalog Snapshot integrity check already
+// validated the resource sources of every Pack under the catalog lock, so Show
+// does not validate them again.
+func (c Catalog) snapshotsValidateSources() bool { return c.resolveSnapshot != nil }
 
 func (c Catalog) catalogMetadata(id string) (Pack, error) {
 	if pack, ok := c.catalogMetadataIfPresent(id); ok {
