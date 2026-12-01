@@ -155,9 +155,13 @@ The previous stable release is `v0.2.39`.
   for that surface. `packy status --project` without a project Pack contract
   prints the `project_contract_absent` finding that `verify` prints.
 - `packy status --json` without a Pack now writes `pack-status-overview` at
-  `schema_version` 14, whose entries omit `contract`,
-  `resource_selections`, and `projection_details`. Read them from
-  `packy status PACK --surface HOST --json`, which also moves to v14 and keeps
+  `schema_version` 15, whose entries omit `contract`,
+  `resource_selections`, `projection_details`, `evidence`, and every
+  `projection-integrity` condition on the entry and its resources. The
+  overview of the official catalog shrinks more than tenfold.
+  `projection_summary`, `readiness`, and `blockers` still report projection
+  health. Read the omitted facts from
+  `packy status PACK --surface HOST --json`, which also moves to v15 and keeps
   them, or a Pack's surface contracts from `packy show PACK --json`. See
   [structured output](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md).
 - `packy doctor` before `packy init` fails the `pack-catalog` check and
