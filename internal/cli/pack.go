@@ -898,7 +898,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if err != nil {
 					return err
 				}
-				facade := capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(projectExecutableResolver(opts, snapshot), nil, nil))
+				facade := capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithClock(opts.Clock), capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(projectExecutableResolver(opts, snapshot), nil, nil))
 				store := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File())
 				global := capabilitypack.ObserveActiveIntents(cmd.Context(), store)
 				globalRelevant := slices.Contains(global.FailedSurfaces, capabilitypack.Surface(surface))
@@ -1022,6 +1022,7 @@ func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation
 	}
 	adapters := projectStatusAdapters(ctx, opts, snapshot)
 	return capabilitypack.NewFacade(capabilitypack.Catalog{},
+		capabilitypack.WithClock(opts.Clock),
 		capabilitypack.WithRegisteredCatalogs(repositories),
 		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File()), adapters),
 		capabilitypack.WithExternalEffects(projectExecutableResolver(opts, snapshot), nil, nil),
@@ -1275,6 +1276,7 @@ func activationFacade(ctx context.Context, opts Options, workstationResolver *wo
 		executor = nil
 	}
 	return capabilitypack.NewFacade(composition.catalog,
+		capabilitypack.WithClock(opts.Clock),
 		capabilitypack.WithActivation(store, adapters),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
 		capabilitypack.WithExternalEffects(
@@ -1783,7 +1785,11 @@ host reports still fails the gate.`,
 				return err
 			}
 			if jsonOutput {
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report.JSONReport(packID != "")); err != nil {
+				var document any = report.JSONOverviewReport()
+				if packID != "" {
+					document = report.JSONTargetedReport()
+				}
+				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 					return err
 				}
 			} else if packID == "" {

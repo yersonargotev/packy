@@ -686,7 +686,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	}
 	evaluation := readinessEvaluation{
 		Pack: relevantPack, Surface: surface, Scope: ReadinessScopeGlobal,
-		Projections: entry.ProjectionDetails, Resolutions: resolutions, UnobservedRequirements: unobservedRequirements, Observation: fresh, Revision: observation.Revision,
+		Projections: entry.ProjectionDetails, Resolutions: resolutions, UnobservedRequirements: unobservedRequirements, Observation: fresh, Revision: observation.Revision, ObservedAt: f.observationTime(),
 		ControlledCheck: &entry.ControlledCheck,
 	}
 	entry.Readiness, entry.Conditions = evaluateReadiness(evaluation)
