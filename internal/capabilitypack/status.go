@@ -30,9 +30,8 @@ type IntentStatus struct {
 type PackLifecycleState string
 
 const (
-	PackLifecycleActive                PackLifecycleState = "active"
-	PackLifecycleInactiveClean         PackLifecycleState = "inactive-clean"
-	PackLifecycleInactiveWithResiduals PackLifecycleState = "inactive-with-residuals"
+	PackLifecycleActive        PackLifecycleState = "active"
+	PackLifecycleInactiveClean PackLifecycleState = "inactive-clean"
 )
 
 type ProjectionHealth string
@@ -217,8 +216,8 @@ func (f Facade) Status(ctx context.Context, request StatusRequest) (StatusReport
 }
 
 // ActiveStatus reports fresh status only for explicitly active pack intents.
-// It is the read-only summary seam used by Doctor; inactive catalog entries and
-// residual ownership are deliberately not inspected.
+// It is the read-only summary seam used by Doctor; inactive catalog entries are
+// deliberately not inspected.
 func (f Facade) ActiveStatus(ctx context.Context) (StatusReport, error) {
 	return withCatalogObservation(ctx, f, func(locked Facade) (StatusReport, error) {
 		return locked.activeStatus(ctx)
@@ -539,7 +538,6 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	entry := StatusEntry{Pack: pack, Surface: surface, HistoricalEvidence: HistoricalEvidenceStatus{Available: true}}
 	var err error
 	var evidencePack Pack
-	ownedResidual := hasPackOwnership(state.Ownership, pack.ID, surface)
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	if intent, ok := intentForPack(state, pack.ID, surface); ok {
 		selection, err = canonicalSelection(intent.Selection)
@@ -548,14 +546,10 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		}
 		entry.Contract = LifecycleContractFor(pack, surface, intent.Aliases)
 		entry.Intent = IntentStatus{Active: intent.Active, Revision: intent.Revision, Version: intent.Version, Selection: selection, Resources: append([]ResourceIdentity{}, intent.Resources...)}
-		if intent.Active {
-			entry.ActivationRole = ActivationExplicit
-		} else {
-			entry.ActivationRole = ActivationInactive
-		}
+		entry.ActivationRole = ActivationExplicit
 		entry.IntentPresent = true
-		entry.UpdateAvailable = intent.Active && intent.Version != pack.Version
-		if intent.Active && intent.Version != pack.Version {
+		entry.UpdateAvailable = intent.Version != pack.Version
+		if entry.UpdateAvailable {
 			evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return f.receiptStatusEntry(ctx, entry, intent, state, adapter)
@@ -566,15 +560,11 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		if evidencePack.ID != "" {
 			contractPack = evidencePack
 		}
-		if intent.Active && !slices.Contains(contractPack.Surfaces, surface) {
+		if !slices.Contains(contractPack.Surfaces, surface) {
 			return StatusEntry{}, fmt.Errorf("installed receipt surface %q is absent from matching catalog Pack %s@%s", surface, contractPack.ID, contractPack.Version)
 		}
 		if evidencePack.ID == "" {
-			if intent.Active || ownedResidual {
-				evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
-			} else {
-				evidencePack, err = f.catalog.Show(ctx, pack.ID)
-			}
+			evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 		}
 		if err != nil {
 			return StatusEntry{}, err
@@ -585,10 +575,10 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	if entry.Contract.AuthorityDisclosure == "" {
 		entry.Contract = LifecycleContractFor(pack, surface, nil)
 	}
-	if entry.Intent.Active || ownedResidual {
+	if entry.Intent.Active {
 		entry.Contract.ResourceDefinitions = definitionsInGraph(entry.Contract.ResourceDefinitions, ResourceGraphForSurface(evidencePack, selection, surface, false))
 	}
-	entry.ResourceSelections = resourceSelectionFacts(evidencePack, selection, surface, entry.Intent.Active || ownedResidual)
+	entry.ResourceSelections = resourceSelectionFacts(evidencePack, selection, surface, entry.Intent.Active)
 	graph := ResourceGraphForSurface(evidencePack, selection, surface, true)
 	facts := make(map[string]ResourceClosureFact, len(graph.Resources))
 	for _, fact := range graph.Resources {
@@ -598,7 +588,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		fact := facts[entry.ResourceSelections[i].Resource.String()]
 		entry.ResourceSelections[i].Role = fact.Role
 		entry.ResourceSelections[i].DependencyChain = append([]ResourceIdentity{}, fact.DependencyChain...)
-		if !entry.Intent.Active && !ownedResidual {
+		if !entry.Intent.Active {
 			entry.ResourceSelections[i].Role = ResourceRoleUnselected
 			entry.ResourceSelections[i].DependencyChain = []ResourceIdentity{}
 		}
@@ -638,13 +628,13 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	for _, blocker := range skillDiscoveryBlockers(observation.SkillDiscovery) {
 		entry.Blockers = append(entry.Blockers, blocker.detailWithRemediation())
 	}
-	entry.LifecycleState = lifecycleStateForStatus(entry, state, pack.ID, observation.Projections)
+	entry.LifecycleState = lifecycleStateForStatus(entry)
 	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(pack.ID, observation.Projections, state.Ownership, surfaceComposition)
 	entry.UpdateActionAvailable = slices.Contains(entry.Pack.Surfaces, surface) && (entry.UpdateAvailable || entry.Intent.Active && entry.Projections.requiresReconciliation())
 	entry.RuntimeModes = cloneRuntimeModeResults(observation.RuntimeModeResults)
 	for _, detail := range entry.ProjectionDetails {
 		entry.Evidence = append(entry.Evidence, fmt.Sprintf("%s: %s observed=%s desired=%s target=%s", detail.ID, detail.Health, detail.ObservedFingerprint, detail.DesiredFingerprint, detail.Target))
-		if detail.Health != ProjectionVerified && (entry.Intent.Active || ownedResidual || detail.Health != ProjectionMissing) {
+		if detail.Health != ProjectionVerified && (entry.Intent.Active || detail.Health != ProjectionMissing) {
 			entry.Blockers = append(entry.Blockers, fmt.Sprintf("%s is %s", detail.ID, detail.Health))
 		}
 	}
@@ -690,12 +680,9 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	return entry, nil
 }
 
-func lifecycleStateForStatus(entry StatusEntry, state ActivationState, packID string, projections []ObservedProjection) PackLifecycleState {
+func lifecycleStateForStatus(entry StatusEntry) PackLifecycleState {
 	if entry.IntentPresent && entry.Intent.Active {
 		return PackLifecycleActive
-	}
-	if hasPackOwnership(state.Ownership, packID, entry.Surface) {
-		return PackLifecycleInactiveWithResiduals
 	}
 	return PackLifecycleInactiveClean
 }

@@ -133,23 +133,23 @@ Persisted: `$PACKY_HOME/packs.json`, `{schema_version: 2, revision, receipts[]}`
 receipt. Ownership is serialized only inside an active receipt. Writes use a
 temp file, fsync, and rename (`capabilitypack/state_store.go:358-384`).
 
-States (`lifecycleStateForStatus`, `capabilitypack/status.go:683-691`):
-`active`, `inactive-with-residuals`, and `inactive-clean`. Status counts
-residuals only from receipt ownership.
+States (`lifecycleStateForStatus`, `capabilitypack/status.go:683-688`):
+`active` and `inactive-clean`, decided only by whether a receipt exists. A
+Pack without a receipt owns nothing on that surface. A deactivation that would
+preserve a Packy-owned projection is blocked, so the receipt keeps it.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
 | `inactive-clean` | activate commits | plan applicable, approvals match | `active` | `capabilitypack/activation.go:1209`, `:1380` |
 | `active` at v | update commits | destructive approval if resources retire | `active` at v' | `capabilitypack/activation.go:1203-1209` |
 | `active` | deactivate commits | ownership matches observation | `inactive-clean` | `capabilitypack/activation.go:1203`, `:1231-1240` |
-| `inactive-with-residuals` | activate | content equals desired | `active`, adopts the files | `capabilitypack/activation.go:1351-1378` |
 | A `active`, owns path X | activate B with byte-identical X | - | blocked, A keeps X | `adoptionBlocker` |
 | `inactive-clean` | activate fails after P1 | - | `inactive-clean`, files rolled back | `mutationRollback.restore` |
 | `active` at v | update fails after P1 | - | `active` at v, v bytes restored | same |
 | `inactive-clean` | SIGKILL or power loss after P1 | - | `inactive-clean` with unmanaged files (invalid, ACT-8) | no rollback |
 
-In the ACT-8 state, `status` reports `inactive-clean` because it counts only
-receipt ownership, and the next activation blocks the files as unmanaged and
+In the ACT-8 state, `status` reports `inactive-clean` because it reads only
+receipts, and the next activation blocks the files as unmanaged and
 names the path to remove.
 
 ### Projection health

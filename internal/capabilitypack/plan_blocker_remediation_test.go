@@ -147,35 +147,6 @@ func isEmptyString(expr ast.Expr, emptyConstants map[string]bool) bool {
 	return false
 }
 
-func TestIssue1020InactiveResidualActivationNamesOnlyAWorkingRemediation(t *testing.T) {
-	pack := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
-	intent := ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceAgents, Active: false, Revision: 2, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}
-	owner := ProjectionOwnership{ID: "path:/agents/guide", ProjectionID: "skill:guide", Target: "/agents/guide", Fingerprint: "exact", PackID: "app", Surface: SurfaceAgents}
-	state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, Ownership: []ProjectionOwnership{owner}, snapshotManaged: true}
-	drifted := ObservedProjection{ID: "skill:guide", Exists: true, ObservedFingerprint: "drifted", DesiredFingerprint: "exact", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: "skill:guide", Target: "/agents/guide", Description: "install guide", AdapterProvenance: "test-adapter/v1"}}
-
-	facade, _, _ := deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{drifted}})
-	plan, err := facade.Preview(context.Background(), ActivationRequest{PackID: "app", Surface: SurfaceAgents})
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := PlanBlocker{Kind: BlockerOwnership, Subject: "skill:guide", Detail: "projection is unmanaged or drifted; preserving existing agents content at /agents/guide", Remediation: "move or remove /agents/guide, then activate again"}
-	if blockers := plan.Blockers(); len(blockers) != 1 || blockers[0] != want {
-		t.Fatalf("activation blockers = %+v, want %+v", blockers, want)
-	}
-
-	removal := drifted
-	removal.DesiredFingerprint = ""
-	facade, _, _ = deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{removal}})
-	forced, err := facade.PreviewDeactivate(context.Background(), DeactivationRequest{PackID: "app", Surface: SurfaceAgents, Force: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if forced.Disposition() != PlanBlocked {
-		t.Fatalf("deactivate --force disposition = %s, want %s: the forced deactivation stays blocked, which is why activation must not suggest it", forced.Disposition(), PlanBlocked)
-	}
-}
-
 func TestIssue1020NeverActivatedDeactivationPointsAtThePreservedPaths(t *testing.T) {
 	pack := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
 	state := ActivationState{snapshotManaged: true}

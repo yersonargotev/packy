@@ -334,8 +334,7 @@
         "lifecycle_state": {
           "enum": [
             "active",
-            "inactive-clean",
-            "inactive-with-residuals"
+            "inactive-clean"
           ]
         },
         "update_available": {
