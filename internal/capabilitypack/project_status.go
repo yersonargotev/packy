@@ -147,6 +147,16 @@ func projectInstallationForPack(installation ProjectInstallation, packID string)
 	return installation
 }
 
+func ProjectHasReceipt(projectRoot, packID string, surface Surface) (bool, error) {
+	lock, found, err := readExistingProjectLock(projectRoot)
+	if err != nil || !found {
+		return false, err
+	}
+	return slices.ContainsFunc(lock.Receipts, func(receipt installedPackReceipt) bool {
+		return receipt.Pack.ID == packID && receipt.Surface == surface
+	}), nil
+}
+
 func projectLockForPack(lock ProjectLockProposal, packID string) ProjectLockProposal {
 	resources := map[ResourceIdentity]bool{}
 	receipts := make([]installedPackReceipt, 0)
