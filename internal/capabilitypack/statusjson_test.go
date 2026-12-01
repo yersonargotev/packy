@@ -40,7 +40,7 @@ func TestStatusJSONDistinguishesObservedFalseFromUnknownAndSorts(t *testing.T) {
 	if entry.Readiness.Authorized != ReadinessFalse {
 		t.Fatalf("optional authority availability changed readiness authorization: %#v", entry.Readiness)
 	}
-	if !reflect.DeepEqual(entry.Blockers, []string{"a", "z"}) || !reflect.DeepEqual(entry.PendingHumanActions, []string{"login", "reload"}) || entry.Evidence == nil {
+	if !reflect.DeepEqual(entry.Blockers, []string{"a", "z"}) || !reflect.DeepEqual(entry.PendingHumanActions, []string{"login", "reload"}) {
 		t.Fatalf("arrays not deterministic/non-null: %#v", entry)
 	}
 }
@@ -86,5 +86,29 @@ func TestStatusJSONPreservesUnobservableExternalRequirementReason(t *testing.T) 
 	report := (StatusReport{Entries: []StatusEntry{{Pack: Pack{ID: "external-tool", Version: "1"}, Surface: SurfaceAgents, Conditions: []ReadinessCondition{condition}}}}).JSONOverviewReport()
 	if len(report.Entries) != 1 || len(report.Entries[0].Conditions) != 1 || report.Entries[0].Conditions[0].Reason != ReasonRequirementUnobservable {
 		t.Fatalf("condition reason lost: %#v", report.Entries)
+	}
+}
+
+func TestStatusJSONOverviewOmitsEvidenceAndProjectionIntegrityThatTargetedKeeps(t *testing.T) {
+	integrity := ReadinessCondition{Type: ConditionProjectionIntegrity, Dimension: ReadinessConfigured, Value: ReadinessTrue, Reason: ReasonProjectionVerified, Message: "projection verified", Evidence: []string{"projection:skill:app"}, Freshness: ReadinessFreshness{ObservedAt: "2026-08-09T00:00:00Z", ValidityIdentity: "app/configured"}}
+	runtime := ReadinessCondition{Type: ConditionRuntimeUsability, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: "runtime usability cannot be observed", Evidence: []string{}, Freshness: ReadinessFreshness{ObservedAt: "2026-08-09T00:00:00Z", ValidityIdentity: "app/usable"}}
+	all := []ReadinessCondition{integrity, runtime}
+	report := StatusReport{Entries: []StatusEntry{{
+		Pack: Pack{ID: "app", Version: "1"}, Surface: SurfaceAgents, Conditions: all, Evidence: []string{"z", "a"},
+		Resources: []ResourceStatus{{Resource: ResourceIdentity{Kind: "skill", ID: "app"}, Conditions: all}},
+	}}}
+
+	overview := report.JSONOverviewReport().Entries[0]
+	want := []ReadinessCondition{runtime}
+	if !reflect.DeepEqual(overview.Conditions, want) || !reflect.DeepEqual(overview.Resources[0].Conditions, want) {
+		t.Fatalf("overview conditions: entry=%#v resource=%#v", overview.Conditions, overview.Resources[0].Conditions)
+	}
+
+	targeted := report.JSONTargetedReport().Entries[0]
+	if !reflect.DeepEqual(targeted.Conditions, all) || !reflect.DeepEqual(targeted.Resources[0].Conditions, all) {
+		t.Fatalf("targeted conditions: entry=%#v resource=%#v", targeted.Conditions, targeted.Resources[0].Conditions)
+	}
+	if !reflect.DeepEqual(targeted.Evidence, []string{"a", "z"}) {
+		t.Fatalf("targeted evidence = %#v", targeted.Evidence)
 	}
 }

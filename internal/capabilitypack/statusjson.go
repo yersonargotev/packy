@@ -1,8 +1,11 @@
 package capabilitypack
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
-const StatusSchemaVersion = 14
+const StatusSchemaVersion = 15
 
 type JSONIntent struct {
 	State     string             `json:"state"`
@@ -63,8 +66,9 @@ type JSONStatusRequirement struct {
 }
 
 // JSONStatusOverviewEntry is one Pack/surface row of the global status
-// overview. It carries no contract, resource selection, or projection detail;
-// those belong to the targeted report.
+// overview. It carries no contract, resource selection, projection detail,
+// evidence, or projection-integrity condition; those belong to the targeted
+// report.
 type JSONStatusOverviewEntry struct {
 	Pack                string                   `json:"pack"`
 	PackVersion         string                   `json:"pack_version"`
@@ -80,7 +84,6 @@ type JSONStatusOverviewEntry struct {
 	RuntimeModes        []RuntimeModeResult      `json:"runtime_modes,omitempty"`
 	ControlledCheck     ControlledCheckStatus    `json:"controlled_check"`
 	Blockers            []string                 `json:"blockers"`
-	Evidence            []string                 `json:"evidence"`
 	PendingHumanActions []string                 `json:"pending_human_actions"`
 	ActivationRole      ActivationRole           `json:"activation_role"`
 	LifecycleState      PackLifecycleState       `json:"lifecycle_state"`
@@ -88,6 +91,7 @@ type JSONStatusOverviewEntry struct {
 
 type JSONStatusEntry struct {
 	JSONStatusOverviewEntry
+	Evidence           []string                      `json:"evidence"`
 	ProjectionDetails  []JSONProjectionStatus        `json:"projection_details"`
 	ResourceSelections []JSONResourceSelectionStatus `json:"resource_selections"`
 	Contract           *LifecycleContract            `json:"contract"`
@@ -111,7 +115,12 @@ type JSONStatusReport struct {
 func (report StatusReport) JSONOverviewReport() JSONStatusOverviewReport {
 	entries := make([]JSONStatusOverviewEntry, 0, len(report.Entries))
 	for _, entry := range sortedStatusEntries(report.Entries) {
-		entries = append(entries, jsonStatusOverviewEntry(entry))
+		overview := jsonStatusOverviewEntry(entry)
+		overview.Conditions = slices.DeleteFunc(overview.Conditions, isProjectionIntegrity)
+		for i := range overview.Resources {
+			overview.Resources[i].Conditions = slices.DeleteFunc(overview.Resources[i].Conditions, isProjectionIntegrity)
+		}
+		entries = append(entries, overview)
 	}
 	return JSONStatusOverviewReport{SchemaVersion: StatusSchemaVersion, Report: "pack-status-overview", Entries: entries}
 }
@@ -127,6 +136,7 @@ func (report StatusReport) JSONTargetedReport() JSONStatusReport {
 		}
 		entries = append(entries, JSONStatusEntry{
 			JSONStatusOverviewEntry: jsonStatusOverviewEntry(entry),
+			Evidence:                sortedCopy(entry.Evidence),
 			ProjectionDetails:       jsonProjectionDetails(entry.ProjectionDetails),
 			ResourceSelections:      jsonResourceSelectionDetails(entry.ResourceSelections),
 			Contract:                contract,
@@ -175,9 +185,13 @@ func jsonStatusOverviewEntry(entry StatusEntry) JSONStatusOverviewEntry {
 		RuntimeModes:        sortedRuntimeModeResults(entry.RuntimeModes),
 		ControlledCheck:     entry.ControlledCheck,
 		Resources:           jsonResourceStatuses(entry.Resources),
-		Blockers:            sortedCopy(entry.Blockers), Evidence: sortedCopy(entry.Evidence), PendingHumanActions: sortedCopy(entry.PendingHumanActions),
+		Blockers:            sortedCopy(entry.Blockers), PendingHumanActions: sortedCopy(entry.PendingHumanActions),
 		ActivationRole: statusActivationRole(entry), LifecycleState: normalizedLifecycleState(entry),
 	}
+}
+
+func isProjectionIntegrity(condition ReadinessCondition) bool {
+	return condition.Type == ConditionProjectionIntegrity
 }
 
 func normalizedLifecycleState(entry StatusEntry) PackLifecycleState {

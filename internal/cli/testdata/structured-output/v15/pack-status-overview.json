@@ -1,0 +1,103 @@
+{
+  "schema_version": 15,
+  "report": "pack-status-overview",
+  "entries": [
+    {
+      "pack": "example-pack",
+      "pack_version": "3.0.0",
+      "surface": "claude",
+      "intent": {
+        "state": "known",
+        "active": true,
+        "revision": 1,
+        "version": "3.0.0",
+        "selection": {
+          "mode": "custom",
+          "roots": [
+            {
+              "kind": "skill",
+              "id": "ask-matt"
+            }
+          ]
+        },
+        "resources": [
+          {
+            "kind": "skill",
+            "id": "ask-matt"
+          }
+        ]
+      },
+      "historical_evidence": {
+        "available": true,
+        "message": ""
+      },
+      "update_available": false,
+      "projection_summary": {
+        "verified": 1,
+        "missing": 0,
+        "drifted": 0,
+        "ambiguous": 0,
+        "unmanaged": 0
+      },
+      "resources": [
+        {
+          "resource": {
+            "kind": "skill",
+            "id": "ask-matt"
+          },
+          "role": "root",
+          "dependency_chain": [
+            {
+              "kind": "skill",
+              "id": "ask-matt"
+            }
+          ],
+          "readiness": {
+            "configured": "true",
+            "authorized": "unknown",
+            "usable": "unknown"
+          },
+          "projection_summary": {
+            "verified": 1,
+            "missing": 0,
+            "drifted": 0,
+            "ambiguous": 0,
+            "unmanaged": 0
+          },
+          "blockers": [],
+          "conditions": []
+        }
+      ],
+      "readiness": {
+        "configured": "true",
+        "authorized": "unknown",
+        "usable": "unknown"
+      },
+      "conditions": [],
+      "optional_authorities": [
+        {
+          "mode_id": "browser-network",
+          "authority": "browser",
+          "state": "unknown",
+          "fallback": "static evidence-only analysis"
+        },
+        {
+          "mode_id": "browser-network",
+          "authority": "network",
+          "state": "available",
+          "fallback": "static evidence-only analysis"
+        }
+      ],
+      "controlled_check": {
+        "state": "unknown",
+        "validity_identity": "controlled-check-fixture"
+      },
+      "blockers": [],
+      "pending_human_actions": [
+        "supply explicit runtime loading evidence"
+      ],
+      "activation_role": "explicit",
+      "lifecycle_state": "active"
+    }
+  ]
+}

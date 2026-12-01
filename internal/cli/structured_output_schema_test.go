@@ -30,8 +30,8 @@ var structuredOutputFixtures = []struct {
 	{"v3", "catalog-refresh.json", "catalog-refresh.schema.json"},
 	{"v3", "doctor.json", "doctor.schema.json"},
 	{"v8", "pack-show.json", "pack-show.schema.json"},
-	{"v14", "pack-status.json", "pack-status.schema.json"},
-	{"v14", "pack-status-overview.json", "pack-status.schema.json"},
+	{"v15", "pack-status.json", "pack-status.schema.json"},
+	{"v15", "pack-status-overview.json", "pack-status.schema.json"},
 	{"v16", "pack-lifecycle-apply.json", "pack-lifecycle.schema.json"},
 	{"v16", "pack-lifecycle-failure.json", "pack-lifecycle.schema.json"},
 	{"v16", "pack-lifecycle-preview.json", "pack-lifecycle.schema.json"},
@@ -241,7 +241,7 @@ func TestPackAuditSchemaRejectsWrongVersionAndUnknownFields(t *testing.T) {
 
 func TestPackStatusSchemaAcceptsUnobservableExternalRequirementReason(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v14", "pack-status.json"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v15", "pack-status.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,11 +266,11 @@ func TestPackStatusSchemaAcceptsUnobservableExternalRequirementReason(t *testing
 	}
 }
 
-func TestPackStatusV14SchemaSeparatesOverviewFromTargetedDetail(t *testing.T) {
+func TestPackStatusV15SchemaSeparatesOverviewFromTargetedDetail(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
 	load := func(t *testing.T, name string) map[string]any {
 		t.Helper()
-		data, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v14", name))
+		data, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v15", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -282,7 +282,7 @@ func TestPackStatusV14SchemaSeparatesOverviewFromTargetedDetail(t *testing.T) {
 	}
 	targeted := load(t, "pack-status.json")
 	targetedEntry := targeted["entries"].([]any)[0].(map[string]any)
-	for _, field := range []string{"contract", "resource_selections", "projection_details"} {
+	for _, field := range []string{"evidence", "contract", "resource_selections", "projection_details"} {
 		t.Run("overview rejects "+field, func(t *testing.T) {
 			document := load(t, "pack-status-overview.json")
 			document["entries"].([]any)[0].(map[string]any)[field] = targetedEntry[field]
@@ -316,6 +316,29 @@ func TestPackStatusV14SchemaSeparatesOverviewFromTargetedDetail(t *testing.T) {
 			}
 			if err := validateStructuredOutput(t, root, "pack-status.schema.json", encoded); err == nil {
 				t.Fatalf("overview with %s passed", field)
+			}
+		})
+	}
+	integrity := targetedEntry["conditions"].([]any)[0]
+	resourceIntegrity := targetedEntry["resources"].([]any)[0].(map[string]any)["conditions"].([]any)[0]
+	for _, test := range []struct {
+		name string
+		edit func(entry map[string]any)
+	}{
+		{"entry", func(entry map[string]any) { entry["conditions"] = []any{integrity} }},
+		{"resource", func(entry map[string]any) {
+			entry["resources"].([]any)[0].(map[string]any)["conditions"] = []any{resourceIntegrity}
+		}},
+	} {
+		t.Run("overview rejects projection-integrity on "+test.name, func(t *testing.T) {
+			document := load(t, "pack-status-overview.json")
+			test.edit(document["entries"].([]any)[0].(map[string]any))
+			encoded, err := json.Marshal(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := validateStructuredOutput(t, root, "pack-status.schema.json", encoded); err == nil {
+				t.Fatalf("overview %s with a projection-integrity condition passed", test.name)
 			}
 		})
 	}
@@ -691,8 +714,10 @@ func validateCanonicalOperatorOrder(instance []byte) error {
 				}
 			}
 			for _, field := range []string{"blockers", "evidence", "pending_human_actions"} {
-				if err := requireStrings(field, entry[field].([]any)); err != nil {
-					return err
+				if values, ok := entry[field].([]any); ok {
+					if err := requireStrings(field, values); err != nil {
+						return err
+					}
 				}
 			}
 		}
