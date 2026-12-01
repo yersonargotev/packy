@@ -54,6 +54,8 @@ const (
 	ReasonRuntimeCheckStale       ReadinessReason = "runtime-check-stale"
 )
 
+const executableEvidencePrefix = "executable:"
+
 type ReadinessScopeKind string
 
 const (
@@ -152,14 +154,14 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		}
 		conditions = append(conditions, ReadinessCondition{
 			Type: ConditionExternalRequirement, Scope: baseScope, Dimension: ReadinessUsable, Value: value,
-			Reason: reason, Message: message, Evidence: []string{"executable:" + resolution.Tool}, Freshness: freshness("requirement:" + resolution.Tool + ":" + resolution.Precondition),
+			Reason: reason, Message: message, Evidence: []string{executableEvidencePrefix + resolution.Tool}, Freshness: freshness("requirement:" + resolution.Tool + ":" + resolution.Precondition),
 		})
 	}
 	for _, tool := range input.UnobservedRequirements {
 		conditions = append(conditions, ReadinessCondition{
 			Type: ConditionExternalRequirement, Scope: baseScope, Dimension: ReadinessUsable, Value: ReadinessUnknown,
 			Reason: ReasonRequirementUnobservable, Message: fmt.Sprintf("external requirement %s cannot be observed", tool),
-			Evidence: []string{"executable:" + tool}, Freshness: freshness("requirement:" + tool + ":unobservable"),
+			Evidence: []string{executableEvidencePrefix + tool}, Freshness: freshness("requirement:" + tool + ":unobservable"),
 		})
 	}
 	for _, obligation := range input.Pack.ReadinessObligations {
@@ -213,7 +215,7 @@ func MissingExternalRequirements(conditions []ReadinessCondition) []string {
 			continue
 		}
 		for _, evidence := range condition.Evidence {
-			if name, ok := strings.CutPrefix(evidence, "executable:"); ok && !slices.Contains(missing, name) {
+			if name, ok := strings.CutPrefix(evidence, executableEvidencePrefix); ok && !slices.Contains(missing, name) {
 				missing = append(missing, name)
 			}
 		}

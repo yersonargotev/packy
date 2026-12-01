@@ -2235,8 +2235,6 @@ func packCatalog(ref capabilitypack.CatalogRef) string {
 	return ref.Repository
 }
 
-// renderRequirementAction names the first missing External requirement, with
-// +N for the others, and otherwise keeps the row's existing action.
 func renderRequirementAction(conditions []capabilitypack.ReadinessCondition, action string) string {
 	missing := capabilitypack.MissingExternalRequirements(conditions)
 	switch len(missing) {
