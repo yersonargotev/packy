@@ -284,7 +284,7 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 	readiness, conditions := evaluateReadiness(readinessEvaluation{
 		Pack: readinessPack, Surface: preview.Surface, Scope: ReadinessScopeProject,
 		Projections: expectedProjectReadinessProjections(scopedInstallation.Lock.Projections), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
-		Observation: verified.Readiness, Revision: verified.Revision,
+		Observation: verified.Readiness, Revision: verified.Revision, ObservedAt: f.observationTime(),
 	})
 	return ProjectActivationApplyResult{SchemaVersion: 2, Report: "project-activation-apply", Status: "active", Digest: preview.Digest, Readiness: readiness, Conditions: conditions}, nil
 }

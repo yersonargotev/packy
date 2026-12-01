@@ -699,7 +699,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 		status.Readiness, status.Conditions = evaluateReadiness(readinessEvaluation{
 			Pack: pack, Surface: status.Surface, Scope: ReadinessScopeProject,
 			Projections: projectReadinessProjections(status.Projections, status.Installation), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
-			Observation: status.readinessObservation, Revision: status.readinessRevision, ControlledCheck: &status.ControlledCheck,
+			Observation: status.readinessObservation, Revision: status.readinessRevision, ObservedAt: f.observationTime(), ControlledCheck: &status.ControlledCheck,
 		})
 		status.ControlledCheckActionAvailable = controlledCheckActionAvailable(status.Readiness, status.Conditions)
 		if request.RequireUsable {

@@ -882,7 +882,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 	plan.readiness, plan.conditions = evaluateReadiness(readinessEvaluation{
 		Pack: targetPack, Surface: request.Surface, Scope: ReadinessScopeGlobal,
 		Projections: expectedReadinessProjections(observation.Projections, plan.blockers), Resolutions: resolutions,
-		Observation: observation.Readiness, Revision: observation.Revision,
+		Observation: observation.Readiness, Revision: observation.Revision, ObservedAt: f.observationTime(),
 	})
 	for _, evidence := range observation.Readiness.Evidence {
 		plan.observedEvidence = append(plan.observedEvidence, reportSafeObservationText(evidence, observation.Projections))
@@ -1058,7 +1058,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 	readiness, conditions := evaluateReadiness(readinessEvaluation{
 		Pack: requested, Surface: request.Surface, Scope: ReadinessScopeGlobal,
 		Projections: expectedReadinessProjections(observation.Projections, composition.blockers), Resolutions: resolutions,
-		Observation: observation.Readiness, Revision: observation.Revision,
+		Observation: observation.Readiness, Revision: observation.Revision, ObservedAt: f.observationTime(),
 	})
 	observedEvidence := make([]string, 0, len(observation.Readiness.Evidence))
 	for _, evidence := range observation.Readiness.Evidence {
@@ -1411,7 +1411,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 	readiness, conditions := evaluateReadiness(readinessEvaluation{
 		Pack: request.Plan.pack, Surface: request.Plan.surface, Scope: ReadinessScopeGlobal,
 		Projections: observedReadinessProjections(verified.Projections), Resolutions: request.Plan.resolutions,
-		Observation: fresh, Revision: verified.Revision,
+		Observation: fresh, Revision: verified.Revision, ObservedAt: f.observationTime(),
 	})
 	pendingHumanActions := append([]string(nil), fresh.PendingHumanActions...)
 	if len(pendingHumanActions) == 0 {
