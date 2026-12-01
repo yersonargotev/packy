@@ -86,8 +86,6 @@ type JSONStatusOverviewEntry struct {
 	LifecycleState      PackLifecycleState       `json:"lifecycle_state"`
 }
 
-// JSONStatusEntry is the targeted status entry: the overview facts plus the
-// contract and projection detail of one Pack on one surface.
 type JSONStatusEntry struct {
 	JSONStatusOverviewEntry
 	ProjectionDetails  []JSONProjectionStatus        `json:"projection_details"`
