@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
@@ -91,9 +92,22 @@ type Snapshot struct {
 // catalog/v2/<owner>/<repo>. Every catalog except the built-in official one
 // also keeps its registration.json there, and beside each retained snapshot
 // the registration whose trust policy verified it.
+//
+// A Store runs the Catalog Snapshot integrity check of each retained snapshot
+// once under each registration and serves later reads from that result, so one
+// Store belongs to one invocation. It persists nothing about the check and
+// checks again after it locks the store for a change.
 type Store struct {
-	root   string
-	source Source
+	root    string
+	source  Source
+	mu      sync.Mutex
+	checked map[checkKey]Snapshot
+	observe func(Repository, string)
+}
+
+type checkKey struct {
+	registration Registration
+	id           string
 }
 
 // DefaultDataRoot returns Packy's user data root.
@@ -104,6 +118,14 @@ func DefaultDataRoot(home string) string {
 // New constructs the default catalog store beneath a caller-provided data root.
 func New(dataRoot string, source Source) *Store {
 	return &Store{root: filepath.Join(dataRoot, "catalog"), source: source}
+}
+
+// ObserveIntegrityChecks calls observe with the repository and snapshot ID of
+// each Catalog Snapshot integrity check that the Store runs from then on.
+func (s *Store) ObserveIntegrityChecks(observe func(repository Repository, snapshotID string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.observe = observe
 }
 
 // AcquireLatest downloads, fully validates, retains, and finally selects the
@@ -443,7 +465,35 @@ func (s *Store) retained(repository Repository, snapshotID string) (Snapshot, er
 	return snapshot, nil
 }
 
+// validateRetained runs the Catalog Snapshot integrity check of a retained
+// snapshot under registration, or returns the result of the check this Store
+// already passed. Failures are never remembered.
 func (s *Store) validateRetained(registration Registration, id string) (Snapshot, error) {
+	key := checkKey{registration, id}
+	s.mu.Lock()
+	snapshot, ok := s.checked[key]
+	observe := s.observe
+	s.mu.Unlock()
+	if ok {
+		return snapshot, nil
+	}
+	if observe != nil {
+		observe(registration.Repository, id)
+	}
+	snapshot, err := s.checkRetained(registration, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.mu.Lock()
+	if s.checked == nil {
+		s.checked = map[checkKey]Snapshot{}
+	}
+	s.checked[key] = snapshot
+	s.mu.Unlock()
+	return snapshot, nil
+}
+
+func (s *Store) checkRetained(registration Registration, id string) (Snapshot, error) {
 	repository := registration.Repository
 	root := s.snapshot(repository, id)
 	index, err := validateSnapshot(root, repository, id)
@@ -484,6 +534,9 @@ func (s *Store) lock(ctx context.Context) (*filelock.Guard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock catalog store: %w", err)
 	}
+	s.mu.Lock()
+	s.checked = nil
+	s.mu.Unlock()
 	s.removeResidue()
 	return guard, nil
 }
