@@ -1787,7 +1787,7 @@ host reports still fails the gate.`,
 					return err
 				}
 			} else if packID == "" {
-				return renderPackStatusOverview(cmd, report)
+				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, opts, workstationResolver, facade, capabilitypack.Surface(surface)))
 			} else {
 				render := renderPackStatusSummary
 				if verbose {
@@ -2004,15 +2004,42 @@ func renderProjectInstallBlockers(blockers []capabilitypack.ProjectInstallBlocke
 	return strings.Join(values, "; ")
 }
 
-func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusReport) error {
+// Project inspection never fails global status: a failure is reported on
+// stderr so the global rows still print.
+func currentProjectStatuses(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, facade capabilitypack.Facade, surface capabilitypack.Surface) []capabilitypack.JSONProjectPackStatus {
+	snapshot, err := workstationResolver.Resolve(workstation.Options{})
+	if err == nil {
+		var projectRoot string
+		projectRoot, err = currentProjectRoot(snapshot)
+		var absent capabilitypack.ProjectNotFoundError
+		if errors.As(err, &absent) {
+			return nil
+		}
+		if err == nil {
+			var report capabilitypack.JSONProjectStatusReport
+			report, err = facade.InspectProjectStatus(cmd.Context(), capabilitypack.ProjectStatusRequest{
+				ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(),
+				Adapters: projectStatusAdapters(cmd.Context(), opts, snapshot), Resolver: projectExecutableResolver(opts, snapshot),
+			})
+			if err == nil {
+				return slices.DeleteFunc(report.Packs, func(status capabilitypack.JSONProjectPackStatus) bool {
+					return status.Installation == capabilitypack.ProjectInstallationAbsent || surface != "" && status.Surface != surface
+				})
+			}
+		}
+	}
+	fmt.Fprintf(cmd.ErrOrStderr(), "Project installations unavailable: %v\nInspect them with: packy status --project\n", err)
+	return nil
+}
+
+func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusReport, project []capabilitypack.JSONProjectPackStatus) error {
 	writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
-	fmt.Fprintln(writer, "PACK\tCATALOG\tSURFACE\tINTENT\tCONFIGURED\tAUTHORIZED\tUSABLE\tACTION")
+	fmt.Fprintln(writer, "PACK\tCATALOG\tSURFACE\tSCOPE\tINTENT\tCONFIGURED\tAUTHORIZED\tUSABLE\tACTION")
 	for _, entry := range report.Entries {
-		configured := readinessValue(entry.Readiness.Configured)
-		authorized := readinessValue(entry.Readiness.Authorized)
-		usable := readinessValue(entry.Readiness.Usable)
-		intent := renderIntent(entry.Intent)
-		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", entry.Pack.ID, packCatalog(entry.Pack.CatalogRef), entry.Surface, intent, configured, authorized, usable, renderStatusAction(entry))
+		fmt.Fprintf(writer, "%s\t%s\t%s\tglobal\t%s\t%s\t%s\t%s\t%s\n", entry.Pack.ID, packCatalog(entry.Pack.CatalogRef), entry.Surface, renderIntent(entry.Intent), entry.Readiness.Configured, entry.Readiness.Authorized, entry.Readiness.Usable, renderStatusAction(entry))
+	}
+	for _, status := range project {
+		fmt.Fprintf(writer, "%s\t%s\t%s\tproject\t%s at version %s\t%s\t%s\t%s\t%s\n", status.Pack.ID, packCatalog(status.Pack.CatalogRef), status.Surface, status.Installation, status.Pack.Version, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, renderPendingAction(status.PendingHumanActions))
 	}
 	return writer.Flush()
 }

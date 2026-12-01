@@ -178,19 +178,12 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	}
 	projectDetails := append([]capabilitypack.CatalogDetail(nil), currentDetails...)
 	projectWithdrawn := make(map[string]bool)
-	installation, installationErr := capabilitypack.LoadProjectInstallation(projectRoot)
 	for _, packStatus := range status.Packs {
 		packID := packStatus.Pack.ID
 		if currentPackIDs[packID] || projectWithdrawn[packID] {
 			continue
 		}
-		ref := packStatus.Pack.CatalogRef
-		if installationErr == nil {
-			if installed := projectReceiptCatalogRef(installation.Lock, packID, packStatus.Surface); installed != (capabilitypack.CatalogRef{}) {
-				ref = installed
-			}
-		}
-		detail, detailErr := catalog.ResolveIntentDetailAt(ctx, packID, packStatus.Pack.Version, ref)
+		detail, detailErr := catalog.ResolveIntentDetailAt(ctx, packID, packStatus.Pack.Version, packStatus.Pack.CatalogRef)
 		if detailErr != nil {
 			dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 				Cause: fmt.Sprintf("inspect retained project Pack %s: %v", packID, detailErr), AffectedActions: []string{"Current-project status", "Project Pack lifecycle actions"},
@@ -202,15 +195,6 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	}
 	dashboard.Project = tui.Scope{Available: true, Root: projectRoot, Packs: catalogPacksForTUI(projectDetails, projectStatusesForTUI(status), projectWithdrawn)}
 	return dashboard, nil
-}
-
-func projectReceiptCatalogRef(lock capabilitypack.ProjectLockProposal, packID string, surface capabilitypack.Surface) capabilitypack.CatalogRef {
-	for _, receipt := range lock.Receipts {
-		if receipt.Pack.ID == packID && receipt.Surface == surface {
-			return receipt.Pack.CatalogRef
-		}
-	}
-	return capabilitypack.CatalogRef{}
 }
 
 func (b *tuiBackend) Initialize(ctx context.Context, progress func(string)) error {
