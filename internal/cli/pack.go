@@ -1785,7 +1785,11 @@ host reports still fails the gate.`,
 				return err
 			}
 			if jsonOutput {
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report.JSONReport(packID != "")); err != nil {
+				var document any = report.JSONOverviewReport()
+				if packID != "" {
+					document = report.JSONTargetedReport()
+				}
+				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 					return err
 				}
 			} else if packID == "" {

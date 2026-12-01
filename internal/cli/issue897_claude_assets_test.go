@@ -153,7 +153,7 @@ func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("old unrelated receipt blocked corrected status: %v %s %s", err, out, stderr)
 		}
-		var report capabilitypack.JSONStatusReport
+		var report capabilitypack.JSONStatusOverviewReport
 		if err := json.Unmarshal(out, &report); err != nil {
 			t.Fatal(err)
 		}

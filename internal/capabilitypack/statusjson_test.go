@@ -12,7 +12,7 @@ func TestStatusJSONDistinguishesObservedFalseFromUnknownAndSorts(t *testing.T) {
 		{ModeID: "browser", Authority: "browser", State: OptionalAuthorityUnknown, Fallback: "static evidence"},
 	}, Conditions: []ReadinessCondition{{Type: ConditionRuntimeUsability, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: "runtime usability cannot be observed", Evidence: []string{}, Freshness: ReadinessFreshness{ObservedAt: "2026-08-09T00:00:00Z", ValidityIdentity: "z/usable"}}}, Blockers: []string{"z", "a"}, Evidence: nil, PendingHumanActions: []string{"reload", "login"}}
 	unknown := StatusEntry{Pack: Pack{ID: "a", Version: "1"}, Surface: SurfaceClaude, Readiness: ReadinessStatus{Configured: ReadinessTrue, Authorized: ReadinessUnknown, Usable: ReadinessUnknown}}
-	report := (StatusReport{Entries: []StatusEntry{knownFalse, unknown}}).JSONReport(false)
+	report := (StatusReport{Entries: []StatusEntry{knownFalse, unknown}}).JSONOverviewReport()
 	if report.SchemaVersion != StatusSchemaVersion {
 		t.Fatalf("status schema version = %d", report.SchemaVersion)
 	}
@@ -55,7 +55,7 @@ func TestStatusJSONCarriesFocusedResourceReadinessAndRequirement(t *testing.T) {
 	report := (StatusReport{
 		Entries: []StatusEntry{{Pack: Pack{ID: "app"}, Surface: SurfaceAgents, Resources: []ResourceStatus{resource}}},
 		Focused: &resource, Requirement: &StatusRequirement{Resource: resource.Resource, Readiness: "usable", Satisfied: false},
-	}).JSONReport(true)
+	}).JSONTargetedReport()
 	if report.SchemaVersion != StatusSchemaVersion || report.Focused == nil || report.Focused.Resource != resource.Resource || report.Focused.Readiness.Usable != ReadinessUnknown {
 		t.Fatalf("focused JSON = %#v", report)
 	}
@@ -71,7 +71,7 @@ func TestStatusJSONCarriesFocusedResourceReadinessAndRequirement(t *testing.T) {
 	packRequirement := (StatusReport{
 		Entries:     []StatusEntry{{Pack: Pack{ID: "app"}, Surface: SurfaceAgents}},
 		Requirement: &StatusRequirement{Readiness: "usable", Satisfied: false},
-	}).JSONReport(true)
+	}).JSONTargetedReport()
 	if packRequirement.Requirement == nil || packRequirement.Requirement.Resource != nil {
 		t.Fatalf("Pack requirement JSON invented a resource: %#v", packRequirement.Requirement)
 	}
@@ -83,7 +83,7 @@ func TestStatusJSONPreservesUnobservableExternalRequirementReason(t *testing.T) 
 		Reason: ReasonRequirementUnobservable, Message: "external requirement example-tool cannot be observed",
 		Evidence: []string{"executable:example-tool"}, Freshness: ReadinessFreshness{ObservedAt: "2026-08-09T00:00:00Z", ValidityIdentity: "external-tool/requirement"},
 	}
-	report := (StatusReport{Entries: []StatusEntry{{Pack: Pack{ID: "external-tool", Version: "1"}, Surface: SurfaceAgents, Conditions: []ReadinessCondition{condition}}}}).JSONReport(false)
+	report := (StatusReport{Entries: []StatusEntry{{Pack: Pack{ID: "external-tool", Version: "1"}, Surface: SurfaceAgents, Conditions: []ReadinessCondition{condition}}}}).JSONOverviewReport()
 	if len(report.Entries) != 1 || len(report.Entries[0].Conditions) != 1 || report.Entries[0].Conditions[0].Reason != ReasonRequirementUnobservable {
 		t.Fatalf("condition reason lost: %#v", report.Entries)
 	}

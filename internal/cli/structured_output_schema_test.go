@@ -30,7 +30,8 @@ var structuredOutputFixtures = []struct {
 	{"v3", "catalog-refresh.json", "catalog-refresh.schema.json"},
 	{"v3", "doctor.json", "doctor.schema.json"},
 	{"v8", "pack-show.json", "pack-show.schema.json"},
-	{"v13", "pack-status.json", "pack-status.schema.json"},
+	{"v14", "pack-status.json", "pack-status.schema.json"},
+	{"v14", "pack-status-overview.json", "pack-status.schema.json"},
 	{"v16", "pack-lifecycle-apply.json", "pack-lifecycle.schema.json"},
 	{"v16", "pack-lifecycle-failure.json", "pack-lifecycle.schema.json"},
 	{"v16", "pack-lifecycle-preview.json", "pack-lifecycle.schema.json"},
@@ -102,6 +103,17 @@ func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertStructuredOutput(t, root, "pack-status.schema.json", status)
+	if err := validateCanonicalOperatorOrder([]byte(status)); err != nil {
+		t.Fatalf("pack-status producer canonical order: %v", err)
+	}
+	overview, err := executeCommand(t, NewRootCommand(packReadOpts), "status", "--json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertStructuredOutput(t, root, "pack-status.schema.json", overview)
+	if err := validateCanonicalOperatorOrder([]byte(overview)); err != nil {
+		t.Fatalf("pack-status-overview producer canonical order: %v", err)
+	}
 
 	preview, err := executeCommand(t, NewRootCommand(packReadOpts), "activate", manifest.ID, "--surface", "claude", "--dry-run", "--json")
 	if err != nil {
@@ -229,7 +241,7 @@ func TestPackAuditSchemaRejectsWrongVersionAndUnknownFields(t *testing.T) {
 
 func TestPackStatusSchemaAcceptsUnobservableExternalRequirementReason(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v13", "pack-status.json"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v14", "pack-status.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,6 +263,61 @@ func TestPackStatusSchemaAcceptsUnobservableExternalRequirementReason(t *testing
 	}
 	if err := validateStructuredOutput(t, root, "pack-status.schema.json", encoded); err != nil {
 		t.Fatalf("unobservable external requirement condition: %v", err)
+	}
+}
+
+func TestPackStatusV14SchemaSeparatesOverviewFromTargetedDetail(t *testing.T) {
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	load := func(t *testing.T, name string) map[string]any {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v14", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var document map[string]any
+		if err := json.Unmarshal(data, &document); err != nil {
+			t.Fatal(err)
+		}
+		return document
+	}
+	targeted := load(t, "pack-status.json")
+	targetedEntry := targeted["entries"].([]any)[0].(map[string]any)
+	for _, field := range []string{"contract", "resource_selections", "projection_details"} {
+		t.Run("overview rejects "+field, func(t *testing.T) {
+			document := load(t, "pack-status-overview.json")
+			document["entries"].([]any)[0].(map[string]any)[field] = targetedEntry[field]
+			encoded, err := json.Marshal(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := validateStructuredOutput(t, root, "pack-status.schema.json", encoded); err == nil {
+				t.Fatalf("overview entry with %s passed", field)
+			}
+		})
+		t.Run("targeted requires "+field, func(t *testing.T) {
+			document := load(t, "pack-status.json")
+			delete(document["entries"].([]any)[0].(map[string]any), field)
+			encoded, err := json.Marshal(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := validateStructuredOutput(t, root, "pack-status.schema.json", encoded); err == nil {
+				t.Fatalf("targeted entry without %s passed", field)
+			}
+		})
+	}
+	for _, field := range []string{"focused_resource", "requirement"} {
+		t.Run("overview rejects "+field, func(t *testing.T) {
+			document := load(t, "pack-status-overview.json")
+			document[field] = targeted[field]
+			encoded, err := json.Marshal(document)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := validateStructuredOutput(t, root, "pack-status.schema.json", encoded); err == nil {
+				t.Fatalf("overview with %s passed", field)
+			}
+		})
 	}
 }
 
@@ -594,17 +661,20 @@ func validateCanonicalOperatorOrder(instance []byte) error {
 		}
 		for _, value := range entries {
 			entry := value.(map[string]any)
-			if err := validateContract("entries.contract", entry["contract"].(map[string]any)); err != nil {
-				return err
+			if contract, ok := entry["contract"].(map[string]any); ok {
+				if err := validateContract("entries.contract", contract); err != nil {
+					return err
+				}
 			}
 			if modes, ok := entry["runtime_modes"].([]any); ok {
 				if err := validateRuntimeModes("entries.runtime_modes", modes); err != nil {
 					return err
 				}
 			}
-			projections := entry["projection_details"].([]any)
-			if err := requireOrdered("projection_details", projections, objectKey("id")); err != nil {
-				return err
+			if projections, ok := entry["projection_details"].([]any); ok {
+				if err := requireOrdered("projection_details", projections, objectKey("id")); err != nil {
+					return err
+				}
 			}
 			if err := requireOrdered("optional_authorities", entry["optional_authorities"].([]any), objectKey("mode_id", "authority")); err != nil {
 				return err
