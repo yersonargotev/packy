@@ -25,9 +25,9 @@ what the user consents to:
 
 - A global preview prints the plan heading, Pack, surface, selection mode and
   roots, the consent-bearing authority lines, the contract diff, the expected
-  readiness, each blocker, the plan disposition, and every phase with its
-  approval requirement and one line per action. Actions are never collapsed,
-  because `--yes` consents to exact actions (ADR 0048).
+  readiness, each blocker with its remediation, the plan disposition, and
+  every phase with its approval requirement and one line per action. Actions
+  are never collapsed, because `--yes` consents to exact actions (ADR 0048).
 - A project preview prints the same decision: identity, selection, the
   projections and retirements it writes, sensitive changes and approval
   categories, blockers with their remediation, and the disposition.
@@ -43,12 +43,13 @@ what the user consents to:
 - `status PACK` keeps its header block and prints `Projection:` only for a
   projection that is drifted, missing, ambiguous, or unmanaged.
 
-`--verbose` prints the complete evidence, byte for byte the output before this
-decision. `--json` stays the stable machine contract and is unchanged.
-`--verbose` with `--json` is a `usage_error` that writes `command-failure`,
-like `--yes` with `--dry-run`. `--verbose` on `status` requires one Pack
-without `--project`; `status PACK --project` keeps its full output. The TUI is
-unchanged.
+`--verbose` prints the complete evidence: the output before this decision,
+plus a `Remediation:` line under each global plan blocker. `--json` stays the
+stable machine contract and is unchanged. `--verbose` with `--json` is a
+`usage_error` that writes `command-failure`, like `--yes` with `--dry-run`.
+`--verbose` on `status` requires one Pack without `--project`;
+`status PACK --project` keeps its full output. The TUI keeps its layout; each
+global plan blocker shows its detail followed by its remediation.
 
 Each text renderer keeps its complete output as the verbose view and renders
 the summary from the same typed plan, result, or status. The summary is not
@@ -68,6 +69,6 @@ filtered from the verbose text.
 A one-skill preview fits in about a dozen lines, and an Apply names its result
 in one line. No evidence is lost: `--verbose` and `--json` carry all of it.
 Scripts that matched the old default text, such as `Apply result facts:`, must
-match the result line or pass `--verbose`. Global plan blockers have no typed
-remediation yet, so the summary prints each blocker's kind, subject, and detail
-and no remediation command.
+match the result line or pass `--verbose`. Each global plan blocker carries a
+typed remediation, which the summary prints under the blocker's kind, subject,
+and detail.
