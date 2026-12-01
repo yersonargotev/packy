@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -201,6 +202,23 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		Authorized: aggregateReadinessDimension(conditions, ReadinessAuthorized),
 		Usable:     aggregateReadinessDimension(conditions, ReadinessUsable),
 	}, conditions
+}
+
+// MissingExternalRequirements names, in condition order and without repeats,
+// the External requirements whose Readiness condition reports them missing.
+func MissingExternalRequirements(conditions []ReadinessCondition) []string {
+	var missing []string
+	for _, condition := range conditions {
+		if condition.Type != ConditionExternalRequirement || condition.Reason != ReasonRequirementMissing {
+			continue
+		}
+		for _, evidence := range condition.Evidence {
+			if name, ok := strings.CutPrefix(evidence, "executable:"); ok && !slices.Contains(missing, name) {
+				missing = append(missing, name)
+			}
+		}
+	}
+	return missing
 }
 
 func currentPositiveControlledCheck(check *ControlledCheckStatus) bool {

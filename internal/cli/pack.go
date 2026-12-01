@@ -2036,10 +2036,10 @@ func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusRe
 	writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 	fmt.Fprintln(writer, "PACK\tCATALOG\tSURFACE\tSCOPE\tINTENT\tCONFIGURED\tAUTHORIZED\tUSABLE\tACTION")
 	for _, entry := range report.Entries {
-		fmt.Fprintf(writer, "%s\t%s\t%s\tglobal\t%s\t%s\t%s\t%s\t%s\n", entry.Pack.ID, packCatalog(entry.Pack.CatalogRef), entry.Surface, renderIntent(entry.Intent), entry.Readiness.Configured, entry.Readiness.Authorized, entry.Readiness.Usable, renderStatusAction(entry))
+		fmt.Fprintf(writer, "%s\t%s\t%s\tglobal\t%s\t%s\t%s\t%s\t%s\n", entry.Pack.ID, packCatalog(entry.Pack.CatalogRef), entry.Surface, renderIntent(entry.Intent), entry.Readiness.Configured, entry.Readiness.Authorized, entry.Readiness.Usable, renderRequirementAction(entry.Conditions, renderStatusAction(entry)))
 	}
 	for _, status := range project {
-		fmt.Fprintf(writer, "%s\t%s\t%s\tproject\t%s at version %s\t%s\t%s\t%s\t%s\n", status.Pack.ID, packCatalog(status.Pack.CatalogRef), status.Surface, status.Installation, status.Pack.Version, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, renderPendingAction(status.PendingHumanActions))
+		fmt.Fprintf(writer, "%s\t%s\t%s\tproject\t%s at version %s\t%s\t%s\t%s\t%s\n", status.Pack.ID, packCatalog(status.Pack.CatalogRef), status.Surface, status.Installation, status.Pack.Version, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, renderRequirementAction(status.Conditions, renderPendingAction(status.PendingHumanActions)))
 	}
 	return writer.Flush()
 }
@@ -2233,6 +2233,20 @@ func packCatalog(ref capabilitypack.CatalogRef) string {
 		return "-"
 	}
 	return ref.Repository
+}
+
+// renderRequirementAction names the first missing External requirement, with
+// +N for the others, and otherwise keeps the row's existing action.
+func renderRequirementAction(conditions []capabilitypack.ReadinessCondition, action string) string {
+	missing := capabilitypack.MissingExternalRequirements(conditions)
+	switch len(missing) {
+	case 0:
+		return action
+	case 1:
+		return "needs " + missing[0]
+	default:
+		return fmt.Sprintf("needs %s +%d", missing[0], len(missing)-1)
+	}
 }
 
 func renderStatusAction(entry capabilitypack.StatusEntry) string {
