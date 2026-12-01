@@ -730,17 +730,31 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var report capabilitypack.JSONStatusReport
-	if err := json.Unmarshal([]byte(overview), &report); err != nil {
+	var all capabilitypack.JSONStatusOverviewReport
+	if err := json.Unmarshal([]byte(overview), &all); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, overview)
 	}
 	wantRows := expectedPackSurfaceRows(t, fixture.catalogRoot)
-	if report.SchemaVersion != capabilitypack.StatusSchemaVersion || report.Report != "pack-status-overview" || len(report.Entries) != len(wantRows) {
-		t.Fatalf("report=%#v", report)
+	if all.SchemaVersion != 14 || all.Report != "pack-status-overview" || len(all.Entries) != len(wantRows) {
+		t.Fatalf("report=%#v", all)
 	}
-	for i, entry := range report.Entries {
-		if i > 0 && (report.Entries[i-1].Pack > entry.Pack || report.Entries[i-1].Pack == entry.Pack && report.Entries[i-1].Surface > entry.Surface) {
-			t.Fatalf("entries not sorted: %#v", report.Entries)
+	detailFields := []string{"contract", "resource_selections", "projection_details"}
+	var rawOverview struct {
+		Entries []map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(overview), &rawOverview); err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range rawOverview.Entries {
+		for _, field := range detailFields {
+			if _, ok := entry[field]; ok {
+				t.Fatalf("overview entry carries %s:\n%s", field, overview)
+			}
+		}
+	}
+	for i, entry := range all.Entries {
+		if i > 0 && (all.Entries[i-1].Pack > entry.Pack || all.Entries[i-1].Pack == entry.Pack && all.Entries[i-1].Surface > entry.Surface) {
+			t.Fatalf("entries not sorted: %#v", all.Entries)
 		}
 		key := entry.Pack + "/" + string(entry.Surface)
 		if !wantRows[key] {
@@ -755,8 +769,20 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var report capabilitypack.JSONStatusReport
 	if err := json.Unmarshal([]byte(detail), &report); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
+	}
+	var rawDetail struct {
+		Entries []map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(detail), &rawDetail); err != nil || len(rawDetail.Entries) != 1 {
+		t.Fatalf("invalid targeted JSON: %v\n%s", err, detail)
+	}
+	for _, field := range detailFields {
+		if _, ok := rawDetail.Entries[0][field]; !ok {
+			t.Fatalf("targeted entry lacks %s:\n%s", field, detail)
+		}
 	}
 	entry := report.Entries[0]
 	if report.Report != "pack-status" || entry.Intent.State != "absent" || entry.Intent.Active != nil || entry.Readiness.Authorized != capabilitypack.ReadinessUnknown || entry.Readiness.Usable != capabilitypack.ReadinessUnknown || entry.Blockers == nil || entry.Evidence == nil || entry.PendingHumanActions == nil {

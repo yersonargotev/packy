@@ -27,7 +27,7 @@ func TestIssue1021StatusSurfaceFiltersGlobalOverview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("status --surface claude --json: %v\n%s", err, encoded)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report capabilitypack.JSONStatusOverviewReport
 	if err := json.Unmarshal([]byte(encoded), &report); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, encoded)
 	}
