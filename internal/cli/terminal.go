@@ -23,7 +23,8 @@ func approvalDeclined(format string, args ...any) error {
 
 // approver answers the consent prompts of one lifecycle command. An explicit
 // --yes approves every prompt without reading input; otherwise an interactive
-// terminal asks.
+// terminal asks. Under --json the prompt goes to stderr so stdout holds only
+// JSON documents.
 type approver struct {
 	terminal Terminal
 	in       io.Reader
@@ -35,7 +36,11 @@ type approver struct {
 func newApprover(cmd *cobra.Command, terminal Terminal) approver {
 	yes, _ := cmd.Flags().GetBool("yes")
 	jsonOutput, _ := cmd.Flags().GetBool("json")
-	return approver{terminal: terminal, in: cmd.InOrStdin(), out: cmd.OutOrStdout(), yes: yes, echo: !jsonOutput}
+	out := cmd.OutOrStdout()
+	if jsonOutput {
+		out = cmd.ErrOrStderr()
+	}
+	return approver{terminal: terminal, in: cmd.InOrStdin(), out: out, yes: yes, echo: !jsonOutput}
 }
 
 func addYesFlag(cmd *cobra.Command) {

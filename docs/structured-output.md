@@ -91,7 +91,9 @@ stdout, exits 1, and prints one readable diagnostic to stderr. Without `--json`,
 the human output is unchanged: a failing command with a human report, such as
 doctor or audit, still prints it on stdout, and a failure without one leaves
 stdout empty. A lifecycle stream may
-emit preview events first; its last event is then the Failure Report.
+emit preview events first; its last event is then the Failure Report. Under
+`--json`, a lifecycle command writes its interactive approval prompts to
+stderr, so stdout holds only JSON documents; `--yes` writes no prompt text.
 
 A command family with its own failure context keeps its own report:
 `pack-lifecycle-failure`, `project-lifecycle-failure`, `skill-access`,
