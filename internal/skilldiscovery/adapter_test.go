@@ -140,3 +140,35 @@ func TestDesiredSameNameTreesCannotHideBehindDifferentTargets(t *testing.T) {
 		t.Fatalf("same-name desired trees: %+v %v", facts, err)
 	}
 }
+
+func TestDiscoveryReflectsSkillsAddedAndRemovedBetweenObservations(t *testing.T) {
+	root := t.TempDir()
+	nativeRoot := filepath.Join(root, "native/skills")
+	source := filepath.Join(root, "source")
+	putSkill(t, source, "guide", "desired")
+	putSkill(t, filepath.Join(nativeRoot, "unrelated"), "unrelated", "other")
+	observer := Observer{Surface: capabilitypack.SurfaceAgents, GlobalRoots: map[capabilitypack.Surface]string{capabilitypack.SurfaceAgents: nativeRoot}}
+	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{ID: "skill:guide", Goal: capabilitypack.ProjectionPresent, Action: capabilitypack.ProjectionAction{Source: source, Target: filepath.Join(nativeRoot, "guide")}}}}
+	observe := func() []capabilitypack.SkillDiscoveryFact {
+		t.Helper()
+		facts, err := observer.Observe(context.Background(), capabilitypack.SurfaceTransition{}, inspection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return facts
+	}
+	if facts := observe(); len(facts) != 0 {
+		t.Fatalf("facts before add = %+v", facts)
+	}
+	added := filepath.Join(nativeRoot, "copy")
+	putSkill(t, added, "guide", "desired")
+	if facts := observe(); len(facts) != 1 || facts[0].OtherTarget != added || facts[0].Fingerprint != facts[0].OtherFingerprint {
+		t.Fatalf("facts after add = %+v", facts)
+	}
+	if err := os.RemoveAll(added); err != nil {
+		t.Fatal(err)
+	}
+	if facts := observe(); len(facts) != 0 {
+		t.Fatalf("facts after remove = %+v", facts)
+	}
+}

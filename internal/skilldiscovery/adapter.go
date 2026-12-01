@@ -27,6 +27,18 @@ type Observer struct {
 type tree struct {
 	surface                 capabilitypack.Surface
 	path, name, fingerprint string
+	resolved                string
+}
+
+func (t tree) contentFingerprint() string {
+	if t.fingerprint != "" {
+		return t.fingerprint
+	}
+	fp, err := localprojection.FingerprintCopiedTree(t.resolved, 0o700)
+	if err != nil {
+		return "unverified"
+	}
+	return fp
 }
 
 func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTransition, result capabilitypack.SurfaceInspection) ([]capabilitypack.SkillDiscoveryFact, error) {
@@ -39,7 +51,8 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 		if root == "" && (transition.ReceiptOwnership != nil || transition.ProjectInstallation != nil || transition.ObservationOnly) {
 			root = p.Action.Target
 		}
-		name, fingerprint, err := readTree(root)
+		var fingerprint string
+		name, resolved, err := readSkill(root)
 		if len(p.Action.TreeFiles) > 0 {
 			files := make([]localprojection.TreeFile, 0, len(p.Action.TreeFiles))
 			var nameErr error
@@ -59,7 +72,7 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 			// binding name still participates; unknown content cannot prove equality.
 			name, fingerprint = filepath.Base(p.Action.Target), "unverified"
 		}
-		desired = append(desired, tree{a.Surface, p.Action.Target, name, fingerprint})
+		desired = append(desired, tree{surface: a.Surface, path: p.Action.Target, name: name, fingerprint: fingerprint, resolved: resolved})
 	}
 	if len(desired) == 0 {
 		return nil, nil
@@ -99,7 +112,7 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 	for i, left := range desired {
 		for _, right := range desired[i+1:] {
 			if left.name == right.name && targetKey(left.path) != targetKey(right.path) {
-				facts = append(facts, capabilitypack.SkillDiscoveryFact{Host: a.Surface, Name: left.name, Target: left.path, OtherTarget: right.path, Fingerprint: left.fingerprint, OtherFingerprint: right.fingerprint})
+				facts = append(facts, capabilitypack.SkillDiscoveryFact{Host: a.Surface, Name: left.name, Target: left.path, OtherTarget: right.path, Fingerprint: left.contentFingerprint(), OtherFingerprint: right.contentFingerprint()})
 			}
 		}
 	}
@@ -117,7 +130,7 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 				if filepath.Clean(candidate.path) == filepath.Clean(d.path) || candidate.name != d.name {
 					continue
 				}
-				facts = append(facts, capabilitypack.SkillDiscoveryFact{Host: a.Surface, Name: d.name, Target: d.path, OtherTarget: candidate.path, Fingerprint: d.fingerprint, OtherFingerprint: candidate.fingerprint})
+				facts = append(facts, capabilitypack.SkillDiscoveryFact{Host: a.Surface, Name: d.name, Target: d.path, OtherTarget: candidate.path, Fingerprint: d.contentFingerprint(), OtherFingerprint: candidate.contentFingerprint()})
 			}
 		}
 	}
@@ -147,11 +160,11 @@ func scan(root string, visited, excluded map[string]bool) ([]tree, error) {
 		return nil, nil
 	}
 	if _, err := os.Stat(filepath.Join(root, "SKILL.md")); err == nil {
-		name, fp, err := readTree(root)
+		name, resolved, err := readSkill(root)
 		if err != nil {
-			name, fp = filepath.Base(root), "unverified"
+			return []tree{{path: root, name: filepath.Base(root), fingerprint: "unverified"}}, nil
 		}
-		return []tree{{path: root, name: name, fingerprint: fp}}, nil
+		return []tree{{path: root, name: name, resolved: resolved}}, nil
 	}
 	entries, err := os.ReadDir(root)
 	if err != nil {
@@ -171,7 +184,7 @@ func scan(root string, visited, excluded map[string]bool) ([]tree, error) {
 	return result, nil
 }
 
-func readTree(root string) (string, string, error) {
+func readSkill(root string) (string, string, error) {
 	if root == "" {
 		return "", "", fmt.Errorf("desired generated tree is not available for comparison")
 	}
@@ -187,11 +200,7 @@ func readTree(root string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	fp, err := localprojection.FingerprintCopiedTree(resolved, 0o700)
-	if err != nil {
-		return name, "unverified", nil
-	}
-	return name, fp, nil
+	return name, resolved, nil
 }
 
 func skillName(data []byte, fallback string) (string, error) {
