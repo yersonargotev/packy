@@ -339,6 +339,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		return tui.Preview{}, err
 	}
 	facade := capabilitypack.NewFacade(composition.catalog,
+		capabilitypack.WithClock(b.opts.Clock),
 		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
 		capabilitypack.WithExternalEffects(projectExecutableResolver(b.opts, snapshot), nil, nil),
@@ -469,6 +470,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
 	facade := capabilitypack.NewFacade(composition.catalog,
+		capabilitypack.WithClock(b.opts.Clock),
 		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
 		capabilitypack.WithExternalEffects(projectExecutableResolver(b.opts, snapshot), nil, nil),
