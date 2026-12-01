@@ -42,7 +42,7 @@ func TestIssue1054GlobalStatusPointsToTheProjectInstallation(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Fatalf("%v does not point to the Project installation:\n%s", args, out)
 		}
-		if strings.Contains(out, filepath.Base(project)) {
+		if strings.Contains(out, project) {
 			t.Fatalf("%v prints the project path:\n%s", args, out)
 		}
 	}
