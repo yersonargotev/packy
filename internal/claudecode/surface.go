@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
@@ -41,6 +42,10 @@ type SurfaceAdapter struct {
 	ownership                          OwnershipSnapshotProvider
 	authorization                      AuthorizationObserver
 	runtimeEvidence                    RuntimeEvidenceObserver
+	// versionOnce runs the Claude Code version command at most once per
+	// adapter; an adapter serves one invocation.
+	versionOnce sync.Once
+	version     VersionObservation
 }
 
 func (a *SurfaceAdapter) WithRuntimeEvidence(observer RuntimeEvidenceObserver) *SurfaceAdapter {
@@ -309,7 +314,8 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 	bindAdapterProvenance(&result)
 	sort.Strings(revision)
 	result.Revision = Fingerprint([]byte(strings.Join(revision, "\n")))
-	version := ObserveVersion(ctx, a.executable, a.runner)
+	a.versionOnce.Do(func() { a.version = ObserveVersion(ctx, a.executable, a.runner) })
+	version := a.version
 	versionClass := ClassifyVersion(version)
 	supported := versionClass == CompatibilitySupported
 	versionObserved := versionClass != CompatibilityUnreadable && versionClass != CompatibilityFailed && versionClass != CompatibilityTimedOut

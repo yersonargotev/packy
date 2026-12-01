@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -512,7 +513,11 @@ type Catalog struct {
 	deferSourceValidation bool
 	transactionHeld       bool
 	discoveredUnderLock   bool
-	validateSource        func(context.Context) error
+	// retained marks a Catalog discovered from immutable retained Catalog
+	// Snapshots. Every observation still runs their integrity check through
+	// the resolver, so it serves the discovered Packs without reading them again.
+	retained       bool
+	validateSource func(context.Context) error
 }
 
 type catalogEntry struct {
@@ -573,6 +578,7 @@ func DiscoverRetainedForDurableIntents(ctx context.Context, selected []SelectedS
 		return Catalog{}, err
 	}
 	catalog.resolveSnapshot = resolveSnapshot
+	catalog.retained = true
 	return catalog, nil
 }
 
@@ -585,6 +591,7 @@ func discoverRetainedForDurableIntentsUnlocked(catalogRoot string, ref CatalogRe
 		return Catalog{}, err
 	}
 	catalog.resolveSnapshot = resolveSnapshot
+	catalog.retained = true
 	return catalog, nil
 }
 
@@ -628,14 +635,25 @@ func discoverCurrentCatalogUnlocked(catalogRoot string, validateSources bool) ([
 	if err != nil {
 		return nil, nil, fmt.Errorf("read Pack catalog: %w", err)
 	}
-	packs := make([]Pack, 0, len(entries))
-	metadata := make([]catalogEntry, 0, len(entries))
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			return nil, nil, fmt.Errorf("unexpected Pack catalog entry %q", entry.Name())
 		}
-		path := filepath.Join(catalogRoot, "packs", entry.Name(), "pack.json")
-		pack, err := LoadCurrentManifest(path, filepath.Join(catalogRoot, "packs", entry.Name()), validateSources)
+	}
+	loaded := make([]Pack, len(entries))
+	errs := make([]error, len(entries))
+	var wg sync.WaitGroup
+	for i, entry := range entries {
+		wg.Go(func() {
+			packRoot := filepath.Join(catalogRoot, "packs", entry.Name())
+			loaded[i], errs[i] = LoadCurrentManifest(filepath.Join(packRoot, "pack.json"), packRoot, validateSources)
+		})
+	}
+	wg.Wait()
+	packs := make([]Pack, 0, len(entries))
+	metadata := make([]catalogEntry, 0, len(entries))
+	for i, entry := range entries {
+		pack, err := loaded[i], errs[i]
 		if err != nil {
 			return nil, nil, err
 		}
@@ -652,7 +670,7 @@ func discoverCurrentCatalogUnlocked(catalogRoot string, validateSources bool) ([
 }
 
 func (c Catalog) refreshed(ctx context.Context) (Catalog, error) {
-	if len(c.roots()) == 0 || c.discoveredUnderLock {
+	if len(c.roots()) == 0 || c.discoveredUnderLock || c.retained {
 		return c, nil
 	}
 	var refreshed Catalog

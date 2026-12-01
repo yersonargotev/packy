@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 )
 
 type currentManifest struct {
@@ -22,7 +24,7 @@ type currentManifest struct {
 }
 
 type managedCurrentManifest struct {
-	SchemaVersion        int                   `json:"schema_version"`
+	SchemaVersion        *int                  `json:"schema_version"`
 	ID                   string                `json:"id"`
 	Version              string                `json:"version"`
 	Description          string                `json:"description"`
@@ -66,24 +68,24 @@ func LoadCurrentManifest(path, packRoot string, validateSources bool) (Pack, err
 	if err != nil {
 		return Pack{}, fmt.Errorf("read Pack manifest %s: %w", path, err)
 	}
-	var shape struct {
-		SchemaVersion json.RawMessage `json:"schema_version"`
-	}
-	if err := json.Unmarshal(data, &shape); err != nil {
-		return Pack{}, fmt.Errorf("decode Pack manifest %s: %w", path, err)
-	}
-	if shape.SchemaVersion == nil {
-		return Pack{}, fmt.Errorf("invalid Pack manifest %s: Managed Pack schema_version is required", path)
-	}
-	return loadManagedCurrentManifest(data, path, packRoot, validateSources)
-}
-
-func loadManagedCurrentManifest(data []byte, path, packRoot string, validateSources bool) (Pack, error) {
 	var managed managedCurrentManifest
-	if err := strictDecode(data, &managed); err != nil {
-		return Pack{}, fmt.Errorf("decode Pack manifest %s: %w", path, err)
+	if err := strictDecode(data, &managed); err != nil || managed.SchemaVersion == nil {
+		// Only a manifest that fails to decode needs the separate parse that
+		// reports invalid JSON and a missing schema_version first.
+		var shape struct {
+			SchemaVersion json.RawMessage `json:"schema_version"`
+		}
+		if err := json.Unmarshal(data, &shape); err != nil {
+			return Pack{}, fmt.Errorf("decode Pack manifest %s: %w", path, err)
+		}
+		if shape.SchemaVersion == nil {
+			return Pack{}, fmt.Errorf("invalid Pack manifest %s: Managed Pack schema_version is required", path)
+		}
+		if err != nil {
+			return Pack{}, fmt.Errorf("decode Pack manifest %s: %w", path, err)
+		}
 	}
-	if managed.SchemaVersion != 3 {
+	if managed.SchemaVersion == nil || *managed.SchemaVersion != 3 {
 		return Pack{}, fmt.Errorf("invalid Pack manifest %s: Managed Pack schema_version must be 3", path)
 	}
 	if managed.Origins == nil {
@@ -121,18 +123,32 @@ func loadCurrentManifestRuntime(raw currentManifest, path, packRoot string, vali
 		Contract:             Contract{OptionalModes: []OptionalMode{}},
 		Resources:            make([]Resource, 0, len(raw.Resources)),
 	}
-	for i, encoded := range raw.Resources {
-		wire, err := decodeCurrentResource(encoded)
-		if err != nil {
-			return Pack{}, fmt.Errorf("Pack %q resource %d: %w", raw.ID, i, err)
-		}
-		onDemand, err := DecodeOnDemandSkill(wire.OnDemand)
-		if err != nil {
-			return Pack{}, fmt.Errorf("Pack %q resource %d: %w", raw.ID, i, err)
+	// Resources decode independently, and the largest manifests list hundreds,
+	// so they decode concurrently; the first failing resource is reported.
+	wires := make([]currentResourceWire, len(raw.Resources))
+	onDemands := make([]*OnDemandSkill, len(raw.Resources))
+	errs := make([]error, len(raw.Resources))
+	workers := min(runtime.GOMAXPROCS(0), len(raw.Resources))
+	var wg sync.WaitGroup
+	for worker := range workers {
+		wg.Go(func() {
+			for i := worker; i < len(raw.Resources); i += workers {
+				wire, err := decodeCurrentResource(raw.Resources[i])
+				if err == nil {
+					onDemands[i], err = DecodeOnDemandSkill(wire.OnDemand)
+				}
+				wires[i], errs[i] = wire, err
+			}
+		})
+	}
+	wg.Wait()
+	for i, wire := range wires {
+		if errs[i] != nil {
+			return Pack{}, fmt.Errorf("Pack %q resource %d: %w", raw.ID, i, errs[i])
 		}
 		pack.Resources = append(pack.Resources, Resource{
 			PluginExports: wire.PluginExports,
-			OnDemand:      onDemand,
+			OnDemand:      onDemands[i],
 			Kind:          wire.Kind, ID: wire.ID, Source: wire.Source,
 			Variants: wire.Variants, Origin: wire.Origin,
 			Description: wire.Description, Mode: wire.Mode,
