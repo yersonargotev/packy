@@ -152,6 +152,38 @@ func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry, proje
 	return err
 }
 
+func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
+	if finding, absent := report.ContractAbsentFinding(); absent {
+		return renderProjectContractAbsent(cmd, finding)
+	}
+	var b strings.Builder
+	for _, status := range report.Packs {
+		if err := renderProjectStatusHeader(&b, status); err != nil {
+			return err
+		}
+		for _, projection := range status.Projections {
+			if projection.Health != string(capabilitypack.ProjectionVerified) {
+				fmt.Fprintf(&b, "Projection: %s target=%s owner=%s health=%s observed=%s desired=%s\n", projection.Resource, projection.Target, projection.OwnerPack, projection.Health, projection.ObservedFingerprint, projection.DesiredFingerprint)
+			}
+		}
+		var failed []capabilitypack.ReadinessCondition
+		for _, condition := range status.Conditions {
+			if condition.Value == capabilitypack.ReadinessFalse {
+				failed = append(failed, condition)
+			}
+		}
+		if err := renderReadinessConditions(&b, failed); err != nil {
+			return err
+		}
+	}
+	return writeSummary(cmd, &b)
+}
+
+func renderProjectStatusHeader(w io.Writer, status capabilitypack.JSONProjectPackStatus) error {
+	_, err := fmt.Fprintf(w, "%s %s on %s (project)\nInstallation: %s\nRuntime activation: %s\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nProjections: %d\nBlockers: %s\nPending human actions: %s\nEvidence: %s\n", status.Pack.ID, status.Pack.Version, status.Surface, status.Installation, status.Runtime, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, status.ControlledCheck.State, status.ControlledCheck.Result, status.ControlledCheck.ObservedAt, len(status.Projections), renderProjectInstallBlockers(status.Blockers), renderPendingAction(status.PendingHumanActions), renderPendingAction(status.Evidence))
+	return err
+}
+
 func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, dryRun bool) error {
 	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")

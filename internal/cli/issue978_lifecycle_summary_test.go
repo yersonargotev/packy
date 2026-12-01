@@ -147,8 +147,8 @@ func TestIssue978VerboseWithJSONIsAUsageError(t *testing.T) {
 	}
 }
 
-func TestIssue978VerboseStatusNeedsOneGlobalPack(t *testing.T) {
-	for _, args := range [][]string{{"status", "--verbose"}, {"status", "matty", "--project", "--verbose"}} {
+func TestIssue978VerboseStatusNeedsOnePack(t *testing.T) {
+	for _, args := range [][]string{{"status", "--verbose"}, {"status", "--project", "--verbose"}} {
 		out, err := executeCommand(t, NewRootCommand(bareOptions(t)), args...)
 		if err == nil || failurecode.Of(err) != failurecode.UsageError || !strings.Contains(err.Error(), "--verbose is valid only for status of one pack") {
 			t.Fatalf("%v: err=%v\n%s", args, err, out)

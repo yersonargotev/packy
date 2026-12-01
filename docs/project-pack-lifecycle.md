@@ -112,6 +112,11 @@ packy status --project
 packy status matty --surface agents --project --json
 ```
 
+For one Pack, the text is a Lifecycle summary: the status header, a
+`Projection:` line for each projection that is not verified, and a
+`Readiness condition:` line for each condition whose value is `false`. Add
+`--verbose` for every runtime effect and Readiness condition.
+
 In a Git project without a Pack contract, `packy status --project` prints the
 same `project_contract_absent` finding and remediation as `packy verify` and
 exits 0; its `--json` report lists no Packs.
