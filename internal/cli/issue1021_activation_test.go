@@ -62,27 +62,36 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 	}
 	cases := []struct {
 		name, surface, resource, projection, target, content string
-		want                                                 func(target string) string
+		detail, remediation                                  func(target string) string
 	}{
 		{
 			name: "skill", surface: "agents", resource: "skill:helper", projection: "skill:helper",
 			target: filepath.Join(".agents", "skills", "helper", "SKILL.md"), content: "---\nname: helper\ndescription: Mine.\n---\n",
-			want: func(target string) string {
-				return "projection is unmanaged or drifted; preserving existing agents content at " + filepath.Dir(target) + "; move or remove it, then activate again"
+			detail: func(target string) string {
+				return "projection is unmanaged or drifted; preserving existing agents content at " + filepath.Dir(target)
+			},
+			remediation: func(target string) string {
+				return "move or remove " + filepath.Dir(target) + ", then activate again"
 			},
 		},
 		{
 			name: "drifted instruction", surface: "claude", resource: "instruction:guidance", projection: "instruction:alpha:guidance",
 			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("Mine.\n"),
-			want: func(target string) string {
-				return "projection is unmanaged or drifted; preserving existing claude content at " + target + "; remove its Packy contribution, then activate again"
+			detail: func(target string) string {
+				return "projection is unmanaged or drifted; preserving existing claude content at " + target
+			},
+			remediation: func(target string) string {
+				return "remove its Packy contribution from " + target + ", then activate again"
 			},
 		},
 		{
 			name: "interrupted instruction", surface: "claude", resource: "instruction:guidance", projection: "instruction:alpha:guidance",
 			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("# Alpha capabilities\n\nSynthetic capability-rich guidance.\n"),
-			want: func(target string) string {
-				return "projection is unmanaged; preserving existing claude content at " + target + "; if an interrupted Apply left it, remove its Packy contribution from " + target + " and activate again"
+			detail: func(target string) string {
+				return "projection is unmanaged; preserving existing claude content at " + target
+			},
+			remediation: func(target string) string {
+				return "if an interrupted Apply left it, remove its Packy contribution from " + target + " and activate again"
 			},
 		},
 	}
@@ -98,10 +107,28 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 				t.Fatal(err)
 			}
 
-			out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", alpha.ID(), "--surface", tc.surface, "--resource", tc.resource, "--yes")
-			want := "Blocker: ownership " + tc.projection + " — " + tc.want(target) + "\n"
+			args := []string{"activate", alpha.ID(), "--surface", tc.surface, "--resource", tc.resource}
+			out, err := executeCommand(t, NewRootCommand(fixture.options), append(args, "--yes")...)
+			want := "Blocker: ownership " + tc.projection + " — " + tc.detail(target) + "\n"
 			if err == nil || !strings.Contains(out, want) {
 				t.Fatalf("activation did not block with %q: err=%v\n%s", want, err, out)
+			}
+
+			report, _ := executeCommand(t, NewRootCommand(fixture.options), append(args, "--dry-run", "--json")...)
+			var preview struct {
+				Blockers []struct {
+					Subject, Detail, Remediation string
+				} `json:"blockers"`
+			}
+			if err := json.NewDecoder(strings.NewReader(report)).Decode(&preview); err != nil {
+				t.Fatalf("decode blocked preview: %v\n%s", err, report)
+			}
+			found := false
+			for _, blocker := range preview.Blockers {
+				found = found || blocker.Subject == tc.projection && blocker.Detail == tc.detail(target) && blocker.Remediation == tc.remediation(target)
+			}
+			if !found {
+				t.Fatalf("JSON blocker does not carry the typed remediation %q apart from its detail:\n%s", tc.remediation(target), report)
 			}
 		})
 	}

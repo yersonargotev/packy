@@ -157,11 +157,14 @@ func TestConflictingSelectionBlocksWithRolesChainsAndNoMutation(t *testing.T) {
 	}
 	for _, want := range []string{
 		"skill:derived", "dependency", "skill:consumer -> skill:derived",
-		"skill:other", "root", "remove one explicit root",
+		"skill:other", "root",
 	} {
 		if !strings.Contains(conflict.Detail, want) {
 			t.Fatalf("conflict blocker omitted %q: %#v", want, conflict)
 		}
+	}
+	if conflict.Remediation != "remove one explicit root: skill:consumer or skill:other" || strings.Contains(conflict.Detail, "remediation") {
+		t.Fatalf("conflict blocker remediation is not typed: %#v", conflict)
 	}
 	if _, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan}); err == nil {
 		t.Fatal("blocked conflict plan applied")

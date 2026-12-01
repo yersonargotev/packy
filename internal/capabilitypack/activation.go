@@ -757,7 +757,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 			} else {
 				detail := fmt.Sprintf("preserved projection %s because it is missing, drifted, ambiguous, unmanaged, or ownership no longer matches", projection.ID)
 				plan.pendingHumanActions = append(plan.pendingHumanActions, detail)
-				plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail})
+				plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: restoreRemediation(state, request.Surface, projection)})
 			}
 			continue
 		}
@@ -781,13 +781,17 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 		if projection.Exists {
 			detail := fmt.Sprintf("preserved %s because it is drifted, ambiguous, unmanaged, or ownership no longer matches", projection.ID)
 			plan.pendingHumanActions = append(plan.pendingHumanActions, detail)
-			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail})
+			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: deactivationRemediation(state, request, projection, activeLifecycle && forceRemovesProjection(state, request, projection))})
 		}
 	}
 	if !active || !intent.Active {
 		plan.noOp = len(plan.phases) == 0 && len(plan.pendingHumanActions) == 0 && !hasPackOwnership(state.Ownership, requested.ID, request.Surface)
 		if len(plan.phases) == 0 && !plan.noOp {
-			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: requested.ID, Detail: fmt.Sprintf("inactive pack %s has partial, drifted, or residual state; preserved it", requested.ID)})
+			remediation := "resolve the preserved paths this plan reports, then deactivate again"
+			if hasPackOwnership(state.Ownership, requested.ID, request.Surface) {
+				remediation = fmt.Sprintf("run `packy activate %s --surface %s` to restore a complete activation, then deactivate again", requested.ID, request.Surface)
+			}
+			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: requested.ID, Detail: fmt.Sprintf("inactive pack %s has partial, drifted, or residual state; preserved it", requested.ID), Remediation: remediation})
 		}
 	}
 	sortBlockers(plan.blockers)
@@ -871,7 +875,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 			} else {
 				detail := fmt.Sprintf("preserved projection %s because it is missing, drifted, ambiguous, unmanaged, or ownership no longer matches", projection.ID)
 				plan.pendingHumanActions = append(plan.pendingHumanActions, detail)
-				plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail})
+				plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: restoreRemediation(state, request.Surface, projection)})
 			}
 			continue
 		}
@@ -889,7 +893,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 		if projection.Exists {
 			detail := fmt.Sprintf("preserved %s because it is drifted, ambiguous, unmanaged, or ownership no longer matches", projection.ID)
 			plan.pendingHumanActions = append(plan.pendingHumanActions, detail)
-			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail})
+			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: deactivationRemediation(state, request, projection, forceRemovesProjection(state, request, projection))})
 		}
 	}
 	plan.readiness, plan.conditions = evaluateReadiness(readinessEvaluation{
@@ -937,7 +941,8 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 	previousAliases := []SurfaceAlias{}
 	previousSelection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	var contractBaselineFacts []Pack
-	if intent, ok := intentForPack(state, requested.ID, request.Surface); ok {
+	intent, requestedActive := intentForPack(state, requested.ID, request.Surface)
+	if requestedActive {
 		previousAliases = cloneAliases(intent.Aliases)
 		previousSelection, err = canonicalSelection(intent.Selection)
 		if err != nil {
@@ -1022,11 +1027,11 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 				managedDrift = true
 			}
 			if projection.Exists && !owned && !managedDrift {
-				remediation := "move or remove it"
-				if contributesToSharedTarget(projection) {
-					remediation = "remove its Packy contribution"
+				remediation := fmt.Sprintf("%s, then %s again", manualRemovalRemediation(projection), operation)
+				if requestedActive && forceRepairEligible(state.Ownership, projection, composition) {
+					remediation = fmt.Sprintf("run `packy update %s --surface %s --force` to replace it with the Pack's content", request.PackID, request.Surface)
 				}
-				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s; %s, then activate again", request.Surface, projection.Action.Target, remediation)})
+				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s", request.Surface, projection.Action.Target), remediation})
 				continue
 			}
 			if managedDrift {
@@ -1039,7 +1044,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			} else {
 				actions = append(actions, projection.Action)
 			}
-		} else if blocker, ok := adoptionBlocker(state.Ownership, projection, composition); ok {
+		} else if blocker, ok := adoptionBlocker(state.Ownership, projection, composition, operation); ok {
 			composition.blockers = append(composition.blockers, blocker)
 		}
 	}
@@ -1158,7 +1163,7 @@ func distinctResourceTargetCollisions(projections []ObservedProjection) []PlanBl
 			continue
 		}
 		seen[pair] = true
-		blockers = append(blockers, PlanBlocker{Kind: BlockerTargetCollision, Subject: pair, Detail: fmt.Sprintf("distinct Pack resources %s and %s target the same path; shared ownership is not supported", prior, projection.ID)})
+		blockers = append(blockers, PlanBlocker{Kind: BlockerTargetCollision, Subject: pair, Detail: fmt.Sprintf("distinct Pack resources %s and %s target the same path; shared ownership is not supported", prior, projection.ID), Remediation: fmt.Sprintf("select only one of %s and %s, or give one a distinct native name with `packy activate --alias` or `packy update --alias`", prior, projection.ID)})
 	}
 	sortBlockers(blockers)
 	return blockers
@@ -2130,7 +2135,58 @@ func contributesToSharedTarget(projection ObservedProjection) bool {
 	return strings.HasPrefix(projection.ID, "instruction:")
 }
 
-func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection, c composition) (PlanBlocker, bool) {
+func remediationTarget(projection ObservedProjection) string {
+	if projection.Action.Target == "" {
+		return projection.ID
+	}
+	return projection.Action.Target
+}
+
+func manualRemovalRemediation(projection ObservedProjection) string {
+	target := remediationTarget(projection)
+	if contributesToSharedTarget(projection) {
+		return "remove its Packy contribution from " + target
+	}
+	return "move or remove " + target
+}
+
+func deactivateCommand(request DeactivationRequest) string {
+	command := fmt.Sprintf("packy deactivate %s --surface %s", request.PackID, request.Surface)
+	for _, resource := range request.Resources {
+		command += " --resource " + resource.String()
+	}
+	return command
+}
+
+func forceRemovesProjection(state ActivationState, request DeactivationRequest, projection ObservedProjection) bool {
+	owner, owned := ownershipForDeactivation(state, request.Surface, projection, true)
+	return owned && owner.PackID == request.PackID && owner.Surface == request.Surface && receiptPermitsRemoval(owner, projection, true)
+}
+
+func deactivationRemediation(state ActivationState, request DeactivationRequest, projection ObservedProjection, forceRemoves bool) string {
+	if forceRemoves {
+		return fmt.Sprintf("run `%s --force` to remove it", deactivateCommand(request))
+	}
+	if owner, owned := ownershipForDeactivation(state, request.Surface, projection, false); owned && (owner.PackID != request.PackID || owner.Surface != request.Surface) {
+		return fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then deactivate again", owner.PackID, owner.Surface)
+	}
+	return manualRemovalRemediation(projection) + ", then deactivate again"
+}
+
+func restoreRemediation(state ActivationState, surface Surface, projection ObservedProjection) string {
+	if owner, owned := ownershipByID(state.Ownership, ownershipIDForState(state, surface, projection)); owned {
+		if _, active := intentForPack(state, owner.PackID, surface); active {
+			command := fmt.Sprintf("packy update %s --surface %s", owner.PackID, surface)
+			if projection.Exists {
+				command += " --force"
+			}
+			return fmt.Sprintf("run `%s` to restore it, then deactivate again", command)
+		}
+	}
+	return fmt.Sprintf("restore %s by updating the Pack that still provides it on %s, then deactivate again", remediationTarget(projection), surface)
+}
+
+func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection, c composition, operation Operation) (PlanBlocker, bool) {
 	if !projection.Exists || projection.ExternallyManaged || projection.DesiredFingerprint == "" {
 		return PlanBlocker{}, false
 	}
@@ -2140,13 +2196,9 @@ func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection
 	}
 	switch {
 	case !ok:
-		remediation := "remove " + projection.Action.Target
-		if contributesToSharedTarget(projection) {
-			remediation = "remove its Packy contribution from " + projection.Action.Target
-		}
-		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s; if an interrupted Apply left it, %s and activate again", c.surface, projection.Action.Target, remediation)}, true
+		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s", c.surface, projection.Action.Target), fmt.Sprintf("if an interrupted Apply left it, %s and %s again", manualRemovalRemediation(projection), operation)}, true
 	case owner.PackID != c.requested.ID || owner.Surface != c.surface:
-		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface)}, true
+		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface), fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)}, true
 	}
 	return PlanBlocker{}, false
 }
@@ -2302,19 +2354,19 @@ func (f Facade) externalPlan(operation Operation, pack Pack, surface Surface, st
 	for _, resolution := range resolutions {
 		if !resolution.Available {
 			if resolution.Capability == "" {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, fmt.Sprintf("required executable %s is missing from PATH; install it and retry", resolution.Tool)})
+				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, fmt.Sprintf("required executable %s is missing from PATH", resolution.Tool), fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
 				continue
 			}
 			if operation != OperationActivate && operation != OperationUpdate {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "executable acquisition requires an explicit activation or update; preview one of those operations before retrying"})
+				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "executable acquisition requires an explicit activation or update", fmt.Sprintf("preview `packy activate %s --surface %s` or `packy update %s --surface %s` to acquire %s, or install it on PATH", pack.ID, surface, pack.ID, surface, resolution.Tool)})
 				continue
 			}
 			if !resolution.AcquisitionSupported || strings.TrimSpace(resolution.AcquisitionCommand) == "" {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "no supported acquisition action is available; configure a supported acquisition or install it before retrying"})
+				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "no supported acquisition action is available", fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
 				continue
 			}
 			if strings.TrimSpace(resolution.AcquisitionSource) == "" || strings.TrimSpace(resolution.AcquisitionVersion) == "" {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "supported acquisition did not resolve an exact source and version; refresh the acquisition metadata before retrying"})
+				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "supported acquisition did not resolve an exact source and version", fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
 				continue
 			}
 			acquisition := ProjectionAction{
@@ -2367,8 +2419,8 @@ func inspectSurface(ctx context.Context, adapter SurfaceAdapter, transition Surf
 		}
 	}
 	for _, blocker := range skillDiscoveryBlockers(observation.SkillDiscovery) {
-		observation.PendingHumanActions = append(observation.PendingHumanActions, blocker.Detail)
-		observation.Readiness.PendingHumanActions = append(observation.Readiness.PendingHumanActions, blocker.Detail)
+		observation.PendingHumanActions = append(observation.PendingHumanActions, blocker.detailWithRemediation())
+		observation.Readiness.PendingHumanActions = append(observation.Readiness.PendingHumanActions, blocker.detailWithRemediation())
 		observation.Readiness.UsabilityObserved = false
 		observation.Readiness.Usable = false
 	}

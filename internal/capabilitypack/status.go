@@ -636,7 +636,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		return StatusEntry{}, inspectErr
 	}
 	for _, blocker := range skillDiscoveryBlockers(observation.SkillDiscovery) {
-		entry.Blockers = append(entry.Blockers, blocker.Detail)
+		entry.Blockers = append(entry.Blockers, blocker.detailWithRemediation())
 	}
 	entry.LifecycleState = lifecycleStateForStatus(entry, state, pack.ID, observation.Projections)
 	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(pack.ID, observation.Projections, state.Ownership, surfaceComposition)

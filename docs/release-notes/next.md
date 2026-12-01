@@ -167,12 +167,24 @@ The previous stable release is `v0.2.39`.
   new resources as `added`. Resources and notices already active appear
   under `retained` in `--verbose` and `--json`.
 - The ownership blocker for an unmanaged existing global target names the
-  target and says to move or remove it, then activate again.
+  target and says to move or remove it, then run the blocked `activate` or
+  `update` again.
+- Every global lifecycle blocker now says how to resolve it. The Lifecycle
+  summary and `--verbose` print a `Remediation:` line under each
+  `Blocker:` line. It names
+  `packy deactivate <pack> --surface <surface> --force` for a drifted skill
+  the Pack's receipt owns, and
+  `packy update <pack> --surface <surface> --force` for a drifted projection
+  of an active Pack. A command is named only where it resolves the blocker;
+  otherwise the remediation names the target to move, remove, or restore. The
+  blocker `detail` keeps only the diagnosis. JSON blockers add a required
+  `remediation`, and the global lifecycle reports move to
+  `pack-lifecycle` v16.
 - The `activate`, `install`, and `update` previews and `packy show` name the
   Pack's catalog and its trust policy, such as
   `Catalog: team/private-packs (access-controlled)`, followed by the
   weaker-trust note for an `access-controlled` catalog. Their JSON reports add
-  `catalog` with `repository` and `trust` and move to `pack-lifecycle` v15,
+  `catalog` with `repository` and `trust` and move to `pack-lifecycle` v16,
   `project-preview` v6, and `pack-show` v8. The trust policy is part of the
   previewed plan, so a plan whose catalog trust changed before Apply is stale.
   `packy search` marks an access-controlled catalog as `packy list` does.

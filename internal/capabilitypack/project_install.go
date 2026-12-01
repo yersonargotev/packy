@@ -997,7 +997,7 @@ func projectCompositionBlockers(values []PlanBlocker) []ProjectInstallBlocker {
 		if blocker.Kind == BlockerHostDiscovery {
 			resource = ResourceIdentity{Kind: "skill", ID: strings.TrimPrefix(blocker.Subject, "skill:")}
 		}
-		result = append(result, ProjectInstallBlocker{Code: code, Resource: resource, Detail: blocker.Subject + ": " + blocker.Detail, Remediation: remediation})
+		result = append(result, ProjectInstallBlocker{Code: code, Resource: resource, Detail: blocker.Subject + ": " + blocker.detailWithRemediation(), Remediation: remediation})
 	}
 	return result
 }

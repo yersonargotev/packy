@@ -184,7 +184,7 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 		return report, err
 	}
 	if blockers := skillDiscoveryBlockers(observation.SkillDiscovery); len(blockers) > 0 {
-		return report, errors.New(blockers[0].Detail)
+		return report, errors.New(blockers[0].detailWithRemediation())
 	}
 	categories := projectActivationCategories(scopedInstallation.Lock, request.Surface)
 	report.Pack, report.Surface, report.RuntimeEffects = pack, request.Surface, status.Packs[0].RuntimeEffects

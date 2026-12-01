@@ -142,7 +142,7 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		})
 	}
 	for _, blocker := range skillDiscoveryBlockers(input.Observation.SkillDiscovery) {
-		conditions = append(conditions, ReadinessCondition{Type: ConditionRuntimeUsability, Scope: baseScope, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: blocker.Detail, Evidence: []string{"discovery:" + blocker.Subject}, Freshness: freshness("discovery:" + blocker.Subject)})
+		conditions = append(conditions, ReadinessCondition{Type: ConditionRuntimeUsability, Scope: baseScope, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: blocker.detailWithRemediation(), Evidence: []string{"discovery:" + blocker.Subject}, Freshness: freshness("discovery:" + blocker.Subject)})
 	}
 	for _, resolution := range input.Resolutions {
 		value, reason, message := ReadinessTrue, ReasonRequirementAvailable, fmt.Sprintf("external requirement %s is available", resolution.Tool)

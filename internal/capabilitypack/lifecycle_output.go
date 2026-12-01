@@ -11,7 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/reportredaction"
 )
 
-const LifecycleJSONSchemaVersion = 15
+const LifecycleJSONSchemaVersion = 16
 
 type ResourceRole string
 
@@ -627,7 +627,10 @@ func (p ReconciliationPlan) JSONReport(dryRun bool) JSONLifecyclePlan {
 		if blockers[i].Subject != blockers[j].Subject {
 			return blockers[i].Subject < blockers[j].Subject
 		}
-		return blockers[i].Detail < blockers[j].Detail
+		if blockers[i].Detail != blockers[j].Detail {
+			return blockers[i].Detail < blockers[j].Detail
+		}
+		return blockers[i].Remediation < blockers[j].Remediation
 	})
 	contract := p.LifecycleContract()
 	before := p.beforeCompositionFacts
