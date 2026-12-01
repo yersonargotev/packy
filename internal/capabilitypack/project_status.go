@@ -646,6 +646,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 			if installationErr == nil {
 				if installed := projectReceiptCatalogRef(installation.Lock, status.Pack.ID, status.Surface); installed != (CatalogRef{}) {
 					ref = installed
+					status.Pack.CatalogRef = installed
 				}
 			}
 			if !f.catalogRegistered(ref.Repository) {

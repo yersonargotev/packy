@@ -1032,6 +1032,9 @@ func testIssue929OwnCatalogLifecycle(t *testing.T, transport string) {
 	if out, err := runIssue929At(t, transport, environment, outside, "status"); err != nil || !regexp.MustCompile(`acme\s+acme/packs\s+agents\s+global\s+active`).MatchString(out) {
 		t.Fatalf("status does not name the Pack's catalog: %v\n%s", err, out)
 	}
+	if out, err := runIssue929At(t, transport, environment, project, "status"); err != nil || !regexp.MustCompile(`acme\s+acme/packs\s+agents\s+project\s+installed at version 1\.0\.0`).MatchString(out) {
+		t.Fatalf("status does not name the project receipt's catalog: %v\n%s", err, out)
+	}
 
 	second := strings.Repeat("d", 40)
 	publishIssue929Portable(t, transport, fixtures, issue929Acme, second, githubfake.Pack{ID: "acme", Version: "2.0.0"})
