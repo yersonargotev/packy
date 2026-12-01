@@ -63,9 +63,6 @@ func TestIssue1031JSONLifecyclePromptsGoToStderr(t *testing.T) {
 
 func TestIssue1031HumanLifecyclePromptsStayOnStdout(t *testing.T) {
 	for _, prompt := range issue1031Prompts() {
-		if prompt.name == "controlled check result" {
-			continue // check --result always prompts on stderr
-		}
 		t.Run(prompt.name, func(t *testing.T) {
 			opts, terminal, args := prompt.setup(t)
 			terminal.echo = true
