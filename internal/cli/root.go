@@ -50,6 +50,7 @@ type Options struct {
 	CatalogOriginResolver  cataloglayout.OriginResolver
 	catalogRootOverride    string
 	localCandidate         *catalogcandidate.Workspace
+	observeIntegrityCheck  func(catalogstore.Repository, string)
 }
 
 func (o Options) withDefaults() Options {
@@ -370,7 +371,11 @@ func newCatalogStore(opts Options, snapshot workstation.Snapshot) *catalogstore.
 			return githubauth.Lookup(ctx, opts.Env.Getenv)
 		})
 	}
-	return catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), source)
+	store := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), source)
+	if opts.observeIntegrityCheck != nil {
+		store.ObserveIntegrityChecks(opts.observeIntegrityCheck)
+	}
+	return store
 }
 
 func newWorkstationResolver(opts Options) *workstation.Resolver {
