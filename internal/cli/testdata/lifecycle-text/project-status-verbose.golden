@@ -1,0 +1,12 @@
+golden 1.0.0 on agents (project)
+Installation: installed
+Runtime activation: not-required
+Readiness: configured=true, authorized=unknown, usable=unknown
+Controlled runtime check: unknown result= observed_at=
+Projections: 1
+Blockers: none
+Pending human actions: none
+Evidence: agents also discovers an equivalent skill tree "guide" at <host-path>/guide; this grants no ownership and does not confirm runtime loading
+Readiness condition: type=projection-integrity scope=project pack=golden surface=agents dimension=configured value=true reason=projection-verified message=Pack projection skill:guide is verified evidence=projection:skill:guide observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/projection:skill:guide
+Readiness condition: type=surface-authorization scope=project pack=golden surface=agents dimension=authorized value=unknown reason=authorization-unobservable message=surface authorization cannot be observed evidence=agents also discovers an equivalent skill tree "guide" at <host-path>/guide; this grants no ownership and does not confirm runtime loading observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/surface-authorization
+Readiness condition: type=runtime-usability scope=project pack=golden surface=agents dimension=usable value=unknown reason=runtime-unobservable message=runtime usability cannot be observed evidence=agents also discovers an equivalent skill tree "guide" at <host-path>/guide; this grants no ownership and does not confirm runtime loading observed_at=<observed-at> validity_identity=golden@1.0.0/agents/project/<hash-1>/runtime-usability
