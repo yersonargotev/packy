@@ -94,7 +94,7 @@ func TestIssue1018(t *testing.T) {
 				schemaVersion     int
 				args              []string
 			}{
-				{outside, "pack-lifecycle-preview", 15, []string{"activate", source.pack, "--surface", "agents", "--dry-run"}},
+				{outside, "pack-lifecycle-preview", 16, []string{"activate", source.pack, "--surface", "agents", "--dry-run"}},
 				{project, "project-install-preview", 6, []string{"install", source.pack, "--surface", "agents", "--dry-run"}},
 				{outside, "pack-show", 8, []string{"show", source.pack}},
 			} {
@@ -124,7 +124,7 @@ func TestIssue1018(t *testing.T) {
 		disclosed(t, args, run(t, directory, args...), issue929Private, "access-controlled")
 		structured(t, args, run(t, directory, append(args, "--json")...), report, schemaVersion, issue929Private, "access-controlled")
 	}
-	update(outside, "pack-lifecycle-preview", 15, "update", "team", "--surface", "agents", "--dry-run")
+	update(outside, "pack-lifecycle-preview", 16, "update", "team", "--surface", "agents", "--dry-run")
 	// The project update would otherwise conflict with the global 1.0.0 skill.
 	run(t, outside, "update", "team", "--surface", "agents", "--yes")
 	update(project, "project-install-preview", 6, "update", "team", "--surface", "agents", "--project", "--dry-run")

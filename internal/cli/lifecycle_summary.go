@@ -280,7 +280,7 @@ func writeAuthorityOrigins(w io.Writer, origins []capabilitypack.SensitiveEffect
 
 func writePlanBlockers(w io.Writer, blockers []capabilitypack.PlanBlocker) error {
 	for _, blocker := range blockers {
-		if _, err := fmt.Fprintf(w, "Blocker: %s %s — %s\n", blocker.Kind, blocker.Subject, blocker.Detail); err != nil {
+		if _, err := fmt.Fprintf(w, "Blocker: %s %s — %s\n  Remediation: %s\n", blocker.Kind, blocker.Subject, blocker.Detail, blocker.Remediation); err != nil {
 			return err
 		}
 	}

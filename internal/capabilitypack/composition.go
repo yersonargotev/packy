@@ -31,9 +31,10 @@ type PlannedActivation struct {
 }
 
 type PlanBlocker struct {
-	Kind    BlockerKind `json:"kind"`
-	Subject string      `json:"subject"`
-	Detail  string      `json:"detail"`
+	Kind        BlockerKind `json:"kind"`
+	Subject     string      `json:"subject"`
+	Detail      string      `json:"detail"`
+	Remediation string      `json:"remediation"`
 }
 
 type composition struct {
@@ -132,6 +133,10 @@ func packHasAliasTarget(pack Pack, alias SurfaceAlias, surface Surface) bool {
 	return false
 }
 
+func (b PlanBlocker) detailWithRemediation() string {
+	return b.Detail + "; " + b.Remediation
+}
+
 func sortBlockers(values []PlanBlocker) {
 	sort.Slice(values, func(i, j int) bool {
 		if values[i].Kind != values[j].Kind {
@@ -140,7 +145,10 @@ func sortBlockers(values []PlanBlocker) {
 		if values[i].Subject != values[j].Subject {
 			return values[i].Subject < values[j].Subject
 		}
-		return values[i].Detail < values[j].Detail
+		if values[i].Detail != values[j].Detail {
+			return values[i].Detail < values[j].Detail
+		}
+		return values[i].Remediation < values[j].Remediation
 	})
 }
 

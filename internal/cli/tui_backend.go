@@ -795,7 +795,7 @@ func globalPreviewForTUI(report capabilitypack.JSONLifecyclePlan) tui.Preview {
 		preview.Effects = append(preview.Effects, tui.PreviewEffect{Kind: string(action.Kind), Target: action.Target, Description: action.Description})
 	}
 	for _, blocker := range report.Blockers {
-		preview.Blockers = append(preview.Blockers, tui.PreviewBlocker{Kind: string(blocker.Kind), Subject: blocker.Subject, Detail: blocker.Detail})
+		preview.Blockers = append(preview.Blockers, tui.PreviewBlocker{Kind: string(blocker.Kind), Subject: blocker.Subject, Detail: blocker.Detail + "; " + blocker.Remediation})
 	}
 	for _, phase := range report.Phases {
 		view := tui.PreviewPhase{Kind: string(phase.Kind), ApprovalRequired: phase.ApprovalRequired}

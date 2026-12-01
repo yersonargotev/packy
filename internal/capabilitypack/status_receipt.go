@@ -75,8 +75,8 @@ func (f Facade) receiptStatusEntry(ctx context.Context, entry StatusEntry, inten
 		}
 	}
 	for _, blocker := range skillDiscoveryBlockers(observation.SkillDiscovery) {
-		entry.Blockers = append(entry.Blockers, blocker.Detail)
-		entry.PendingHumanActions = append(entry.PendingHumanActions, blocker.Detail)
+		entry.Blockers = append(entry.Blockers, blocker.detailWithRemediation())
+		entry.PendingHumanActions = append(entry.PendingHumanActions, blocker.detailWithRemediation())
 	}
 	// Historical host semantics and controlled-check validity cannot be inferred
 	// from a receipt. Persisted obligations remain authoritative, with no runtime

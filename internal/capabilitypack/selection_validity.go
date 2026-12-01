@@ -307,7 +307,7 @@ func selectionBlockers(pack Pack, selection ResourceSelection, surface Surface) 
 			kind = BlockerResourceConflict
 			subject = reason.Resource.String() + "," + reason.ConflictingResource
 		}
-		blockers = append(blockers, PlanBlocker{Kind: kind, Subject: subject, Detail: reason.Detail + "; remediation: " + reason.Remediation})
+		blockers = append(blockers, PlanBlocker{Kind: kind, Subject: subject, Detail: reason.Detail, Remediation: reason.Remediation})
 	}
 	sortBlockers(blockers)
 	return blockers, validity, nil

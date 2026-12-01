@@ -376,7 +376,7 @@ func TestExternalPlanDoesNotInventSetupForOrdinaryToolRequirement(t *testing.T) 
 	resolution.Available = false
 	resolution.Path = ""
 	actions, blockers = (Facade{}).externalPlan(OperationActivate, Pack{}, SurfaceAgents, ActivationState{}, []ExecutableResolution{resolution})
-	if len(actions) != 0 || len(blockers) != 1 || !strings.Contains(blockers[0].Detail, "missing from PATH") || !strings.Contains(blockers[0].Detail, "install it and retry") {
+	if len(actions) != 0 || len(blockers) != 1 || !strings.Contains(blockers[0].Detail, "missing from PATH") || blockers[0].Remediation != "install synthetic-helper on PATH, then retry" {
 		t.Fatalf("missing ordinary requirement = actions=%#v blockers=%#v", actions, blockers)
 	}
 }
