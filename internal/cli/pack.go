@@ -1029,6 +1029,19 @@ func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation
 	), nil
 }
 
+func hasProjectReceipt(workstationResolver *workstation.Resolver, entry capabilitypack.StatusEntry) bool {
+	snapshot, err := workstationResolver.Resolve(workstation.Options{})
+	if err != nil {
+		return false
+	}
+	projectRoot, err := currentProjectRoot(snapshot)
+	if err != nil {
+		return false
+	}
+	installed, err := capabilitypack.ProjectHasReceipt(projectRoot, entry.Pack.ID, entry.Surface)
+	return err == nil && installed
+}
+
 func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
 	cwd, err := snapshot.CurrentDirectory()
 	if err != nil {
@@ -1775,12 +1788,15 @@ host reports still fails the gate.`,
 				}
 			} else if packID == "" {
 				return renderPackStatusOverview(cmd, report)
-			} else if verbose {
-				if err := renderPackStatusVerbose(cmd, report.Entries[0], report.Focused); err != nil {
+			} else {
+				render := renderPackStatusSummary
+				if verbose {
+					render = renderPackStatusVerbose
+				}
+				entry := report.Entries[0]
+				if err := render(cmd, entry, report.Focused, hasProjectReceipt(workstationResolver, entry)); err != nil {
 					return err
 				}
-			} else if err := renderPackStatusSummary(cmd, report.Entries[0], report.Focused); err != nil {
-				return err
 			}
 			if report.Requirement != nil && !report.Requirement.Satisfied {
 				if report.Requirement.Resource.Kind != "" {
@@ -2001,8 +2017,8 @@ func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusRe
 	return writer.Flush()
 }
 
-func renderPackStatusVerbose(cmd *cobra.Command, entry capabilitypack.StatusEntry, focused *capabilitypack.ResourceStatus) error {
-	if err := renderPackStatusHeader(cmd.OutOrStdout(), entry); err != nil {
+func renderPackStatusVerbose(cmd *cobra.Command, entry capabilitypack.StatusEntry, focused *capabilitypack.ResourceStatus, projectInstalled bool) error {
+	if err := renderPackStatusHeader(cmd.OutOrStdout(), entry, projectInstalled); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Evidence: %s\n", renderPendingAction(entry.Evidence)); err != nil {

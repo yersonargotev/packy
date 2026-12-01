@@ -120,9 +120,9 @@ func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.Reconcilia
 	return writeSummary(cmd, &b)
 }
 
-func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntry, focused *capabilitypack.ResourceStatus) error {
+func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntry, focused *capabilitypack.ResourceStatus, projectInstalled bool) error {
 	var b strings.Builder
-	if err := renderPackStatusHeader(&b, entry); err != nil {
+	if err := renderPackStatusHeader(&b, entry, projectInstalled); err != nil {
 		return err
 	}
 	if entry.HistoricalEvidence.Message != "" {
@@ -139,8 +139,16 @@ func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntr
 	return writeSummary(cmd, &b)
 }
 
-func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry) error {
-	_, err := fmt.Fprintf(w, "%s %s on %s\nCatalog: %s\nIntent: %s\nLifecycle state: %s\nUpdate available: %s\nResources: %d selected\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nReceipt ownership: %d projected paths\nDrift: %d projections\nProjections: %d verified; %d drifted; %d ambiguous; %d missing; %d unmanaged\nBlockers: %s\nPending human actions: %s\n", entry.Pack.ID, entry.Pack.Version, entry.Surface, packCatalog(entry.Pack.CatalogRef), renderIntent(entry.Intent), entry.LifecycleState, renderUpdateAvailability(entry), statusSelectedResourceCount(entry), readinessValue(entry.Readiness.Configured), readinessValue(entry.Readiness.Authorized), readinessValue(entry.Readiness.Usable), entry.ControlledCheck.State, entry.ControlledCheck.Result, entry.ControlledCheck.ObservedAt, receiptOwnershipCount(entry.ProjectionDetails), receiptDriftCount(entry.ProjectionDetails), entry.Projections.Verified, entry.Projections.Drifted, entry.Projections.Ambiguous, entry.Projections.Missing, entry.Projections.Unmanaged, renderPendingAction(entry.Blockers), renderPendingAction(entry.PendingHumanActions))
+func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry, projectInstalled bool) error {
+	if _, err := fmt.Fprintf(w, "%s %s on %s\nCatalog: %s\nIntent: %s\nLifecycle state: %s\n", entry.Pack.ID, entry.Pack.Version, entry.Surface, packCatalog(entry.Pack.CatalogRef), renderIntent(entry.Intent), entry.LifecycleState); err != nil {
+		return err
+	}
+	if projectInstalled {
+		if _, err := fmt.Fprintf(w, "Project installation: installed in <project-root>; see packy status %s --surface %s --project\n", entry.Pack.ID, entry.Surface); err != nil {
+			return err
+		}
+	}
+	_, err := fmt.Fprintf(w, "Update available: %s\nResources: %d selected\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nReceipt ownership: %d projected paths\nDrift: %d projections\nProjections: %d verified; %d drifted; %d ambiguous; %d missing; %d unmanaged\nBlockers: %s\nPending human actions: %s\n", renderUpdateAvailability(entry), statusSelectedResourceCount(entry), readinessValue(entry.Readiness.Configured), readinessValue(entry.Readiness.Authorized), readinessValue(entry.Readiness.Usable), entry.ControlledCheck.State, entry.ControlledCheck.Result, entry.ControlledCheck.ObservedAt, receiptOwnershipCount(entry.ProjectionDetails), receiptDriftCount(entry.ProjectionDetails), entry.Projections.Verified, entry.Projections.Drifted, entry.Projections.Ambiguous, entry.Projections.Missing, entry.Projections.Unmanaged, renderPendingAction(entry.Blockers), renderPendingAction(entry.PendingHumanActions))
 	return err
 }
 
