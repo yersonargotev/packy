@@ -542,7 +542,8 @@ under `$HOME/.local/share/packy/catalog/v2/`:
 catalog/v2/                              flock target for every mutation
 	<owner>/<repo>/registration.json     absent for the official catalog
 	<owner>/<repo>/selected.json         {schema_version: 2, repository, snapshot_id}
-	<owner>/<repo>/snapshots/<commit>/   retained, validated on every read
+	<owner>/<repo>/snapshots/<commit>/   retained, checked on every read
+	<owner>/<repo>/integrity/<commit>.json  integrity record (ADR 0052)
 	<owner>/<repo>/snapshots/.staging-*  transient extraction directory
 	<owner>/<repo>/snapshots/.discarded-*  transient swap directory
 	<owner>/<repo>/snapshots/<commit>.registration.json  trust record
@@ -552,8 +553,8 @@ Every JSON document is written with a temp file, fsync, and rename
 (`catalogstore/store.go:894-922`). Every mutation holds the `catalog/v2` flock
 (`catalogstore/store.go:421-430`). Readers take no store lock, so `Selected`
 and `Resolve` can race a byte replacement in `restoreSnapshot` (CAT-9).
-Under the lock, the store removes `snapshots/` residue, but not temp files in
-the catalog directory (CAT-8).
+Under the lock, the store removes `snapshots/` and `integrity/` residue, but
+not temp files in the catalog directory (CAT-8).
 
 ### Catalog registration
 
