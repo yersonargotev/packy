@@ -2,6 +2,7 @@ package catalogstore_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -148,5 +149,27 @@ func TestStoreReportsEachIntegrityCheckItRuns(t *testing.T) {
 	}
 	if want := official.String() + "@" + commit; len(checks) != 1 || checks[0] != want {
 		t.Fatalf("integrity checks = %v; want only %s", checks, want)
+	}
+}
+
+func TestSnapshotValidationReportsTheFirstInvalidPackInIndexOrder(t *testing.T) {
+	manifests := []string{}
+	for i := range 24 {
+		id := fmt.Sprintf("pack-%02d", i)
+		manifest := validManifest(id, "1.0.0")
+		switch i {
+		case 5:
+			manifest = strings.Replace(manifest, "\"source\":\"skills/"+id+"\"", "\"source\":\"skills/missing\"", 1)
+		case 6, 17:
+			manifest = strings.Replace(manifest, "\"selectable\":true", "\"selectable\":true,\"future\":true", 1)
+		}
+		manifests = append(manifests, manifest)
+	}
+	release := validRelease(t, strings.Repeat("a", 40), manifests...)
+	for range 10 {
+		_, err := catalogstore.New(t.TempDir(), staticSource{release: release}).AcquireLatest(context.Background(), official)
+		if err == nil || !strings.HasPrefix(err.Error(), "validate Catalog Snapshot Pack \"pack-05\": ") {
+			t.Fatalf("AcquireLatest() = %v; want the error of pack-05, the first invalid Pack in the index", err)
+		}
 	}
 }

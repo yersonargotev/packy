@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -961,9 +962,14 @@ func validateSnapshot(root string, repository Repository, commit string) (catalo
 			return cataloglayout.CatalogSnapshotIndex{}, fmt.Errorf("Catalog Snapshot file %q does not match its indexed identity", name)
 		}
 	}
+	loadedPacks := make([]capabilitypack.Pack, len(index.Packs))
+	loadErrs := make([]error, len(index.Packs))
+	forEachConcurrently(len(index.Packs), func(i int) {
+		loadedPacks[i], loadErrs[i] = capabilitypack.ValidatePackContent(root, index.Packs[i].ID)
+	})
 	runtimePacks := []capabilitypack.Pack{}
-	for _, pack := range index.Packs {
-		loaded, loadErr := capabilitypack.ValidatePackContent(root, pack.ID)
+	for i, pack := range index.Packs {
+		loaded, loadErr := loadedPacks[i], loadErrs[i]
 		if loadErr != nil {
 			message := loadErr.Error()
 			if strings.Contains(message, "unknown field") || strings.Contains(message, "unsupported") || strings.Contains(message, "schema_version") {
@@ -985,7 +991,8 @@ func validateSnapshot(root string, repository Repository, commit string) (catalo
 type fileFact struct{ Mode, SHA256 string }
 
 func snapshotFiles(root string) (map[string]fileFact, error) {
-	result := map[string]fileFact{}
+	type file struct{ path, name, mode string }
+	var files []file
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -997,19 +1004,46 @@ func snapshotFiles(root string) (map[string]fileFact, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("Catalog Snapshot contains non-regular file %q", path)
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
 		rel, _ := filepath.Rel(root, path)
 		mode := "100644"
 		if info.Mode()&0o111 != 0 {
 			mode = "100755"
 		}
-		result[filepath.ToSlash(rel)] = fileFact{Mode: mode, SHA256: digest(data)}
+		files = append(files, file{path: path, name: filepath.ToSlash(rel), mode: mode})
 		return nil
 	})
-	return result, err
+	if err != nil {
+		return nil, err
+	}
+	digests := make([]string, len(files))
+	readErrs := make([]error, len(files))
+	forEachConcurrently(len(files), func(i int) {
+		data, err := os.ReadFile(files[i].path)
+		digests[i], readErrs[i] = digest(data), err
+	})
+	result := make(map[string]fileFact, len(files))
+	for i, file := range files {
+		if readErrs[i] != nil {
+			return nil, readErrs[i]
+		}
+		result[file.name] = fileFact{Mode: file.mode, SHA256: digests[i]}
+	}
+	return result, nil
+}
+
+// forEachConcurrently runs work for every index below n on at most GOMAXPROCS
+// goroutines at a time and returns when all have finished.
+func forEachConcurrently(n int, work func(i int)) {
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for i := range n {
+		limit <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-limit }()
+			work(i)
+		})
+	}
+	wg.Wait()
 }
 
 func safeCatalogPath(name string) bool {

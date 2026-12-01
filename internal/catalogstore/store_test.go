@@ -1181,14 +1181,14 @@ func (s catalogSource) Release(_ context.Context, registration catalogstore.Regi
 	return release, nil
 }
 
-func validRelease(t *testing.T, commit, manifest string) catalogstore.Release {
+func validRelease(t *testing.T, commit string, manifests ...string) catalogstore.Release {
 	t.Helper()
-	return catalogRelease(t, official.String(), official.String(), commit, manifest)
+	return catalogRelease(t, official.String(), official.String(), commit, manifests...)
 }
 
-func catalogRelease(t *testing.T, repository, indexed, commit, manifest string) catalogstore.Release {
+func catalogRelease(t *testing.T, repository, indexed, commit string, manifests ...string) catalogstore.Release {
 	t.Helper()
-	archive := snapshotArchive(t, indexed, commit, manifest)
+	archive := snapshotArchive(t, indexed, commit, manifests...)
 	checksum := []byte(digest(archive) + "  catalog-snapshot.tar.gz\n")
 	return catalogstore.Release{
 		Repository: repository, Tag: "catalog-" + commit, Commit: commit,
@@ -1202,16 +1202,18 @@ func replaceManifest(t *testing.T, release *catalogstore.Release, manifest strin
 	*release = catalogRelease(t, release.Repository, release.Repository, release.Commit, manifest)
 }
 
-func snapshotArchive(t *testing.T, repository, commit, manifest string) []byte {
+func snapshotArchive(t *testing.T, repository, commit string, manifests ...string) []byte {
 	t.Helper()
-	manifestBytes := []byte(manifest)
 	skillBytes := []byte("# Fixture\n")
-	files := []cataloglayout.FileRecord{
-		{Path: "pack.json", Mode: "100644", SHA256: digest(manifestBytes)},
-		{Path: "skills/" + manifestID(t, manifest) + "/SKILL.md", Mode: "100644", SHA256: digest(skillBytes)},
+	packs := []cataloglayout.CatalogSnapshotPack{}
+	for _, manifest := range manifests {
+		manifestBytes := []byte(manifest)
+		files := []cataloglayout.FileRecord{
+			{Path: "pack.json", Mode: "100644", SHA256: digest(manifestBytes)},
+			{Path: "skills/" + manifestID(t, manifest) + "/SKILL.md", Mode: "100644", SHA256: digest(skillBytes)},
+		}
+		packs = append(packs, cataloglayout.CatalogSnapshotPack{ID: manifestID(t, manifest), Version: manifestVersion(t, manifest), ManifestSHA256: digest(manifestBytes), ClosureSHA256: digestFileIndex(files), Files: files})
 	}
-	closure := digestFileIndex(files)
-	packs := []cataloglayout.CatalogSnapshotPack{{ID: manifestID(t, manifest), Version: manifestVersion(t, manifest), ManifestSHA256: digest(manifestBytes), ClosureSHA256: closure, Files: files}}
 	encodedPacks, _ := json.Marshal(packs)
 	index := cataloglayout.CatalogSnapshotIndex{SchemaVersion: 3, Source: cataloglayout.CatalogSnapshotSource{Repository: repository, Commit: commit}, Builder: "yersonargotev/packy@" + strings.Repeat("b", 40), CatalogSHA256: digest(encodedPacks), Packs: packs}
 	indexBytes, _ := json.Marshal(index)
@@ -1220,8 +1222,10 @@ func snapshotArchive(t *testing.T, repository, commit, manifest string) []byte {
 	gz := gzip.NewWriter(&output)
 	tw := tar.NewWriter(gz)
 	writeTar(t, tw, "catalog-index.json", indexBytes)
-	writeTar(t, tw, "packs/"+manifestID(t, manifest)+"/"+files[0].Path, manifestBytes)
-	writeTar(t, tw, "packs/"+manifestID(t, manifest)+"/"+files[1].Path, skillBytes)
+	for i, pack := range packs {
+		writeTar(t, tw, "packs/"+pack.ID+"/"+pack.Files[0].Path, []byte(manifests[i]))
+		writeTar(t, tw, "packs/"+pack.ID+"/"+pack.Files[1].Path, skillBytes)
+	}
 	if err := tw.Close(); err != nil {
 		t.Fatal(err)
 	}
