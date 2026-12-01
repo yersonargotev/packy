@@ -154,6 +154,12 @@ The previous stable release is `v0.2.39`.
 - `packy status --surface HOST` without a Pack prints the global overview
   for that surface. `packy status --project` without a project Pack contract
   prints the `project_contract_absent` finding that `verify` prints.
+- `packy status --json` without a Pack now writes `pack-status-overview` at
+  `schema_version` 14, whose entries omit `contract`,
+  `resource_selections`, and `projection_details`. Read them from
+  `packy status PACK --surface HOST --json`, which also moves to v14 and keeps
+  them, or a Pack's surface contracts from `packy show PACK --json`. See
+  [structured output](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md).
 - `packy doctor` before `packy init` fails the `pack-catalog` check and
   names `packy init` instead of reporting `status=healthy`. It also fails that
   check when a registered catalog has no usable Catalog Snapshot, even with no
