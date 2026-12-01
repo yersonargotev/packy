@@ -158,16 +158,21 @@ func cloneVariants(values []ResourceVariant) []ResourceVariant {
 // ResolveResourceForSurface returns an independent effective resource. It never
 // changes logical identity, bindings, support, or the retained common catalog.
 func ResolveResourceForSurface(resource Resource, surface Surface) Resource {
-	result := clonePack(Pack{Resources: []Resource{resource}}).Resources[0]
+	return resolveOwnedResourceForSurface(clonePack(Pack{Resources: []Resource{resource}}).Resources[0], surface)
+}
+
+// resolveOwnedResourceForSurface resolves a resource the caller owns, such as a
+// fresh clone. The result reuses the resource's own variant values.
+func resolveOwnedResourceForSurface(result Resource, surface Surface) Resource {
 	for _, variant := range result.Variants {
 		if variant.Surface != surface {
 			continue
 		}
 		if variant.PluginExports != nil {
-			result.PluginExports = clonePluginExports(*variant.PluginExports)
+			result.PluginExports = *variant.PluginExports
 		}
 		if variant.OnDemand != nil {
-			result.OnDemand = cloneOnDemand(variant.OnDemand)
+			result.OnDemand = variant.OnDemand
 		}
 		if variant.Description != nil {
 			result.Description = *variant.Description
@@ -213,8 +218,8 @@ func ResolveResourceForSurface(resource Resource, surface Surface) Resource {
 // before dependencies or projections are selected.
 func ResolvePackForSurface(pack Pack, surface Surface) Pack {
 	result := clonePack(pack)
-	for i, resource := range pack.Resources {
-		result.Resources[i] = ResolveResourceForSurface(resource, surface)
+	for i := range result.Resources {
+		result.Resources[i] = resolveOwnedResourceForSurface(result.Resources[i], surface)
 	}
 	if result.skillTemplateSurface != surface && result.RequestsSurfaceCapability(surface, SurfaceCapabilitySkillTemplate) {
 		resolveSkillTemplateNames(&result, surface)

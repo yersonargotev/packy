@@ -17,8 +17,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
@@ -91,9 +93,23 @@ type Snapshot struct {
 // catalog/v2/<owner>/<repo>. Every catalog except the built-in official one
 // also keeps its registration.json there, and beside each retained snapshot
 // the registration whose trust policy verified it.
+//
+// A Store runs the Catalog Snapshot integrity check of each retained snapshot
+// once under each registration and serves later reads from that result, so one
+// Store belongs to one invocation. It persists nothing about the check and
+// checks again after it locks the store for a change.
 type Store struct {
-	root   string
-	source Source
+	root       string
+	source     Source
+	mu         sync.Mutex
+	checked    map[checkKey]Snapshot
+	generation int
+	observe    func(Repository, string)
+}
+
+type checkKey struct {
+	registration Registration
+	id           string
 }
 
 // DefaultDataRoot returns Packy's user data root.
@@ -104,6 +120,14 @@ func DefaultDataRoot(home string) string {
 // New constructs the default catalog store beneath a caller-provided data root.
 func New(dataRoot string, source Source) *Store {
 	return &Store{root: filepath.Join(dataRoot, "catalog"), source: source}
+}
+
+// ObserveIntegrityChecks calls observe with the repository and snapshot ID of
+// each Catalog Snapshot integrity check that the Store runs from then on.
+func (s *Store) ObserveIntegrityChecks(observe func(repository Repository, snapshotID string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.observe = observe
 }
 
 // AcquireLatest downloads, fully validates, retains, and finally selects the
@@ -443,7 +467,37 @@ func (s *Store) retained(repository Repository, snapshotID string) (Snapshot, er
 	return snapshot, nil
 }
 
+// validateRetained runs the Catalog Snapshot integrity check of a retained
+// snapshot under registration, or returns the result of the check this Store
+// already passed. Failures are never remembered.
 func (s *Store) validateRetained(registration Registration, id string) (Snapshot, error) {
+	key := checkKey{registration, id}
+	s.mu.Lock()
+	snapshot, ok := s.checked[key]
+	generation, observe := s.generation, s.observe
+	s.mu.Unlock()
+	if ok {
+		return snapshot, nil
+	}
+	if observe != nil {
+		observe(registration.Repository, id)
+	}
+	snapshot, err := s.checkRetained(registration, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	s.mu.Lock()
+	if s.generation == generation {
+		if s.checked == nil {
+			s.checked = map[checkKey]Snapshot{}
+		}
+		s.checked[key] = snapshot
+	}
+	s.mu.Unlock()
+	return snapshot, nil
+}
+
+func (s *Store) checkRetained(registration Registration, id string) (Snapshot, error) {
 	repository := registration.Repository
 	root := s.snapshot(repository, id)
 	index, err := validateSnapshot(root, repository, id)
@@ -484,6 +538,10 @@ func (s *Store) lock(ctx context.Context) (*filelock.Guard, error) {
 	if err != nil {
 		return nil, fmt.Errorf("lock catalog store: %w", err)
 	}
+	s.mu.Lock()
+	s.checked = nil
+	s.generation++
+	s.mu.Unlock()
 	s.removeResidue()
 	return guard, nil
 }
@@ -908,9 +966,14 @@ func validateSnapshot(root string, repository Repository, commit string) (catalo
 			return cataloglayout.CatalogSnapshotIndex{}, fmt.Errorf("Catalog Snapshot file %q does not match its indexed identity", name)
 		}
 	}
+	loadedPacks := make([]capabilitypack.Pack, len(index.Packs))
+	loadErrs := make([]error, len(index.Packs))
+	forEachConcurrently(len(index.Packs), func(i int) {
+		loadedPacks[i], loadErrs[i] = capabilitypack.ValidatePackContent(root, index.Packs[i].ID)
+	})
 	runtimePacks := []capabilitypack.Pack{}
-	for _, pack := range index.Packs {
-		loaded, loadErr := capabilitypack.ValidatePackContent(root, pack.ID)
+	for i, pack := range index.Packs {
+		loaded, loadErr := loadedPacks[i], loadErrs[i]
 		if loadErr != nil {
 			message := loadErr.Error()
 			if strings.Contains(message, "unknown field") || strings.Contains(message, "unsupported") || strings.Contains(message, "schema_version") {
@@ -932,7 +995,8 @@ func validateSnapshot(root string, repository Repository, commit string) (catalo
 type fileFact struct{ Mode, SHA256 string }
 
 func snapshotFiles(root string) (map[string]fileFact, error) {
-	result := map[string]fileFact{}
+	type file struct{ path, name, mode string }
+	var files []file
 	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -944,19 +1008,50 @@ func snapshotFiles(root string) (map[string]fileFact, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			return fmt.Errorf("Catalog Snapshot contains non-regular file %q", path)
 		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
 		rel, _ := filepath.Rel(root, path)
 		mode := "100644"
 		if info.Mode()&0o111 != 0 {
 			mode = "100755"
 		}
-		result[filepath.ToSlash(rel)] = fileFact{Mode: mode, SHA256: digest(data)}
+		files = append(files, file{path: path, name: filepath.ToSlash(rel), mode: mode})
 		return nil
 	})
-	return result, err
+	if err != nil {
+		return nil, err
+	}
+	digests := make([]string, len(files))
+	readErrs := make([]error, len(files))
+	forEachConcurrently(len(files), func(i int) {
+		data, err := os.ReadFile(files[i].path)
+		if err != nil {
+			readErrs[i] = err
+			return
+		}
+		digests[i] = digest(data)
+	})
+	result := make(map[string]fileFact, len(files))
+	for i, file := range files {
+		if readErrs[i] != nil {
+			return nil, readErrs[i]
+		}
+		result[file.name] = fileFact{Mode: file.mode, SHA256: digests[i]}
+	}
+	return result, nil
+}
+
+// forEachConcurrently runs work for every index below n on at most GOMAXPROCS
+// goroutines at a time and returns when all have finished.
+func forEachConcurrently(n int, work func(i int)) {
+	var wg sync.WaitGroup
+	limit := make(chan struct{}, runtime.GOMAXPROCS(0))
+	for i := range n {
+		limit <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-limit }()
+			work(i)
+		})
+	}
+	wg.Wait()
 }
 
 func safeCatalogPath(name string) bool {

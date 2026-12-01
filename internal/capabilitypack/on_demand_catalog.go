@@ -22,9 +22,21 @@ func ResolveOnDemand(packs []Pack, qualified string, surface Surface) ([]AccessR
 }
 
 func resolveOnDemand(packs []Pack, qualified string, surface Surface, selectableRoot bool) ([]AccessResource, error) {
+	indexes := map[string]int{}
+	for i, pack := range packs {
+		indexes[pack.ID] = i
+	}
 	effective := map[string]Pack{}
-	for _, pack := range packs {
-		effective[pack.ID] = ResolvePackForSurface(pack, surface)
+	resolve := func(packID string) (Pack, bool) {
+		if pack, ok := effective[packID]; ok {
+			return pack, true
+		}
+		i, ok := indexes[packID]
+		if !ok {
+			return Pack{}, false
+		}
+		effective[packID] = ResolvePackForSurface(packs[i], surface)
+		return effective[packID], true
 	}
 	state := map[string]int{}
 	result := []AccessResource{}
@@ -37,7 +49,7 @@ func resolveOnDemand(packs []Pack, qualified string, surface Surface, selectable
 		if state[key] == 2 {
 			return nil
 		}
-		pack, ok := effective[packID]
+		pack, ok := resolve(packID)
 		if !ok || !pack.Selectable && (selectableRoot || packID != strings.Split(qualified, ":")[0]) {
 			return fmt.Errorf("missing or non-selectable Pack %s; inspect packy list", packID)
 		}

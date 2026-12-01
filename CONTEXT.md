@@ -62,7 +62,15 @@ GitHub repository access together with release and checksum integrity.
 
 An immutable, complete publication of one Catalog Project, identifying the
 exact included Pack versions and content. A retained snapshot is served only
-under the registration and trust policy that verified it.
+under the registration whose trust policy verified it, and only after its
+Catalog Snapshot integrity check.
+
+### Catalog Snapshot integrity check
+
+The local check, before any content of a retained Catalog Snapshot is served,
+that its files exactly match its index and its content is valid for the
+running Packy. It is distinct from trust policy verification, which happens
+only when a snapshot is acquired.
 
 ### Catalog Publication
 
