@@ -546,14 +546,10 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		}
 		entry.Contract = LifecycleContractFor(pack, surface, intent.Aliases)
 		entry.Intent = IntentStatus{Active: intent.Active, Revision: intent.Revision, Version: intent.Version, Selection: selection, Resources: append([]ResourceIdentity{}, intent.Resources...)}
-		if intent.Active {
-			entry.ActivationRole = ActivationExplicit
-		} else {
-			entry.ActivationRole = ActivationInactive
-		}
+		entry.ActivationRole = ActivationExplicit
 		entry.IntentPresent = true
-		entry.UpdateAvailable = intent.Active && intent.Version != pack.Version
-		if intent.Active && intent.Version != pack.Version {
+		entry.UpdateAvailable = intent.Version != pack.Version
+		if entry.UpdateAvailable {
 			evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return f.receiptStatusEntry(ctx, entry, intent, state, adapter)
@@ -564,15 +560,11 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		if evidencePack.ID != "" {
 			contractPack = evidencePack
 		}
-		if intent.Active && !slices.Contains(contractPack.Surfaces, surface) {
+		if !slices.Contains(contractPack.Surfaces, surface) {
 			return StatusEntry{}, fmt.Errorf("installed receipt surface %q is absent from matching catalog Pack %s@%s", surface, contractPack.ID, contractPack.Version)
 		}
 		if evidencePack.ID == "" {
-			if intent.Active {
-				evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
-			} else {
-				evidencePack, err = f.catalog.Show(ctx, pack.ID)
-			}
+			evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 		}
 		if err != nil {
 			return StatusEntry{}, err

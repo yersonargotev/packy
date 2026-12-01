@@ -133,9 +133,10 @@ Persisted: `$PACKY_HOME/packs.json`, `{schema_version: 2, revision, receipts[]}`
 receipt. Ownership is serialized only inside an active receipt. Writes use a
 temp file, fsync, and rename (`capabilitypack/state_store.go:358-384`).
 
-States (`lifecycleStateForStatus`, `capabilitypack/status.go:691-696`):
-`active` and `inactive-clean`. A Pack without a receipt on a surface owns
-nothing there, so a projection a deactivation leaves behind is unmanaged.
+States (`lifecycleStateForStatus`, `capabilitypack/status.go:683-688`):
+`active` and `inactive-clean`, decided only by whether a receipt exists. A
+Pack without a receipt owns nothing on that surface. A deactivation that would
+preserve a Packy-owned projection is blocked, so the receipt keeps it.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
@@ -147,8 +148,8 @@ nothing there, so a projection a deactivation leaves behind is unmanaged.
 | `active` at v | update fails after P1 | - | `active` at v, v bytes restored | same |
 | `inactive-clean` | SIGKILL or power loss after P1 | - | `inactive-clean` with unmanaged files (invalid, ACT-8) | no rollback |
 
-In the ACT-8 state, `status` reports `inactive-clean` because it counts only
-receipt ownership, and the next activation blocks the files as unmanaged and
+In the ACT-8 state, `status` reports `inactive-clean` because it reads only
+receipts, and the next activation blocks the files as unmanaged and
 names the path to remove.
 
 ### Projection health
