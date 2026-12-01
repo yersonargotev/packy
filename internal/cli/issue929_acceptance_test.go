@@ -998,7 +998,7 @@ func testIssue929PackMovesBetweenCatalogs(t *testing.T, transport string) {
 	if !issue929Exit(err, 1) || !strings.Contains(out, "installed from catalog acme/packs, and updates look only in that catalog") || !strings.Contains(out, "packy deactivate acme --surface agents") {
 		t.Fatalf("update of a Pack ID that moved to another catalog: %v\n%s", err, out)
 	}
-	if out, err := runIssue929At(t, transport, environment, outside, "status"); err != nil || !regexp.MustCompile(`acme\s+acme/packs\s+agents\s+active at version 1\.0\.0.*none`).MatchString(out) {
+	if out, err := runIssue929At(t, transport, environment, outside, "status"); err != nil || !regexp.MustCompile(`acme\s+acme/packs\s+agents\s+global\s+active at version 1\.0\.0.*none`).MatchString(out) {
 		t.Fatalf("status follows the Pack ID into another catalog: %v\n%s", err, out)
 	}
 	if out, err := runIssue929At(t, transport, environment, project, "install", "acme", "--surface", "agents", "--dry-run"); !issue929Exit(err, 1) || !strings.Contains(out, "catalog_conflict") {
@@ -1029,7 +1029,7 @@ func testIssue929OwnCatalogLifecycle(t *testing.T, transport string) {
 			t.Fatalf("%s receipt = %s %s@%s", path, version, repository, snapshot)
 		}
 	}
-	if out, err := runIssue929At(t, transport, environment, outside, "status"); err != nil || !regexp.MustCompile(`acme\s+acme/packs\s+agents\s+active`).MatchString(out) {
+	if out, err := runIssue929At(t, transport, environment, outside, "status"); err != nil || !regexp.MustCompile(`acme\s+acme/packs\s+agents\s+global\s+active`).MatchString(out) {
 		t.Fatalf("status does not name the Pack's catalog: %v\n%s", err, out)
 	}
 
