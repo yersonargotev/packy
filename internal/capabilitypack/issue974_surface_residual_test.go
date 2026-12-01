@@ -12,7 +12,6 @@ func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjection
 	agents := ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceAgents, Active: false, Revision: 2, Selection: selection}
 	claude := ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: selection}
 	claudeOwnership := ProjectionOwnership{ID: "path:/claude/guide", ProjectionID: "skill:guide", Target: "/claude/guide", Fingerprint: "exact", PackID: "app", Surface: SurfaceClaude}
-	agentsOwnership := ProjectionOwnership{ID: "path:/agents/guide", ProjectionID: "skill:guide", Target: "/agents/guide", Fingerprint: "exact", PackID: "app", Surface: SurfaceAgents}
 	missing := SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{
 		ID: "skill:guide", AdapterProvenance: "test-adapter/v1",
 		Action: ProjectionAction{ID: "skill:guide", Target: "/agents/guide", Description: "remove guide", AdapterProvenance: "test-adapter/v1"},
@@ -29,7 +28,6 @@ func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjection
 	}{
 		{name: "other surface active", ownership: []ProjectionOwnership{claudeOwnership}, lifecycle: PackLifecycleInactiveClean, blockers: []string{}, converged: true},
 		{name: "single surface", ownership: nil, lifecycle: PackLifecycleInactiveClean, blockers: []string{}, converged: true},
-		{name: "same surface residual", ownership: []ProjectionOwnership{agentsOwnership, claudeOwnership}, lifecycle: PackLifecycleInactiveWithResiduals, blockers: []string{"skill:guide is missing"}, converged: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ActivationState{Intent: agents, Intents: []ActivationIntent{agents, claude}, Ownership: tc.ownership, snapshotManaged: true}

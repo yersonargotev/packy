@@ -1983,9 +1983,6 @@ func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusRe
 		authorized := readinessValue(entry.Readiness.Authorized)
 		usable := readinessValue(entry.Readiness.Usable)
 		intent := renderIntent(entry.Intent)
-		if entry.LifecycleState == capabilitypack.PackLifecycleInactiveWithResiduals {
-			intent = string(entry.LifecycleState)
-		}
 		fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", entry.Pack.ID, packCatalog(entry.Pack.CatalogRef), entry.Surface, intent, configured, authorized, usable, renderStatusAction(entry))
 	}
 	return writer.Flush()

@@ -701,7 +701,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 		}
 	}
 	if len(request.Resources) > 0 {
-		if !active || !intent.Active {
+		if !active {
 			return ReconciliationPlan{}, fmt.Errorf("cannot remove resources from inactive capability pack %q", request.PackID)
 		}
 		nextSelection, selectionErr := removeResourceSelectionRoots(requested, selection, request.Resources)
@@ -768,30 +768,20 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 			continue
 		}
 		owner, owned := ownershipForDeactivation(state, request.Surface, projection, request.Force)
-		residual := active && !intent.Active && hasPackOwnership(state.Ownership, requested.ID, request.Surface)
-		residualAuthorized := residual && owned && owner.Surface == request.Surface
-		activeLifecycle := active && intent.Active
-		if activeLifecycle && owned {
-			residualAuthorized = true
-		}
-		if (activeLifecycle || residualAuthorized) && residualAuthorized && projection.Exists && owned && owner.PackID == requested.ID && owner.Surface == request.Surface && receiptPermitsRemoval(owner, projection, request.Force) {
+		if active && projection.Exists && owned && owner.PackID == requested.ID && owner.Surface == request.Surface && receiptPermitsRemoval(owner, projection, request.Force) {
 			plan.phases = appendPhaseAction(plan.phases, ConsentDestructiveCleanup, projection.Action)
 			continue
 		}
 		if projection.Exists {
 			detail := fmt.Sprintf("preserved %s because it is drifted, ambiguous, unmanaged, or ownership no longer matches", projection.ID)
 			plan.pendingHumanActions = append(plan.pendingHumanActions, detail)
-			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: deactivationRemediation(state, request, projection, activeLifecycle && forceRemovesProjection(state, request, projection))})
+			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: deactivationRemediation(state, request, projection, active && forceRemovesProjection(state, request, projection))})
 		}
 	}
-	if !active || !intent.Active {
-		plan.noOp = len(plan.phases) == 0 && len(plan.pendingHumanActions) == 0 && !hasPackOwnership(state.Ownership, requested.ID, request.Surface)
-		if len(plan.phases) == 0 && !plan.noOp {
-			remediation := "resolve the preserved paths this plan reports, then deactivate again"
-			if hasPackOwnership(state.Ownership, requested.ID, request.Surface) {
-				remediation = fmt.Sprintf("run `packy activate %s --surface %s` to restore a complete activation, then deactivate again", requested.ID, request.Surface)
-			}
-			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: requested.ID, Detail: fmt.Sprintf("inactive pack %s has partial, drifted, or residual state; preserved it", requested.ID), Remediation: remediation})
+	if !active {
+		plan.noOp = len(plan.pendingHumanActions) == 0
+		if !plan.noOp {
+			plan.blockers = append(plan.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: requested.ID, Detail: fmt.Sprintf("inactive pack %s has partial, drifted, or residual state; preserved it", requested.ID), Remediation: "resolve the preserved paths this plan reports, then deactivate again"})
 		}
 	}
 	sortBlockers(plan.blockers)
@@ -805,15 +795,6 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 	plan.captureSensitiveEffects()
 	plan.seal()
 	return plan, nil
-}
-
-func hasPackOwnership(values []ProjectionOwnership, packID string, surface Surface) bool {
-	for _, value := range values {
-		if value.PackID == packID && value.Surface == surface {
-			return true
-		}
-	}
-	return false
 }
 
 func (f Facade) previewPartialDeactivate(ctx context.Context, request DeactivationRequest, requested Pack, state ActivationState, previousSelection, selection ResourceSelection) (ReconciliationPlan, error) {
@@ -1407,16 +1388,6 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			continue
 		}
 		if projection.DesiredFingerprint == "" {
-			// A deactivation may intentionally preserve a projection that no longer
-			// belongs in the desired composition. Keep only pre-existing ownership:
-			// an unmanaged lookalike must never become Packy-owned merely because it
-			// matches a catalog resource. The inactive intent retains the exact Pack
-			// version and selection needed to inspect this residual again.
-			if request.Plan.operation == OperationDeactivate && projection.Exists {
-				if previous, ok := ownershipByID(previousOwnership, ownershipIDForState(state, request.Plan.surface, projection)); ok {
-					state.Ownership = append(state.Ownership, previous)
-				}
-			}
 			continue
 		}
 		previous, previouslyOwned := ownershipByID(previousOwnership, ownershipIDForState(state, request.Plan.surface, projection))

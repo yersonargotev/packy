@@ -133,16 +133,15 @@ Persisted: `$PACKY_HOME/packs.json`, `{schema_version: 2, revision, receipts[]}`
 receipt. Ownership is serialized only inside an active receipt. Writes use a
 temp file, fsync, and rename (`capabilitypack/state_store.go:358-384`).
 
-States (`lifecycleStateForStatus`, `capabilitypack/status.go:683-691`):
-`active`, `inactive-with-residuals`, and `inactive-clean`. Status counts
-residuals only from receipt ownership.
+States (`lifecycleStateForStatus`, `capabilitypack/status.go:691-696`):
+`active` and `inactive-clean`. A Pack without a receipt on a surface owns
+nothing there, so a projection a deactivation leaves behind is unmanaged.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
 | `inactive-clean` | activate commits | plan applicable, approvals match | `active` | `capabilitypack/activation.go:1209`, `:1380` |
 | `active` at v | update commits | destructive approval if resources retire | `active` at v' | `capabilitypack/activation.go:1203-1209` |
 | `active` | deactivate commits | ownership matches observation | `inactive-clean` | `capabilitypack/activation.go:1203`, `:1231-1240` |
-| `inactive-with-residuals` | activate | content equals desired | `active`, adopts the files | `capabilitypack/activation.go:1351-1378` |
 | A `active`, owns path X | activate B with byte-identical X | - | blocked, A keeps X | `adoptionBlocker` |
 | `inactive-clean` | activate fails after P1 | - | `inactive-clean`, files rolled back | `mutationRollback.restore` |
 | `active` at v | update fails after P1 | - | `active` at v, v bytes restored | same |
