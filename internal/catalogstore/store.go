@@ -99,11 +99,12 @@ type Snapshot struct {
 // Store belongs to one invocation. It persists nothing about the check and
 // checks again after it locks the store for a change.
 type Store struct {
-	root    string
-	source  Source
-	mu      sync.Mutex
-	checked map[checkKey]Snapshot
-	observe func(Repository, string)
+	root       string
+	source     Source
+	mu         sync.Mutex
+	checked    map[checkKey]Snapshot
+	generation int
+	observe    func(Repository, string)
 }
 
 type checkKey struct {
@@ -473,7 +474,7 @@ func (s *Store) validateRetained(registration Registration, id string) (Snapshot
 	key := checkKey{registration, id}
 	s.mu.Lock()
 	snapshot, ok := s.checked[key]
-	observe := s.observe
+	generation, observe := s.generation, s.observe
 	s.mu.Unlock()
 	if ok {
 		return snapshot, nil
@@ -486,10 +487,12 @@ func (s *Store) validateRetained(registration Registration, id string) (Snapshot
 		return Snapshot{}, err
 	}
 	s.mu.Lock()
-	if s.checked == nil {
-		s.checked = map[checkKey]Snapshot{}
+	if s.generation == generation {
+		if s.checked == nil {
+			s.checked = map[checkKey]Snapshot{}
+		}
+		s.checked[key] = snapshot
 	}
-	s.checked[key] = snapshot
 	s.mu.Unlock()
 	return snapshot, nil
 }
@@ -537,6 +540,7 @@ func (s *Store) lock(ctx context.Context) (*filelock.Guard, error) {
 	}
 	s.mu.Lock()
 	s.checked = nil
+	s.generation++
 	s.mu.Unlock()
 	s.removeResidue()
 	return guard, nil
@@ -1019,7 +1023,11 @@ func snapshotFiles(root string) (map[string]fileFact, error) {
 	readErrs := make([]error, len(files))
 	forEachConcurrently(len(files), func(i int) {
 		data, err := os.ReadFile(files[i].path)
-		digests[i], readErrs[i] = digest(data), err
+		if err != nil {
+			readErrs[i] = err
+			return
+		}
+		digests[i] = digest(data)
 	})
 	result := make(map[string]fileFact, len(files))
 	for i, file := range files {

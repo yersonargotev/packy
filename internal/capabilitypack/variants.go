@@ -161,8 +161,8 @@ func ResolveResourceForSurface(resource Resource, surface Surface) Resource {
 	return resolveOwnedResourceForSurface(clonePack(Pack{Resources: []Resource{resource}}).Resources[0], surface)
 }
 
-// resolveOwnedResourceForSurface resolves a resource that no one else
-// references, such as a fresh clone, in place.
+// resolveOwnedResourceForSurface resolves a resource the caller owns, such as a
+// fresh clone. The result reuses the resource's own variant values.
 func resolveOwnedResourceForSurface(result Resource, surface Surface) Resource {
 	for _, variant := range result.Variants {
 		if variant.Surface != surface {

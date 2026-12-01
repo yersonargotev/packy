@@ -544,9 +544,11 @@ func DiscoverValidatedForDurableIntents(ctx context.Context, catalogRoot string,
 	return discoverProductionCatalog(ctx, []SelectedSnapshot{{Root: catalogRoot}}, false, validate)
 }
 
-// SnapshotResolver validates the retained Catalog Snapshot that a CatalogRef
-// names and returns its root. It runs while a catalog observation lock is
-// held, so it must be read-only and must not acquire a catalog lock.
+// SnapshotResolver runs, or reuses from earlier in the invocation, the Catalog
+// Snapshot integrity check of the retained snapshot that a CatalogRef names,
+// including the resource sources of every Pack, and returns its root. It runs
+// while a catalog observation lock is held, so it must be read-only and must
+// not acquire a catalog lock.
 type SnapshotResolver func(context.Context, CatalogRef) (string, error)
 
 // DiscoverRetainedForDurableIntents loads the immutable selected Catalog
@@ -860,9 +862,9 @@ func (c Catalog) showUnlocked(id string) (Pack, error) {
 }
 
 // snapshotsValidateSources reports that every snapshot root of the catalog
-// comes from a SnapshotResolver. Its Catalog Snapshot integrity check already
-// validated the resource sources of every Pack under the catalog lock, so Show
-// does not validate them again.
+// comes from a SnapshotResolver, whose Catalog Snapshot integrity check already
+// validated the resource sources of every Pack in this invocation, so Show does
+// not validate them again.
 func (c Catalog) snapshotsValidateSources() bool { return c.resolveSnapshot != nil }
 
 func (c Catalog) catalogMetadata(id string) (Pack, error) {

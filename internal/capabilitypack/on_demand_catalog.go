@@ -22,18 +22,21 @@ func ResolveOnDemand(packs []Pack, qualified string, surface Surface) ([]AccessR
 }
 
 func resolveOnDemand(packs []Pack, qualified string, surface Surface, selectableRoot bool) ([]AccessResource, error) {
+	indexes := map[string]int{}
+	for i, pack := range packs {
+		indexes[pack.ID] = i
+	}
 	effective := map[string]Pack{}
 	resolve := func(packID string) (Pack, bool) {
 		if pack, ok := effective[packID]; ok {
 			return pack, true
 		}
-		for i := len(packs) - 1; i >= 0; i-- {
-			if packs[i].ID == packID {
-				effective[packID] = ResolvePackForSurface(packs[i], surface)
-				return effective[packID], true
-			}
+		i, ok := indexes[packID]
+		if !ok {
+			return Pack{}, false
 		}
-		return Pack{}, false
+		effective[packID] = ResolvePackForSurface(packs[i], surface)
+		return effective[packID], true
 	}
 	state := map[string]int{}
 	result := []AccessResource{}
