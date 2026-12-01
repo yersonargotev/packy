@@ -70,7 +70,10 @@ Catalog Snapshot integrity check.
 The local check, before any content of a retained Catalog Snapshot is served,
 that its files exactly match its index and its content is valid for the
 running Packy. It is distinct from trust policy verification, which happens
-only when a snapshot is acquired.
+only when a snapshot is acquired. A passed check of settled files leaves an
+integrity record bound to the Packy executable, so a later invocation whose
+files still have the same lstat facts passes without hashing or validating
+them again (ADR 0052).
 
 ### Catalog Publication
 

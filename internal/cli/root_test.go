@@ -560,6 +560,16 @@ func exists(path string) bool {
 	return err == nil
 }
 
+// isIntegrityRecords reports the directory of a catalog's Catalog Snapshot
+// integrity records, a cache that read-only commands may refresh.
+func isIntegrityRecords(path string) bool {
+	if filepath.Base(path) != "integrity" {
+		return false
+	}
+	catalogs := filepath.Dir(filepath.Dir(filepath.Dir(path)))
+	return filepath.Base(catalogs) == "v2" && filepath.Base(filepath.Dir(catalogs)) == "catalog"
+}
+
 func snapshotTree(t *testing.T, root string) string {
 	t.Helper()
 	var entries []string
@@ -570,6 +580,9 @@ func snapshotTree(t *testing.T, root string) string {
 		rel, err := filepath.Rel(root, path)
 		if err != nil {
 			return err
+		}
+		if entry.IsDir() && isIntegrityRecords(path) {
+			return filepath.SkipDir
 		}
 		info, err := os.Lstat(path)
 		if err != nil {

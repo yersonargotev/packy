@@ -96,8 +96,10 @@ type Snapshot struct {
 //
 // A Store runs the Catalog Snapshot integrity check of each retained snapshot
 // once under each registration and serves later reads from that result, so one
-// Store belongs to one invocation. It persists nothing about the check and
-// checks again after it locks the store for a change.
+// Store belongs to one invocation. It checks again after it locks the store for
+// a change. A passed check of settled files leaves an integrity record, so a
+// later invocation whose files still match it skips hashing and validating
+// the content again (ADR 0052).
 type Store struct {
 	root       string
 	source     Source
@@ -258,6 +260,7 @@ func (s *Store) Register(ctx context.Context, registration Registration) (Snapsh
 			if placed == created {
 				_ = os.RemoveAll(snapshot.Root)
 				_ = os.Remove(verificationRecord(snapshot.Root))
+				_ = os.Remove(integrityRecord(snapshot.Root))
 			}
 		}
 		return Snapshot{}, err
@@ -503,7 +506,7 @@ func (s *Store) validateRetained(registration Registration, id string) (Snapshot
 func (s *Store) checkRetained(registration Registration, id string) (Snapshot, error) {
 	repository := registration.Repository
 	root := s.snapshot(repository, id)
-	index, err := validateSnapshot(root, repository, id)
+	index, err := checkSnapshot(root, repository, id)
 	if err != nil {
 		return Snapshot{}, err
 	}
@@ -555,6 +558,10 @@ func (s *Store) removeResidue() {
 		for _, path := range residue {
 			_ = os.RemoveAll(path)
 		}
+	}
+	residue, _ := filepath.Glob(filepath.Join(s.layout(), "*", "*", "integrity", ".*.json-*"))
+	for _, path := range residue {
+		_ = os.Remove(path)
 	}
 }
 
@@ -631,6 +638,9 @@ func (s *Store) retain(ctx context.Context, registration Registration, commit st
 	if err := os.MkdirAll(snapshots, 0o755); err != nil {
 		return Snapshot{}, kept, fmt.Errorf("prepare catalog %s snapshots: %w", repository, err)
 	}
+	// Creating the integrity record directory here keeps the first read from
+	// changing the catalog directory; a read creates it when it is missing.
+	_ = os.MkdirAll(integrityRecords(snapshots), 0o755)
 	stage, err := os.MkdirTemp(snapshots, ".staging-")
 	if err != nil {
 		return Snapshot{}, kept, fmt.Errorf("stage Catalog Snapshot: %w", err)
