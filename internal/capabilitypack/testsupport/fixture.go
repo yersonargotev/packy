@@ -404,6 +404,14 @@ func (f Fixture) WithVersion(version string) Fixture {
 	return result
 }
 
+// WithExternalRequirements returns an independent fixture whose Pack declares
+// the supplied sorted External requirements.
+func (f Fixture) WithExternalRequirements(tools ...string) Fixture {
+	result := f.clone()
+	result.manifest.ExternalRequirements = append([]string{}, tools...)
+	return result
+}
+
 // WithAgentPermissions returns an independent fixture whose agent declares the
 // supplied sorted portable prompt authorities.
 func (f Fixture) WithAgentPermissions(id string, permissions ...string) Fixture {
