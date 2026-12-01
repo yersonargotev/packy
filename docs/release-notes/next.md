@@ -33,6 +33,10 @@ The previous stable release is `v0.2.39`.
   same with or without a terminal. `--yes` with `--dry-run` is an argument
   error, and `check --result` still requires an interactive terminal. See
   [project automation](https://github.com/yersonargotev/packy/blob/main/docs/project-pack-lifecycle.md#automation).
+- With `--json`, `install`, `uninstall`, `activate`, `update`, and
+  `deactivate`, global or `--project`, now write their interactive approval
+  prompts to stderr, so stdout holds only JSON documents. Without `--json`
+  the prompts stay on stdout.
 - Without a terminal and without `--yes`, Apply now fails with
   `Apply requires an interactive terminal or --yes`. JSON output, piped input,
   and environment variables are still not consent, and `--json` keeps its

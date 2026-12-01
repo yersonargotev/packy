@@ -11,14 +11,24 @@ import (
 )
 
 // issue1031Prompts lists lifecycle commands that ask for approval: every
-// declined prompt of issue1011Declines plus an approved global and project
-// apply.
+// declined prompt of issue1011Declines plus approved global and project
+// applies.
 func issue1031Prompts() []issue1011Decline {
 	return append(issue1011Declines(),
 		issue1011Decline{name: "approved global activation", setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
 			terminal := &fakeTerminal{interactive: true, approve: true}
 			pack := testsupport.SkillVariants("issue1031")
 			return newSyntheticCLIFixture(t, terminal, pack).options, terminal, []string{"activate", pack.ID(), "--surface", "agents"}
+		}},
+		issue1011Decline{name: "approved global deactivation", setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
+			terminal := &fakeTerminal{interactive: true, approve: true}
+			pack := testsupport.SkillVariants("issue1031")
+			opts := newSyntheticCLIFixture(t, terminal, pack).options
+			if out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents"); err != nil {
+				t.Fatalf("activate: %v\n%s", err, out)
+			}
+			terminal.calls, terminal.prompts = 0, nil
+			return opts, terminal, []string{"deactivate", pack.ID(), "--surface", "agents"}
 		}},
 		issue1011Decline{name: "approved project install", setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
 			pack := testsupport.CapabilityRich("issue1031")
