@@ -1980,10 +1980,8 @@ func renderProjectInstallBlockers(blockers []capabilitypack.ProjectInstallBlocke
 	return strings.Join(values, "; ")
 }
 
-// currentProjectStatuses returns the Installed Pack receipts of the current
-// project for the status table. Project inspection never fails global status:
-// outside a project there is nothing to add, and any other failure is reported
-// on stderr so the global rows still print.
+// Project inspection never fails global status: a failure is reported on
+// stderr so the global rows still print.
 func currentProjectStatuses(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, facade capabilitypack.Facade, surface capabilitypack.Surface) []capabilitypack.JSONProjectPackStatus {
 	snapshot, err := workstationResolver.Resolve(workstation.Options{})
 	if err == nil {
@@ -2001,7 +1999,7 @@ func currentProjectStatuses(cmd *cobra.Command, opts Options, workstationResolve
 			})
 			if err == nil {
 				return slices.DeleteFunc(report.Packs, func(status capabilitypack.JSONProjectPackStatus) bool {
-					return surface != "" && status.Surface != surface
+					return status.Installation == capabilitypack.ProjectInstallationAbsent || surface != "" && status.Surface != surface
 				})
 			}
 		}

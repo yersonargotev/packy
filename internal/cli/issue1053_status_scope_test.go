@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -83,7 +86,7 @@ func TestIssue1053StatusTableShowsProjectInstallations(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(projectDirectory, "packy.lock.json"), []byte("{"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if broken, err := executeCommand(t, NewRootCommand(fixture.options), "status"); err != nil || !strings.Contains(broken, "Project installations unavailable: decode project lock") || !strings.Contains(broken, "scope-cedar  -        agents   global") {
+	if broken, err := executeCommand(t, NewRootCommand(fixture.options), "status"); err != nil || !strings.Contains(broken, "Project installations unavailable: decode project lock") || !regexp.MustCompile(`scope-cedar\s+-\s+agents\s+global`).MatchString(broken) {
 		t.Fatalf("status with a broken project lock: err=%v\n%s", err, broken)
 	}
 
@@ -94,4 +97,41 @@ func TestIssue1053StatusTableShowsProjectInstallations(t *testing.T) {
 	if after != before {
 		t.Fatalf("status --json changed after a project install:\nbefore: %s\nafter: %s", before, after)
 	}
+}
+
+func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
+	pack := testsupport.CapabilityRich("scope-runtime")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	project, _ := fixture.options.Getwd()
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
+		t.Fatalf("install: %v\n%s", err, out)
+	}
+	installation, err := capabilitypack.LoadProjectInstallation(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{
+		{Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceClaude, Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent"},
+	}
+	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "claude", "--project"); err != nil {
+		t.Fatalf("activate --project: %v\n%s", err, out)
+	}
+	for _, name := range []string{"packy.json", "packy.lock.json"} {
+		if err := os.Remove(filepath.Join(project, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	encoded, err := executeCommand(t, NewRootCommand(fixture.options), "status", "--project", "--json")
+	var report capabilitypack.JSONProjectStatusReport
+	if err != nil || json.Unmarshal([]byte(encoded), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationAbsent {
+		t.Fatalf("fixture lost its orphaned project activation: %v\n%s", err, encoded)
+	}
+	issue1053AssertOnlyGlobalRows(t, issue1053StatusRows(t, fixture.options), expectedPackSurfaceRows(t, fixture.catalogRoot))
 }
