@@ -1,0 +1,9 @@
+golden 1.0.0 on agents (project)
+Installation: installed
+Runtime activation: not-required
+Readiness: configured=true, authorized=unknown, usable=unknown
+Controlled runtime check: unknown result= observed_at=
+Projections: 1
+Blockers: none
+Pending human actions: none
+Evidence: agents also discovers an equivalent skill tree "guide" at <host-path>/guide; this grants no ownership and does not confirm runtime loading

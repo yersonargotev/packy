@@ -47,6 +47,7 @@ func TestLifecycleVerboseTextMatchesGoldens(t *testing.T) {
 		{"status", []string{"status", id, "--surface", "agents"}},
 		{"deactivate-preview", []string{"deactivate", id, "--surface", "agents", "--dry-run"}},
 		{"project-install-apply", []string{"install", id, "--surface", "agents", "--yes"}},
+		{"project-status-verbose", []string{"status", id, "--surface", "agents", "--project"}},
 	} {
 		out, err := executeCommand(t, NewRootCommand(opts), append(step.args, "--verbose")...)
 		if err != nil {
@@ -54,6 +55,11 @@ func TestLifecycleVerboseTextMatchesGoldens(t *testing.T) {
 		}
 		assertLifecycleGolden(t, step.golden, normalizeLifecycleGolden(out))
 	}
+	out, err := executeCommand(t, NewRootCommand(opts), "status", id, "--surface", "agents", "--project")
+	if err != nil {
+		t.Fatalf("project status: %v\n%s", err, out)
+	}
+	assertLifecycleGolden(t, "project-status", normalizeLifecycleGolden(out))
 }
 
 func assertLifecycleGolden(t *testing.T, name, got string) {

@@ -1169,8 +1169,8 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 	if verbose, _ := cmd.Flags().GetBool("verbose"); err == nil && verbose {
 		if jsonOutput {
 			err = usageErrorf("--verbose is not accepted with --json; JSON already carries the complete evidence")
-		} else if operation == "status" && (len(args) == 0 || project) {
-			err = usageErrorf("--verbose is valid only for status of one pack without --project")
+		} else if operation == "status" && len(args) == 0 {
+			err = usageErrorf("--verbose is valid only for status of one pack")
 		}
 	}
 	if err == nil {
@@ -1729,7 +1729,11 @@ host reports still fails the gate.`,
 					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 						return err
 					}
-				} else if err := renderProjectStatus(cmd, report); err != nil {
+				} else if verbose || packID == "" {
+					if err := renderProjectStatus(cmd, report); err != nil {
+						return err
+					}
+				} else if err := renderProjectStatusSummary(cmd, report); err != nil {
 					return err
 				}
 				for _, status := range report.Packs {
@@ -1930,11 +1934,10 @@ func claudeProjectAdapter(catalogRoot string) capabilitypack.SurfaceAdapter {
 
 func renderProjectStatus(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
 	if finding, absent := report.ContractAbsentFinding(); absent {
-		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Finding: %s: %s\nRemediation: %s\n", finding.Code, finding.Detail, finding.Remediation)
-		return err
+		return renderProjectContractAbsent(cmd, finding)
 	}
 	for _, status := range report.Packs {
-		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s %s on %s (project)\nInstallation: %s\nRuntime activation: %s\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nProjections: %d\nBlockers: %s\nPending human actions: %s\nEvidence: %s\n", status.Pack.ID, status.Pack.Version, status.Surface, status.Installation, status.Runtime, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, status.ControlledCheck.State, status.ControlledCheck.Result, status.ControlledCheck.ObservedAt, len(status.Projections), renderProjectInstallBlockers(status.Blockers), renderPendingAction(status.PendingHumanActions), renderPendingAction(status.Evidence)); err != nil {
+		if err := renderProjectStatusHeader(cmd.OutOrStdout(), status); err != nil {
 			return err
 		}
 		if err := renderProjectRuntimeEffects(cmd.OutOrStdout(), status.RuntimeEffects); err != nil {
@@ -1945,6 +1948,11 @@ func renderProjectStatus(cmd *cobra.Command, report capabilitypack.JSONProjectSt
 		}
 	}
 	return nil
+}
+
+func renderProjectContractAbsent(cmd *cobra.Command, finding capabilitypack.ProjectVerificationFinding) error {
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Finding: %s: %s\nRemediation: %s\n", finding.Code, finding.Detail, finding.Remediation)
+	return err
 }
 
 func renderProjectRuntimeEffects(w io.Writer, effects []capabilitypack.ProjectRuntimeEffectStatus) error {
