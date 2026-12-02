@@ -298,3 +298,23 @@ func hasReadinessReason(conditions []ReadinessCondition, reason ReadinessReason)
 	}
 	return false
 }
+
+func TestFacadeControlledCheckRecordsAtTheFacadeClock(t *testing.T) {
+	pack := controlledCheckTestPack("app")
+	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
+	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{controlledCheckTestObservation("agents-v1", "1.2.3")}}
+	home := t.TempDir()
+	clock := func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
+	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithClock(clock), WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(NewFileControlledCheckStore(home)))
+	preview, err := facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := facade.RecordControlledCheck(context.Background(), preview, ReadinessTrue)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recorded.ObservedAt != "2026-12-01T00:00:00Z" {
+		t.Fatalf("controlled check observed_at = %q, want the facade clock", recorded.ObservedAt)
+	}
+}
