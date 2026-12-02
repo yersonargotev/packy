@@ -1,4 +1,4 @@
-# {{TAG}} Coded JSON failures, interrupted project recovery, and lifecycle summaries
+# {{TAG}} Coded JSON failures, interrupted project recovery, and Lifecycle summaries
 
 ## Changes since the previous release
 
@@ -239,6 +239,33 @@ The previous stable release is `v0.2.40`.
   blocker `detail` keeps only the diagnosis. JSON blockers add a required
   `remediation`, and the global lifecycle reports move to
   `pack-lifecycle` v16.
+- Behavior change: lifecycle JSON blockers use the field names `kind`,
+  `subject`, and `detail` instead of `Kind`, `Subject`, and `Detail`. A
+  blocked `--dry-run` failure reports `plan.dry_run` as `true`, and project
+  lifecycle failures no longer redact Pack IDs.
+- Activation is blocked when an existing target is owned by another Pack or
+  by no Pack, even if its bytes match, and a failed Apply rolls back.
+- `packy update PACK --surface SURFACE --project` accepts `--resource` and
+  `--all-resources` to change the installed resource selection. A project
+  `install` with a different selection on an intact surface reports the new
+  `installed_selection_differs` blocker instead of `owned_drift`, and a
+  converged `update --project --json` writes a JSON no-op instead of a
+  trailing text line.
+- A drifted project projection names one repair command,
+  `packy update <pack> --surface <surface> --project --force --yes`. Project
+  `uninstall --force` removes drifted projections, and the uninstall preview
+  JSON adds `force` and `forced_removals`.
+- A project `uninstall PACK` without `--surface` for a Pack installed on both
+  surfaces no longer fails with `duplicate projection`.
+- The `packy status` table adds a `SCOPE` column and a `project` row for each
+  project installation. Global `status PACK` prints a
+  `Project installation:` line, and `ACTION` shows `needs <requirement>` when
+  an External requirement is missing.
+- `packy export` exports the exportable subset of a Pack and lists the rest
+  as `excluded_skills` in `plugin-export` v1. `catalog validate` and
+  `catalog build` reject `plugin_exports` that `packy export` would reject.
+- The TUI shows a loading state while it prepares a preview, and `Esc`
+  cancels it.
 - The `activate`, `install`, and `update` previews and `packy show` name the
   Pack's catalog and its trust policy, such as
   `Catalog: team/private-packs (access-controlled)`, followed by the
@@ -275,8 +302,9 @@ the Apply step after reviewing the dry run.
 ## Adoption
 
 Upgrades from `v0.2.38`, `v0.2.39`, or `v0.2.40` need no catalog store or
-receipt adoption; follow the upgrade notes above for Claude instructions,
-recorded checks, third-party snapshots, and staging residue. Upgrades from
+receipt adoption; follow the steps in Changes since the previous release for
+Claude instructions, recorded checks, third-party snapshots, and staging
+residue. Upgrades from
 `v0.2.37` or earlier change the catalog store and receipt formats; follow the
 [clean adoption procedure](https://github.com/yersonargotev/packy/blob/main/docs/catalog-adoption.md)
 before replacing the binary.
