@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+"""Packy agent-usability harness. See README.md."""
+import argparse
+import os
+import shutil
+import sys
+
+sys.dont_write_bytecode = True
+HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, HERE)
+
+DEFAULT_OUT = os.path.realpath(os.path.join(HERE, "..", "..", "..", "..", "..", ".scratch", "agent-gym"))
+
+
+def build_shim(out):
+    """Compile the call-recording shim once into <out>/bin."""
+    target = os.path.join(out, "bin", "pk-shim")
+    src = os.path.join(HERE, "shim", "main.go")
+    if not os.path.exists(target) or os.path.getmtime(target) < os.path.getmtime(src):
+        import subprocess
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        go = shutil.which("go") or "/opt/homebrew/bin/go"
+        subprocess.run([go, "build", "-o", target, "./scripts/agent-gym/shim"],
+                       cwd=os.path.join(HERE, "..", ".."), check=True)
+    return target
+
+
+def main():
+    p = argparse.ArgumentParser(prog="gym", description=__doc__)
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def common(sp, needs_bin=True):
+        if needs_bin:
+            sp.add_argument("--bin", required=True, help="packy binary under test")
+        sp.add_argument("--out", default=DEFAULT_OUT, help="results root (default: %(default)s)")
+
+    a = sub.add_parser("tier-a", help="deterministic CLI friction scan (no LLM)")
+    common(a)
+    a.add_argument("--jobs", type=int, default=6)
+    a.add_argument("--only", help="comma-separated scenario ids")
+
+    b = sub.add_parser("tier-b", help="blinded agent trials judged by state oracles")
+    common(b)
+    b.add_argument("--tasks", help="comma-separated task ids (default: all)")
+    b.add_argument("--trials", type=int, default=3)
+    b.add_argument("--jobs", type=int, default=6)
+    b.add_argument("--model", default="claude-sonnet-5-5")
+    b.add_argument("--claude", default=shutil.which("claude") or "claude")
+    b.add_argument("--keep", action="store_true", help="keep sandboxes for inspection")
+    g = b.add_mutually_exclusive_group()
+    g.add_argument("--reference", dest="solver", action="store_const", const="reference",
+                   help="run the scripted reference solutions instead of the agent")
+    g.add_argument("--noop", dest="solver", action="store_const", const="noop",
+                   help="run nothing; every oracle must fail")
+    b.set_defaults(solver="agent")
+
+    s = sub.add_parser("score", help="print the scorecard")
+    common(s, needs_bin=False)
+    s.add_argument("--baseline", help="scorecard.json to compare against")
+    s.add_argument("--baseline-bin", help="binary sha in the baseline (default: its only binary)")
+
+    al = sub.add_parser("all", help="tier-a + tier-b (all tasks) + score")
+    common(al)
+    al.add_argument("--trials", type=int, default=3)
+    al.add_argument("--jobs", type=int, default=6)
+    al.add_argument("--model", default="claude-sonnet-5-5")
+    al.add_argument("--claude", default=shutil.which("claude") or "claude")
+    al.add_argument("--baseline")
+    al.add_argument("--baseline-bin")
+
+    args = p.parse_args()
+    args.out = os.path.realpath(args.out)
+    os.makedirs(args.out, exist_ok=True)
+    if args.cmd in ("tier-a", "all"):
+        import tier_a
+        args.only = getattr(args, "only", None)
+        tier_a.run(args)
+    if args.cmd in ("tier-b", "all"):
+        import tier_b
+        args.shim = build_shim(args.out)
+        args.tasks = getattr(args, "tasks", None)
+        args.keep = getattr(args, "keep", False)
+        args.solver = getattr(args, "solver", "agent")
+        tier_b.run(args)
+    if args.cmd in ("score", "all"):
+        import score
+        score.run(args)
+
+
+if __name__ == "__main__":
+    main()
