@@ -14,7 +14,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy version --json` | `schemas/cli/v1/packy-version.schema.json` |
 | `packy audit --json` | `schemas/cli/v1/pack-audit.schema.json` |
 | `packy show PACK --surface HOST --json` | `schemas/cli/v1/skill-discovery.schema.json` |
-| `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
+| `packy search QUERY... [--surface HOST] --json` | `schemas/cli/v2/skill-search.schema.json` |
 | `packy catalog add OWNER/REPO --json` | `schemas/cli/v1/catalog-add.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
 | `packy catalog refresh --json` | `schemas/cli/v3/catalog-refresh.schema.json` |
@@ -54,7 +54,7 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy list --json` | `pack-list` |
 | `packy show PACK --surface HOST --json` | `skill-discovery` |
-| `packy search QUERY... --surface HOST --json` | `skill-search` |
+| `packy search QUERY... [--surface HOST] --json` | `skill-search` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `skill-access` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `plugin-export` |
 | `packy doctor --json` | `doctor` |
@@ -62,7 +62,7 @@ live producer examples, and reject the checked-in negative project fixtures.
 | global Pack preview | `pack-lifecycle-preview` |
 | successful global Pack apply | `pack-lifecycle-apply` |
 | global Pack failure | `pack-lifecycle-failure` |
-| `packy status [--surface HOST] --json` | `pack-status-overview` |
+| `packy status [--surface HOST] --json`, or `packy status PACK --json` | `pack-status-overview` |
 | targeted global status | `pack-status` |
 | any other failing command | `command-failure` |
 
@@ -145,7 +145,7 @@ without parsing the message:
 | Code | Meaning |
 | --- | --- |
 | `usage_error` | An unknown command or flag, a wrong argument count, a missing required flag, or a disallowed flag combination. |
-| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query, a missing `--surface` for `search` or `show PACK --surface`, or a malformed `--alias`. |
+| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query, an empty `--surface` for `show PACK --surface`, or a malformed `--alias`. |
 | `invalid_identity` | A qualified skill identity that is not lowercase kebab-case `<pack>:<skill>`. |
 | `unsupported_surface` | A surface the command does not support. |
 | `unknown_pack` | No Pack with that identity in the selected Catalog Snapshots. |
@@ -244,7 +244,9 @@ that would disclose a real home or project root use their documented
 placeholders.
 
 The global status overview, `packy status [--surface HOST] --json`
-(`pack-status-overview`), has one summary entry per Pack and surface. Since
+(`pack-status-overview`), has one summary entry per Pack and surface.
+`packy status PACK --json` without `--surface` writes the same overview,
+limited to the surfaces where that Pack is active. Since
 v14 its entries omit `contract`, `resource_selections`, and
 `projection_details`. Since v15 they also omit `evidence`, and their
 `conditions`, on the entry and on each of its `resources`, omit every

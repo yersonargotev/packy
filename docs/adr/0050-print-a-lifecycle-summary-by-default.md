@@ -40,8 +40,12 @@ what blocks it, and what the user consents to:
   owned and verified on the surface; after `deactivate` or `uninstall`, the
   projections whose removal it verified. A failed verification keeps its
   failure path.
-- `status PACK` keeps its header block and prints `Projection:` only for a
-  projection that is drifted, missing, ambiguous, or unmanaged.
+- `status PACK --surface HOST` keeps its header block and prints
+  `Projection:` only for a projection that is drifted, missing, ambiguous, or
+  unmanaged. `status PACK` without `--surface` prints one overview row for each
+  surface and scope where the Pack is active, or one line saying it is not
+  installed or active on any surface; with `--verbose` it prints the complete
+  evidence of each active global surface.
 - `status PACK --project` keeps its header block, prints `Projection:` only
   for a projection that is not verified, and prints `Readiness condition:`
   only for a condition whose value is `false`. `status --project` without a

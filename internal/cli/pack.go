@@ -1786,7 +1786,7 @@ host reports still fails the gate.`,
 			}
 			if jsonOutput {
 				var document any = report.JSONOverviewReport()
-				if packID != "" {
+				if packID != "" && surface != "" {
 					document = report.JSONTargetedReport()
 				}
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
@@ -1794,14 +1794,24 @@ host reports still fails the gate.`,
 				}
 			} else if packID == "" {
 				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, opts, workstationResolver, facade, capabilitypack.Surface(surface)))
+			} else if surface == "" && (!verbose || len(report.Entries) == 0) {
+				project := slices.DeleteFunc(currentProjectStatuses(cmd, opts, workstationResolver, facade, ""), func(status capabilitypack.JSONProjectPackStatus) bool {
+					return status.Pack.ID != packID
+				})
+				if len(report.Entries) == 0 && len(project) == 0 {
+					_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed or active on any surface\n", packID)
+					return err
+				}
+				return renderPackStatusOverview(cmd, report, project)
 			} else {
 				render := renderPackStatusSummary
 				if verbose {
 					render = renderPackStatusVerbose
 				}
-				entry := report.Entries[0]
-				if err := render(cmd, entry, report.Focused, hasProjectReceipt(workstationResolver, entry)); err != nil {
-					return err
+				for _, entry := range report.Entries {
+					if err := render(cmd, entry, report.Focused, hasProjectReceipt(workstationResolver, entry)); err != nil {
+						return err
+					}
 				}
 			}
 			if report.Requirement != nil && !report.Requirement.Satisfied {

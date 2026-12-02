@@ -152,12 +152,16 @@ The previous stable release is `v0.2.39`.
   `.packy-stage-*`, `.packy-tree-stage-*`, and `.packy-batch-stage-*`
   directories beside the reported skill, after renaming its `*.backup` back to
   the skill name if the skill directory itself is missing.
-- `packy search` without `--surface` now says `--surface is required` with
-  code `invalid_arguments`. Its text output adds a `REASON` column, and an
-  incompatible skill now reads `is not reviewed for on-demand access` in
+- `packy search` without `--surface` searches every surface. Each result
+  lists the surfaces it is available on, as an `AVAILABLE ON` text column and
+  as `available_on` in `skill-search` `schema_version` 2, which replaces
+  `native_name` and `compatible`; `--surface` filters to one surface. Its text
+  output adds a `REASON` column, and an incompatible skill now reads `is not reviewed for on-demand access` in
   `search`, `show --surface`, and `get skill`, text and JSON alike.
 - `packy status --surface HOST` without a Pack prints the global overview
-  for that surface. `packy status --project` without a project Pack contract
+  for that surface. `packy status PACK` without `--surface` no longer fails:
+  it prints an overview row for each surface and scope where the Pack is
+  active, or says it is not installed or active on any surface, and exits 0. `packy status --project` without a project Pack contract
   prints the `project_contract_absent` finding that `verify` prints.
 - `packy status --json` without a Pack now writes `pack-status-overview` at
   `schema_version` 15, whose entries omit `contract`,

@@ -31,14 +31,13 @@ func (s issue961Source) Release(_ context.Context, registration catalogstore.Reg
 }
 
 type issue961Skill struct {
-	QualifiedSkill string `json:"qualified_skill"`
-	Catalog        string `json:"catalog"`
-	PackID         string `json:"pack_id"`
-	PackVersion    string `json:"pack_version"`
-	NativeName     string `json:"native_name"`
-	Description    string `json:"description"`
-	Compatible     bool   `json:"compatible"`
-	Reason         string `json:"reason"`
+	QualifiedSkill string   `json:"qualified_skill"`
+	Catalog        string   `json:"catalog"`
+	PackID         string   `json:"pack_id"`
+	PackVersion    string   `json:"pack_version"`
+	Description    string   `json:"description"`
+	AvailableOn    []string `json:"available_on"`
+	Reason         string   `json:"reason"`
 }
 
 type issue961Report struct {
@@ -86,7 +85,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 		if err := json.Unmarshal(out, &report); err != nil {
 			t.Fatal(err)
 		}
-		if report.SchemaVersion != 1 || report.Report != "skill-search" || report.Skills == nil {
+		if report.SchemaVersion != 2 || report.Report != "skill-search" || report.Skills == nil {
 			t.Fatalf("envelope: %s", out)
 		}
 		return report
@@ -153,7 +152,10 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 					t.Fatalf("show %s: %v %s", pack, err, stderr)
 				}
 				var shown struct {
-					Skills []issue961Skill `json:"skills"`
+					Skills []struct {
+						issue961Skill
+						Compatible bool `json:"compatible"`
+					} `json:"skills"`
 				}
 				if err := json.Unmarshal(out, &shown); err != nil {
 					t.Fatal(err)
@@ -162,8 +164,12 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 				if pack == "acme" {
 					catalog = issue961Acme
 				}
-				for _, skill := range shown.Skills {
-					skill.Catalog = catalog
+				for _, shownSkill := range shown.Skills {
+					skill := shownSkill.issue961Skill
+					skill.Catalog, skill.AvailableOn = catalog, []string{}
+					if shownSkill.Compatible {
+						skill.AvailableOn = []string{host}
+					}
 					want = append(want, skill)
 				}
 			}
@@ -182,15 +188,22 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			t.Fatalf("agents candidates: %+v", agents)
 		}
 		drafts, legacy := agents.Skills[0], agents.Skills[1]
-		if drafts.QualifiedSkill != "third:drafts" || drafts.Compatible || drafts.NativeName != "" || !strings.Contains(drafts.Reason, "Agents is not reviewed") {
+		if drafts.QualifiedSkill != "third:drafts" || len(drafts.AvailableOn) != 0 || !strings.Contains(drafts.Reason, "Agents is not reviewed") {
 			t.Fatalf("excluded: %+v", drafts)
 		}
-		if legacy.QualifiedSkill != "third:legacy" || legacy.Compatible || legacy.Reason != "skill third:legacy is not reviewed for on-demand access" {
+		if legacy.QualifiedSkill != "third:legacy" || len(legacy.AvailableOn) != 0 || legacy.Reason != "skill third:legacy is not reviewed for on-demand access" {
 			t.Fatalf("unreviewed: %+v", legacy)
 		}
 		claude := search(t, "deployment", "checklist", "--surface", "claude")
-		if len(claude.Skills) != 2 || !claude.Skills[0].Compatible || claude.Skills[0].NativeName != "draftboard" || claude.Skills[0].Reason != "" || claude.Skills[1].Compatible {
+		if len(claude.Skills) != 2 || !reflect.DeepEqual(claude.Skills[0].AvailableOn, []string{"claude"}) || claude.Skills[0].Reason != "" || len(claude.Skills[1].AvailableOn) != 0 {
 			t.Fatalf("claude candidates: %+v", claude)
+		}
+		every := search(t, "deployment", "checklist")
+		if every.Surface != "" || len(every.Skills) != 2 || !reflect.DeepEqual(every.Skills[0].AvailableOn, []string{"claude"}) || every.Skills[0].Reason != "" || every.Skills[1].Reason != legacy.Reason {
+			t.Fatalf("every-surface candidates: %+v", every)
+		}
+		if guides := search(t, "release", "notes"); len(guides.Skills) != 4 || !reflect.DeepEqual(guides.Skills[1].AvailableOn, []string{"agents", "claude"}) {
+			t.Fatalf("every-surface guides: %+v", guides)
 		}
 	})
 
@@ -200,7 +213,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			t.Fatalf("readable: %v %s", err, stderr)
 		}
 		lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
-		if len(lines) != 4 || strings.Join(strings.Fields(lines[0]), " ") != "SKILL CATALOG COMPATIBLE REASON DESCRIPTION" {
+		if len(lines) != 4 || strings.Join(strings.Fields(lines[0]), " ") != "SKILL CATALOG AVAILABLE ON REASON DESCRIPTION" {
 			t.Fatalf("table: %s", out)
 		}
 		structured := search(t, "deployment", "--surface", "agents")
@@ -208,7 +221,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			t.Fatalf("structured candidates: %+v", structured)
 		}
 		for i, skill := range structured.Skills {
-			want := strings.Join(strings.Fields(strings.Join([]string{skill.QualifiedSkill, "yersonargotev/packy-catalog", "no", skill.Reason, skill.Description}, " ")), " ")
+			want := strings.Join(strings.Fields(strings.Join([]string{skill.QualifiedSkill, "yersonargotev/packy-catalog", "-", skill.Reason, skill.Description}, " ")), " ")
 			if skill.Reason == "" || !strings.HasSuffix(want, "deployment checklist") {
 				t.Fatalf("structured row %d: %+v", i, skill)
 			}
@@ -220,7 +233,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 			t.Fatalf("limitation: %s", out)
 		}
 		out, _, err = runSkillAccessCLI(t, binary, outside, environment, "search", "guide", "--surface", "claude")
-		if err != nil || !strings.Contains(string(out), "acme/packs") || !strings.Contains(string(out), "Claude walkthrough for release notes") || !strings.Contains(string(out), "yes") {
+		if err != nil || !strings.Contains(string(out), "acme/packs") || !strings.Contains(string(out), "Claude walkthrough for release notes") || !strings.Contains(string(out), " claude ") {
 			t.Fatalf("compatible rows: %v %s", err, out)
 		}
 		out, _, err = runSkillAccessCLI(t, binary, outside, environment, "search", "absent-term", "--surface", "claude")
@@ -237,8 +250,6 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 		}{
 			{[]string{"--surface", "agents", "--json"}, []string{"query term"}, failurecode.InvalidArguments},
 			{[]string{" ", "\t", "--surface", "agents", "--json"}, []string{"query term"}, failurecode.InvalidArguments},
-			{[]string{"guide", "--json"}, []string{"--surface is required", "--surface agents", "--surface claude"}, failurecode.InvalidArguments},
-			{[]string{"guide", "--surface=", "--json"}, []string{"--surface is required", "--surface agents", "--surface claude"}, failurecode.InvalidArguments},
 			{[]string{"guide", "--surface", "opencode", "--json"}, []string{"unsupported", "\"opencode\"", "--surface agents", "--surface claude"}, failurecode.UnsupportedSurface},
 			{[]string{"guide", "--surface", "agents", "--unsupported", "--json"}, []string{"unsupported"}, failurecode.UsageError},
 		} {

@@ -19,7 +19,7 @@ selection.
 
 ## Decision
 
-Add Skill Search as `packy search <query>... --surface <agents|claude> [--json]`,
+Add Skill Search as `packy search <query>... [--surface <agents|claude>] [--json]`,
 a root command beside `list`, `show`, and `get` per
 [ADR 0034](0034-make-packy-root-namespace-pack-oriented.md).
 
@@ -30,6 +30,11 @@ skill, its native name on the surface, or its effective description on the
 surface. Pack descriptions and instruction bodies are not searched. Results
 are sorted by qualified skill and carry no score.
 
+Without `--surface`, Skill Search covers every supported surface: a skill
+matches when it matches on any surface, and its candidate lists the surfaces
+it is available on. `--surface` filters the search to one surface. A first
+call therefore needs no surface choice.
+
 Skill Search covers the same Packs as `packy list`, the selected Catalog
 Snapshot of every registered catalog. It reuses the effective-resource and
 compatibility facts of `show --surface`. It returns incompatible candidates
@@ -38,9 +43,10 @@ across registered catalogs per
 [ADR 0046](0046-support-multiple-and-private-pack-catalogs.md), so a qualified
 skill appears once.
 
-The versioned `skill-search` report holds the query, the surface, and a
-compact candidate list. Dependencies, definitions, and prerequisites stay in
-`show --surface`. No matches is a successful empty result. Errors follow the
+The versioned `skill-search` report holds the query, the surface when one
+filters the search, and a compact candidate list whose `available_on` names
+the searched surfaces where each skill is available on demand. Dependencies,
+definitions, and prerequisites stay in `show --surface`. No matches is a successful empty result. Errors follow the
 `list` and `show` conventions.
 
 ## Consequences

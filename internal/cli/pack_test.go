@@ -906,7 +906,6 @@ func TestPackStatusRequiresCompleteTarget(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"status", packID}, "--surface is required"},
 		{[]string{"status", "--surface", "vscode"}, "unsupported CLI surface"},
 		{[]string{"status", packID, "--surface", "vscode"}, "unsupported CLI surface"},
 		{[]string{"status", "missing", "--surface", "agents"}, "unknown capability pack"},
@@ -915,6 +914,35 @@ func TestPackStatusRequiresCompleteTarget(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%v error = %v, want %q", tc.args, err, tc.want)
 		}
+	}
+}
+
+func TestPackStatusWithoutSurfaceReportsActiveSurfaces(t *testing.T) {
+	pack := testsupport.SkillVariants("status-any-surface")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	opts, packID := fixture.options, pack.Manifest().ID
+
+	out, err := executeCommand(t, NewRootCommand(opts), "status", packID)
+	if err != nil || out != packID+" is not installed or active on any surface\n" {
+		t.Fatalf("inactive status: err=%v\n%s", err, out)
+	}
+	if out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents"); err != nil {
+		t.Fatalf("activate: %v\n%s", err, out)
+	}
+	out, err = executeCommand(t, NewRootCommand(opts), "status", packID)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if err != nil || len(lines) != 2 || !strings.HasPrefix(lines[0], "PACK") || !strings.Contains(lines[1], packID) || !strings.Contains(lines[1], " agents ") {
+		t.Fatalf("active status: err=%v\n%s", err, out)
+	}
+	structured, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--json")
+	var report struct {
+		Report  string `json:"report"`
+		Entries []struct {
+			Surface string `json:"surface"`
+		} `json:"entries"`
+	}
+	if err != nil || json.Unmarshal([]byte(structured), &report) != nil || report.Report != "pack-status-overview" || len(report.Entries) != 1 || report.Entries[0].Surface != "agents" {
+		t.Fatalf("active JSON status: err=%v\n%s", err, structured)
 	}
 }
 
