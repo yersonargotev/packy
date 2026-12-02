@@ -29,8 +29,14 @@ what blocks it, and what the user consents to:
   every phase with its approval requirement and one line per action. Actions
   are never collapsed, because `--yes` consents to exact actions (ADR 0048).
 - A project preview prints the same decision: identity, selection, the
-  projections and retirements it writes, sensitive changes and approval
-  categories, blockers with their remediation, and the disposition.
+  projections and retirements it writes or removes, sensitive changes and
+  approval categories, blockers with their remediation, and the disposition.
+  It lists each projection or retirement when a list has at most five;
+  a longer list prints one count line by resource kind and target directory,
+  such as `Remove projections: 29 skills from .agents/skills (--verbose for
+  the list)`. Drifted or missing projections that `uninstall --force`
+  removes are always listed. The approval still binds the exact preview
+  observation, whose complete list `--verbose` and `--json` print.
 - An operation that changes nothing and has no blockers prints one line, such
   as `packy 1.2.0 on agents is already active; no changes`, and exits 0. A
   lifecycle rerun whose desired end state already holds is such an operation:
@@ -73,8 +79,11 @@ filtered from the verbose text.
   learn the flag before it stopped paying for evidence it rarely reads.
 - A lean JSON report would add a second machine contract to version and keep
   the human text as large as before.
-- Collapsing actions into counts would shorten large previews, but `--yes`
-  would then consent to actions the user never saw.
+- Collapsing global plan actions into counts would shorten large previews,
+  but `--yes` would then consent to actions the user never saw. Project
+  projection lists are different: every entry has the same mode and kind of
+  change, so a count by kind and directory states the whole effect, while a
+  59-skill Pack printed about 7 KB per call.
 
 ## Consequences
 

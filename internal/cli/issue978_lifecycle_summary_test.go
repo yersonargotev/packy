@@ -1,11 +1,14 @@
 package cli
 
 import (
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -265,4 +268,45 @@ func TestIssue978MixedPreviewListsBlockersAndApplicableActions(t *testing.T) {
 		"Phase: reversible-local (approval required)\n",
 		"  - write Codex agent reviewer at global scope in ",
 	)
+}
+
+func TestIssue978LongProjectListsBecomeCountsUnlessVerbose(t *testing.T) {
+	var planned []capabilitypack.ProjectProjectionPlan
+	var removed []capabilitypack.ProjectProjectionStatus
+	for i := range 7 {
+		resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: fmt.Sprintf("s%d", i)}
+		target := ".agents/skills/" + resource.ID
+		planned = append(planned, capabilitypack.ProjectProjectionPlan{Resource: resource, Target: target})
+		removed = append(removed, capabilitypack.ProjectProjectionStatus{Resource: resource, Target: target})
+	}
+	agent := capabilitypack.ResourceIdentity{Kind: "agent", ID: "reviewer"}
+	removed = append(removed, capabilitypack.ProjectProjectionStatus{Resource: agent, Target: ".claude/agents/reviewer.md"})
+	render := func(fn func(*cobra.Command) error) string {
+		t.Helper()
+		cmd := &cobra.Command{}
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		if err := fn(cmd); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	install := render(func(cmd *cobra.Command) error {
+		return renderProjectInstallSummary(cmd, capabilitypack.JSONProjectInstallPreview{Projections: planned, Retirements: planned[:2]}, true)
+	})
+	if !strings.Contains(install, "Projections: 7 skills to .agents/skills (--verbose for the list)\n") || strings.Contains(install, "Projection: ") || strings.Count(install, "Retirement: ") != 2 {
+		t.Fatalf("install summary:\n%s", install)
+	}
+	uninstall := render(func(cmd *cobra.Command) error {
+		return renderProjectUninstallPreview(cmd, capabilitypack.JSONProjectUninstallPreview{Projections: removed}, true, false)
+	})
+	if !strings.Contains(uninstall, "Remove projections: 7 skills from .agents/skills; 1 agent from .claude/agents (--verbose for the list)\n") || strings.Contains(uninstall, "Remove projection: ") {
+		t.Fatalf("uninstall summary:\n%s", uninstall)
+	}
+	verbose := render(func(cmd *cobra.Command) error {
+		return renderProjectUninstallPreview(cmd, capabilitypack.JSONProjectUninstallPreview{Projections: removed}, true, true)
+	})
+	if strings.Count(verbose, "Remove projection: ") != 8 || strings.Contains(verbose, "--verbose for the list") {
+		t.Fatalf("verbose uninstall:\n%s", verbose)
+	}
 }

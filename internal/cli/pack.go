@@ -78,7 +78,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			if !jsonOutput {
-				if err := renderProjectUninstallPreview(cmd, report, dryRun); err != nil {
+				if err := renderProjectUninstallPreview(cmd, report, dryRun, verbose); err != nil {
 					return err
 				}
 			}
@@ -185,7 +185,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 	return deactivations, nil
 }
 
-func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, dryRun bool) error {
+func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, dryRun, verbose bool) error {
 	header := "PROJECT SURFACE UNINSTALL PREVIEW"
 	scope := "surface " + string(report.Surface)
 	if report.Scope == capabilitypack.ProjectUninstallPack {
@@ -208,10 +208,19 @@ func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSO
 			return err
 		}
 	}
+	var removals []capabilitypack.ProjectProjectionStatus
 	for _, projection := range report.Projections {
-		if forced[string(projection.Surface)+"\x00"+projection.Resource.String()+"\x00"+projection.Target] {
-			continue
+		if !forced[string(projection.Surface)+"\x00"+projection.Resource.String()+"\x00"+projection.Target] {
+			removals = append(removals, projection)
 		}
+	}
+	if !verbose && len(removals) > summaryListLimit {
+		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Remove projections: %s (--verbose for the list)\n", countProjectionStatuses(removals, "from")); err != nil {
+			return err
+		}
+		removals = nil
+	}
+	for _, projection := range removals {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Remove projection: %s -> %s mode=%s health=%s\n", projection.Resource, projection.Target, projection.Mode, projection.Health); err != nil {
 			return err
 		}

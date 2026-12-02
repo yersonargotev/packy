@@ -103,6 +103,10 @@ The previous stable release is `v0.2.39`.
   readiness conditions, and every `Root selection`. `--verbose` with
   `--json` is a `usage_error`; JSON output is unchanged. See
   [ADR 0050](https://github.com/yersonargotev/packy/blob/main/docs/adr/0050-print-a-lifecycle-summary-by-default.md).
+  A project install, update, or uninstall preview with more than five
+  projections or retirements prints counts by kind and directory instead of
+  one line each, so uninstalling a large Pack prints about 400 bytes instead
+  of 7 KB.
 - Every command run with `--json` that fails now writes exactly one Failure
   Report to stdout with a stable `error.code`, such as `unknown_pack`,
   `unsupported_surface`, or `usage_error`. Commands without their own failure

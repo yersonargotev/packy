@@ -233,7 +233,9 @@ evidence interactively on the workstation; automation can only read it with
 `packy status <pack> --surface <surface> --project --require usable`.
 
 The preview and the Apply result print a Lifecycle summary: the decision, the
-exact actions, the blockers, and what you approve. A verified Apply ends with
+exact actions, the blockers, and what you approve. A list of more than five
+projections or retirements prints as counts, such as `Remove projections: 29
+skills from .agents/skills (--verbose for the list)`. A verified Apply ends with
 one result line, such as `Installed matty 1.2.0 on agents in project: 12
 projections verified`, and an operation that changes nothing prints one line.
 Add `--verbose` for the complete evidence, including definitions, readiness

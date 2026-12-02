@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"path"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -202,14 +203,22 @@ func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONP
 		return err
 	}
 	fmt.Fprintf(&b, "Selection: %s (%d resources)\n", report.Selection.Mode, len(report.Selection.Resources))
-	for _, projection := range report.Projections {
-		fmt.Fprintf(&b, "Projection: %s -> %s mode=%s observed=%s\n", projection.Resource, projection.Target, projection.Mode, projection.ObservedState)
-		if client := projection.ClientProjection; client != nil {
-			fmt.Fprintf(&b, "Custom-agent projection: %s client=%s scope=project supported_scopes=%s\n", projection.Resource, client.Client, strings.Join(client.Scopes, ", "))
+	if len(report.Projections) > summaryListLimit {
+		fmt.Fprintf(&b, "Projections: %s (--verbose for the list)\n", countProjectionPlans(report.Projections, "to"))
+	} else {
+		for _, projection := range report.Projections {
+			fmt.Fprintf(&b, "Projection: %s -> %s mode=%s observed=%s\n", projection.Resource, projection.Target, projection.Mode, projection.ObservedState)
+			if client := projection.ClientProjection; client != nil {
+				fmt.Fprintf(&b, "Custom-agent projection: %s client=%s scope=project supported_scopes=%s\n", projection.Resource, client.Client, strings.Join(client.Scopes, ", "))
+			}
 		}
 	}
-	for _, projection := range report.Retirements {
-		fmt.Fprintf(&b, "Retirement: %s -> %s observed=%s\n", projection.Resource, projection.Target, projection.ObservedState)
+	if len(report.Retirements) > summaryListLimit {
+		fmt.Fprintf(&b, "Retirements: %s (--verbose for the list)\n", countProjectionPlans(report.Retirements, "from"))
+	} else {
+		for _, projection := range report.Retirements {
+			fmt.Fprintf(&b, "Retirement: %s -> %s observed=%s\n", projection.Resource, projection.Target, projection.ObservedState)
+		}
 	}
 	for _, change := range report.SensitiveChanges {
 		fmt.Fprintf(&b, "Sensitive change: %s %s on %s (%s); %s\n", change.Change, change.Resource, change.Surface, change.Category, change.Detail)
@@ -352,6 +361,52 @@ func writePendingHumanActions(w io.Writer, actions []string) error {
 		}
 	}
 	return nil
+}
+
+// summaryListLimit is the most resources a Lifecycle summary lists one per
+// line; a longer list becomes counts by kind and target directory.
+const summaryListLimit = 5
+
+func countProjectionPlans(projections []capabilitypack.ProjectProjectionPlan, preposition string) string {
+	resources := make([]capabilitypack.ResourceIdentity, len(projections))
+	targets := make([]string, len(projections))
+	for i, projection := range projections {
+		resources[i], targets[i] = projection.Resource, projection.Target
+	}
+	return countProjections(resources, targets, preposition)
+}
+
+func countProjectionStatuses(projections []capabilitypack.ProjectProjectionStatus, preposition string) string {
+	resources := make([]capabilitypack.ResourceIdentity, len(projections))
+	targets := make([]string, len(projections))
+	for i, projection := range projections {
+		resources[i], targets[i] = projection.Resource, projection.Target
+	}
+	return countProjections(resources, targets, preposition)
+}
+
+// countProjections renders counts such as "29 skills to .agents/skills",
+// grouped by resource kind and target directory in first-seen order.
+func countProjections(resources []capabilitypack.ResourceIdentity, targets []string, preposition string) string {
+	type group struct{ kind, dir string }
+	counts := map[group]int{}
+	var order []group
+	for i, resource := range resources {
+		key := group{resource.Kind, path.Dir(targets[i])}
+		if counts[key] == 0 {
+			order = append(order, key)
+		}
+		counts[key]++
+	}
+	parts := make([]string, 0, len(order))
+	for _, key := range order {
+		noun := key.kind
+		if counts[key] != 1 {
+			noun += "s"
+		}
+		parts = append(parts, fmt.Sprintf("%d %s %s %s", counts[key], noun, preposition, key.dir))
+	}
+	return strings.Join(parts, "; ")
 }
 
 func writeSummary(cmd *cobra.Command, b *strings.Builder) error {
