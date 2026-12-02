@@ -402,6 +402,11 @@
               "remediation": {
                 "type": "string",
                 "minLength": 1
+              },
+              "remediation_command": {
+                "description": "The exact packy command that resolves the blocker, when one does.",
+                "type": "string",
+                "pattern": "^packy "
               }
             },
             "additionalProperties": false

@@ -162,7 +162,7 @@
     "blockers": {
       "type": "array",
       "items": {
-        "$ref": "https://yersonargotev.github.io/packy/schemas/project/v1.0.0/project-contract-defs.schema.json#/$defs/blocker"
+        "$ref": "https://yersonargotev.github.io/packy/schemas/project/v2/project-contract-defs.schema.json#/$defs/blocker"
       }
     },
     "disposition": {

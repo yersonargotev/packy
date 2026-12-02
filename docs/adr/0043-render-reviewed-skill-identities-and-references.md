@@ -54,3 +54,21 @@ out of scope. Existing non-template content keeps its current projection and
 conflict behavior. Manifest schema v3 gains one closed capability vocabulary
 member, rather than a new format: older engines reject snapshots using the new
 capability. Release the engine before publishing reviewed catalog adaptations.
+
+## Amendment: explicit aliases rename the native skill
+
+Amended 2026-12-02. An explicit `--alias skill:<id>=<name>` now renders the
+aliased skill as a generated tree whose `SKILL.md` frontmatter name is the
+alias, in global and project scope, with the same metadata, sealing, drift, and
+removal rules as a template. A directory-only alias left the host discovering
+the old name, so it never resolved a host-name collision. Only the aliased
+skill's own name changes; other skills' unqualified references are not
+rewritten, which is the user's explicit choice. Composite Claude skills keep
+their own rendering.
+
+Every collision blocker (a foreign or other-Pack target, or a host discovery
+conflict) carries one exact `remediation_command` that keeps the colliding
+content: the same lifecycle command with a free `<pack>-<id>` alias for each
+colliding resource, or, when that name is taken, `--resource` flags for every
+other root. A project `install` without `--alias` keeps the surface's
+recorded aliases, as global activation does.

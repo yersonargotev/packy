@@ -139,7 +139,7 @@ func LifecycleContractFor(pack Pack, surface Surface, aliases []SurfaceAlias) Li
 	}
 	authorities := []string{}
 	for _, resource := range pack.Resources {
-		resolved := resourceWithSurfaceAlias(resource, aliases, surface)
+		resolved := ResourceWithSurfaceAlias(resource, aliases, surface)
 		for _, binding := range resolved.Bindings {
 			if binding.Surface != surface {
 				continue

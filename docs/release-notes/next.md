@@ -4,6 +4,16 @@
 
 The previous stable release is `v0.2.39`.
 
+- A skill collision now names the exact command that resolves it without
+  touching the existing skill, for example
+  `packy install matty --surface claude --alias skill:tdd=matty-tdd`, and
+  lifecycle JSON blockers carry it as `remediation_command`. This covers
+  a user's own skill in a project or `~/.claude/skills`, and a skill another
+  Pack already installed. `--alias skill:<id>=<name>` now also renames the
+  skill's `SKILL.md` name, so it resolves a host discovery conflict, and a
+  project `install` without `--alias` keeps the aliases already recorded
+  for that surface. See
+  [ADR 0043](https://github.com/yersonargotev/packy/blob/main/docs/adr/0043-render-reviewed-skill-identities-and-references.md).
 - Several Packs can now contribute instructions with the same name to
   `~/.claude/CLAUDE.md`. Each Pack owns, verifies, and removes only its own
   contribution, so activating a second Pack no longer makes the first one

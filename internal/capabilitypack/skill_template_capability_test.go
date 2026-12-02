@@ -80,7 +80,7 @@ func TestResolvePackForSurfaceAppliesTemplateNamingOnceBeforeAliases(t *testing.
 	if got, want := resolvedAgain.Resources[0].Bindings[0].Invocation, "pstack-tdd"; got != want {
 		t.Fatalf("resolved invocation = %q, want %q", got, want)
 	}
-	aliased := resourceWithSurfaceAlias(resolvedAgain.Resources[0], []SurfaceAlias{{Kind: "skill", ID: "tdd", Name: "red-green"}}, SurfaceAgents)
+	aliased := ResourceWithSurfaceAlias(resolvedAgain.Resources[0], []SurfaceAlias{{Kind: "skill", ID: "tdd", Name: "red-green"}}, SurfaceAgents)
 	if got := aliased.Bindings[0].Name; got != "red-green" {
 		t.Fatalf("aliased name = %q", got)
 	}

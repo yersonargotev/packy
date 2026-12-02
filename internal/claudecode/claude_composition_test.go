@@ -233,7 +233,7 @@ func TestClaudeCompositeOwnershipProviderReconstructsAlias(t *testing.T) {
 	home := t.TempDir()
 	layout := NewCanonicalLayout(home)
 	alias := capabilitypack.SurfaceAlias{Kind: "skill", ID: "example", Name: "synthetic-example"}
-	aliased := resourceWithAliases(pack.Resources[0], []capabilitypack.SurfaceAlias{alias})
+	aliased := capabilitypack.ResourceWithSurfaceAlias(pack.Resources[0], []capabilitypack.SurfaceAlias{alias}, capabilitypack.SurfaceClaude)
 	composite, err := composeClaudeSkill(pack, aliased, aliased.Bindings[0], bundle)
 	if err != nil {
 		t.Fatal(err)

@@ -242,6 +242,10 @@ Global lifecycle v16 serializes each `blockers` entry as `kind`, `subject`,
 `remediation` is a non-empty action that resolves it, such as
 ``run `packy deactivate pstack --surface agents --force` to remove it``. The
 Lifecycle summary prints it as `  Remediation:` under each `Blocker:` line.
+A collision blocker, global or in a project install preview, also carries
+`remediation_command`: the exact `packy` command that resolves every
+collision of the plan while keeping the colliding content, such as
+`packy install matty --surface claude --alias skill:tdd=matty-tdd`.
 A `pack-lifecycle-failure` plan reports the `dry_run` the command received.
 
 Pack show v8 exposes `catalog_state` as `current` when describing a Pack in the

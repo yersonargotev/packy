@@ -76,7 +76,7 @@ func TestIssue984BlockedLifecycleFailureSerializesSnakeCaseBlockers(t *testing.T
 		keys = append(keys, key)
 	}
 	sort.Strings(keys)
-	if want := []string{"detail", "kind", "remediation", "subject"}; !reflect.DeepEqual(keys, want) {
+	if want := []string{"detail", "kind", "remediation", "remediation_command", "subject"}; !reflect.DeepEqual(keys, want) {
 		t.Fatalf("blocker keys = %v, want %v", keys, want)
 	}
 	if remediation, _ := blocker["remediation"].(string); remediation == "" {
