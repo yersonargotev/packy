@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -76,7 +75,6 @@ func TestIssue1054NoPointerWithoutAMatchingReceipt(t *testing.T) {
 
 func TestIssue1054StatusJSONIgnoresTheProjectInstallation(t *testing.T) {
 	fixture, packID, project := newIssue1054Fixture(t)
-	fixture.options.Clock = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
 	issue1054Run(t, fixture, "install", packID, "--surface", "agents", "--yes")
 	withReceipt := issue1054Run(t, fixture, "status", packID, "--surface", "agents", "--json")
 	if err := os.Remove(filepath.Join(project, "packy.lock.json")); err != nil {

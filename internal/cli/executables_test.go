@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	executablesRoot = root
+	defaultClock = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
 	code := m.Run()
 	_ = os.RemoveAll(root)
 	os.Exit(code)

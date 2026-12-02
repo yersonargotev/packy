@@ -28,6 +28,8 @@ import (
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
+var defaultClock = time.Now
+
 // Options carries injectable process boundaries for tests and future command
 // implementations. The zero value uses the real OS environment and runner.
 type Options struct {
@@ -75,7 +77,7 @@ func (o Options) withDefaults() Options {
 		o.Getwd = os.Getwd
 	}
 	if o.Clock == nil {
-		o.Clock = time.Now
+		o.Clock = defaultClock
 	}
 	if o.Terminal == nil {
 		o.Terminal = processTerminal{}
