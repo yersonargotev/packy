@@ -54,6 +54,12 @@ The previous stable release is `v0.2.39`.
   `project-lifecycle-failure` now embeds the project `preview` with its
   blockers and remediation. `jq` and `json.loads` read the output
   directly.
+- Behavior change: a project `uninstall --json` that also removes personal
+  project activation now writes only `project-uninstall-apply`. It no longer
+  writes a report for each personal deactivation it performs, and
+  `project-uninstall-apply` does not list them. The deactivations still
+  happen; run `packy status PACK --project --json` afterward to read the
+  personal activation state.
 - `packy show PACK` now prints a short summary: the Pack, its catalog,
   description, and surfaces, one line per resource that `--resource` can
   select, and an example `activate` command. `packy show matty` shrinks from

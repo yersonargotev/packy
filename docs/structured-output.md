@@ -209,6 +209,15 @@ this error object. The earlier generations
 `project/v1.0.0` and `cli/v1` and `cli/v2` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
 
+The shared `error.code` vocabulary is the one exception to schema generation
+immutability. A new code is added in place to the `error.code` enum of every
+schema that enumerates the shared vocabulary, including released generations
+such as `command-failure` v1 and the `cli/v1` family reports, without a new
+`schema_version`. Commit `8335bd7b` set this precedent when it added
+`catalog_in_use`. Readers must accept an unknown `error.code` and handle it
+as `unclassified`; strict schema validation of an older copy can reject a
+newer code.
+
 ## Current-state contract
 
 Pack reports describe the requested Pack, surface, selected resource closure,
@@ -326,8 +335,9 @@ identity and identifies its `surface`, `definition` (`common` or
 use those same facts. Excluded resources do not appear as selected definitions.
 Preview definitions follow the selected closure; receipts continue to seal
 canonical identities and actual projected bytes without persisting provenance.
-Historical schema generations remain immutable documentation; producers emit
-only their current generation.
+Historical schema generations remain immutable documentation, except for the
+shared `error.code` enum described in [Failure Reports](#failure-reports);
+producers emit only their current generation.
 
 ## Catalog-bound receipts
 

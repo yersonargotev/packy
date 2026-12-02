@@ -73,6 +73,18 @@ appears only after `--`, because that `--json` belongs to the operation. The
 outer command defines no `--json`, so `--json` before `--` is an unknown flag and
 writes `command-failure` with `usage_error`.
 
+## Amendment: the shared code enum grows in place
+
+Amended 2026-12-02. A new code in the shared vocabulary is added in place to
+the `error.code` enum of every schema that enumerates it, including released
+generations such as `command-failure` v1 and the `cli/v1` family reports
+(`catalog-build`, `catalog-validation`, `catalog-publication`,
+`catalog-candidate-transition`, `plugin-export`, `skill-access`). Growing
+the enum needs no new `schema_version`; every other field of a released
+generation stays immutable. Commit `8335bd7b` set this precedent when it
+added `catalog_in_use`. Readers must accept an unknown `error.code` and
+handle it as `unclassified`.
+
 ## Amendment: check and status failures
 
 Amended 2026-11-29 for

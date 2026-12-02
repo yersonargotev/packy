@@ -45,7 +45,9 @@ func newCollisionRemediation(verb string, pack Pack, surface Surface, selection 
 		for _, alias := range byIdentity {
 			merged = append(merged, alias)
 		}
-		_ = canonicalizeAliases(&merged)
+		if err := canonicalizeAliases(&merged); err != nil {
+			return collisionRemediation{}, false
+		}
 		command += selectionFlags(selection.Roots, selection.Mode == SelectionCustom)
 		for _, alias := range merged {
 			command += fmt.Sprintf(" --alias %s:%s=%s", alias.Kind, alias.ID, alias.Name)
