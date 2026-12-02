@@ -7,6 +7,14 @@
 - Prefer focused tests for the touched package while iterating. Use
   `./scripts/validate-packy.sh` for cross-cutting changes and keep `go test ./...`
   green while the repository has no vendored upstream Go content.
+- Keep tests deterministic. Take time from the injected clock (`Options.Clock`
+  in `internal/cli`, fixed by its `TestMain`), never from `time.Now()` or
+  wall-clock seconds. Assert on exact fields, not on substrings that can also
+  appear in hashes, temp paths, or timestamps.
+- Before opening a PR, run every new or changed test with
+  `go test -count=20 -run '<names>' ./<package>`. A single failure blocks the
+  PR; fix its root cause instead of retrying. Independent verifiers repeat this
+  check on the candidate HEAD.
 
 ## Engineering principles
 
