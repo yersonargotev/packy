@@ -105,6 +105,39 @@ func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
 	}
 }
 
+func TestIssue1021UninstallOfAnAbsentProjectSurfaceConverges(t *testing.T) {
+	pack := testsupport.SkillVariants("issue1021-absent-surface")
+	opts, project := issue1021Project(t, pack)
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := executeCommand(t, NewRootCommand(opts), args...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	run("install", pack.ID(), "--surface", "agents", "--yes")
+	want := pack.ID() + " is not installed on claude in the project; no changes\n"
+	assertConverged := func(stage string) {
+		t.Helper()
+		before := snapshotTree(t, project)
+		if out := run("uninstall", pack.ID(), "--surface", "claude", "--yes"); out != want {
+			t.Fatalf("%s: got %q, want %q", stage, out, want)
+		}
+		var result capabilitypack.ProjectUninstallApplyResult
+		if out := run("uninstall", pack.ID(), "--surface", "claude", "--yes", "--json"); json.Unmarshal([]byte(out), &result) != nil || result.Status != "no-op" {
+			t.Fatalf("%s --json:\n%s", stage, out)
+		}
+		if snapshotTree(t, project) != before {
+			t.Fatalf("%s: uninstall of an absent surface changed the project", stage)
+		}
+	}
+	assertConverged("never installed")
+	run("install", pack.ID(), "--surface", "claude", "--yes")
+	run("uninstall", pack.ID(), "--surface", "claude", "--yes")
+	assertConverged("after uninstall")
+}
+
 func TestIssue1021UninstallRemovesProjectionParentsItLeavesEmpty(t *testing.T) {
 	pack := testsupport.SkillVariants("issue1021-parents")
 	opts, project := issue1021Project(t, pack)

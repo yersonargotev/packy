@@ -162,7 +162,8 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 			}
 			chain, selected := chains[identity]
 			if !selected {
-				return ResourceSelection{}, fmt.Errorf("resource %q is not selected by pack %q", identity, pack.ID)
+				// Already inactive: removing it again leaves the selection unchanged.
+				continue
 			}
 			consumers := []string{}
 			for _, root := range roots {

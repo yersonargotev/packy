@@ -514,6 +514,10 @@ func (p ReconciliationPlan) Catalog() *CatalogDisclosure {
 func (p ReconciliationPlan) OldVersion() string  { return p.oldVersion }
 func (p ReconciliationPlan) IntentRevision() int { return p.intentRevision }
 func (p ReconciliationPlan) NoOp() bool          { return p.noOp }
+
+// PartialSelection reports whether this deactivation removes only some
+// resource roots and keeps the Pack active.
+func (p ReconciliationPlan) PartialSelection() bool { return p.partialSelection }
 func (p ReconciliationPlan) Applicable() bool {
 	return p.Disposition() == PlanApplicable || p.Disposition() == PlanConverged || p.Disposition() == PlanPendingHuman
 }
@@ -702,10 +706,9 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 			return ReconciliationPlan{}, err
 		}
 	}
-	if len(request.Resources) > 0 {
-		if !active {
-			return ReconciliationPlan{}, fmt.Errorf("cannot remove resources from inactive capability pack %q", request.PackID)
-		}
+	// An inactive Pack already lacks every requested resource, so it takes the
+	// plain inactive path below and converges.
+	if len(request.Resources) > 0 && active {
 		nextSelection, selectionErr := removeResourceSelectionRoots(requested, selection, request.Resources)
 		if selectionErr != nil {
 			return ReconciliationPlan{}, selectionErr
@@ -901,6 +904,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 	}
 	sort.Strings(plan.pendingEvidence)
 	sort.Strings(plan.pendingHumanActions)
+	plan.noOp = digestJSON(previousSelection) == digestJSON(selection) && len(plan.phases) == 0 && len(plan.pendingHumanActions) == 0
 	if len(plan.blockers) > 0 {
 		plan.noOp = false
 	}

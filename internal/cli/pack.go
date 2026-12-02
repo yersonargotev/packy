@@ -149,7 +149,11 @@ func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.JSONPr
 	if jsonOutput {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "no-op", Observation: report.Observation})
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed in the project; no changes\n", report.Pack.ID)
+	location := ""
+	if report.Surface != "" {
+		location = " on " + string(report.Surface)
+	}
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s is not installed%s in the project; no changes\n", report.Pack.ID, location)
 	return err
 }
 

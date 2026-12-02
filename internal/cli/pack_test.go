@@ -495,6 +495,17 @@ func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(home, ".agents", "skills", "helper")); err != nil {
 		t.Fatalf("remaining helper projection was removed: %v", err)
 	}
+	repeated, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents", "--resource", "agent:reviewer")
+	if want := "The requested resources of " + packID + " " + pack.Manifest().Version + " on agents are already inactive; no changes\n"; err != nil || repeated != want {
+		t.Fatalf("repeated resource-scoped deactivation: err=%v\ngot  %q\nwant %q", err, repeated, want)
+	}
+	if out, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents"); err != nil {
+		t.Fatalf("deactivate: %v\n%s", err, out)
+	}
+	inactive, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents", "--resource", "skill:helper")
+	if err != nil || !strings.HasSuffix(inactive, " on agents is already inactive; no changes\n") {
+		t.Fatalf("resource-scoped deactivation of an inactive Pack: err=%v\n%s", err, inactive)
+	}
 }
 
 func TestPackStatusFocusesSelectedResourceAndRequiresFreshUsability(t *testing.T) {

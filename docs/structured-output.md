@@ -84,9 +84,9 @@ stdout under `--json`:
   computed, so the blockers and their remediation travel with the error.
 
 Installation reports shared project state;
-activation reports personal runtime state. `uninstall` of a Pack that the
-project does not declare, including a project without `packy.json`, changes
-nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
+activation reports personal runtime state. `uninstall` of a Pack, or a
+`--surface` of it, that the project does not declare, including a project
+without `packy.json`, changes nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
 and exits 0, with or without `--dry-run`. A converged
 `project-deactivation-preview` names the installed `pack.version`, and its
 `runtime` is `not-required` when the installed Pack needs no personal runtime

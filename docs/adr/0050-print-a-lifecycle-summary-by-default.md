@@ -32,7 +32,11 @@ what blocks it, and what the user consents to:
   projections and retirements it writes, sensitive changes and approval
   categories, blockers with their remediation, and the disposition.
 - An operation that changes nothing and has no blockers prints one line, such
-  as `packy 1.2.0 on agents is already active; no changes`.
+  as `packy 1.2.0 on agents is already active; no changes`, and exits 0. A
+  lifecycle rerun whose desired end state already holds is such an operation:
+  uninstalling an undeclared Pack or surface, deactivating an inactive Pack or
+  already removed resources, and updating to the current selection never fail
+  for that reason.
 - A verified Apply ends with one result line, such as
   `Activated packy 1.2.0 on agents: 1 projections verified`; a project
   operation says `in project`. The count is the projections this Apply

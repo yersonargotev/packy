@@ -194,7 +194,9 @@ activation.
 
 Omitting `--surface` removes the complete Pack declaration. Removing one Pack
 does not alter another Pack's files or receipt. Changed or unrelated files are
-preserved.
+preserved. Uninstalling a Pack or surface the project does not declare changes
+nothing and exits 0, so a repeated uninstall prints
+`matty is not installed on agents in the project; no changes`.
 
 A drifted projection blocks uninstall. Repair it first, or pass `--force` to
 remove a drifted skill, agent, or file whose whole target the receipt owns, and

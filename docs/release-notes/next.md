@@ -187,12 +187,19 @@ The previous stable release is `v0.2.39`.
 - `packy uninstall PACK` in a project that does not declare the Pack, or has
   no `packy.json`, prints `PACK is not installed in the project; no changes`
   and exits 0. With `--json` it writes a `no-op` `project-uninstall-apply`
-  report. Uninstalling the last Pack removes `.agents/skills`, `.agents`,
+  report. `packy uninstall PACK --surface SURFACE` for a surface the project
+  does not declare, such as a repeated uninstall, prints
+  `PACK is not installed on SURFACE in the project; no changes` and exits 0
+  the same way. Uninstalling the last Pack removes `.agents/skills`, `.agents`,
   `.claude/skills`, and `.claude` when they are left empty.
 - Project lifecycle commands with `--yes` print each approval question once.
   `activate --project` and `deactivate --project` on a Pack that needs no
   runtime activation name its version and end with
   `needs no runtime activation in the project; no changes`.
+- A repeated `deactivate PACK --surface HOST --resource KIND:ID` exits 0 and
+  prints `The requested resources of PACK VERSION on HOST are already inactive;
+  no changes`. On an inactive Pack it prints
+  `PACK VERSION on HOST is already inactive; no changes` instead of failing.
 - Adding resources to an active Pack with `activate --resource` lists only the
   new resources as `added`. Resources and notices already active appear
   under `retained` in `--verbose` and `--json`.

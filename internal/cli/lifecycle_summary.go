@@ -31,7 +31,11 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	version := summaryPackVersion(plan)
 	var b strings.Builder
 	if plan.NoOp() && len(plan.Blockers()) == 0 {
-		fmt.Fprintf(&b, "%s %s on %s is already %s; no changes\n", plan.Pack().ID, version, plan.Surface(), words.state)
+		if plan.PartialSelection() {
+			fmt.Fprintf(&b, "The requested resources of %s %s on %s are already inactive; no changes\n", plan.Pack().ID, version, plan.Surface())
+		} else {
+			fmt.Fprintf(&b, "%s %s on %s is already %s; no changes\n", plan.Pack().ID, version, plan.Surface(), words.state)
+		}
 		if err := writePendingHumanActions(&b, plan.PendingHumanActions()); err != nil {
 			return err
 		}
