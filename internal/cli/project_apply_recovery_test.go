@@ -37,6 +37,7 @@ func TestProjectInstallRestoresAnApplyKilledBySIGKILL(t *testing.T) {
 		t.Fatalf("catalog refresh: %v\n%s", err, out)
 	}
 	install := []string{"install", "fixture", "--surface", "agents", "--yes"}
+	abandoned := writeInterruptedInstallJournal(t, filepath.Join(issue929Home(t, environment), ".packy"), t.TempDir(), "fixture", []byte("{}\n"))
 
 	var project string
 	for attempt := 1; ; attempt++ {
@@ -52,6 +53,15 @@ func TestProjectInstallRestoresAnApplyKilledBySIGKILL(t *testing.T) {
 		}
 	}
 	residue := projectTreeFiles(t, project)
+	root, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256([]byte(root))
+	journal := filepath.Join(issue929Home(t, environment), ".packy", "projects", hex.EncodeToString(digest[:]), "apply-journal")
+	if _, err := os.Lstat(journal); err != nil {
+		t.Fatalf("SIGKILL left no journal for the project: %v", err)
+	}
 
 	out, err := runIssue929At(t, transport, environment, project, "status", "--project")
 	if !issue929Exit(err, 1) || !strings.Contains(out, "Installation: interrupted") || !strings.Contains(out, "project_apply_interrupted") || !strings.Contains(out, capabilitypack.ProjectApplyInterruptedRemediation) {
@@ -86,9 +96,11 @@ func TestProjectInstallRestoresAnApplyKilledBySIGKILL(t *testing.T) {
 	if out, err := runIssue929At(t, transport, environment, project, install...); err != nil || strings.Contains(out, "interrupted") {
 		t.Fatalf("second install after recovery: %v\n%s", err, out)
 	}
-	journals, err := filepath.Glob(filepath.Join(issue929Home(t, environment), ".packy", "projects", "*", "apply-journal"))
-	if err != nil || len(journals) != 0 {
-		t.Fatalf("journal remains after recovery: %v %v", journals, err)
+	if _, err := os.Lstat(journal); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("journal remains after recovery: %s %v", journal, err)
+	}
+	if _, err := os.Lstat(abandoned); err != nil {
+		t.Fatalf("the abandoned project's journal is gone: %v", err)
 	}
 }
 
