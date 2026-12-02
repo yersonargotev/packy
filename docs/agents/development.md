@@ -15,6 +15,9 @@ The bounded pre-tag release-note exception belongs to
 Before creating work, inspect matching issues, PRs, branches, and worktrees.
 Adopt uniquely matching work when ownership and history are clear. Report
 competing work without overwriting it or creating a duplicate PR.
+Claim the issue with `status:in-progress` before starting. An issue that
+already carries it is competing work: stop and report it. Remove the label
+after integration or when abandoning the work.
 Use an isolated worktree and preserve the operator's branch, HEAD, and changes.
 Never edit Pack-owned installed or prepared resources to change their source.
 
@@ -74,8 +77,12 @@ and waiting for an owner approval never authorize merge or auto-merge.
 Opening a PR does not start Babysit. An explicit status or repair request uses
 the existing Babysit playbook and stops at its human boundary.
 
-Only a separate explicit integration request routes to the existing Shipping
-playbook. Apply its independent user-path verification and repository branch
+Only an explicit integration request routes to the existing Shipping
+playbook. It may arrive separately or accompany the development request as a
+conditional pre-authorization. A pre-authorization applies only when, on the
+same PR HEAD, the independent user-path verifier passes, the AGENTS.md flake
+gate passes, both final reviews approve, and required CI and CodeQL are green.
+Otherwise development ends at the ready PR. Apply its independent user-path verification and repository branch
 protection. Immediately reobserve the approved issue, PR HEAD, reviews, resolved
 conversations, required CI, CodeQL, and merge state. Never use an administrator
 override or bypass a required check. Do not rewrite pushed history.
