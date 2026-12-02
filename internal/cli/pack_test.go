@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -735,10 +736,10 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 		t.Fatalf("invalid JSON: %v\n%s", err, overview)
 	}
 	wantRows := expectedPackSurfaceRows(t, fixture.catalogRoot)
-	if all.SchemaVersion != 14 || all.Report != "pack-status-overview" || len(all.Entries) != len(wantRows) {
+	if all.SchemaVersion != 15 || all.Report != "pack-status-overview" || len(all.Entries) != len(wantRows) {
 		t.Fatalf("report=%#v", all)
 	}
-	detailFields := []string{"contract", "resource_selections", "projection_details"}
+	detailFields := []string{"evidence", "contract", "resource_selections", "projection_details"}
 	var rawOverview struct {
 		Entries []map[string]json.RawMessage `json:"entries"`
 	}
@@ -753,6 +754,9 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 		}
 	}
 	for i, entry := range all.Entries {
+		if hasProjectionIntegrity(entry.Conditions) {
+			t.Fatalf("overview entry carries projection-integrity conditions: %#v", entry.Conditions)
+		}
 		if i > 0 && (all.Entries[i-1].Pack > entry.Pack || all.Entries[i-1].Pack == entry.Pack && all.Entries[i-1].Surface > entry.Surface) {
 			t.Fatalf("entries not sorted: %#v", all.Entries)
 		}
@@ -788,9 +792,67 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 	if report.Report != "pack-status" || entry.Intent.State != "absent" || entry.Intent.Active != nil || entry.Readiness.Authorized != capabilitypack.ReadinessUnknown || entry.Readiness.Usable != capabilitypack.ReadinessUnknown || entry.Blockers == nil || entry.Evidence == nil || entry.PendingHumanActions == nil {
 		t.Fatalf("absence contract: %#v", entry)
 	}
+	if !hasProjectionIntegrity(entry.Conditions) {
+		t.Fatalf("targeted entry lacks projection-integrity conditions: %#v", entry.Conditions)
+	}
 	if strings.Contains(detail, "Intent:") {
 		t.Fatalf("human output mixed into JSON: %s", detail)
 	}
+}
+
+func TestPackStatusJSONOverviewOmitsActivePackEvidenceAndProjectionIntegrity(t *testing.T) {
+	pack := testsupport.SkillVariants("json-status-active")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	opts := fixture.options
+	outside := t.TempDir()
+	opts.Getwd = func() (string, error) { return outside, nil }
+	if out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents"); err != nil {
+		t.Fatalf("activate: %v\n%s", err, out)
+	}
+
+	overview, err := executeCommand(t, NewRootCommand(opts), "status", "--surface", "agents", "--json")
+	if err != nil {
+		t.Fatalf("overview: %v\n%s", err, overview)
+	}
+	var all capabilitypack.JSONStatusOverviewReport
+	if err := json.Unmarshal([]byte(overview), &all); err != nil || len(all.Entries) != 1 || len(all.Entries[0].Resources) == 0 {
+		t.Fatalf("overview: %v\n%s", err, overview)
+	}
+	var rawOverview struct {
+		Entries []map[string]json.RawMessage `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(overview), &rawOverview); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := rawOverview.Entries[0]["evidence"]; ok || hasProjectionIntegrity(all.Entries[0].Conditions) {
+		t.Fatalf("overview entry carries evidence or projection-integrity conditions:\n%s", overview)
+	}
+	for _, resource := range all.Entries[0].Resources {
+		if hasProjectionIntegrity(resource.Conditions) {
+			t.Fatalf("overview resource %s carries projection-integrity conditions:\n%s", resource.Resource, overview)
+		}
+	}
+
+	detail, err := executeCommand(t, NewRootCommand(opts), "status", pack.ID(), "--surface", "agents", "--json")
+	if err != nil {
+		t.Fatalf("targeted: %v\n%s", err, detail)
+	}
+	var report capabilitypack.JSONStatusReport
+	if err := json.Unmarshal([]byte(detail), &report); err != nil || len(report.Entries) != 1 {
+		t.Fatalf("targeted: %v\n%s", err, detail)
+	}
+	entry := report.Entries[0]
+	if len(entry.Evidence) == 0 || !hasProjectionIntegrity(entry.Conditions) || !slices.ContainsFunc(entry.Resources, func(resource capabilitypack.JSONResourceStatus) bool {
+		return hasProjectionIntegrity(resource.Conditions)
+	}) {
+		t.Fatalf("targeted entry lost evidence or projection-integrity conditions:\n%s", detail)
+	}
+}
+
+func hasProjectionIntegrity(conditions []capabilitypack.ReadinessCondition) bool {
+	return slices.ContainsFunc(conditions, func(condition capabilitypack.ReadinessCondition) bool {
+		return condition.Type == capabilitypack.ConditionProjectionIntegrity
+	})
 }
 
 func expectedPackSurfaceRows(t *testing.T, catalogRoot string) map[string]bool {

@@ -26,7 +26,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy export PACK --surface agents|claude --output DIR --json` | `schemas/cli/v1/plugin-export.schema.json` |
 | `packy doctor --json` | `schemas/cli/v3/doctor.schema.json` |
 | `packy show PACK --json` | `schemas/cli/v8/pack-show.schema.json` |
-| global Pack status | `schemas/cli/v14/pack-status.schema.json` |
+| global Pack status | `schemas/cli/v15/pack-status.schema.json` |
 | global Pack lifecycle | `schemas/cli/v16/pack-lifecycle.schema.json` |
 | any other failing command | `schemas/cli/v1/command-failure.schema.json` |
 | project installation/update preview | `schemas/project/v6/project-preview.schema.json` |
@@ -246,12 +246,17 @@ placeholders.
 The global status overview, `packy status [--surface HOST] --json`
 (`pack-status-overview`), has one summary entry per Pack and surface. Since
 v14 its entries omit `contract`, `resource_selections`, and
-`projection_details`. Read a Pack's surface contracts with
-`packy show PACK --json`, and the contract, resource selections, and projection
-detail of one installation with `packy status PACK --surface HOST --json`
+`projection_details`. Since v15 they also omit `evidence`, and their
+`conditions`, on the entry and on each of its `resources`, omit every
+`projection-integrity` condition; conditions of other types remain.
+`projection_summary`, `readiness`, and `blockers` still summarize projection
+health.
+Read a Pack's surface contracts with `packy show PACK --json`, and the
+contract, resource selections, projection detail, evidence, and complete
+conditions of one installation with `packy status PACK --surface HOST --json`
 (`pack-status`).
 
-Global status v14 preserves the applied identity and selected resource identities
+Global status v15 preserves the applied identity and selected resource identities
 in `intent`, separately from catalog-current `pack_version`. When the installed
 manifest is no longer available, `historical_evidence.available` is false and
 its message explains the unavailable resource, dependency, and contract facts.
@@ -278,7 +283,7 @@ ones.
 
 ## Selected resource definitions
 
-Show v8, targeted global status v14, and global lifecycle v16 expose `resource_definitions` in the
+Show v8, targeted global status v15, and global lifecycle v16 expose `resource_definitions` in the
 surface lifecycle contract. Project installation/update preview v6 exposes the
 same domain facts at the top level. Each entry preserves the logical resource
 identity and identifies its `surface`, `definition` (`common` or
