@@ -12,7 +12,7 @@ surface discovers its own roots, so distinct surface bodies can coexist.
 | Claude Code | `$HOME/.claude/skills/<name>` | `.claude/skills/<name>` |
 
 To find a reviewed catalog skill without installing it, run
-`packy search <query>... --surface <surface>` first, then inspect it with
+`packy search <query>...` first, then inspect it with
 `packy show <pack> --surface <surface>` and obtain it with `packy get skill`.
 `list` and `show` remain the fallback when search finds nothing. See
 [on-demand skill access](on-demand-skills.md#discover-current-candidates).
@@ -35,10 +35,13 @@ Unverified simultaneous intent blocks before mutation. Global previews report
 `host-discovery`; project previews report `host_discovery_conflict`. Readiness
 retains the existing `runtime-usability` condition with `usable=unknown` and
 reason `runtime-unobservable`, with an explicit discovery explanation, rather
-than claiming the host loaded the intended skill. Inspect the reported paths
-and names, then choose nonconflicting intent or remove an affected Pack
-installation through its ordinary previewed lifecycle. User-owned content
-remains user-owned. Two Packs claiming one physical target still conflict,
+than claiming the host loaded the intended skill. Each collision blocker names
+one command that keeps the existing skill, such as
+`packy install matty --surface claude --alias skill:tdd=matty-tdd`: an
+explicit alias renames both the target directory and the generated
+`SKILL.md` name, so the host discovers the Pack's skill as `matty-tdd`. When
+that name is taken, the command selects every other root with `--resource`
+instead. User-owned content remains user-owned. Two Packs claiming one physical target still conflict,
 and drift protection covers the complete receipt-owned tree.
 
 ## Historical evidence and limits
@@ -76,5 +79,6 @@ such as shell `$tdd`, code identifiers, and historical names is left untouched.
 These skills use generated, receipt-owned trees rather than links to unchanged
 source. Preview observes the generated frontmatter before Apply. Catalog sources
 remain immutable, and drift and removal are checked against the final installed
-bytes. Non-template skills and unresolved collisions still block as above.
+bytes. An explicitly aliased skill is rendered the same way; other skills and
+unresolved collisions still block as above.
 The design is recorded in [ADR 0043](adr/0043-render-reviewed-skill-identities-and-references.md).

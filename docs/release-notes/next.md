@@ -4,6 +4,16 @@
 
 The previous stable release is `v0.2.39`.
 
+- A skill collision now names the exact command that resolves it without
+  touching the existing skill, for example
+  `packy install matty --surface claude --alias skill:tdd=matty-tdd`, and
+  lifecycle JSON blockers carry it as `remediation_command`. This covers
+  a user's own skill in a project or `~/.claude/skills`, and a skill another
+  Pack already installed. `--alias skill:<id>=<name>` now also renames the
+  skill's `SKILL.md` name, so it resolves a host discovery conflict, and a
+  project `install` without `--alias` keeps the aliases already recorded
+  for that surface. See
+  [ADR 0043](https://github.com/yersonargotev/packy/blob/main/docs/adr/0043-render-reviewed-skill-identities-and-references.md).
 - Several Packs can now contribute instructions with the same name to
   `~/.claude/CLAUDE.md`. Each Pack owns, verifies, and removes only its own
   contribution, so activating a second Pack no longer makes the first one
@@ -30,13 +40,31 @@ The previous stable release is `v0.2.39`.
   declares in one invocation, including the personal activation `install`
   offers. The same operations accept `--yes` after `--` in
   `catalog candidate`. Packy still prints the preview, and the result is the
-  same with or without a terminal. `--yes` with `--dry-run` is an argument
-  error, and `check --result` still requires an interactive terminal. See
+  same with or without a terminal. `--dry-run` wins over `--yes`: it
+  previews and applies nothing, and `check --result` still requires an
+  interactive terminal. See
   [project automation](https://github.com/yersonargotev/packy/blob/main/docs/project-pack-lifecycle.md#automation).
 - With `--json`, `install`, `uninstall`, `activate`, `update`, and
   `deactivate`, global or `--project`, now write their interactive approval
-  prompts to stderr, so stdout holds only JSON documents. Without `--json`
-  the prompts stay on stdout.
+  prompts to stderr. Without `--json` the prompts stay on stdout.
+- With `--json`, every lifecycle command writes exactly one JSON document
+  instead of a preview followed by a result: the preview for `--dry-run` or
+  a no-op, the apply report after a change, or the Failure Report when it is
+  blocked or fails. `pack-lifecycle-failure` already embeds the `plan`;
+  `project-lifecycle-failure` now embeds the project `preview` with its
+  blockers and remediation. `jq` and `json.loads` read the output
+  directly.
+- Behavior change: a project `uninstall --json` that also removes personal
+  project activation now writes only `project-uninstall-apply`. It no longer
+  writes a report for each personal deactivation it performs, and
+  `project-uninstall-apply` does not list them. The deactivations still
+  happen; run `packy status PACK --project --json` afterward to read the
+  personal activation state.
+- `packy show PACK` now prints a short summary: the Pack, its catalog,
+  description, and surfaces, one line per resource that `--resource` can
+  select, and an example `activate` command. `packy show matty` shrinks from
+  about 31 KB to 3.5 KB. `--verbose` prints the previous complete output, and
+  `--json` is unchanged.
 - Without a terminal and without `--yes`, Apply now fails with
   `Apply requires an interactive terminal or --yes`. JSON output, piped input,
   and environment variables are still not consent, and `--json` keeps its
@@ -81,6 +109,10 @@ The previous stable release is `v0.2.39`.
   readiness conditions, and every `Root selection`. `--verbose` with
   `--json` is a `usage_error`; JSON output is unchanged. See
   [ADR 0050](https://github.com/yersonargotev/packy/blob/main/docs/adr/0050-print-a-lifecycle-summary-by-default.md).
+  A project install, update, or uninstall preview with more than five
+  projections or retirements prints counts by kind and directory instead of
+  one line each, so uninstalling a large Pack prints about 400 bytes instead
+  of 7 KB.
 - Every command run with `--json` that fails now writes exactly one Failure
   Report to stdout with a stable `error.code`, such as `unknown_pack`,
   `unsupported_surface`, or `usage_error`. Commands without their own failure
@@ -93,6 +125,16 @@ The previous stable release is `v0.2.39`.
   shared vocabulary, so a strict client of those reports can now see codes
   such as `unclassified` or `project_unavailable`. See
   [Failure Reports](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#failure-reports).
+- A failing `--json` report that is the command's only document now names a
+  specific `error.code`. `packy verify --json` writes `project-verification`
+  `schema_version` 2 with `error.code` `project_contract_absent` or
+  `verification_failed`. `status --require` that is not met adds
+  `error.code` `requirement_unmet` to `pack-status` v15 and to
+  `project-status` `schema_version` 6, which keep their status data; with
+  `--project` the command no longer writes a second
+  `project-lifecycle-failure` document. `--resource` with a resource the Pack
+  does not declare reports `unknown_resource` instead of `unclassified` and
+  says to run `packy show <pack>`.
 - `packy catalog refresh --json` now writes `schema_version` 3: each failed
   catalog carries `error` as a `{code, message}` object instead of a string,
   and a catalog whose latest snapshot cannot be fetched or verified reports
@@ -147,12 +189,22 @@ The previous stable release is `v0.2.39`.
   `.packy-stage-*`, `.packy-tree-stage-*`, and `.packy-batch-stage-*`
   directories beside the reported skill, after renaming its `*.backup` back to
   the skill name if the skill directory itself is missing.
-- `packy search` without `--surface` now says `--surface is required` with
-  code `invalid_arguments`. Its text output adds a `REASON` column, and an
-  incompatible skill now reads `is not reviewed for on-demand access` in
+- `packy init` on a workstation whose selected official Catalog Snapshot
+  passes its integrity check no longer contacts GitHub; it prints
+  `Packy is ready: ...; no changes`. Run `packy catalog refresh` to fetch a
+  newer snapshot. `packy init --json` writes the new `packy-init` v1 report,
+  and download failures report `github_rate_limited` or
+  `catalog_acquisition_failed`.
+- `packy search` without `--surface` searches every surface. Each result
+  lists the surfaces it is available on, as an `AVAILABLE ON` text column and
+  as `available_on` in `skill-search` `schema_version` 2, which replaces
+  `native_name` and `compatible`; `--surface` filters to one surface. Its text
+  output adds a `REASON` column, and an incompatible skill now reads `is not reviewed for on-demand access` in
   `search`, `show --surface`, and `get skill`, text and JSON alike.
 - `packy status --surface HOST` without a Pack prints the global overview
-  for that surface. `packy status --project` without a project Pack contract
+  for that surface. `packy status PACK` without `--surface` no longer fails:
+  it prints an overview row for each surface and scope where the Pack is
+  active, or says it is not installed or active on any surface, and exits 0. `packy status --project` without a project Pack contract
   prints the `project_contract_absent` finding that `verify` prints.
 - `packy status --json` without a Pack now writes `pack-status-overview` at
   `schema_version` 15, whose entries omit `contract`,
@@ -171,12 +223,19 @@ The previous stable release is `v0.2.39`.
 - `packy uninstall PACK` in a project that does not declare the Pack, or has
   no `packy.json`, prints `PACK is not installed in the project; no changes`
   and exits 0. With `--json` it writes a `no-op` `project-uninstall-apply`
-  report. Uninstalling the last Pack removes `.agents/skills`, `.agents`,
+  report. `packy uninstall PACK --surface SURFACE` for a surface the project
+  does not declare, such as a repeated uninstall, prints
+  `PACK is not installed on SURFACE in the project; no changes` and exits 0
+  the same way. Uninstalling the last Pack removes `.agents/skills`, `.agents`,
   `.claude/skills`, and `.claude` when they are left empty.
 - Project lifecycle commands with `--yes` print each approval question once.
   `activate --project` and `deactivate --project` on a Pack that needs no
   runtime activation name its version and end with
   `needs no runtime activation in the project; no changes`.
+- A repeated `deactivate PACK --surface HOST --resource KIND:ID` exits 0 and
+  prints `The requested resources of PACK VERSION on HOST are already inactive;
+  no changes`. On an inactive Pack it prints
+  `PACK VERSION on HOST is already inactive; no changes` instead of failing.
 - Adding resources to an active Pack with `activate --resource` lists only the
   new resources as `added`. Resources and notices already active appear
   under `retained` in `--verbose` and `--json`.

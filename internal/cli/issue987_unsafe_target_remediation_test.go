@@ -2,8 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,20 +23,20 @@ type issue987Report struct {
 
 func decodeIssue987Report(t *testing.T, out, report string) issue987Report {
 	t.Helper()
-	decoder := json.NewDecoder(strings.NewReader(out))
-	for {
-		var document issue987Report
-		err := decoder.Decode(&document)
-		if errors.Is(err, io.EOF) {
-			t.Fatalf("no %s report in output:\n%s", report, out)
-		}
-		if err != nil {
-			t.Fatalf("decode %s report: %v\n%s", report, err, out)
-		}
-		if document.Report == report {
-			return document
-		}
+	var document struct {
+		issue987Report
+		Preview *issue987Report `json:"preview"`
 	}
+	if err := json.Unmarshal([]byte(out), &document); err != nil {
+		t.Fatalf("decode %s report: %v\n%s", report, err, out)
+	}
+	if document.Preview != nil {
+		document.issue987Report = *document.Preview
+	}
+	if document.Report != report {
+		t.Fatalf("no %s report in output:\n%s", report, out)
+	}
+	return document.issue987Report
 }
 
 func issue987RelinkOutside(t *testing.T, path string) {

@@ -797,6 +797,61 @@
         }
       },
       "additionalProperties": false
+    },
+    "error": {
+      "description": "Present exactly when an unmet --require fails the command.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "code",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "usage_error",
+            "invalid_arguments",
+            "invalid_identity",
+            "unsupported_surface",
+            "unknown_pack",
+            "ambiguous_pack",
+            "not_installed",
+            "requirement_unmet",
+            "unknown_skill",
+            "unknown_resource",
+            "incompatible_resource",
+            "catalog_unavailable",
+            "snapshot_unavailable",
+            "catalog_registration_failed",
+            "catalog_acquisition_failed",
+            "github_rate_limited",
+            "catalog_in_use",
+            "project_unavailable",
+            "project_apply_interrupted",
+            "project_recovery_conflict",
+            "project_contract_absent",
+            "verification_failed",
+            "plan_blocked",
+            "plan_stale",
+            "approval_declined",
+            "preparation_failed",
+            "export_failed",
+            "origin_setup_failed",
+            "validation_failed",
+            "build_failed",
+            "transition_failed",
+            "assets_invalid",
+            "transport_failed",
+            "publication_conflict",
+            "publication_failed",
+            "unclassified"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     }
   },
   "if": {
@@ -814,7 +869,8 @@
         }
       },
       "focused_resource": false,
-      "requirement": false
+      "requirement": false,
+      "error": false
     }
   },
   "else": {
@@ -823,6 +879,32 @@
         "items": {
           "$ref": "#/$defs/entry"
         }
+      }
+    },
+    "if": {
+      "required": [
+        "requirement"
+      ],
+      "properties": {
+        "requirement": {
+          "properties": {
+            "satisfied": {
+              "const": false
+            }
+          }
+        }
+      }
+    },
+    "then": {
+      "required": [
+        "error"
+      ]
+    },
+    "else": {
+      "not": {
+        "required": [
+          "error"
+        ]
       }
     }
   },

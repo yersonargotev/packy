@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/cli/v2/skill-search.schema.json",
+  "title": "Current catalog skill search v2",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 2
+    },
+    "report": {
+      "const": "skill-search"
+    },
+    "query": {
+      "type": "string",
+      "minLength": 1
+    },
+    "surface": {
+      "enum": [
+        "claude",
+        "agents"
+      ]
+    },
+    "skills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "qualified_skill": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*:[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "catalog": {
+            "type": "string",
+            "pattern": "^[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*/[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*$"
+          },
+          "pack_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "pack_version": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "available_on": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "agents",
+                "claude"
+              ]
+            }
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "qualified_skill",
+          "catalog",
+          "pack_id",
+          "pack_version",
+          "description",
+          "available_on",
+          "reason"
+        ],
+        "if": {
+          "properties": {
+            "available_on": {
+              "minItems": 1
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "reason": {
+              "const": ""
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "report",
+    "query",
+    "skills"
+  ]
+}

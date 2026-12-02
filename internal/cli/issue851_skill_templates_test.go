@@ -198,7 +198,7 @@ func TestIssue851ExplicitAliasesOverrideGeneratedNamesAndReferences(t *testing.T
 	}
 }
 
-func TestIssue851LegacyAliasesStillFailClosedOnDivergentNativeDiscovery(t *testing.T) {
+func TestIssue851CollisionRemediationAliasesTheNativeSkillName(t *testing.T) {
 	for _, surface := range []string{"agents", "claude"} {
 		t.Run(surface, func(t *testing.T) {
 			first := testsupport.CapabilityRich("legacy-one")
@@ -209,18 +209,114 @@ func TestIssue851LegacyAliasesStillFailClosedOnDivergentNativeDiscovery(t *testi
 			if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", first.ID(), "--surface", surface); err != nil {
 				t.Fatalf("seed legacy Pack: %v\n%s", err, out)
 			}
-			beforeHome := snapshotTree(t, fixture.home)
-			beforeCatalog := snapshotTree(t, fixture.catalogRoot)
-			out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", second.ID(), "--surface", surface,
-				"--alias", "skill:tdd=other-tdd", "--alias", "skill:teach=other-teach")
-			if err == nil || !strings.Contains(out+err.Error(), "deterministic coexistence is not verified") {
-				t.Fatalf("legacy alias bypassed divergent native discovery: %v\n%s", err, out)
+			firstTDD := issue851SkillPath(fixture.home, "global", surface, "tdd")
+			beforeFirst := snapshotTree(t, firstTDD)
+			command := issue851RemediationCommand(t, fixture.options, "activate", second.ID(), "--surface", surface)
+			if want := "packy activate legacy-two --surface " + surface + " --alias skill:tdd=legacy-two-tdd --alias skill:teach=legacy-two-teach"; command != want {
+				t.Fatalf("remediation command = %q, want %q", command, want)
 			}
-			if snapshotTree(t, fixture.home) != beforeHome || snapshotTree(t, fixture.catalogRoot) != beforeCatalog {
-				t.Fatal("blocked legacy collision mutated HOME or Catalog Snapshot")
+			if out, err := executeCommand(t, NewRootCommand(fixture.options), append(strings.Fields(command)[1:], "--yes")...); err != nil {
+				t.Fatalf("remediation %q failed: %v\n%s", command, err, out)
+			}
+			if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", second.ID(), "--surface", surface, "--yes"); err != nil {
+				t.Fatalf("activation still blocked after remediation: %v\n%s", err, out)
+			}
+			data, err := os.ReadFile(filepath.Join(issue851SkillPath(fixture.home, "global", surface, "legacy-two-tdd"), "SKILL.md"))
+			if err != nil || !strings.Contains(string(data), "name: legacy-two-tdd\n") {
+				t.Fatalf("aliased skill does not carry its native name: %v\n%s", err, data)
+			}
+			if snapshotTree(t, firstTDD) != beforeFirst {
+				t.Fatal("remediation changed the other Pack's skill")
 			}
 		})
 	}
+}
+
+func TestIssue851ProjectCollisionRemediationKeepsExistingSkills(t *testing.T) {
+	for _, surface := range []string{"agents", "claude"} {
+		for _, owner := range []string{"user", "pack"} {
+			t.Run(surface+"/"+owner, func(t *testing.T) {
+				first := testsupport.CapabilityRich("legacy-one")
+				second := testsupport.CapabilityRich("legacy-two")
+				fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, first, second)
+				issue851RewriteCatalogPack(t, fixture.catalogRoot, first.ID(), "1.0.0", false, "v1")
+				issue851RewriteCatalogPack(t, fixture.catalogRoot, second.ID(), "1.0.0", false, "v1")
+				project := t.TempDir()
+				writeTestGitWorktree(t, project)
+				opts := fixture.options
+				opts.Getwd = func() (string, error) { return project, nil }
+				existing := issue851SkillPath(project, "project", surface, "tdd")
+				want := "packy install legacy-two --surface " + surface + " --alias skill:tdd=legacy-two-tdd"
+				if owner == "user" {
+					if err := os.MkdirAll(existing, 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(existing, "SKILL.md"), []byte("---\nname: tdd\ndescription: Ours.\n---\n"), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					if out, err := executeCommand(t, NewRootCommand(opts), "install", first.ID(), "--surface", surface, "--yes"); err != nil {
+						t.Fatalf("install other Pack: %v\n%s", err, out)
+					}
+					want += " --alias skill:teach=legacy-two-teach"
+				}
+				before := snapshotTree(t, existing)
+				command := issue851RemediationCommand(t, opts, "install", second.ID(), "--surface", surface)
+				if command != want {
+					t.Fatalf("remediation command = %q, want %q", command, want)
+				}
+				if out, err := executeCommand(t, NewRootCommand(opts), append(strings.Fields(command)[1:], "--yes")...); err != nil {
+					t.Fatalf("remediation %q failed: %v\n%s", command, err, out)
+				}
+				if out, err := executeCommand(t, NewRootCommand(opts), "install", second.ID(), "--surface", surface, "--yes"); err != nil {
+					t.Fatalf("install still blocked after remediation: %v\n%s", err, out)
+				}
+				data, err := os.ReadFile(filepath.Join(issue851SkillPath(project, "project", surface, "legacy-two-tdd"), "SKILL.md"))
+				if err != nil || !strings.Contains(string(data), "name: legacy-two-tdd\n") {
+					t.Fatalf("aliased skill does not carry its native name: %v\n%s", err, data)
+				}
+				if snapshotTree(t, existing) != before {
+					t.Fatal("remediation changed the existing skill")
+				}
+			})
+		}
+	}
+}
+
+// issue851RemediationCommand runs a blocked lifecycle preview and returns the
+// one remediation command its blockers carry.
+func issue851RemediationCommand(t *testing.T, opts Options, args ...string) string {
+	t.Helper()
+	out, err := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
+	if err == nil {
+		t.Fatalf("%v was not blocked\n%s", args, out)
+	}
+	var failure struct {
+		Plan struct {
+			Blockers []struct {
+				RemediationCommand string `json:"remediation_command"`
+			} `json:"blockers"`
+		} `json:"plan"`
+		Preview struct {
+			Blockers []struct {
+				RemediationCommand string `json:"remediation_command"`
+			} `json:"blockers"`
+		} `json:"preview"`
+	}
+	if err := json.Unmarshal([]byte(out), &failure); err != nil {
+		t.Fatalf("decode failure report: %v\n%s", err, out)
+	}
+	commands := map[string]bool{}
+	for _, blocker := range append(failure.Plan.Blockers, failure.Preview.Blockers...) {
+		commands[blocker.RemediationCommand] = true
+	}
+	if len(commands) != 1 {
+		t.Fatalf("blockers carry remediation commands %v, want exactly one\n%s", commands, out)
+	}
+	for command := range commands {
+		return command
+	}
+	return ""
 }
 
 func TestIssue851ChangedTemplateContractInvalidatesApprovedPreview(t *testing.T) {

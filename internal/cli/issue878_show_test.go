@@ -12,7 +12,7 @@ import (
 func TestIssue878HumanShowDisclosesClaudeRoleClientAndScopes(t *testing.T) {
 	pack := testsupport.CapabilityRich("reviewed-show").WithSurfaces(testsupport.SurfaceClaude)
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, pack)
-	output, err := executeCommand(t, NewRootCommand(fixture.options), "show", pack.ID())
+	output, err := executeCommand(t, NewRootCommand(fixture.options), "show", pack.ID(), "--verbose")
 	if err != nil {
 		t.Fatal(err)
 	}

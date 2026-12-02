@@ -194,7 +194,9 @@ activation.
 
 Omitting `--surface` removes the complete Pack declaration. Removing one Pack
 does not alter another Pack's files or receipt. Changed or unrelated files are
-preserved.
+preserved. Uninstalling a Pack or surface the project does not declare changes
+nothing and exits 0, so a repeated uninstall prints
+`matty is not installed on agents in the project; no changes`.
 
 A drifted projection blocks uninstall. Repair it first, or pass `--force` to
 remove a drifted skill, agent, or file whose whole target the receipt owns, and
@@ -216,8 +218,9 @@ path, and drifted notices or contract files; repair those first.
 Lifecycle Apply asks for consent at an interactive terminal. In automation,
 pass `--yes` (or `-y`) to approve every phase of the fresh plan without a
 prompt. Packy still prints the preview. Without a terminal and without
-`--yes`, Apply fails before any change. `--yes` is rejected with `--dry-run`,
-and JSON output, piped input, and environment variables are not consent:
+`--yes`, Apply fails before any change. `--dry-run` wins over `--yes`: it
+previews and applies nothing. JSON output, piped input, and environment
+variables are not consent:
 
 ```sh
 packy install matty --surface agents --dry-run
@@ -230,14 +233,17 @@ evidence interactively on the workstation; automation can only read it with
 `packy status <pack> --surface <surface> --project --require usable`.
 
 The preview and the Apply result print a Lifecycle summary: the decision, the
-exact actions, the blockers, and what you approve. A verified Apply ends with
+exact actions, the blockers, and what you approve. A list of more than five
+projections or retirements prints as counts, such as `Remove projections: 29
+skills from .agents/skills (--verbose for the list)`. A verified Apply ends with
 one result line, such as `Installed matty 1.2.0 on agents in project: 12
 projections verified`, and an operation that changes nothing prints one line.
 Add `--verbose` for the complete evidence, including definitions, readiness
 conditions, and graphs. `--verbose` is rejected with `--json`, which already
 carries that evidence.
 
-Project JSON reports use the checked-in `schemas/project/v1.0.0/` suite. CI can
+Project JSON reports use the checked-in `schemas/project/` suites; see
+[structured output](structured-output.md) for the generation of each report. CI can
 verify the committed contract without using personal state, PATH, runtime
 evidence, or the selected catalog:
 
@@ -253,7 +259,8 @@ uses the same portable verification boundary as `packy verify`.
 Verification checks `packy.json`, `packy.lock.json`, required notices, and all
 locked project projections, including their filesystem modes. It emits one
 deterministic `project-verification` report and exits successfully only when
-every installed Pack surface is intact. `packy status --project` remains the
+every installed Pack surface is intact. A failed report carries `error.code`
+`project_contract_absent` or `verification_failed`. `packy status --project` remains the
 richer workstation view when personal trust, prerequisites, and readiness matter.
 
 Tests and manual checks that resolve project or workstation paths must sandbox

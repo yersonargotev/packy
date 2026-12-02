@@ -27,6 +27,9 @@ var failureCodeEnums = []struct {
 	{"cli/v3/catalog-refresh.schema.json", []any{"properties", "catalogs", "items", "properties", "error", "properties", "code", "enum"}},
 	{"cli/v16/pack-lifecycle.schema.json", []any{"oneOf", 2, "properties", "error", "properties", "code", "enum"}},
 	{"project/v2/project-failure.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
+	{"project/v2/project-verification.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
+	{"project/v6/project-status.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
+	{"cli/v15/pack-status.schema.json", []any{"properties", "error", "properties", "code", "enum"}},
 }
 
 // assertCommandFailure checks that stdout holds exactly one valid

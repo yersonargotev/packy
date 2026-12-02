@@ -618,7 +618,8 @@ Invariants:
 | A | `catalog remove`, then removing R fails | - | N, command exits non-zero and the catalog is still registered | `Unregister` |
 | A, D | `catalog refresh` | latest valid, Pack IDs free | A | `catalogstore/store.go:109-131` |
 | D | `catalog refresh` or `catalog restore <commit>` | release valid | A | `catalogstore/store.go:228-243`, `:522-538` |
-| official, unselected | `packy init`, `catalog refresh`, first `catalog add` | official release valid | official, selected | `cli/root.go:194-207`, `catalogstore/store.go:193-196` |
+| official, unselected | `packy init`, `catalog refresh`, first `catalog add` | official release valid | official, selected | `cli/root.go:initializeCatalog`, `catalogstore/store.go:193-196` |
+| official, selected | `packy init` | selection passes its integrity check | unchanged, no network | `cli/root.go:initializeCatalog` |
 
 In `SelectedID`, only an absent `selected.json` means no selection, so
 `catalog list` fails for a D catalog with a restore hint.

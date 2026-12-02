@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -94,46 +95,9 @@ func NewRootCommand(opts Options) *cobra.Command {
 	workstationResolver := newWorkstationResolver(opts)
 
 	root := &cobra.Command{
-		Use:   "packy",
-		Short: "Packy is an installer and configurator for reviewed capability Packs",
-		Long: `Packy is an installer and configurator for reviewed capability Packs on Claude Code and Agents.
-
-Lifecycle commands preview an immutable plan before Apply. An interactive terminal
-asks for each consent kind separately; an explicit --yes approves every consent
-the fresh plan declares without asking. JSON and piped input are not consent.
-A verified Apply can succeed while login, trust, permissions, reload, or runtime
-loading remain pending. Targeted status with --require usable is a gate
-automation can read; it passes only when every projection is configured and a
-person has recorded a current positive packy check on this workstation.
-
-After a stale plan, repeat the original lifecycle verb to inspect fresh state
-and receive a new Preview. Packy never retries it automatically.
-
-` + projectLifecycleHelp,
-		Example: `  packy list
-  packy export example-pack --surface agents --output ./example-plugin
-  packy audit --json
-  packy show matty
-  packy show engram --json
-  packy search code review --surface agents
-  packy status
-  packy status engram --surface claude
-  packy status engram --surface claude --require usable --json
-  packy status engram --surface agents
-  packy status engram --surface agents --require usable
-  packy check orchestrate --surface agents --client codex --dry-run
-  packy check orchestrate --surface agents --client codex --dry-run --json
-  packy check orchestrate --surface agents --client codex --result positive
-  packy install matty --surface agents --dry-run
-  packy uninstall matty --dry-run
-  packy activate matty --surface agents --dry-run
-  packy activate example-pack --surface agents --resource skill:ask-matt --dry-run
-  packy deactivate example-pack --surface agents --resource skill:ask-matt --dry-run
-  packy activate engram --surface claude --dry-run --json
-  packy activate matty --surface agents
-  packy activate matty --surface agents --yes
-  packy update matty --surface agents
-  packy deactivate matty --surface agents`,
+		Use:           "packy",
+		Short:         "Packy is an installer and configurator for reviewed capability Packs",
+		Long:          rootHelp,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       packyversion.Value,
@@ -167,49 +131,128 @@ and receive a new Preview. Packy never retries it automatically.
 		newPackDeactivateCommand(opts, workstationResolver),
 	)
 	classifyUsageErrors(root)
+	commandHelp := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd != root {
+			commandHelp(cmd, args)
+			return
+		}
+		writeRootHelp(cmd)
+	})
 	return root
+}
+
+const rootHelp = `Packy installs reviewed skill Packs in this Git repo (project) or for you in every project (global).
+
+Common tasks (<surface>: claude|agents; <kind:id>: e.g. skill:deslop):
+  packy init  # first run fetches the catalog; later runs are offline
+  packy list  # then packy show <pack>, packy search <words>
+  packy install <pack> --surface <surface> --yes  # this repo; one resource: add --resource <kind:id>
+  packy update <pack> --project --surface <surface> --resource <kind:id> --yes  # set repo selection; repeat --resource per kept resource
+  packy update <pack> --project --surface <surface> --force --yes  # restore edited repo files
+  packy uninstall <pack> --yes  # remove from repo; --surface <surface> for one; --force drops edits
+  packy activate <pack> --surface <surface> --yes  # on for me globally; accepts --resource
+  packy deactivate <pack> --surface <surface> --yes  # off for me globally
+  packy update <pack> --surface <surface> --force --yes  # restore edited global files
+  packy uninstall <pack> --yes && packy deactivate <pack> --surface <surface> --yes  # remove everywhere
+  packy export <pack> --surface <surface> --output <dir>  # standalone plugin
+  packy status [<pack>] [--project]  # inspect; packy verify checks the repo contract
+
+Project scope (install, uninstall, update --project) writes packy.json and packy.lock.json.
+Global scope (activate, deactivate, update) writes under your home.
+Without a terminal, changes need --yes. --dry-run previews. --json prints JSON.`
+
+func writeRootHelp(root *cobra.Command) {
+	var out strings.Builder
+	out.WriteString(root.Long)
+	out.WriteString("\n\nOther commands:\n")
+	for _, command := range root.Commands() {
+		name := command.Name()
+		if !command.IsAvailableCommand() || name == "help" || name == "completion" || strings.Contains(root.Long, "packy "+name+" ") {
+			continue
+		}
+		fmt.Fprintf(&out, "  %-8s %s\n", name, command.Short)
+	}
+	out.WriteString("Run packy <command> --help for every flag.\n")
+	_, _ = io.WriteString(root.OutOrStdout(), out.String())
 }
 
 func newInitCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var homeFlag string
+	var jsonOutput bool
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Initialize Packy's official Catalog Snapshot",
+		Short: "Select the official Catalog Snapshot; offline once one is selected",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return initializeCatalog(cmd.Context(), opts, workstationResolver, initializationRequest{
-				Home: strings.TrimSpace(homeFlag),
-				ReportProgress: func(message string) error {
-					_, err := fmt.Fprintf(cmd.OutOrStdout(), "packy init: %s\n", message)
-					return err
-				},
-			})
+			result, err := initializeCatalog(cmd.Context(), opts, workstationResolver, strings.TrimSpace(homeFlag))
+			if err != nil {
+				return err
+			}
+			if jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(packyInitReport{SchemaVersion: 1, Report: "packy-init", Repository: catalogstore.Official().Repository.String(), Result: result.outcome(), SnapshotID: result.SnapshotID})
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), result.summary())
+			return err
 		},
 	}
 
 	cmd.Flags().StringVar(&homeFlag, "home", "", "home directory used to store the official Catalog Snapshot")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned packy-init JSON")
 	return cmd
 }
 
-type initializationRequest struct {
-	Home           string
-	ReportProgress func(string) error
+type packyInitReport struct {
+	SchemaVersion int    `json:"schema_version"`
+	Report        string `json:"report"`
+	Repository    string `json:"repository"`
+	Result        string `json:"result"`
+	SnapshotID    string `json:"snapshot_id"`
 }
 
-func initializeCatalog(ctx context.Context, opts Options, resolver *workstation.Resolver, request initializationRequest) error {
-	snapshot, err := resolver.Resolve(workstation.Options{Home: request.Home})
+// initialization is the outcome of packy init. Selected reports that init
+// acquired and selected a Catalog Snapshot instead of keeping a verified one.
+type initialization struct {
+	SnapshotID string
+	Selected   bool
+}
+
+func (i initialization) outcome() string {
+	if i.Selected {
+		return "selected"
+	}
+	return "unchanged"
+}
+
+func (i initialization) summary() string {
+	if i.Selected {
+		return "Packy is ready: selected official Catalog Snapshot " + i.SnapshotID
+	}
+	return "Packy is ready: official Catalog Snapshot " + i.SnapshotID + "; no changes (run packy catalog refresh to update)"
+}
+
+// initializeCatalog keeps a selected official Catalog Snapshot that passes its
+// integrity check without contacting GitHub. Otherwise it acquires and selects
+// the latest one, which also repairs a missing or damaged selection.
+func initializeCatalog(ctx context.Context, opts Options, resolver *workstation.Resolver, home string) (initialization, error) {
+	snapshot, err := resolver.Resolve(workstation.Options{Home: home})
 	if err != nil {
-		return err
+		return initialization{}, err
 	}
-	result, err := newCatalogStore(opts, snapshot).AcquireLatest(ctx, catalogstore.Official().Repository)
+	store := newCatalogStore(opts, snapshot)
+	official := catalogstore.Official().Repository
+	if id, err := store.SelectedID(official); err == nil && id != "" {
+		return initialization{SnapshotID: id}, nil
+	}
+	acquired, err := store.AcquireLatest(ctx, official)
 	if err != nil {
-		return err
+		if failurecode.Of(err) == failurecode.Unclassified {
+			err = failurecode.Wrap(failurecode.CatalogAcquisitionFailed, err)
+		}
+		return initialization{}, err
 	}
-	if request.ReportProgress != nil {
-		return request.ReportProgress(fmt.Sprintf("selected official Catalog Snapshot %s", result.ID))
-	}
-	return nil
+	return initialization{SnapshotID: acquired.ID, Selected: true}, nil
 }
 
 func newCatalogCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {

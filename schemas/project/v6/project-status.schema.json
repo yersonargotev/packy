@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/project/v6/project-status.schema.json",
+  "title": "Packy project status report v6",
+  "type": "object",
+  "required": ["schema_version", "report", "project_root", "packs"],
+  "properties": {
+    "schema_version": { "const": 6 },
+    "report": { "const": "project-status" },
+    "project_root": { "const": "<project-root>" },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["pack", "surface", "installation", "runtime", "runtime_required", "runtime_effects", "readiness", "conditions", "controlled_check", "projections", "blockers", "pending_human_actions", "evidence", "requirement_satisfied"],
+        "properties": {
+          "pack": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/pack" },
+          "surface": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/surface" },
+          "installation": { "enum": ["absent", "installed", "drifted", "blocked"] },
+          "runtime": { "enum": ["not-required", "pending", "active", "inherited-global", "stale", "orphaned", "blocked"] },
+          "runtime_required": { "type": "boolean" },
+          "runtime_effects": { "type": "array", "items": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/runtime_effect" } },
+          "readiness": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/readiness" },
+          "conditions": { "type": "array", "items": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/readiness_condition" } },
+          "controlled_check": {
+            "type": "object",
+            "required": ["state", "validity_identity"],
+            "properties": {
+              "state": { "enum": ["unknown", "current", "stale"] },
+              "result": { "enum": ["true", "false"] },
+              "observed_at": { "type": "string", "format": "date-time" },
+              "validity_identity": { "type": "string" }
+            },
+            "additionalProperties": false
+          },
+          "projections": { "type": "array", "items": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/projection_status" } },
+          "blockers": { "type": "array", "items": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/blocker" } },
+          "pending_human_actions": { "type": "array", "items": { "type": "string" } },
+          "evidence": { "type": "array", "items": { "type": "string" } },
+          "requirement": { "enum": ["installed", "usable"] },
+          "requirement_satisfied": { "type": "boolean" }
+        },
+        "additionalProperties": false
+      }
+    },
+    "error": {
+      "description": "Present exactly when an unmet --require fails the command.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "enum": ["usage_error", "invalid_arguments", "invalid_identity", "unsupported_surface", "unknown_pack", "ambiguous_pack", "not_installed", "requirement_unmet", "unknown_skill", "unknown_resource", "incompatible_resource", "catalog_unavailable", "snapshot_unavailable", "catalog_registration_failed", "catalog_acquisition_failed", "github_rate_limited", "catalog_in_use", "project_unavailable", "project_apply_interrupted", "project_recovery_conflict", "project_contract_absent", "verification_failed", "plan_blocked", "plan_stale", "approval_declined", "preparation_failed", "export_failed", "origin_setup_failed", "validation_failed", "build_failed", "transition_failed", "assets_invalid", "transport_failed", "publication_conflict", "publication_failed", "unclassified"] },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -58,7 +58,7 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 		}
 		pack = capabilitypack.ResolvePackForSurface(pack, capabilitypack.SurfaceClaude)
 		for _, portableResource := range pack.Resources {
-			resource := resourceWithAliases(portableResource, intent.Aliases)
+			resource := capabilitypack.ResourceWithSurfaceAlias(portableResource, intent.Aliases, capabilitypack.SurfaceClaude)
 			if resource.Kind != "skill" && resource.Kind != "instruction" && resource.Kind != "agent" {
 				continue
 			}
@@ -85,7 +85,7 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 			}
 			contributors := []string{owner.PackID}
 			record := OwnershipRecord{StateOwner: "capabilitypack", ContributorID: owner.PackID, ID: id, Fingerprint: owner.Fingerprint, Contributors: contributors, DeletionAuthorized: true}
-			if resource.RequestsSurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilitySkillTemplate) {
+			if resource.RendersSkillTree(capabilitypack.SurfaceClaude) {
 				record.Kind, record.Target = string(capabilitypack.ActionSkillTree), filepath.Join(o.layout.SkillsDir, name)
 			} else if isClaudeCompositeProjection(pack, resource, *binding) {
 				composite, err := claudeCompositeSkill(pack, resource, *binding, o.catalogRoot)
@@ -146,22 +146,6 @@ func activeClaudeIntents(state capabilitypack.ActivationState) []capabilitypack.
 		}
 	}
 	return result
-}
-
-func resourceWithAliases(resource capabilitypack.Resource, aliases []capabilitypack.SurfaceAlias) capabilitypack.Resource {
-	for _, alias := range aliases {
-		if alias.Kind != resource.Kind || alias.ID != resource.ID {
-			continue
-		}
-		resource.Bindings = append([]capabilitypack.Binding(nil), resource.Bindings...)
-		for i := range resource.Bindings {
-			if resource.Bindings[i].Surface == capabilitypack.SurfaceClaude {
-				resource.Bindings[i].Name = alias.Name
-			}
-		}
-		break
-	}
-	return resource
 }
 
 func dependencyAssets(pack capabilitypack.Pack, consumer capabilitypack.Resource) []capabilitypack.Resource {

@@ -514,6 +514,10 @@ func (p ReconciliationPlan) Catalog() *CatalogDisclosure {
 func (p ReconciliationPlan) OldVersion() string  { return p.oldVersion }
 func (p ReconciliationPlan) IntentRevision() int { return p.intentRevision }
 func (p ReconciliationPlan) NoOp() bool          { return p.noOp }
+
+// PartialSelection reports whether this deactivation removes only some
+// resource roots and keeps the Pack active.
+func (p ReconciliationPlan) PartialSelection() bool { return p.partialSelection }
 func (p ReconciliationPlan) Applicable() bool {
 	return p.Disposition() == PlanApplicable || p.Disposition() == PlanConverged || p.Disposition() == PlanPendingHuman
 }
@@ -702,10 +706,9 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 			return ReconciliationPlan{}, err
 		}
 	}
-	if len(request.Resources) > 0 {
-		if !active {
-			return ReconciliationPlan{}, fmt.Errorf("cannot remove resources from inactive capability pack %q", request.PackID)
-		}
+	// An inactive Pack already lacks every requested resource, so it takes the
+	// plain inactive path below and converges.
+	if len(request.Resources) > 0 && active {
 		nextSelection, selectionErr := removeResourceSelectionRoots(requested, selection, request.Resources)
 		if selectionErr != nil {
 			return ReconciliationPlan{}, selectionErr
@@ -901,6 +904,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 	}
 	sort.Strings(plan.pendingEvidence)
 	sort.Strings(plan.pendingHumanActions)
+	plan.noOp = digestJSON(previousSelection) == digestJSON(selection) && len(plan.phases) == 0 && len(plan.pendingHumanActions) == 0
 	if len(plan.blockers) > 0 {
 		plan.noOp = false
 	}
@@ -991,6 +995,12 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 	targetCollisionBlockers := distinctResourceTargetCollisions(observation.Projections)
 	composition.blockers = append(composition.blockers, targetCollisionBlockers...)
 	composition.blockers = append(composition.blockers, skillDiscoveryBlockers(observation.SkillDiscovery)...)
+	colliding, collisionSubjects := map[ResourceIdentity]string{}, map[string]bool{}
+	for _, fact := range observation.SkillDiscovery {
+		if resource, ok := collisionResourceForTarget(pack, request.Surface, fact.Target); ok {
+			colliding[resource] = fact.Target
+		}
+	}
 
 	actions := make([]ProjectionAction, 0, len(observation.Projections))
 	executableAdapterActions := make([]ProjectionAction, 0)
@@ -1013,8 +1023,11 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 				remediation := fmt.Sprintf("%s, then %s again", manualRemovalRemediation(projection), operation)
 				if requestedActive && forceRepairEligible(state.Ownership, projection, composition) {
 					remediation = fmt.Sprintf("run `packy update %s --surface %s --force` to replace it with the Pack's content", request.PackID, request.Surface)
+				} else if resource, ok := collisionResourceForTarget(pack, request.Surface, projection.Action.Target); ok {
+					colliding[resource] = projection.Action.Target
+					collisionSubjects[projection.ID] = true
 				}
-				composition.blockers = append(composition.blockers, PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s", request.Surface, projection.Action.Target), remediation})
+				composition.blockers = append(composition.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s", request.Surface, projection.Action.Target), Remediation: remediation})
 				continue
 			}
 			if managedDrift {
@@ -1028,6 +1041,12 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 				actions = append(actions, projection.Action)
 			}
 		} else if blocker, ok := adoptionBlocker(state.Ownership, projection, composition, operation); ok {
+			if owner, owned := projectionOwner(state.Ownership, projection, composition); owned && owner.PackID != requested.ID {
+				if resource, found := collisionResourceForTarget(pack, request.Surface, projection.Action.Target); found {
+					colliding[resource] = projection.Action.Target
+					collisionSubjects[projection.ID] = true
+				}
+			}
 			composition.blockers = append(composition.blockers, blocker)
 		}
 	}
@@ -1041,6 +1060,16 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 		actions = nil
 		externalActions = nil
 		destructiveActions = nil
+	}
+	if operation == OperationActivate || operation == OperationUpdate {
+		if remediation, ok := newCollisionRemediation(string(operation), requested, request.Surface, selection, aliases, colliding); ok {
+			for i, blocker := range composition.blockers {
+				if blocker.Kind == BlockerHostDiscovery || blocker.Kind == BlockerOwnership && collisionSubjects[blocker.Subject] {
+					composition.blockers[i].Remediation = fmt.Sprintf("keep the existing content and %s: run `%s`", remediation.Summary, remediation.Command)
+					composition.blockers[i].RemediationCommand = remediation.Command
+				}
+			}
+		}
 	}
 	sortBlockers(composition.blockers)
 	noOp := compositionActive(state, composition.packs, request.Surface) && ownershipMatchesPack(state.Ownership, observation.Projections, composition) && len(actions) == 0 && len(externalActions) == 0
@@ -2163,17 +2192,22 @@ func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection
 	if !projection.Exists || projection.ExternallyManaged || projection.DesiredFingerprint == "" {
 		return PlanBlocker{}, false
 	}
+	owner, ok := projectionOwner(owners, projection, c)
+	switch {
+	case !ok:
+		return PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s", c.surface, projection.Action.Target), Remediation: fmt.Sprintf("if an interrupted Apply left it, %s and %s again", manualRemovalRemediation(projection), operation)}, true
+	case owner.PackID != c.requested.ID || owner.Surface != c.surface:
+		return PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface), Remediation: fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)}, true
+	}
+	return PlanBlocker{}, false
+}
+
+func projectionOwner(owners []ProjectionOwnership, projection ObservedProjection, c composition) (ProjectionOwnership, bool) {
 	owner, ok := ownershipByID(owners, physicalProjectionID(c.surface, projection))
 	if !ok {
 		owner, ok = ownershipByID(owners, projectionOwnershipID(projection))
 	}
-	switch {
-	case !ok:
-		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s", c.surface, projection.Action.Target), fmt.Sprintf("if an interrupted Apply left it, %s and %s again", manualRemovalRemediation(projection), operation)}, true
-	case owner.PackID != c.requested.ID || owner.Surface != c.surface:
-		return PlanBlocker{BlockerOwnership, projection.ID, fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface), fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)}, true
-	}
-	return PlanBlocker{}, false
+	return owner, ok
 }
 
 func receiptTargetMatches(owner ProjectionOwnership, projection ObservedProjection) bool {
@@ -2327,19 +2361,19 @@ func (f Facade) externalPlan(operation Operation, pack Pack, surface Surface, st
 	for _, resolution := range resolutions {
 		if !resolution.Available {
 			if resolution.Capability == "" {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, fmt.Sprintf("required executable %s is missing from PATH", resolution.Tool), fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
+				blockers = append(blockers, PlanBlocker{Kind: BlockerGlobalRequirement, Subject: resolution.Tool, Detail: fmt.Sprintf("required executable %s is missing from PATH", resolution.Tool), Remediation: fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
 				continue
 			}
 			if operation != OperationActivate && operation != OperationUpdate {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "executable acquisition requires an explicit activation or update", fmt.Sprintf("preview `packy activate %s --surface %s` or `packy update %s --surface %s` to acquire %s, or install it on PATH", pack.ID, surface, pack.ID, surface, resolution.Tool)})
+				blockers = append(blockers, PlanBlocker{Kind: BlockerGlobalRequirement, Subject: resolution.Tool, Detail: "executable acquisition requires an explicit activation or update", Remediation: fmt.Sprintf("preview `packy activate %s --surface %s` or `packy update %s --surface %s` to acquire %s, or install it on PATH", pack.ID, surface, pack.ID, surface, resolution.Tool)})
 				continue
 			}
 			if !resolution.AcquisitionSupported || strings.TrimSpace(resolution.AcquisitionCommand) == "" {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "no supported acquisition action is available", fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
+				blockers = append(blockers, PlanBlocker{Kind: BlockerGlobalRequirement, Subject: resolution.Tool, Detail: "no supported acquisition action is available", Remediation: fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
 				continue
 			}
 			if strings.TrimSpace(resolution.AcquisitionSource) == "" || strings.TrimSpace(resolution.AcquisitionVersion) == "" {
-				blockers = append(blockers, PlanBlocker{BlockerGlobalRequirement, resolution.Tool, "supported acquisition did not resolve an exact source and version", fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
+				blockers = append(blockers, PlanBlocker{Kind: BlockerGlobalRequirement, Subject: resolution.Tool, Detail: "supported acquisition did not resolve an exact source and version", Remediation: fmt.Sprintf("install %s on PATH, then retry", resolution.Tool)})
 				continue
 			}
 			acquisition := ProjectionAction{

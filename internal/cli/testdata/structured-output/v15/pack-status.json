@@ -269,5 +269,9 @@
     },
     "readiness": "usable",
     "satisfied": false
+  },
+  "error": {
+    "code": "requirement_unmet",
+    "message": "resource \"skill:ask-matt\" in pack \"matty\" on agents is not freshly observed usable"
   }
 }

@@ -93,12 +93,10 @@ func TestUnrelatedSyntheticPacksPreserveReadinessAcrossSurfacesScopesAndPresenta
 		if err != nil {
 			t.Fatalf("%s/%s project install: %v\n%s", manifest.ID, test.surface, err, installed)
 		}
-		projectDocuments := strings.Split(strings.TrimSpace(installed), "\n")
-		if len(projectDocuments) != 2 {
-			t.Fatalf("%s/%s project install JSON documents = %d\n%s", manifest.ID, test.surface, len(projectDocuments), installed)
+		if documents := jsonDocuments(t, installed); len(documents) != 1 {
+			t.Fatalf("%s/%s project install JSON documents = %d\n%s", manifest.ID, test.surface, len(documents), installed)
 		}
-		assertProjectStructuredOutput(t, root, "project-preview.schema.json", projectDocuments[0])
-		assertProjectStructuredOutput(t, root, "project-apply.schema.json", projectDocuments[1])
+		assertProjectStructuredOutput(t, root, "project-apply.schema.json", installed)
 		status, err := executeCommand(t, NewRootCommand(opts), "status", manifest.ID, "--surface", test.surface, "--project", "--json")
 		if err != nil || !strings.Contains(status, `"configured":"true"`) || !strings.Contains(status, `"authorized":"unknown"`) || !strings.Contains(status, `"usable":"unknown"`) {
 			t.Fatalf("%s/%s project status: %v\n%s", manifest.ID, test.surface, err, status)

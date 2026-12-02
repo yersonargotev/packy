@@ -14,11 +14,12 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy version --json` | `schemas/cli/v1/packy-version.schema.json` |
 | `packy audit --json` | `schemas/cli/v1/pack-audit.schema.json` |
 | `packy show PACK --surface HOST --json` | `schemas/cli/v1/skill-discovery.schema.json` |
-| `packy search QUERY... --surface HOST --json` | `schemas/cli/v1/skill-search.schema.json` |
+| `packy search QUERY... [--surface HOST] --json` | `schemas/cli/v2/skill-search.schema.json` |
 | `packy catalog add OWNER/REPO --json` | `schemas/cli/v1/catalog-add.schema.json` |
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
 | `packy catalog refresh --json` | `schemas/cli/v3/catalog-refresh.schema.json` |
 | `packy catalog remove OWNER/REPO --json` | `schemas/cli/v1/catalog-remove.schema.json` |
+| `packy init --json` | `schemas/cli/v1/packy-init.schema.json` |
 | `packy check PACK --surface HOST --dry-run --json` | `schemas/cli/v1/controlled-check-preview.schema.json` |
 | `packy check PACK --surface HOST --result positive\|negative --json` | `schemas/cli/v1/controlled-check-record.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
@@ -32,6 +33,8 @@ persists the resulting installed Pack receipt, not the preview.
 | project installation/update preview | `schemas/project/v6/project-preview.schema.json` |
 | project lock `packy.lock.json` | `schemas/project/v2/project-lock.schema.json` |
 | project Pack lifecycle failure | `schemas/project/v2/project-failure.schema.json` |
+| `packy verify --json` | `schemas/project/v2/project-verification.schema.json` |
+| `packy status --project --json` | `schemas/project/v6/project-status.schema.json` |
 | other project Pack lifecycle | `schemas/project/v1.0.0/` |
 
 Canonical fixtures live under `internal/cli/testdata/`. Repository tests compile
@@ -50,11 +53,12 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy catalog list --json` | `catalog-list` |
 | `packy catalog refresh --json` | `catalog-refresh` |
 | `packy catalog remove OWNER/REPO --json` | `catalog-remove` |
+| `packy init --json` | `packy-init` |
 | `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
 | `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy list --json` | `pack-list` |
 | `packy show PACK --surface HOST --json` | `skill-discovery` |
-| `packy search QUERY... --surface HOST --json` | `skill-search` |
+| `packy search QUERY... [--surface HOST] --json` | `skill-search` |
 | `packy get skill PACK:SKILL --surface HOST --json` | `skill-access` |
 | `packy export PACK --surface agents|claude --output DIR --json` | `plugin-export` |
 | `packy doctor --json` | `doctor` |
@@ -62,15 +66,29 @@ live producer examples, and reject the checked-in negative project fixtures.
 | global Pack preview | `pack-lifecycle-preview` |
 | successful global Pack apply | `pack-lifecycle-apply` |
 | global Pack failure | `pack-lifecycle-failure` |
-| `packy status [--surface HOST] --json` | `pack-status-overview` |
+| `packy status [--surface HOST] --json`, or `packy status PACK --json` | `pack-status-overview` |
 | targeted global status | `pack-status` |
 | any other failing command | `command-failure` |
 
-Project lifecycle output is a newline-delimited stream because one command can
-emit a preview and an apply result. Installation reports shared project state;
-activation reports personal runtime state. `uninstall` of a Pack that the
-project does not declare, including a project without `packy.json`, changes
-nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
+Every lifecycle command, `install`, `uninstall`, `activate`, `update`, and
+`deactivate`, global or `--project`, writes exactly one JSON document to
+stdout under `--json`:
+
+- A dry run, or an operation that changes nothing and needs no result, writes
+  its preview: `pack-lifecycle-preview` or the project preview report.
+- An applied change writes its apply report. `pack-lifecycle-apply` embeds the
+  plan it applied; a project apply report names its preview by `observation`
+  or `digest`. A project `uninstall` that also removes personal project
+  activation writes only `project-uninstall-apply`.
+- A blocked, declined, or failed run writes its Failure Report.
+  `pack-lifecycle-failure` embeds the `plan` once one exists, and
+  `project-lifecycle-failure` embeds the project `preview` the command
+  computed, so the blockers and their remediation travel with the error.
+
+Installation reports shared project state;
+activation reports personal runtime state. `uninstall` of a Pack, or a
+`--surface` of it, that the project does not declare, including a project
+without `packy.json`, changes nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
 and exits 0, with or without `--dry-run`. A converged
 `project-deactivation-preview` names the installed `pack.version`, and its
 `runtime` is `not-required` when the installed Pack needs no personal runtime
@@ -90,10 +108,10 @@ Every command run with `--json` that fails writes exactly one Failure Report to
 stdout, exits 1, and prints one readable diagnostic to stderr. Without `--json`,
 the human output is unchanged: a failing command with a human report, such as
 doctor or audit, still prints it on stdout, and a failure without one leaves
-stdout empty. A lifecycle stream may
-emit preview events first; its last event is then the Failure Report. Under
-`--json`, a lifecycle command writes its interactive approval prompts to
-stderr, so stdout holds only JSON documents; `--yes` writes no prompt text.
+stdout empty. A lifecycle command writes no preview before its Failure
+Report; the report embeds the plan or preview instead. Under `--json`, a
+lifecycle command writes its interactive approval prompts to stderr, so stdout
+holds only its one JSON document; `--yes` writes no prompt text.
 
 A command family with its own failure context keeps its own report:
 `pack-lifecycle-failure`, `project-lifecycle-failure`, `skill-access`,
@@ -101,13 +119,17 @@ A command family with its own failure context keeps its own report:
 `catalog-publication`, and `catalog-candidate-transition`. Doctor, audit,
 project verification, catalog refresh, and status with an unmet `--require`
 write their complete report and exit nonzero; that report is the only stdout
-document. Every other failure writes the shared version 1 `command-failure`
+document. A failed `project-verification` report adds a top-level `error`:
+`project_contract_absent` when the project has no Pack contract, otherwise
+`verification_failed`. A `pack-status` or `project-status` report whose
+`--require` is unmet adds a top-level `error` with `requirement_unmet`. The
+`error` is absent when the command succeeds. Every other failure writes the shared version 1 `command-failure`
 report.
 
 A usage error found while Packy parses flags and validates arguments, before
 the command runs, always writes `command-failure`, whatever the command's
 family: an unknown command or flag, a wrong argument count, a missing required
-flag, `--yes` with `--dry-run`, or `--verbose` with `--json`. Once a lifecycle command runs, every
+flag, or `--verbose` with `--json`. Once a lifecycle command runs, every
 failure writes its family report, including a flag combination the command
 rejects as `usage_error`. Each lifecycle command writes the Failure Report
 in this table:
@@ -145,22 +167,27 @@ without parsing the message:
 | Code | Meaning |
 | --- | --- |
 | `usage_error` | An unknown command or flag, a wrong argument count, a missing required flag, or a disallowed flag combination. |
-| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query, a missing `--surface` for `search` or `show PACK --surface`, or a malformed `--alias`. |
+| `invalid_arguments` | A well-formed command whose argument value is invalid, such as an empty query, an empty `--surface` for `show PACK --surface`, or a malformed `--alias`. |
 | `invalid_identity` | A qualified skill identity that is not lowercase kebab-case `<pack>:<skill>`. |
 | `unsupported_surface` | A surface the command does not support. |
 | `unknown_pack` | No Pack with that identity in the selected Catalog Snapshots. |
 | `ambiguous_pack` | Several registered catalogs provide the Pack. |
 | `not_installed` | The Pack is not active or installed where the command needs it. |
+| `requirement_unmet` | `status --require` found a Pack or resource that is not installed or not usable; the status report carries the evidence. |
 | `unknown_skill` | The Pack has no such skill. |
+| `unknown_resource` | The Pack declares no resource with that `<kind>:<id>`; `packy show PACK` lists its resources. |
 | `incompatible_resource` | The selected resources cannot be used as requested: a skill has no reviewed standalone on-demand tree for the surface, a role or instruction does not support the scope or client, or an installed receipt is retired or inconsistent. |
 | `catalog_unavailable` | No usable Catalog Snapshot; run `packy init` or `packy catalog refresh`. |
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
+| `github_rate_limited` | GitHub's unauthenticated API rate limit is exhausted; retry after the time the message names. The previous selection stays. |
 | `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `project_apply_interrupted` | A project install, update, or uninstall stopped before it finished; the next project install, update, or uninstall restores it first. |
 | `project_recovery_conflict` | An interrupted project Apply cannot be restored because the listed paths changed after the interruption. |
+| `project_contract_absent` | `packy verify` found no `packy.json` or `packy.lock.json`; install a Pack in the project first. |
+| `verification_failed` | `packy verify` found drift or an invalid project contract; each finding names its remediation. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
 | `approval_declined` | A person declined an approval prompt, so the step it guarded did not run. A refusal without a terminal is a `usage_error`. |
@@ -176,10 +203,20 @@ without parsing the message:
 | `publication_failed` | An unexpected publication error. |
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
-Global lifecycle v16, project lifecycle v2, and each failed entry of catalog
-refresh v3 carry this error object. The earlier generations
+Global lifecycle v16, project lifecycle v2, pack status v15, project status
+v6, project verification v2, and each failed entry of catalog refresh v3 carry
+this error object. The earlier generations
 `project/v1.0.0` and `cli/v1` and `cli/v2` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
+
+The shared `error.code` vocabulary is the one exception to schema generation
+immutability. A new code is added in place to the `error.code` enum of every
+current-generation schema that enumerates the shared vocabulary, including
+released generations such as the `cli/v1` family reports, without a new
+`schema_version`. Superseded generations keep the codes they shipped with. Commit `8335bd7b` set this precedent when it added
+`catalog_in_use`. Readers must accept an unknown `error.code` and handle it
+as `unclassified`; strict schema validation of an older copy can reject a
+newer code.
 
 ## Current-state contract
 
@@ -214,6 +251,10 @@ Global lifecycle v16 serializes each `blockers` entry as `kind`, `subject`,
 `remediation` is a non-empty action that resolves it, such as
 ``run `packy deactivate pstack --surface agents --force` to remove it``. The
 Lifecycle summary prints it as `  Remediation:` under each `Blocker:` line.
+A collision blocker, global or in a project install preview, also carries
+`remediation_command`: the exact `packy` command that resolves every
+collision of the plan while keeping the colliding content, such as
+`packy install matty --surface claude --alias skill:tdd=matty-tdd`.
 A `pack-lifecycle-failure` plan reports the `dry_run` the command received.
 
 Pack show v8 exposes `catalog_state` as `current` when describing a Pack in the
@@ -244,7 +285,9 @@ that would disclose a real home or project root use their documented
 placeholders.
 
 The global status overview, `packy status [--surface HOST] --json`
-(`pack-status-overview`), has one summary entry per Pack and surface. Since
+(`pack-status-overview`), has one summary entry per Pack and surface.
+`packy status PACK --json` without `--surface` writes the same overview,
+limited to the surfaces where that Pack is active. Since
 v14 its entries omit `contract`, `resource_selections`, and
 `projection_details`. Since v15 they also omit `evidence`, and their
 `conditions`, on the entry and on each of its `resources`, omit every
@@ -292,8 +335,9 @@ identity and identifies its `surface`, `definition` (`common` or
 use those same facts. Excluded resources do not appear as selected definitions.
 Preview definitions follow the selected closure; receipts continue to seal
 canonical identities and actual projected bytes without persisting provenance.
-Historical schema generations remain immutable documentation; producers emit
-only their current generation.
+Historical schema generations remain immutable documentation, except for the
+shared `error.code` enum described in [Failure Reports](#failure-reports);
+producers emit only their current generation.
 
 ## Catalog-bound receipts
 
@@ -329,6 +373,11 @@ the refresh, so a failed refresh reports the previous selection and an
 `error`. `snapshot_id` is `null` when the catalog has no readable
 selection, and the `error` then says why. When any catalog fails, the command
 exits non-zero after it reports every catalog.
+
+Packy init v1 reports the official `repository` and its selected
+`snapshot_id`. `result` is `unchanged` when a selected Catalog Snapshot passed
+its integrity check, so init contacted no network, or `selected` when init
+acquired and selected the latest one. A failed init writes `command-failure`.
 
 Pack list v2 adds `catalog_repository` to each Pack, which names the catalog
 whose selected Catalog Snapshot provides it. The field is absent only when

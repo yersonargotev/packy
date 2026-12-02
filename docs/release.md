@@ -23,8 +23,11 @@ verify it with `SHA256SUMS`, extract `packy` onto `PATH`, and run `packy init`.
 `yersonargotev/packy-catalog`, verifies its release metadata, checksums,
 build-provenance attestation, complete file index, and every Pack manifest,
 then selects it under
-`~/.local/share/packy/catalog/v2/yersonargotev/packy-catalog`. Later network
-acquisition is explicit with `packy catalog refresh`. Inspection, status, and
+`~/.local/share/packy/catalog/v2/yersonargotev/packy-catalog`. Once a selected
+official Catalog Snapshot passes its integrity check, `packy init` contacts no
+network and prints `Packy is ready: official Catalog Snapshot <id>; no changes (run
+packy catalog refresh to update)`; a missing or damaged selection is acquired again.
+Later network acquisition is explicit with `packy catalog refresh`. Inspection, status, and
 lifecycle commands consume retained snapshots offline; existing receipts keep
 their snapshot identity until that Pack is explicitly updated. The packaged CLI
 has no environment-variable or repository-ancestor source override and no

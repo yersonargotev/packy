@@ -213,9 +213,9 @@ func TestIssue1020UpdateBlockersNameUpdateAsTheRetry(t *testing.T) {
 		name, observed, remediation string
 		ownership                   []ProjectionOwnership
 	}{
-		{name: "unmanaged", observed: "user", remediation: "move or remove /agents/guide, then update again"},
+		{name: "unmanaged", observed: "user", remediation: "keep the existing content and install skill:guide as app-guide: run `packy update app --surface agents --alias skill:guide=app-guide`"},
 		{name: "interrupted", observed: "exact", remediation: "if an interrupted Apply left it, move or remove /agents/guide and update again"},
-		{name: "owned by another Pack", observed: "exact", ownership: []ProjectionOwnership{other}, remediation: "run `packy deactivate other --surface agents` to release it, then update again"},
+		{name: "owned by another Pack", observed: "exact", ownership: []ProjectionOwnership{other}, remediation: "keep the existing content and install skill:guide as app-guide: run `packy update app --surface agents --alias skill:guide=app-guide`"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, Ownership: tc.ownership, snapshotManaged: true}

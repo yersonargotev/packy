@@ -38,6 +38,18 @@ operations. Verb help owns only verb-specific behavior. Generated completion
 and current operator documentation follow the root command tree; agent
 instructions do not duplicate a command inventory.
 
+## Amendment: task-shaped root help
+
+Amended 2026-12-02. Root help keeps only task-shaped guidance: the common
+tasks with exact commands, the project and global scopes, and the `--yes`,
+`--dry-run`, and `--json` conventions, within 2 KB. The remaining shared
+lifecycle guidance moves out of root help. `packy status --help` and
+`packy check --help` explain the `--require usable` gate, and
+[capability Packs](../capability-packs.md) says that a verified Apply can leave
+login, trust, permissions, reload, or runtime loading pending and that a stale
+plan is resolved by repeating the original lifecycle command. Verb help still
+owns verb-specific behavior.
+
 ## Consequences
 
 Generic names such as `install`, `status`, and `update` are reserved for Pack

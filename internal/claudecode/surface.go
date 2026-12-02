@@ -104,7 +104,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 			if err := capabilitypack.ValidateClaudeSkillAssetClosure(pack, r, a.catalogRoot); err != nil {
 				return result, err
 			}
-			if r.RequestsSurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilitySkillTemplate) {
+			if r.RendersSkillTree(capabilitypack.SurfaceClaude) {
 				source := filepath.Join(r.CatalogRootOr(a.catalogRoot), filepath.Clean(r.Source))
 				files, desired, err := localprojection.RenderSkillTemplate(source, r.ID, templateNames, 0o700)
 				if err != nil {
@@ -417,7 +417,7 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 	id := claudeProjectionID(pack.ID, r, b)
 	switch b.Projection {
 	case "skill":
-		if r.RequestsSurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilitySkillTemplate) {
+		if r.RendersSkillTree(capabilitypack.SurfaceClaude) {
 			target := filepath.Join(a.layout.SkillsDir, b.Name)
 			fp, exists, err := localprojection.ObserveExactTree(target)
 			return capabilitypack.ObservedProjection{ID: id, Goal: capabilitypack.ProjectionAbsent, Exists: exists, ObservedFingerprint: fp, Action: capabilitypack.ProjectionAction{ID: id, Kind: capabilitypack.ActionSkillTree, Target: target, Mode: capabilitypack.ProjectionDeleteTarget, Description: "remove exact Claude skill template " + b.Name}}, id + fp, err

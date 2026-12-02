@@ -23,16 +23,21 @@
           "unknown_pack",
           "ambiguous_pack",
           "not_installed",
+          "requirement_unmet",
           "unknown_skill",
+          "unknown_resource",
           "incompatible_resource",
           "catalog_unavailable",
           "snapshot_unavailable",
           "catalog_registration_failed",
           "catalog_acquisition_failed",
+          "github_rate_limited",
           "catalog_in_use",
           "project_unavailable",
           "project_apply_interrupted",
           "project_recovery_conflict",
+          "project_contract_absent",
+          "verification_failed",
           "plan_blocked",
           "plan_stale",
           "approval_declined",
@@ -53,7 +58,15 @@
       }
     },
     "actions_executed": { "type": "integer", "minimum": 0 },
-    "approval_requested": { "type": "boolean" }
+    "approval_requested": { "type": "boolean" },
+    "preview": {
+      "description": "The project preview report the command computed before it failed, with its disposition, blockers, and remediation.",
+      "type": "object",
+      "required": ["schema_version", "report", "dry_run", "pack", "disposition"],
+      "properties": {
+        "report": { "enum": ["project-install-preview", "project-uninstall-preview", "project-activation-preview", "project-deactivation-preview"] }
+      }
+    }
   },
   "additionalProperties": false
 }

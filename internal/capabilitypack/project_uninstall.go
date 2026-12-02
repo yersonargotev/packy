@@ -116,7 +116,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		report.Scope = ProjectUninstallPack
 	} else {
 		if !projectSupportsSurface(pack.Surfaces, request.Surface) {
-			return report, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not installed on CLI surface %q", request.PackID, request.Surface)}
+			return convergedProjectUninstall(report), nil
 		}
 		report.Scope, report.Surface = ProjectUninstallSurface, request.Surface
 		surfaces = []Surface{request.Surface}
@@ -318,8 +318,9 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	return report, nil
 }
 
-// convergedProjectUninstall reports an undeclared Pack with empty projections and
-// contracts, keeping the requested surface as the scope.
+// convergedProjectUninstall reports a Pack, or one surface of it, that the project
+// does not declare, with empty projections and contracts, keeping the requested
+// surface as the scope.
 func convergedProjectUninstall(report JSONProjectUninstallPreview) JSONProjectUninstallPreview {
 	report.Pack = ProjectManifestPack{ID: report.request.PackID}
 	report.Surface, report.Scope = report.request.Surface, ProjectUninstallPack

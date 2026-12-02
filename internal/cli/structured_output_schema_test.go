@@ -24,6 +24,7 @@ var structuredOutputFixtures = []struct {
 	{"v1", "catalog-list.json", "catalog-list.schema.json"},
 	{"v1", "catalog-add.json", "catalog-add.schema.json"},
 	{"v1", "catalog-remove.json", "catalog-remove.schema.json"},
+	{"v1", "packy-init.json", "packy-init.schema.json"},
 	{"v1", "controlled-check-preview.json", "controlled-check-preview.schema.json"},
 	{"v1", "controlled-check-record.json", "controlled-check-record.schema.json"},
 	{"v2", "pack-list.json", "pack-list.schema.json"},
@@ -137,12 +138,10 @@ func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("project install: %v\n%s", err, applied)
 	}
-	projectDocuments := strings.Split(strings.TrimSpace(applied), "\n")
-	if len(projectDocuments) != 2 {
-		t.Fatalf("project install JSON documents = %d\n%s", len(projectDocuments), applied)
+	if documents := jsonDocuments(t, applied); len(documents) != 1 {
+		t.Fatalf("project install JSON documents = %d\n%s", len(documents), applied)
 	}
-	assertProjectStructuredOutput(t, root, "project-preview.schema.json", projectDocuments[0])
-	assertProjectStructuredOutput(t, root, "project-apply.schema.json", projectDocuments[1])
+	assertProjectStructuredOutput(t, root, "project-apply.schema.json", applied)
 	lockData, err := os.ReadFile(filepath.Join(project, "packy.lock.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -808,9 +807,9 @@ func validateProjectStructuredOutput(t *testing.T, root, schemaName, instance st
 	}
 	generation := "v1.0.0"
 	switch {
-	case schemaName == "project-preview.schema.json" && versioned.SchemaVersion >= 4:
+	case (schemaName == "project-preview.schema.json" && versioned.SchemaVersion >= 4) || (schemaName == "project-status.schema.json" && versioned.SchemaVersion >= 6):
 		generation = fmt.Sprintf("v%d", versioned.SchemaVersion)
-	case (schemaName == "project-lock.schema.json" || schemaName == "project-failure.schema.json") && versioned.SchemaVersion == 2:
+	case (schemaName == "project-lock.schema.json" || schemaName == "project-failure.schema.json" || schemaName == "project-verification.schema.json") && versioned.SchemaVersion == 2:
 		generation = "v2"
 	}
 	schema, err := compiler.Compile("https://yersonargotev.github.io/packy/schemas/project/" + generation + "/" + schemaName)

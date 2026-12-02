@@ -15,16 +15,21 @@ const (
 	UnknownPack               Code = "unknown_pack"
 	AmbiguousPack             Code = "ambiguous_pack"
 	NotInstalled              Code = "not_installed"
+	RequirementUnmet          Code = "requirement_unmet"
 	UnknownSkill              Code = "unknown_skill"
+	UnknownResource           Code = "unknown_resource"
 	IncompatibleResource      Code = "incompatible_resource"
 	CatalogUnavailable        Code = "catalog_unavailable"
 	SnapshotUnavailable       Code = "snapshot_unavailable"
 	CatalogRegistrationFailed Code = "catalog_registration_failed"
 	CatalogAcquisitionFailed  Code = "catalog_acquisition_failed"
+	GitHubRateLimited         Code = "github_rate_limited"
 	CatalogInUse              Code = "catalog_in_use"
 	ProjectUnavailable        Code = "project_unavailable"
 	ProjectApplyInterrupted   Code = "project_apply_interrupted"
 	ProjectRecoveryConflict   Code = "project_recovery_conflict"
+	ProjectContractAbsent     Code = "project_contract_absent"
+	VerificationFailed        Code = "verification_failed"
 	PlanBlocked               Code = "plan_blocked"
 	PlanStale                 Code = "plan_stale"
 	ApprovalDeclined          Code = "approval_declined"
@@ -45,9 +50,9 @@ const (
 func Codes() []Code {
 	return []Code{
 		UsageError, InvalidArguments, InvalidIdentity, UnsupportedSurface,
-		UnknownPack, AmbiguousPack, NotInstalled, UnknownSkill, IncompatibleResource,
-		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, CatalogInUse, ProjectUnavailable,
-		ProjectApplyInterrupted, ProjectRecoveryConflict,
+		UnknownPack, AmbiguousPack, NotInstalled, RequirementUnmet, UnknownSkill, UnknownResource, IncompatibleResource,
+		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, GitHubRateLimited, CatalogInUse, ProjectUnavailable,
+		ProjectApplyInterrupted, ProjectRecoveryConflict, ProjectContractAbsent, VerificationFailed,
 		PlanBlocked, PlanStale, ApprovalDeclined, PreparationFailed, ExportFailed,
 		OriginSetupFailed, ValidationFailed, BuildFailed, TransitionFailed,
 		AssetsInvalid, TransportFailed, PublicationConflict, PublicationFailed,

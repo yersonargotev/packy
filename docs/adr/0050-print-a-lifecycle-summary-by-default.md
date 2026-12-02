@@ -29,10 +29,20 @@ what blocks it, and what the user consents to:
   every phase with its approval requirement and one line per action. Actions
   are never collapsed, because `--yes` consents to exact actions (ADR 0048).
 - A project preview prints the same decision: identity, selection, the
-  projections and retirements it writes, sensitive changes and approval
-  categories, blockers with their remediation, and the disposition.
+  projections and retirements it writes or removes, sensitive changes and
+  approval categories, blockers with their remediation, and the disposition.
+  It lists each projection or retirement when a list has at most five;
+  a longer list prints one count line by resource kind and target directory,
+  such as `Remove projections: 29 skills from .agents/skills (--verbose for
+  the list)`. Drifted or missing projections that `uninstall --force`
+  removes are always listed. The approval still binds the exact preview
+  observation, whose complete list `--verbose` and `--json` print.
 - An operation that changes nothing and has no blockers prints one line, such
-  as `packy 1.2.0 on agents is already active; no changes`.
+  as `packy 1.2.0 on agents is already active; no changes`, and exits 0. A
+  lifecycle rerun whose desired end state already holds is such an operation:
+  uninstalling an undeclared Pack or surface, deactivating an inactive Pack or
+  already removed resources, and updating to the current selection never fail
+  for that reason.
 - A verified Apply ends with one result line, such as
   `Activated packy 1.2.0 on agents: 1 projections verified`; a project
   operation says `in project`. The count is the projections this Apply
@@ -40,8 +50,12 @@ what blocks it, and what the user consents to:
   owned and verified on the surface; after `deactivate` or `uninstall`, the
   projections whose removal it verified. A failed verification keeps its
   failure path.
-- `status PACK` keeps its header block and prints `Projection:` only for a
-  projection that is drifted, missing, ambiguous, or unmanaged.
+- `status PACK --surface HOST` keeps its header block and prints
+  `Projection:` only for a projection that is drifted, missing, ambiguous, or
+  unmanaged. `status PACK` without `--surface` prints one overview row for each
+  surface and scope where the Pack is active, or one line saying it is not
+  installed or active on any surface; with `--verbose` it prints the complete
+  evidence of each active global surface.
 - `status PACK --project` keeps its header block, prints `Projection:` only
   for a projection that is not verified, and prints `Readiness condition:`
   only for a condition whose value is `false`. `status --project` without a
@@ -50,7 +64,7 @@ what blocks it, and what the user consents to:
 `--verbose` prints the complete evidence: the output before this decision,
 plus a `Remediation:` line under each global plan blocker. `--json` stays the
 stable machine contract and is unchanged. `--verbose` with `--json` is a
-`usage_error` that writes `command-failure`, like `--yes` with `--dry-run`.
+`usage_error` that writes `command-failure`.
 `--verbose` on `status` requires one Pack and accepts `--project`. The TUI
 keeps its layout; each global plan blocker shows its detail followed by its
 remediation.
@@ -65,8 +79,11 @@ filtered from the verbose text.
   learn the flag before it stopped paying for evidence it rarely reads.
 - A lean JSON report would add a second machine contract to version and keep
   the human text as large as before.
-- Collapsing actions into counts would shorten large previews, but `--yes`
-  would then consent to actions the user never saw.
+- Collapsing global plan actions into counts would shorten large previews,
+  but `--yes` would then consent to actions the user never saw. Project
+  projection lists are different: every entry has the same mode and kind of
+  change, so a count by kind and directory states the whole effect, while a
+  59-skill Pack printed about 7 KB per call.
 
 ## Consequences
 

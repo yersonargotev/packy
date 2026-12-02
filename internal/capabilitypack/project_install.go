@@ -59,6 +59,8 @@ type ProjectInstallBlocker struct {
 	Target      string           `json:"target,omitempty"`
 	Detail      string           `json:"detail"`
 	Remediation string           `json:"remediation"`
+	// RemediationCommand is the exact packy command that resolves the blocker.
+	RemediationCommand string `json:"remediation_command,omitempty"`
 }
 
 type ProjectContractProposal struct {
@@ -548,6 +550,9 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		return JSONProjectInstallPreview{}, err
 	}
 	intentPack := selectedPack
+	if request.Aliases == nil && !request.update {
+		request.Aliases = recordedProjectAliases(request.ProjectRoot, pack.ID, request.Surface)
+	}
 	aliases := cloneAliases(request.Aliases)
 	if err := canonicalizeAliases(&aliases); err != nil {
 		return JSONProjectInstallPreview{}, err
@@ -687,6 +692,9 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			action.PreviewOnly = false
 			actions = append(actions, action)
 		}
+	}
+	if !request.update {
+		blockers = withProjectCollisionRemediation(blockers, observation, pack, request, selection, aliases)
 	}
 	actions = coalesceProjectComposableActions(actions)
 	sort.Slice(projections, func(i, j int) bool {
@@ -972,6 +980,35 @@ func expectedProjectReadinessProjections(plans []ProjectProjectionPlan) []Projec
 
 func normalizeProjectProjectionFingerprint(value string) string {
 	return strings.TrimPrefix(value, "sha256:")
+}
+
+// withProjectCollisionRemediation gives every collision blocker the install
+// command that resolves all of them while keeping the colliding content.
+func withProjectCollisionRemediation(blockers []ProjectInstallBlocker, observation SurfaceInspection, pack Pack, request ProjectInstallRequest, selection ResourceSelection, aliases []SurfaceAlias) []ProjectInstallBlocker {
+	colliding := map[ResourceIdentity]string{}
+	for _, blocker := range blockers {
+		if (blocker.Code == "foreign_target" || blocker.Code == "projection_collision") && blocker.Target != "" {
+			colliding[blocker.Resource] = filepath.Join(request.ProjectRoot, blocker.Target)
+		}
+	}
+	for _, fact := range observation.SkillDiscovery {
+		for _, projection := range observation.Projections {
+			if resource, err := ParseResourceIdentity(projection.ID); err == nil && filepath.Clean(projection.Action.Target) == filepath.Clean(fact.Target) {
+				colliding[resource] = projection.Action.Target
+			}
+		}
+	}
+	remediation, ok := newCollisionRemediation("install", pack, request.Surface, selection, aliases, colliding)
+	if !ok {
+		return blockers
+	}
+	for i, blocker := range blockers {
+		if blocker.Code == "foreign_target" || blocker.Code == "projection_collision" || blocker.Code == "host_discovery_conflict" {
+			blockers[i].Remediation = fmt.Sprintf("keep the existing content and %s: run `%s`", remediation.Summary, remediation.Command)
+			blockers[i].RemediationCommand = remediation.Command
+		}
+	}
+	return blockers
 }
 
 func projectCompositionBlockers(values []PlanBlocker) []ProjectInstallBlocker {

@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/project/v2/project-verification.schema.json",
+  "title": "Packy project verification report v2",
+  "type": "object",
+  "required": ["schema_version", "report", "project_root", "result", "summary", "entries", "findings"],
+  "properties": {
+    "schema_version": { "const": 2 },
+    "report": { "const": "project-verification" },
+    "project_root": { "const": "<project-root>" },
+    "result": { "enum": ["passed", "failed"] },
+    "summary": {
+      "type": "object",
+      "required": ["packs", "surfaces", "projections", "verified", "findings"],
+      "properties": {
+        "packs": { "type": "integer", "minimum": 0 },
+        "surfaces": { "type": "integer", "minimum": 0 },
+        "projections": { "type": "integer", "minimum": 0 },
+        "verified": { "type": "integer", "minimum": 0 },
+        "findings": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["pack", "surface", "installation", "projections", "verified", "findings"],
+        "properties": {
+          "pack": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/installed_pack" },
+          "surface": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/surface" },
+          "installation": { "enum": ["absent", "installed", "drifted", "blocked"] },
+          "projections": { "type": "integer", "minimum": 0 },
+          "verified": { "type": "integer", "minimum": 0 },
+          "findings": { "type": "array", "items": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/blocker" } }
+        },
+        "additionalProperties": false
+      }
+    },
+    "findings": { "type": "array", "items": { "$ref": "../v1.0.0/project-contract-defs.schema.json#/$defs/blocker" } },
+    "error": {
+      "description": "Present exactly when result is failed: project_contract_absent when the project has no Pack contract, otherwise verification_failed.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": { "enum": ["usage_error", "invalid_arguments", "invalid_identity", "unsupported_surface", "unknown_pack", "ambiguous_pack", "not_installed", "requirement_unmet", "unknown_skill", "unknown_resource", "incompatible_resource", "catalog_unavailable", "snapshot_unavailable", "catalog_registration_failed", "catalog_acquisition_failed", "github_rate_limited", "catalog_in_use", "project_unavailable", "project_apply_interrupted", "project_recovery_conflict", "project_contract_absent", "verification_failed", "plan_blocked", "plan_stale", "approval_declined", "preparation_failed", "export_failed", "origin_setup_failed", "validation_failed", "build_failed", "transition_failed", "assets_invalid", "transport_failed", "publication_conflict", "publication_failed", "unclassified"] },
+        "message": { "type": "string", "minLength": 1 }
+      }
+    }
+  },
+  "if": { "properties": { "result": { "const": "failed" } } },
+  "then": { "required": ["error"] },
+  "else": { "not": { "required": ["error"] } },
+  "additionalProperties": false
+}

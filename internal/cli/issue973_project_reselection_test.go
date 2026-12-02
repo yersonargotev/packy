@@ -147,11 +147,9 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repeated reselection as JSON: %v\n%s", err, out)
 	}
-	decoder := json.NewDecoder(strings.NewReader(out))
-	var preview capabilitypack.JSONProjectInstallPreview
 	var result capabilitypack.ProjectInstallApplyResult
-	if decoder.Decode(&preview) != nil || decoder.Decode(&result) != nil || decoder.More() || preview.Disposition != capabilitypack.ProjectInstallConverged || result.Status != "no-op" {
-		t.Fatalf("repeated reselection JSON is not a preview and a no-op result:\n%s", out)
+	if json.Unmarshal([]byte(out), &result) != nil || result.Report != "project-install-apply" || result.Status != "no-op" {
+		t.Fatalf("repeated reselection JSON is not one no-op result:\n%s", out)
 	}
 }
 
@@ -229,10 +227,13 @@ func issue973InstallBlockers(t *testing.T, p issue973Project, args ...string) []
 	if err == nil {
 		t.Fatalf("install %v was not blocked\n%s", args, out)
 	}
-	var report capabilitypack.JSONProjectInstallPreview
-	if decodeErr := json.NewDecoder(strings.NewReader(out)).Decode(&report); decodeErr != nil {
-		t.Fatalf("decode install preview: %v\n%s", decodeErr, out)
+	var failure struct {
+		Preview capabilitypack.JSONProjectInstallPreview `json:"preview"`
 	}
+	if decodeErr := json.Unmarshal([]byte(out), &failure); decodeErr != nil {
+		t.Fatalf("decode install failure report: %v\n%s", decodeErr, out)
+	}
+	report := failure.Preview
 	if report.Disposition != capabilitypack.ProjectInstallBlocked {
 		t.Fatalf("install disposition = %s", report.Disposition)
 	}

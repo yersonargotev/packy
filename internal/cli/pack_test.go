@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -123,11 +124,9 @@ func TestPackLifecycleJSONCancellationReportsRequestedApprovalAndZeroEffects(t *
 	if err == nil {
 		t.Fatal("cancelled activation unexpectedly succeeded")
 	}
-	decoder := json.NewDecoder(strings.NewReader(out))
-	var preview capabilitypack.JSONLifecyclePlan
 	var failure capabilitypack.JSONLifecycleFailure
-	if decoder.Decode(&preview) != nil || decoder.Decode(&failure) != nil || failure.Stage != "approval" || failure.ApprovalRequested == nil || !*failure.ApprovalRequested || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 {
-		t.Fatalf("cancellation events: preview=%#v failure=%#v\n%s", preview, failure, out)
+	if json.Unmarshal([]byte(out), &failure) != nil || failure.Stage != "approval" || failure.Plan == nil || failure.ApprovalRequested == nil || !*failure.ApprovalRequested || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 {
+		t.Fatalf("cancellation report: %#v\n%s", failure, out)
 	}
 	if terminal.calls != 1 || snapshotTree(t, fixture.home) != before {
 		t.Fatal("cancelled JSON activation mutated sandbox or requested extra approval")
@@ -182,8 +181,8 @@ func TestPackVerbHelpUsesFlatCommandPaths(t *testing.T) {
 			if !strings.Contains(out, "packy "+verb) || strings.Contains(out, "packy pack") {
 				t.Fatalf("%s help does not use the flat path:\n%s", verb, out)
 			}
-			if strings.Contains(out, "Project installation writes the shared") {
-				t.Fatalf("%s help duplicates shared root lifecycle guidance:\n%s", verb, out)
+			if strings.Contains(out, "Common tasks") {
+				t.Fatalf("%s help duplicates root common tasks:\n%s", verb, out)
 			}
 		})
 	}
@@ -496,6 +495,17 @@ func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(home, ".agents", "skills", "helper")); err != nil {
 		t.Fatalf("remaining helper projection was removed: %v", err)
+	}
+	repeated, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents", "--resource", "agent:reviewer")
+	if want := "The requested resources of " + packID + " " + pack.Manifest().Version + " on agents are already inactive; no changes\n"; err != nil || repeated != want {
+		t.Fatalf("repeated resource-scoped deactivation: err=%v\ngot  %q\nwant %q", err, repeated, want)
+	}
+	if out, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents"); err != nil {
+		t.Fatalf("deactivate: %v\n%s", err, out)
+	}
+	inactive, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents", "--resource", "skill:helper")
+	if err != nil || !strings.HasSuffix(inactive, " on agents is already inactive; no changes\n") {
+		t.Fatalf("resource-scoped deactivation of an inactive Pack: err=%v\n%s", err, inactive)
 	}
 }
 
@@ -884,15 +894,18 @@ func TestPackStatusJSONRequireEmitsDocumentBeforeGateError(t *testing.T) {
 		t.Fatalf("gate error=%v", err)
 	}
 	var report capabilitypack.JSONStatusReport
-	if json.Unmarshal([]byte(out), &report) != nil || len(report.Entries) != 1 {
-		t.Fatalf("missing JSON before gate: %s", out)
+	if json.Unmarshal([]byte(out), &report) != nil || len(report.Entries) != 1 || report.Error == nil || report.Error.Code != failurecode.RequirementUnmet || report.Error.Message != err.Error() {
+		t.Fatalf("unmet gate report lacks error requirement_unmet: %s", out)
 	}
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	assertStructuredOutput(t, root, "pack-status.schema.json", out)
 	opts.SurfaceAdapters = alwaysUsableAdapters(t, opts)
 	if activation, activateErr := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents"); activateErr != nil {
 		t.Fatalf("activate: %v\n%s", activateErr, activation)
 	}
 	out, err = executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--require", "usable", "--json")
-	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != capabilitypack.ReadinessTrue {
+	report = capabilitypack.JSONStatusReport{}
+	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != capabilitypack.ReadinessTrue || report.Error != nil {
 		t.Fatalf("successful JSON gate: err=%v\n%s", err, out)
 	}
 }
@@ -906,7 +919,6 @@ func TestPackStatusRequiresCompleteTarget(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"status", packID}, "--surface is required"},
 		{[]string{"status", "--surface", "vscode"}, "unsupported CLI surface"},
 		{[]string{"status", packID, "--surface", "vscode"}, "unsupported CLI surface"},
 		{[]string{"status", "missing", "--surface", "agents"}, "unknown capability pack"},
@@ -915,6 +927,35 @@ func TestPackStatusRequiresCompleteTarget(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%v error = %v, want %q", tc.args, err, tc.want)
 		}
+	}
+}
+
+func TestPackStatusWithoutSurfaceReportsActiveSurfaces(t *testing.T) {
+	pack := testsupport.SkillVariants("status-any-surface")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	opts, packID := fixture.options, pack.Manifest().ID
+
+	out, err := executeCommand(t, NewRootCommand(opts), "status", packID)
+	if err != nil || out != packID+" is not installed or active on any surface\n" {
+		t.Fatalf("inactive status: err=%v\n%s", err, out)
+	}
+	if out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents"); err != nil {
+		t.Fatalf("activate: %v\n%s", err, out)
+	}
+	out, err = executeCommand(t, NewRootCommand(opts), "status", packID)
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if err != nil || len(lines) != 2 || !strings.HasPrefix(lines[0], "PACK") || !strings.Contains(lines[1], packID) || !strings.Contains(lines[1], " agents ") {
+		t.Fatalf("active status: err=%v\n%s", err, out)
+	}
+	structured, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--json")
+	var report struct {
+		Report  string `json:"report"`
+		Entries []struct {
+			Surface string `json:"surface"`
+		} `json:"entries"`
+	}
+	if err != nil || json.Unmarshal([]byte(structured), &report) != nil || report.Report != "pack-status-overview" || len(report.Entries) != 1 || report.Entries[0].Surface != "agents" {
+		t.Fatalf("active JSON status: err=%v\n%s", err, structured)
 	}
 }
 

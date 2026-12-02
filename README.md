@@ -42,8 +42,9 @@ client has loaded, authorized, or executed it.
 
 Running `packy` without arguments opens the full-screen interactive interface
 when both standard input and standard output are terminals. Redirected,
-pipelined, and other non-interactive no-argument runs print ordinary textual
-help without terminal control sequences. Explicit commands such as `packy
+pipelined, and other non-interactive no-argument runs print the same root help
+as `packy --help`, without terminal control sequences: common tasks as exact
+commands, the project and global scopes, and the other commands. Explicit commands such as `packy
 list`, `packy version`, and every `--help` or `--json` invocation always retain
 their command behavior.
 
@@ -151,6 +152,10 @@ Inspection and `--dry-run` do not mutate Pack state or CLI surfaces. Lifecycle
 commands operate on one Pack and receipt at a time. Their previews, results, and
 `packy status <pack>`, global or `--project`, print a short Lifecycle summary;
 add `--verbose` for the complete evidence or `--json` for the versioned report.
+Without `--surface`, `packy status <pack>` prints one overview row for each
+surface and scope where the Pack is active, or says it is not installed or
+active on any surface. `packy search <query>...` searches every surface unless
+`--surface` filters it.
 `packy catalog add`
 registers another GitHub catalog next to the official one and selects its first
 snapshot. A private repository needs a GitHub token. It registers as `attested`

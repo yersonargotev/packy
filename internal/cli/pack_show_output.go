@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 
@@ -120,7 +121,93 @@ func renderPackShowJSON(w io.Writer, report capabilitypack.ShowReport) error {
 	return json.NewEncoder(w).Encode(packShowDocument(report))
 }
 
-func renderPackShowHuman(w io.Writer, report capabilitypack.ShowReport) error {
+func renderPackShowHuman(w io.Writer, report capabilitypack.ShowReport, verbose bool) error {
+	if verbose {
+		return renderPackShowVerbose(w, report)
+	}
+	return renderPackShowSummary(w, report)
+}
+
+type packShowRoot struct {
+	resource    capabilitypack.ResourceIdentity
+	description string
+	surfaces    []capabilitypack.Surface
+}
+
+// packShowRoots returns the resources that --resource can select on at least
+// one current surface, in inventory order, with the surfaces that accept each.
+func packShowRoots(report capabilitypack.ShowReport) []packShowRoot {
+	supported := report.Detail.Pack.Surfaces
+	surfaces := make(map[string][]capabilitypack.Surface)
+	for _, surface := range report.Surfaces {
+		if !slices.Contains(supported, surface.Surface) {
+			continue
+		}
+		for _, root := range surface.Contract.SelectionValidity.Roots {
+			if root.Available {
+				surfaces[root.Resource.String()] = append(surfaces[root.Resource.String()], surface.Surface)
+			}
+		}
+	}
+	roots := make([]packShowRoot, 0, len(surfaces))
+	for _, resource := range report.ResourceInventory {
+		if available := surfaces[resource.Resource.String()]; len(available) > 0 {
+			description, _, _ := strings.Cut(strings.TrimSpace(resource.Description), "\n")
+			roots = append(roots, packShowRoot{resource: resource.Resource, description: description, surfaces: available})
+		}
+	}
+	return roots
+}
+
+func renderPackShowSummary(w io.Writer, report capabilitypack.ShowReport) error {
+	pack := report.Detail.Pack
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s %s\n", pack.ID, pack.Version)
+	if report.CatalogState != "current" {
+		fmt.Fprintf(&b, "Catalog state: %s\n", report.CatalogState)
+	}
+	if err := writeCatalogDisclosure(&b, report.Catalog); err != nil {
+		return err
+	}
+	fmt.Fprintf(&b, "Description: %s\nSurfaces: %s\n", pack.Description, joinSurfaces(pack.Surfaces))
+	if len(pack.Requires.Tools) > 0 {
+		fmt.Fprintf(&b, "Requires global tools: %s\n", strings.Join(sortedStrings(pack.Requires.Tools), ", "))
+	}
+	roots := packShowRoots(report)
+	if len(roots) == 0 {
+		b.WriteString("Resources: none selectable with --resource\n")
+	} else {
+		b.WriteString("Resources (select with --resource):\n")
+	}
+	for _, root := range roots {
+		fmt.Fprintf(&b, "  %s  %s", root.resource, root.description)
+		if len(root.surfaces) < len(pack.Surfaces) {
+			fmt.Fprintf(&b, " (%s only)", joinSurfaces(root.surfaces))
+		}
+		b.WriteString("\n")
+	}
+	fmt.Fprintf(&b, "More: packy show %s --verbose for surface contracts, dependencies, and notices\n", pack.ID)
+	if example, ok := packShowExampleRoot(roots); ok && report.LifecycleAvailability.FreshActivationAvailable {
+		fmt.Fprintf(&b, "Activate: packy activate %s --surface %s --resource %s --yes (--dry-run instead of --yes previews)\n",
+			pack.ID, example.surfaces[0], example.resource)
+	}
+	_, err := io.WriteString(w, b.String())
+	return err
+}
+
+func packShowExampleRoot(roots []packShowRoot) (packShowRoot, bool) {
+	for _, root := range roots {
+		if root.resource.Kind == "skill" {
+			return root, true
+		}
+	}
+	if len(roots) == 0 {
+		return packShowRoot{}, false
+	}
+	return roots[0], true
+}
+
+func renderPackShowVerbose(w io.Writer, report capabilitypack.ShowReport) error {
 	document := packShowDocument(report)
 	decision := report.DecisionSummary()
 	if _, err := fmt.Fprintf(w,

@@ -68,7 +68,7 @@ func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.P
 		}
 		target := filepath.Join(projectRoot, ".agents", "skills", bindingName)
 		source := filepath.Join(resource.CatalogRootOr(a.catalogRoot), resource.Source)
-		if resource.RequestsSurfaceCapability(capabilitypack.SurfaceAgents, capabilitypack.SurfaceCapabilitySkillTemplate) {
+		if resource.RendersSkillTree(capabilitypack.SurfaceAgents) {
 			files, desired, err := localprojection.RenderSkillTemplate(source, resource.ID, templateNames, 0o755)
 			if err != nil {
 				return capabilitypack.SurfaceInspection{}, fmt.Errorf("render %s source: %w", identity, err)

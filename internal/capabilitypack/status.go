@@ -406,22 +406,30 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 		return state, err
 	}
 	if request.PackID != "" {
-		if request.Surface == "" {
-			return StatusReport{}, fmt.Errorf("--surface is required when a pack is specified")
-		}
 		pack, current := f.catalog.catalogMetadataIfPresent(request.PackID)
 		if !current {
-			state, err := loadState(request.Surface)
-			if err != nil {
-				return StatusReport{}, fmt.Errorf("inspect pack %q on %s: %w", request.PackID, request.Surface, err)
+			found := false
+			for _, surface := range statusSurfaces() {
+				if request.Surface != "" && request.Surface != surface {
+					continue
+				}
+				state, err := loadState(surface)
+				if err != nil {
+					return StatusReport{}, fmt.Errorf("inspect pack %q on %s: %w", request.PackID, surface, err)
+				}
+				intent, installed := intentForPack(state, request.PackID, surface)
+				if !installed || !intent.Active {
+					continue
+				}
+				pack, err = f.catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+				if err != nil {
+					return StatusReport{}, err
+				}
+				found = true
+				break
 			}
-			intent, installed := intentForPack(state, request.PackID, request.Surface)
-			if !installed || !intent.Active {
+			if !found {
 				return StatusReport{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)}
-			}
-			pack, err = f.catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
-			if err != nil {
-				return StatusReport{}, err
 			}
 			currentPacks[pack.ID] = false
 			knownPacks[pack.ID] = true
@@ -474,6 +482,10 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 			inspectionPack := pack
 			current := currentPacks[pack.ID]
 			intent, installed := intentForPack(state, pack.ID, surface)
+			// A pack without a surface reports only the surfaces where it is active.
+			if request.PackID != "" && request.Surface == "" && (!installed || !intent.Active) {
+				continue
+			}
 			if current && installed && intent.Active && intent.CatalogRef.Repository != "" && intent.CatalogRef.Repository != pack.CatalogRef.Repository {
 				current = false
 			}
@@ -527,7 +539,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 	if len(report.Entries) == 0 {
 		report.Entries = nil
 	}
-	if request.PackID != "" && len(report.Entries) == 0 {
+	if request.PackID != "" && request.Surface != "" && len(report.Entries) == 0 {
 		return StatusReport{}, fmt.Errorf("pack %q does not support CLI surface %q", request.PackID, request.Surface)
 	}
 	if request.Resource != "" {

@@ -3,12 +3,12 @@
 Obtain a reviewed skill without installing or activating its Pack:
 
 ```sh
-packy init                          # explicit initial acquisition, requires network
+packy init                          # first run needs network; later runs are offline
 packy get skill example:guide --surface agents
 packy get skill example:guide --surface claude --json
 ```
 
-`example:guide` is illustrative. Use `packy search <query>... --surface <surface>`
+`example:guide` is illustrative. Use `packy search <query>...`
 to find a skill in your local catalog. The skill must explicitly declare reviewed on-demand
 compatibility; a native binding or an installed copy is insufficient. Surface
 selection is mandatory. Supported surfaces are Agents and Claude, using
@@ -46,7 +46,7 @@ reuse rather than being silently overwritten.
 ## Discover current candidates
 
 ```sh
-packy search code review --surface agents --json
+packy search code review --json
 packy show example --surface agents --json
 packy get skill example:guide --surface agents --json
 ```
@@ -69,15 +69,18 @@ A skill matches when every term is a case-insensitive substring of its qualified
 skill, its native name on the surface, or its effective description on the
 surface. Pack descriptions and instruction bodies are never searched; synonyms
 and fuzzy matches are not found. Results are sorted by qualified skill and
-carry no score. Incompatible and excluded candidates remain, with their reason.
+carry no score. Without `--surface`, every supported surface is searched and a
+skill matches when it matches on any of them; `--surface` filters the search to
+one surface. Each skill appears once and lists the searched surfaces it is
+available on. Candidates available on none remain, with their reason.
 
-`--json` emits `schema_version: 1`, `report: "skill-search"`, the normalized
-`query`, the `surface`, and `skills`; see
-[the search schema](../schemas/cli/v1/skill-search.schema.json). Each skill holds
-`qualified_skill`, `catalog`, `pack_id`, `pack_version`, `native_name`,
-`description`, `compatible`, and `reason`, with the same facts as
-`show --surface`. Readable output is a table of skill, catalog, compatibility,
-reason (empty for compatible skills), and full description, followed by the
+`--json` emits `schema_version: 2`, `report: "skill-search"`, the normalized
+`query`, the `surface` when filtered, and `skills`; see
+[the search schema](../schemas/cli/v2/skill-search.schema.json). Each skill holds
+`qualified_skill`, `catalog`, `pack_id`, `pack_version`, `description`,
+`available_on`, and `reason`, with the compatibility facts of
+`show --surface`. Readable output is a table of skill, catalog, available
+surfaces (`-` for none), reason (empty for available skills), and full description, followed by the
 discovery limitation note. No matches is a successful empty result. An empty
 query is an argument error.
 

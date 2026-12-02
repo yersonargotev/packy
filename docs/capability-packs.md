@@ -7,8 +7,10 @@ CLI surface, and operation. Supported surfaces are Agents and Claude.
 The public [`yersonargotev/packy-catalog`](https://github.com/yersonargotev/packy-catalog)
 Catalog Project is the canonical authoring source. Use `packy list` for the
 Pack IDs and versions in the selected Catalog Snapshot, and `packy show <pack>`
-for one Pack's purpose, supported surfaces, resources, and external
-requirements. Pack versions are independent of the Packy binary version.
+for one Pack's purpose, supported surfaces, external requirements, and the
+resources `--resource` can select, with an example activation command. Add
+`--verbose` for the complete surface contracts, dependencies, and notices.
+Pack versions are independent of the Packy binary version.
 Once a Packy version with Catalog Snapshot support is installed, compatible
 content-only publications require no Packy upgrade: `packy catalog refresh`
 discovers them without changing active Packs. Update or activate one Pack
@@ -179,7 +181,9 @@ host does not expose authorization, status reports `authorized=true` with
 reason `authorization-inferred` and the controlled check as evidence. An
 authorization denial that the host reports still fails the gate.
 
-`--require usable` is a gate automation can read. It passes only when every
+A verified Apply can succeed while login, trust, permissions, reload, or
+runtime loading remain pending, so a verified Apply alone does not prove the
+Pack is usable. `--require usable` is a gate automation can read. It passes only when every
 projection is configured and a person has recorded a current positive
 `packy check` for the same installation on that workstation. `--result`
 requires an interactive terminal and explicit approval, and `check` accepts no
@@ -210,6 +214,9 @@ resources, projected paths, and content digests. Packy uses that receipt to:
 
 Preview always runs before application. Use `--force` only after inspecting a
 drift report; its authority is limited to paths in the targeted receipt.
+When state changes between preview and Apply, Apply refuses the stale plan.
+Repeat the original lifecycle command to inspect fresh state and receive a new
+preview; Packy never retries it automatically.
 
 A global Apply that fails before it saves the receipt restores every local path
 it changed and reports the rollback. It leaves a path alone when another writer

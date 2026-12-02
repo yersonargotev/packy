@@ -130,7 +130,7 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 		}
 		resource, ok := resources[identity.String()]
 		if !ok {
-			return ResourceSelection{}, fmt.Errorf("resource %q does not exist in pack %q", identity.String(), pack.ID)
+			return ResourceSelection{}, unknownResource(identity, pack.ID)
 		}
 		if resource.Kind == "asset" || resource.Kind == "notice" {
 			return ResourceSelection{}, fmt.Errorf("resource %q is not an operational selection root", identity.String())
@@ -162,7 +162,8 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 			}
 			chain, selected := chains[identity]
 			if !selected {
-				return ResourceSelection{}, fmt.Errorf("resource %q is not selected by pack %q", identity, pack.ID)
+				// Already inactive: removing it again leaves the selection unchanged.
+				continue
 			}
 			consumers := []string{}
 			for _, root := range roots {
@@ -233,7 +234,7 @@ func resourceSelectionRoots(pack Pack, selection ResourceSelection) ([]ResourceI
 	for _, root := range selection.Roots {
 		resource, ok := resources[root.String()]
 		if !ok {
-			return nil, fmt.Errorf("custom resource selection root %q does not exist in pack %q", root.String(), pack.ID)
+			return nil, unknownResource(root, pack.ID)
 		}
 		if resource.Kind == "asset" || resource.Kind == "notice" {
 			return nil, fmt.Errorf("custom resource selection root %q is not operational", root.String())
@@ -241,6 +242,12 @@ func resourceSelectionRoots(pack Pack, selection ResourceSelection) ([]ResourceI
 		roots = append(roots, root)
 	}
 	return roots, nil
+}
+
+// unknownResource reports a requested resource that pack does not declare and
+// names the command that lists the resources it does.
+func unknownResource(identity ResourceIdentity, packID string) error {
+	return failurecode.Error{Code: failurecode.UnknownResource, Message: fmt.Sprintf("resource %q does not exist in pack %q; run `packy show %s` to list its resources", identity.String(), packID, packID)}
 }
 
 func resolveResourceClosure(pack Pack, roots []ResourceIdentity) ([]Resource, map[string][]ResourceIdentity, error) {

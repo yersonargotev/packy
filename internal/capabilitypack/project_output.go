@@ -4,9 +4,9 @@ import "github.com/yersonargotev/packy/internal/failurecode"
 
 const ProjectLifecycleJSONSchemaVersion = 2
 
-// JSONProjectFailure is the stable terminal event for a failed project
-// lifecycle command. A preview already written to the event stream remains the
-// complete description of the attempted plan.
+// JSONProjectFailure is the one JSON document of a failed project lifecycle
+// command. Preview is the project preview report the command computed before
+// it failed, carrying its disposition, blockers, and remediation.
 type JSONProjectFailure struct {
 	SchemaVersion     int               `json:"schema_version"`
 	Report            string            `json:"report"`
@@ -15,6 +15,7 @@ type JSONProjectFailure struct {
 	Error             failurecode.Error `json:"error"`
 	ActionsExecuted   *int              `json:"actions_executed,omitempty"`
 	ApprovalRequested *bool             `json:"approval_requested,omitempty"`
+	Preview           any               `json:"preview,omitempty"`
 }
 
 func JSONProjectFailureFor(operation, stage string, err error) JSONProjectFailure {

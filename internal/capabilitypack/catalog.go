@@ -262,6 +262,9 @@ type Binding struct {
 	Degradation      string              `json:"degradation,omitempty"`
 	Sharing          string              `json:"sharing"`
 	Capabilities     []SurfaceCapability `json:"capabilities"`
+	// aliased marks a native name set by an explicit user alias rather than
+	// the catalog.
+	aliased bool
 }
 
 // ReferencedSourcePaths returns the typed capability paths owned by this
@@ -339,6 +342,24 @@ type ProjectInstructionCapability struct {
 func (r Resource) RequestsSurfaceCapability(surface Surface, capability SurfaceCapabilityType) bool {
 	_, ok := r.SurfaceCapability(surface, capability)
 	return ok
+}
+
+// RendersSkillTree reports whether a skill projects as a generated tree whose
+// SKILL.md carries the effective native name: a reviewed skill template, or a
+// copied skill renamed by an explicit alias so the host discovers that name.
+func (r Resource) RendersSkillTree(surface Surface) bool {
+	if r.RequestsSurfaceCapability(surface, SurfaceCapabilitySkillTemplate) {
+		return true
+	}
+	if r.Kind != "skill" || r.RequestsSurfaceCapability(surface, SurfaceCapabilityClaudeCompositeSkill) {
+		return false
+	}
+	for _, binding := range r.Bindings {
+		if binding.Surface == surface && binding.aliased {
+			return true
+		}
+	}
+	return false
 }
 
 // SurfaceCapability returns the reviewed capability data requested by the

@@ -70,8 +70,8 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 			detail: func(target string) string {
 				return "projection is unmanaged or drifted; preserving existing agents content at " + filepath.Dir(target)
 			},
-			remediation: func(target string) string {
-				return "move or remove " + filepath.Dir(target) + ", then activate again"
+			remediation: func(string) string {
+				return "keep the existing content and install skill:helper as alpha-helper: run `packy activate alpha --surface agents --resource skill:helper --alias skill:helper=alpha-helper`"
 			},
 		},
 		{
@@ -115,16 +115,18 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 			}
 
 			report, _ := executeCommand(t, NewRootCommand(fixture.options), append(args, "--dry-run", "--json")...)
-			var preview struct {
-				Blockers []struct {
-					Subject, Detail, Remediation string
-				} `json:"blockers"`
+			var failure struct {
+				Plan struct {
+					Blockers []struct {
+						Subject, Detail, Remediation string
+					} `json:"blockers"`
+				} `json:"plan"`
 			}
-			if err := json.NewDecoder(strings.NewReader(report)).Decode(&preview); err != nil {
-				t.Fatalf("decode blocked preview: %v\n%s", err, report)
+			if err := json.Unmarshal([]byte(report), &failure); err != nil {
+				t.Fatalf("decode blocked failure report: %v\n%s", err, report)
 			}
 			found := false
-			for _, blocker := range preview.Blockers {
+			for _, blocker := range failure.Plan.Blockers {
 				found = found || blocker.Subject == tc.projection && blocker.Detail == tc.detail(target) && blocker.Remediation == tc.remediation(target)
 			}
 			if !found {

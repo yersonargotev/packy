@@ -478,7 +478,7 @@ func TestIssue797RemovedSurfaceKeepsEvidenceWithoutOfferingUpdate(t *testing.T) 
 	if claudeContract < 0 || document.SurfaceContracts[claudeContract].CatalogIdentity.Version != v1.CurrentVersion() {
 		t.Fatalf("retained Claude contract = %#v", document.SurfaceContracts)
 	}
-	human, err := executeCommand(t, NewRootCommand(opts), "show", v1.ID())
+	human, err := executeCommand(t, NewRootCommand(opts), "show", v1.ID(), "--verbose")
 	if err != nil || strings.Contains(human, "packy update "+v1.ID()+" --surface claude") || !strings.Contains(human, "packy status "+v1.ID()+" --surface claude") {
 		t.Fatalf("removed surface decision summary: %v\n%s", err, human)
 	}

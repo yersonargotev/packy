@@ -35,6 +35,8 @@ type PlanBlocker struct {
 	Subject     string      `json:"subject"`
 	Detail      string      `json:"detail"`
 	Remediation string      `json:"remediation"`
+	// RemediationCommand is the exact packy command that resolves the blocker.
+	RemediationCommand string `json:"remediation_command,omitempty"`
 }
 
 type composition struct {
@@ -73,7 +75,7 @@ func (f Facade) composeProject(requested Pack, state ActivationState, surface Su
 		return composition{}, err
 	}
 	for i := range selected.Resources {
-		selected.Resources[i] = resourceWithSurfaceAlias(selected.Resources[i], aliases, surface)
+		selected.Resources[i] = ResourceWithSurfaceAlias(selected.Resources[i], aliases, surface)
 	}
 	result := composition{
 		requested:   requested,
@@ -98,7 +100,9 @@ func (c composition) identityDigest() string {
 	}{c.packs, c.activations, c.blockers, c.intentFacts})
 }
 
-func resourceWithSurfaceAlias(resource Resource, aliases []SurfaceAlias, surface Surface) Resource {
+// ResourceWithSurfaceAlias applies the explicit aliases naming this resource
+// to its binding on surface. An aliased skill renders its SKILL.md name too.
+func ResourceWithSurfaceAlias(resource Resource, aliases []SurfaceAlias, surface Surface) Resource {
 	resource.Bindings = append([]Binding(nil), resource.Bindings...)
 	for i := range resource.Bindings {
 		binding := &resource.Bindings[i]
@@ -107,7 +111,8 @@ func resourceWithSurfaceAlias(resource Resource, aliases []SurfaceAlias, surface
 		}
 		for _, alias := range aliases {
 			if alias.Kind == resource.Kind && alias.ID == resource.ID {
-				if resource.RequestsSurfaceCapability(surface, SurfaceCapabilitySkillTemplate) {
+				binding.aliased = true
+				if resource.RendersSkillTree(surface) {
 					binding.Invocation = renamedSkillInvocation(*binding, alias.Name)
 				}
 				binding.Name = alias.Name

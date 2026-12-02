@@ -3,6 +3,23 @@
   "$id": "https://yersonargotev.github.io/packy/schemas/project/v2/project-contract-defs.schema.json",
   "title": "Packy project receipt definitions v2",
   "$defs": {
+    "blocker": {
+      "type": "object",
+      "required": ["code", "detail", "remediation"],
+      "properties": {
+        "code": { "type": "string", "minLength": 1 },
+        "resource": { "$ref": "https://yersonargotev.github.io/packy/schemas/project/v1.0.0/project-contract-defs.schema.json#/$defs/resource" },
+        "target": { "type": "string" },
+        "detail": { "type": "string", "minLength": 1 },
+        "remediation": { "type": "string", "minLength": 1 },
+        "remediation_command": {
+          "description": "The exact packy command that resolves the blocker, when one does.",
+          "type": "string",
+          "pattern": "^packy "
+        }
+      },
+      "additionalProperties": false
+    },
     "installed_pack": {
       "type": "object",
       "required": [

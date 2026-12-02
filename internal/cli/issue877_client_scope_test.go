@@ -12,8 +12,8 @@ func TestIssue877ClientRejectionReportsItsCode(t *testing.T) {
 	catalog := func(t *testing.T) Options {
 		return newSyntheticCLIFixture(t, &fakeTerminal{}, testsupport.SkillVariants("shared-only")).options
 	}
-	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "agents", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.InvalidArguments}, "activate")
-	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "claude", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnsupportedSurface}, "activate")
+	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "agents", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.InvalidArguments}, "activate")
+	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "claude", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.UnsupportedSurface}, "activate")
 }
 
 func TestIssue877SharedSkillsRejectClientBeforeMutation(t *testing.T) {

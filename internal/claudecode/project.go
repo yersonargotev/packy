@@ -81,7 +81,7 @@ func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resou
 			return a.claudeProjectCompositeProjection(pack, resource, binding, projectRoot)
 		}
 		source := filepath.Join(resource.CatalogRootOr(a.catalogRoot), resource.Source)
-		if resource.RequestsSurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilitySkillTemplate) {
+		if resource.RendersSkillTree(capabilitypack.SurfaceClaude) {
 			files, desired, err := localprojection.RenderSkillTemplate(source, resource.ID, capabilitypack.SkillTemplateNames(pack, capabilitypack.SurfaceClaude), 0o755)
 			if err != nil {
 				return capabilitypack.ObservedProjection{}, false, fmt.Errorf("render %s source: %w", identity, err)
