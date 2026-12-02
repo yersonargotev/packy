@@ -37,6 +37,7 @@ func TestProjectInstallRestoresAnApplyKilledBySIGKILL(t *testing.T) {
 		t.Fatalf("catalog refresh: %v\n%s", err, out)
 	}
 	install := []string{"install", "fixture", "--surface", "agents", "--yes"}
+	writeInterruptedInstallJournal(t, filepath.Join(issue929Home(t, environment), ".packy"), t.TempDir(), "fixture", []byte("{}\n"))
 
 	var project string
 	for attempt := 1; ; attempt++ {
