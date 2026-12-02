@@ -37,6 +37,11 @@ The previous stable release is `v0.2.39`.
   `deactivate`, global or `--project`, now write their interactive approval
   prompts to stderr, so stdout holds only JSON documents. Without `--json`
   the prompts stay on stdout.
+- `packy show PACK` now prints a short summary: the Pack, its catalog,
+  description, and surfaces, one line per resource that `--resource` can
+  select, and an example `activate` command. `packy show matty` shrinks from
+  about 31 KB to 3.5 KB. `--verbose` prints the previous complete output, and
+  `--json` is unchanged.
 - Without a terminal and without `--yes`, Apply now fails with
   `Apply requires an interactive terminal or --yes`. JSON output, piped input,
   and environment variables are still not consent, and `--json` keeps its

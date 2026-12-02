@@ -2337,7 +2337,7 @@ func newPackListCommand(opts Options, workstationResolver *workstation.Resolver)
 }
 
 func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
-	var jsonOutput bool
+	var jsonOutput, verbose bool
 	var surface string
 	cmd := &cobra.Command{
 		Use: "show <pack>", Short: "Show a capability pack", Args: cobra.ExactArgs(1),
@@ -2364,10 +2364,11 @@ func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver)
 			if jsonOutput {
 				return renderPackShowJSON(cmd.OutOrStdout(), report)
 			}
-			return renderPackShowHuman(cmd.OutOrStdout(), report)
+			return renderPackShowHuman(cmd.OutOrStdout(), report, verbose)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, "Print the complete surface contracts instead of the resource summary")
 	cmd.Flags().StringVar(&surface, "surface", "", "Discover current catalog skills for agents or claude without preparing resources")
 	return cmd
 }
