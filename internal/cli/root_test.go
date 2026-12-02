@@ -27,16 +27,33 @@ func TestRootHelpExposesPackLifecycleCommandsWithoutPackGroup(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"installer and configurator for reviewed capability Packs",
-		"audit", "list", "show", "activate", "install", "update", "status", "verify", "deactivate", "uninstall",
-		"Preview", "Apply", "consent", "stale plan", "Project installation",
+		"Common tasks",
+		"packy install <pack> --surface <surface> --yes",
+		"packy update <pack> --project --surface <surface> --resource <kind:id> --yes",
+		"packy update <pack> --project --surface <surface> --force --yes",
+		"packy uninstall <pack> --yes",
+		"packy activate <pack> --surface <surface> --yes",
+		"packy deactivate <pack> --surface <surface> --yes",
+		"packy export <pack> --surface <surface> --output <dir>",
+		"--dry-run", "--json",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("root help missing %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "pack      ") {
-		t.Fatalf("root help still exposes pack group:\n%s", out)
+	for _, command := range NewRootCommand(opts).Commands() {
+		name := command.Name()
+		if command.IsAvailableCommand() && name != "help" && name != "completion" && !strings.Contains(out, "packy "+name) && !strings.Contains(out, "  "+name+" ") {
+			t.Fatalf("root help omits command %q:\n%s", name, out)
+		}
+	}
+	for _, unwanted := range []string{"pack      ", "example-pack", "engram", "Usage:"} {
+		if strings.Contains(out, unwanted) {
+			t.Fatalf("root help contains %q:\n%s", unwanted, out)
+		}
+	}
+	if len(out) > 2048 {
+		t.Fatalf("root help is %d bytes, want at most 2048:\n%s", len(out), out)
 	}
 }
 
@@ -77,7 +94,7 @@ func TestNoArgumentExecutionStartsTUIOnlyWithInteractiveInputAndOutput(t *testin
 				}
 				return
 			}
-			if !strings.Contains(out, "Usage:") || strings.Contains(out, "\x1b[") {
+			if !strings.Contains(out, "Common tasks") || strings.Contains(out, "\x1b[") {
 				t.Fatalf("non-interactive startup did not emit clean textual help:\n%q", out)
 			}
 		})
@@ -484,7 +501,7 @@ func TestHelpRendersForRootAndV0Subcommands(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{name: "root", args: []string{"--help"}, want: []string{"installer and configurator for reviewed capability Packs", "version", "init", "doctor", "list", "show", "activate", "install", "update", "status", "deactivate", "uninstall"}},
+		{name: "root", args: []string{"--help"}, want: []string{"Packy installs reviewed skill Packs", "version", "init", "doctor", "list", "show", "activate", "install", "update", "status", "deactivate", "uninstall"}},
 		{name: "version", args: []string{"version", "--help"}, want: []string{"Print the Packy version"}},
 		{name: "doctor", args: []string{"doctor", "--help"}, want: []string{"Check Packy setup"}},
 	}

@@ -31,10 +31,6 @@ import (
 
 const verboseLifecycleUsage = "Print the complete lifecycle evidence instead of the Lifecycle summary"
 
-const projectLifecycleHelp = `Project installation writes the shared, version-controlled project contract.
-Personal runtime activation is a separate phase selected with --project; cloning
-or installing never transfers personal trust, credentials, or runtime consent.`
-
 func newPackUninstallCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var surface string
 	var dryRun, force bool

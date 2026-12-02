@@ -42,8 +42,9 @@ client has loaded, authorized, or executed it.
 
 Running `packy` without arguments opens the full-screen interactive interface
 when both standard input and standard output are terminals. Redirected,
-pipelined, and other non-interactive no-argument runs print ordinary textual
-help without terminal control sequences. Explicit commands such as `packy
+pipelined, and other non-interactive no-argument runs print the same root help
+as `packy --help`, without terminal control sequences: common tasks as exact
+commands, the project and global scopes, and the other commands. Explicit commands such as `packy
 list`, `packy version`, and every `--help` or `--json` invocation always retain
 their command behavior.
 

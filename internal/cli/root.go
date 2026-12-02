@@ -94,46 +94,9 @@ func NewRootCommand(opts Options) *cobra.Command {
 	workstationResolver := newWorkstationResolver(opts)
 
 	root := &cobra.Command{
-		Use:   "packy",
-		Short: "Packy is an installer and configurator for reviewed capability Packs",
-		Long: `Packy is an installer and configurator for reviewed capability Packs on Claude Code and Agents.
-
-Lifecycle commands preview an immutable plan before Apply. An interactive terminal
-asks for each consent kind separately; an explicit --yes approves every consent
-the fresh plan declares without asking. JSON and piped input are not consent.
-A verified Apply can succeed while login, trust, permissions, reload, or runtime
-loading remain pending. Targeted status with --require usable is a gate
-automation can read; it passes only when every projection is configured and a
-person has recorded a current positive packy check on this workstation.
-
-After a stale plan, repeat the original lifecycle verb to inspect fresh state
-and receive a new Preview. Packy never retries it automatically.
-
-` + projectLifecycleHelp,
-		Example: `  packy list
-  packy export example-pack --surface agents --output ./example-plugin
-  packy audit --json
-  packy show matty
-  packy show engram --json
-  packy search code review
-  packy status
-  packy status engram --surface claude
-  packy status engram --surface claude --require usable --json
-  packy status engram --surface agents
-  packy status engram --surface agents --require usable
-  packy check orchestrate --surface agents --client codex --dry-run
-  packy check orchestrate --surface agents --client codex --dry-run --json
-  packy check orchestrate --surface agents --client codex --result positive
-  packy install matty --surface agents --dry-run
-  packy uninstall matty --dry-run
-  packy activate matty --surface agents --dry-run
-  packy activate example-pack --surface agents --resource skill:ask-matt --dry-run
-  packy deactivate example-pack --surface agents --resource skill:ask-matt --dry-run
-  packy activate engram --surface claude --dry-run --json
-  packy activate matty --surface agents
-  packy activate matty --surface agents --yes
-  packy update matty --surface agents
-  packy deactivate matty --surface agents`,
+		Use:           "packy",
+		Short:         "Packy is an installer and configurator for reviewed capability Packs",
+		Long:          rootHelp,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Version:       packyversion.Value,
@@ -167,7 +130,50 @@ and receive a new Preview. Packy never retries it automatically.
 		newPackDeactivateCommand(opts, workstationResolver),
 	)
 	classifyUsageErrors(root)
+	commandHelp := root.HelpFunc()
+	root.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		if cmd != root {
+			commandHelp(cmd, args)
+			return
+		}
+		writeRootHelp(cmd)
+	})
 	return root
+}
+
+const rootHelp = `Packy installs reviewed skill Packs in this Git repo (project) or for you in every project (global).
+
+Common tasks (<surface>: claude|agents; <kind:id>: e.g. skill:deslop):
+  packy init  # once: fetch the catalog
+  packy list  # then packy show <pack>, packy search <words>
+  packy install <pack> --surface <surface> --yes  # this repo; one resource: add --resource <kind:id>
+  packy update <pack> --project --surface <surface> --resource <kind:id> --yes  # set repo selection; repeat --resource per kept resource
+  packy update <pack> --project --surface <surface> --force --yes  # restore edited repo files
+  packy uninstall <pack> --yes  # remove from repo; --surface <surface> for one; --force drops edits
+  packy activate <pack> --surface <surface> --yes  # on for me globally; accepts --resource
+  packy deactivate <pack> --surface <surface> --yes  # off for me globally
+  packy update <pack> --surface <surface> --force --yes  # restore edited global files
+  packy uninstall <pack> --yes && packy deactivate <pack> --surface <surface> --yes  # remove everywhere
+  packy export <pack> --surface <surface> --output <dir>  # standalone plugin
+  packy status [<pack>] [--project]  # inspect; packy verify checks the repo contract
+
+Project scope (install, uninstall, update --project) writes packy.json and packy.lock.json.
+Global scope (activate, deactivate, update) writes under your home.
+Without a terminal, changes need --yes. --dry-run previews. --json prints JSON.`
+
+func writeRootHelp(root *cobra.Command) {
+	var out strings.Builder
+	out.WriteString(root.Long)
+	out.WriteString("\n\nOther commands:\n")
+	for _, command := range root.Commands() {
+		name := command.Name()
+		if !command.IsAvailableCommand() || name == "help" || name == "completion" || strings.Contains(root.Long, "packy "+name+" ") {
+			continue
+		}
+		fmt.Fprintf(&out, "  %-8s %s\n", name, command.Short)
+	}
+	out.WriteString("Run packy <command> --help for every flag.\n")
+	_, _ = io.WriteString(root.OutOrStdout(), out.String())
 }
 
 func newInitCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
