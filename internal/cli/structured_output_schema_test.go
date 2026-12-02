@@ -137,12 +137,10 @@ func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("project install: %v\n%s", err, applied)
 	}
-	projectDocuments := strings.Split(strings.TrimSpace(applied), "\n")
-	if len(projectDocuments) != 2 {
-		t.Fatalf("project install JSON documents = %d\n%s", len(projectDocuments), applied)
+	if documents := jsonDocuments(t, applied); len(documents) != 1 {
+		t.Fatalf("project install JSON documents = %d\n%s", len(documents), applied)
 	}
-	assertProjectStructuredOutput(t, root, "project-preview.schema.json", projectDocuments[0])
-	assertProjectStructuredOutput(t, root, "project-apply.schema.json", projectDocuments[1])
+	assertProjectStructuredOutput(t, root, "project-apply.schema.json", applied)
 	lockData, err := os.ReadFile(filepath.Join(project, "packy.lock.json"))
 	if err != nil {
 		t.Fatal(err)

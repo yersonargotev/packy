@@ -35,8 +35,14 @@ The previous stable release is `v0.2.39`.
   [project automation](https://github.com/yersonargotev/packy/blob/main/docs/project-pack-lifecycle.md#automation).
 - With `--json`, `install`, `uninstall`, `activate`, `update`, and
   `deactivate`, global or `--project`, now write their interactive approval
-  prompts to stderr, so stdout holds only JSON documents. Without `--json`
-  the prompts stay on stdout.
+  prompts to stderr. Without `--json` the prompts stay on stdout.
+- With `--json`, every lifecycle command writes exactly one JSON document
+  instead of a preview followed by a result: the preview for `--dry-run` or
+  a no-op, the apply report after a change, or the Failure Report when it is
+  blocked or fails. `pack-lifecycle-failure` already embeds the `plan`;
+  `project-lifecycle-failure` now embeds the project `preview` with its
+  blockers and remediation. `jq` and `json.loads` read the output
+  directly.
 - `packy show PACK` now prints a short summary: the Pack, its catalog,
   description, and surfaces, one line per resource that `--resource` can
   select, and an example `activate` command. `packy show matty` shrinks from

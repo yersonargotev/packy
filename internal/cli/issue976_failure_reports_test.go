@@ -26,7 +26,6 @@ type failureTrigger struct {
 	report  string
 	schema  string
 	project bool             // validate against the project schema generations
-	stream  bool             // earlier lifecycle events may precede the report
 	code    failurecode.Code // empty when the report carries no error object
 }
 
@@ -69,11 +68,11 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"show":             {options: catalog, args: []string{"show", "nonexistent"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"search":           {options: catalog, args: []string{"search", "guide", "--surface", "opencode"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnsupportedSurface},
 		"status":           {options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
-		"install":          {options: catalog, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.UnknownPack},
-		"uninstall":        {options: outsideGit, args: []string{"uninstall", "issue976"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, stream: true, code: failurecode.ProjectUnavailable},
-		"activate":         {options: catalog, args: []string{"activate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
-		"update":           {options: catalog, args: []string{"update", "issue976", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.NotInstalled},
-		"deactivate":       {options: catalog, args: []string{"deactivate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", stream: true, code: failurecode.UnknownPack},
+		"install":          {options: catalog, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.UnknownPack},
+		"uninstall":        {options: outsideGit, args: []string{"uninstall", "issue976"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable},
+		"activate":         {options: catalog, args: []string{"activate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.UnknownPack},
+		"update":           {options: catalog, args: []string{"update", "issue976", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.NotInstalled},
+		"deactivate":       {options: catalog, args: []string{"deactivate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.UnknownPack},
 		"verify":           {options: catalog, args: []string{"verify"}, report: "project-verification", schema: "project-verification.schema.json", project: true},
 		"get skill":        {options: bareOptions, args: []string{"get", "skill", "issue976:guide", "--surface", "agents"}, report: "skill-access", schema: "skill-access.schema.json", code: failurecode.CatalogUnavailable},
 		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(scratch, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
@@ -284,7 +283,7 @@ func assertFailureReport(t *testing.T, trigger failureTrigger, command string) s
 		t.Fatalf("%v: status=%d stderr=%q stdout=%s", args, status, stderr.String(), stdout.String())
 	}
 	documents := jsonDocuments(t, stdout.String())
-	if len(documents) == 0 || len(documents) > 1 && !trigger.stream {
+	if len(documents) != 1 {
 		t.Fatalf("%v: stdout holds %d JSON documents:\n%s", args, len(documents), stdout.String())
 	}
 	last := documents[len(documents)-1]

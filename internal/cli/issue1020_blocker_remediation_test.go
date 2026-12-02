@@ -23,15 +23,16 @@ func issue1020Blocker(t *testing.T, opts Options, args ...string) (string, strin
 	if err == nil {
 		t.Fatalf("%v did not block:\n%s", args, text)
 	}
-	out, _ := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
-	report := strings.SplitN(out, "\n", 2)[0]
-	var preview struct {
-		Blockers []map[string]any `json:"blockers"`
+	report, _ := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
+	var failure struct {
+		Plan struct {
+			Blockers []map[string]any `json:"blockers"`
+		} `json:"plan"`
 	}
-	if err := json.Unmarshal([]byte(report), &preview); err != nil || len(preview.Blockers) != 1 {
+	if err := json.Unmarshal([]byte(report), &failure); err != nil || len(failure.Plan.Blockers) != 1 {
 		t.Fatalf("%v blockers: %v\n%s", args, err, report)
 	}
-	return text, report, preview.Blockers[0]
+	return text, report, failure.Plan.Blockers[0]
 }
 
 func TestIssue1020DriftedSkillDeactivationNamesForce(t *testing.T) {

@@ -66,8 +66,22 @@ live producer examples, and reject the checked-in negative project fixtures.
 | targeted global status | `pack-status` |
 | any other failing command | `command-failure` |
 
-Project lifecycle output is a newline-delimited stream because one command can
-emit a preview and an apply result. Installation reports shared project state;
+Every lifecycle command, `install`, `uninstall`, `activate`, `update`, and
+`deactivate`, global or `--project`, writes exactly one JSON document to
+stdout under `--json`:
+
+- A dry run, or an operation that changes nothing and needs no result, writes
+  its preview: `pack-lifecycle-preview` or the project preview report.
+- An applied change writes its apply report. `pack-lifecycle-apply` embeds the
+  plan it applied; a project apply report names its preview by `observation`
+  or `digest`. A project `uninstall` that also removes personal project
+  activation writes only `project-uninstall-apply`.
+- A blocked, declined, or failed run writes its Failure Report.
+  `pack-lifecycle-failure` embeds the `plan` once one exists, and
+  `project-lifecycle-failure` embeds the project `preview` the command
+  computed, so the blockers and their remediation travel with the error.
+
+Installation reports shared project state;
 activation reports personal runtime state. `uninstall` of a Pack that the
 project does not declare, including a project without `packy.json`, changes
 nothing: it writes one `project-uninstall-apply` report with `status` `no-op`
@@ -90,10 +104,10 @@ Every command run with `--json` that fails writes exactly one Failure Report to
 stdout, exits 1, and prints one readable diagnostic to stderr. Without `--json`,
 the human output is unchanged: a failing command with a human report, such as
 doctor or audit, still prints it on stdout, and a failure without one leaves
-stdout empty. A lifecycle stream may
-emit preview events first; its last event is then the Failure Report. Under
-`--json`, a lifecycle command writes its interactive approval prompts to
-stderr, so stdout holds only JSON documents; `--yes` writes no prompt text.
+stdout empty. A lifecycle command writes no preview before its Failure
+Report; the report embeds the plan or preview instead. Under `--json`, a
+lifecycle command writes its interactive approval prompts to stderr, so stdout
+holds only its one JSON document; `--yes` writes no prompt text.
 
 A command family with its own failure context keeps its own report:
 `pack-lifecycle-failure`, `project-lifecycle-failure`, `skill-access`,

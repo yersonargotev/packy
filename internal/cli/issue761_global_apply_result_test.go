@@ -57,13 +57,8 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deactivate second Pack: %v\n%s", err, output)
 	}
-	decoder := json.NewDecoder(strings.NewReader(output))
-	var preview capabilitypack.JSONLifecyclePlan
 	var applied capabilitypack.JSONApplyResult
-	if err := decoder.Decode(&preview); err != nil {
-		t.Fatalf("decode deactivation preview: %v\n%s", err, output)
-	}
-	if err := decoder.Decode(&applied); err != nil {
+	if err := json.Unmarshal([]byte(output), &applied); err != nil {
 		t.Fatalf("decode deactivation result: %v\n%s", err, output)
 	}
 	if applied.Projections != 0 {

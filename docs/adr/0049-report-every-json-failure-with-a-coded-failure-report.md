@@ -86,3 +86,16 @@ writes it with `operation` `status`. Since
 and global `status` write `command-failure`. Global `activate`, `update`,
 and `deactivate` write `pack-lifecycle-failure`. This amendment changes no
 report.
+
+## Amendment: one JSON document per lifecycle command
+
+Amended 2026-12-02 for
+[issue #976](https://github.com/yersonargotev/packy/issues/976). A lifecycle
+command no longer writes its preview before its result or Failure Report, so
+stdout under `--json` holds exactly one document. A dry run or a no-op writes
+the preview, an applied change writes the apply report, and a blocked or
+failed run writes only its Failure Report. `pack-lifecycle-failure` already
+embeds the `plan`. `project-lifecycle-failure` v2, still unreleased, gains an
+optional `preview` that holds the project preview report the command computed,
+with its disposition, blockers, and remediation. A project apply report still
+names its preview by `observation` or `digest`.

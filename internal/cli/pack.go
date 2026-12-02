@@ -70,24 +70,23 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if report.Scope == capabilitypack.ProjectUninstallSurface {
 				surfaces = []capabilitypack.Surface{report.Surface}
 			}
+			outputReport := report
+			outputReport.DryRun = dryRun
+			defer func() { runErr = withPreview(runErr, outputReport) }()
 			deactivations, err := previewProjectUninstallDeactivations(cmd, opts, snapshot, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
 			if err != nil {
 				return err
 			}
-			if jsonOutput {
-				outputReport := report
-				outputReport.DryRun = dryRun
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(outputReport); err != nil {
+			if !jsonOutput {
+				if err := renderProjectUninstallPreview(cmd, report, dryRun); err != nil {
 					return err
 				}
-			} else if err := renderProjectUninstallPreview(cmd, report, dryRun); err != nil {
-				return err
 			}
 			if report.Disposition == capabilitypack.ProjectInstallBlocked {
 				return capabilitypack.ProjectUninstallNotActionableError{Disposition: report.Disposition}
 			}
 			if dryRun {
-				return nil
+				return encodeJSONWhen(cmd, jsonOutput, outputReport)
 			}
 			approver := newApprover(cmd, opts.Terminal)
 			if err := approver.ready(); err != nil {
@@ -113,26 +112,28 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err != nil {
 				return err
 			}
-			if jsonOutput {
-				err = json.NewEncoder(cmd.OutOrStdout()).Encode(result)
-			} else if verbose {
-				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project uninstall")
-			} else {
-				err = renderProjectUninstallResultSummary(cmd, report, result)
-			}
-			if err != nil {
-				return err
+			if !jsonOutput {
+				if verbose {
+					_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project uninstall")
+				} else {
+					err = renderProjectUninstallResultSummary(cmd, report, result)
+				}
+				if err != nil {
+					return err
+				}
 			}
 			for _, deactivation := range deactivations {
 				deactivated, err := capabilitypack.ApplyProjectDeactivationAfterUninstall(cmd.Context(), deactivation)
 				if err != nil {
 					return fmt.Errorf("project uninstall verified, but personal project deactivation on %s is still pending: %w", deactivation.Surface, err)
 				}
-				if err := renderProjectDeactivationResult(cmd, deactivation, deactivated, jsonOutput, verbose); err != nil {
-					return err
+				if !jsonOutput {
+					if err := renderProjectDeactivationResult(cmd, deactivation, deactivated, false, verbose); err != nil {
+						return err
+					}
 				}
 			}
-			return nil
+			return encodeJSONWhen(cmd, jsonOutput, result)
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "Remove only one installed CLI surface (claude or agents)")
@@ -165,17 +166,15 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 		if preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 			continue
 		}
-		if jsonOutput {
-			output := preview
-			output.DryRun = dryRun
-			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(output); err != nil {
+		if !jsonOutput {
+			if err := renderProjectDeactivationPreview(cmd, preview, dryRun, verbose); err != nil {
 				return nil, err
 			}
-		} else if err := renderProjectDeactivationPreview(cmd, preview, dryRun, verbose); err != nil {
-			return nil, err
 		}
 		if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-			return nil, failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}
+			output := preview
+			output.DryRun = dryRun
+			return nil, withPreview(failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}, output)
 		}
 		deactivations = append(deactivations, preview)
 	}
@@ -286,20 +285,19 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			if jsonOutput {
-				outputReport := report
-				outputReport.DryRun = dryRun
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(outputReport); err != nil {
+			outputReport := report
+			outputReport.DryRun = dryRun
+			defer func() { runErr = withPreview(runErr, outputReport) }()
+			if !jsonOutput {
+				if err := renderProjectInstallPreview(cmd, report, dryRun, verbose); err != nil {
 					return err
 				}
-			} else if err := renderProjectInstallPreview(cmd, report, dryRun, verbose); err != nil {
-				return err
 			}
 			if report.Disposition == capabilitypack.ProjectInstallBlocked {
 				return capabilitypack.ProjectInstallNotActionableError{Disposition: report.Disposition}
 			}
 			if dryRun {
-				return nil
+				return encodeJSONWhen(cmd, jsonOutput, outputReport)
 			}
 			if report.Disposition == capabilitypack.ProjectInstallConverged {
 				return renderProjectNoOp(cmd, report, jsonOutput, verbose)
@@ -522,20 +520,19 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 			if err != nil {
 				return err
 			}
-			if jsonOutput {
-				output := preview
-				output.DryRun = dryRun
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(output); err != nil {
+			outputPreview := preview
+			outputPreview.DryRun = dryRun
+			defer func() { runErr = withPreview(runErr, outputPreview) }()
+			if !jsonOutput {
+				if err := renderProjectDeactivationPreview(cmd, preview, dryRun, verbose); err != nil {
 					return err
 				}
-			} else if err := renderProjectDeactivationPreview(cmd, preview, dryRun, verbose); err != nil {
-				return err
 			}
 			if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
 				return failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}
 			}
 			if dryRun || preview.Disposition == capabilitypack.ProjectDeactivationConverged {
-				return nil
+				return encodeJSONWhen(cmd, jsonOutput, outputPreview)
 			}
 			return approveAndApplyProjectDeactivation(cmd, opts, preview, adapter, jsonOutput, verbose)
 		}
@@ -563,7 +560,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the immutable plan without approval or mutation")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Remove one operational resource root (<kind>:<id>); repeatable")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit one stable versioned JSON report")
 	cmd.Flags().BoolVar(&project, "project", false, "Remove personal activation consent for the current project")
 	cmd.Flags().BoolVar(&force, "force", false, "Remove drifted paths proven to belong to this installed Pack receipt")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
@@ -692,7 +689,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 	cmd.Flags().StringArrayVar(&aliasValues, "alias", nil, "Set a surface-local alias (<kind>:<logical-id>=<host-name>); repeatable")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Replace the project selection with these operational resource roots (<kind>:<id>); repeatable")
 	cmd.Flags().BoolVar(&allResources, "all-resources", false, "Select the whole Pack for the project surface, including resources later versions add")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit one stable versioned JSON report")
 	cmd.Flags().BoolVar(&project, "project", false, "Update the shared project installation for one CLI surface")
 	cmd.Flags().BoolVar(&force, "force", false, "Replace drifted paths proven to belong to this installed Pack receipt")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
@@ -731,7 +728,7 @@ func projectUpdateSelection(resourceValues []string, allResources bool) (*capabi
 	return &selection, nil
 }
 
-func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, packID string, surface capabilitypack.Surface, selection *capabilitypack.ResourceSelection, force, dryRun, jsonOutput, verbose bool) error {
+func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, packID string, surface capabilitypack.Surface, selection *capabilitypack.ResourceSelection, force, dryRun, jsonOutput, verbose bool) (runErr error) {
 	snapshot, err := workstationResolver.Resolve(workstation.Options{})
 	if err != nil {
 		return err
@@ -753,20 +750,19 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if err != nil {
 		return err
 	}
-	if jsonOutput {
-		output := report
-		output.DryRun = dryRun
-		if err := json.NewEncoder(cmd.OutOrStdout()).Encode(output); err != nil {
+	outputReport := report
+	outputReport.DryRun = dryRun
+	defer func() { runErr = withPreview(runErr, outputReport) }()
+	if !jsonOutput {
+		if err := renderProjectInstallPreview(cmd, report, dryRun, verbose); err != nil {
 			return err
 		}
-	} else if err := renderProjectInstallPreview(cmd, report, dryRun, verbose); err != nil {
-		return err
 	}
 	if report.Disposition == capabilitypack.ProjectInstallBlocked {
 		return capabilitypack.ProjectInstallNotActionableError{Disposition: report.Disposition}
 	}
 	if dryRun {
-		return nil
+		return encodeJSONWhen(cmd, jsonOutput, outputReport)
 	}
 	if report.Disposition == capabilitypack.ProjectInstallConverged {
 		return renderProjectNoOp(cmd, report, jsonOutput, verbose)
@@ -812,7 +808,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 		return lifecycleFailure(cmd, jsonOutput, "blocked", capabilitypack.PlanNotActionableError{Disposition: plan.Disposition()}, &plan)
 	}
 	if dryRun || plan.NoOp() {
-		return nil
+		return encodeJSONWhen(cmd, jsonOutput, plan.JSONReport(dryRun))
 	}
 	approver := newApprover(cmd, opts.Terminal)
 	if err := approver.ready(); err != nil {
@@ -915,17 +911,16 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if err != nil {
 					return err
 				}
-				if jsonOutput {
-					outputPreview := preview
-					outputPreview.DryRun = dryRun
-					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(outputPreview); err != nil {
+				outputPreview := preview
+				outputPreview.DryRun = dryRun
+				defer func() { runErr = withPreview(runErr, outputPreview) }()
+				if !jsonOutput {
+					if err := renderProjectActivationPreview(cmd, preview, verbose); err != nil {
 						return err
 					}
-				} else if err := renderProjectActivationPreview(cmd, preview, verbose); err != nil {
-					return err
 				}
 				if !preview.RuntimeRequired || dryRun || preview.Disposition == capabilitypack.ProjectActivationConverged || preview.Disposition == capabilitypack.ProjectActivationInheritedGlobal {
-					return nil
+					return encodeJSONWhen(cmd, jsonOutput, outputPreview)
 				}
 				if err := newApprover(cmd, opts.Terminal).ready(); err != nil {
 					return err
@@ -960,7 +955,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 	cmd.Flags().BoolVar(&project, "project", false, "Activate personal runtime effects from the current project installation")
 	cmd.Flags().StringArrayVar(&aliasValues, "alias", nil, "Set a surface-local alias (<kind>:<logical-id>=<host-name>); repeatable")
 	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one operational resource root (<kind>:<id>); repeatable")
-	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON events")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit one stable versioned JSON report")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, verboseLifecycleUsage)
 	_ = cmd.MarkFlagRequired("surface")
 	addYesFlag(cmd)
@@ -1162,11 +1157,44 @@ func projectLifecycleFailure(cmd *cobra.Command, jsonOutput bool, operation, sta
 	if errors.As(err, &unregistered) {
 		public = append(public, unregistered.Repository)
 	}
+	var previewed previewedError
+	var preview any
+	if errors.As(err, &previewed) {
+		preview = previewed.preview
+	}
 	err = reportredaction.ErrorKeeping(err, public, nil, projectAliasValues(cmd))
 	if jsonOutput {
-		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONProjectFailureFor(operation, stage, err))
+		report := capabilitypack.JSONProjectFailureFor(operation, stage, err)
+		report.Preview = preview
+		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(report)
 	}
 	return reportedWhen(jsonOutput, err)
+}
+
+// previewedError carries the preview a failed project lifecycle command
+// computed, so its Failure Report can embed the blockers and remediation.
+type previewedError struct {
+	error
+	preview any
+}
+
+func (e previewedError) Unwrap() error { return e.error }
+
+// withPreview attaches preview to err unless err already carries one.
+func withPreview(err error, preview any) error {
+	var previewed previewedError
+	if err == nil || errors.As(err, &previewed) {
+		return err
+	}
+	return previewedError{error: err, preview: preview}
+}
+
+// encodeJSONWhen writes report as the command's one JSON document under --json.
+func encodeJSONWhen(cmd *cobra.Command, jsonOutput bool, report any) error {
+	if !jsonOutput {
+		return nil
+	}
+	return json.NewEncoder(cmd.OutOrStdout()).Encode(report)
 }
 
 func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, jsonOutput, project bool, operation string) error {
@@ -1489,9 +1517,11 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 	return writePendingHumanActions(cmd.OutOrStdout(), plan.PendingHumanActions())
 }
 
+// renderActivationPlanOutput prints the human plan. Under --json it prints
+// nothing: applyPackPlan or the Failure Report writes the one JSON document.
 func renderActivationPlanOutput(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(plan.JSONReport(dryRun))
+		return nil
 	}
 	if verbose {
 		return renderActivationPlanVerbose(cmd, plan, dryRun)

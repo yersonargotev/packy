@@ -177,7 +177,7 @@ func TestIssue1011DeclinedApprovalReportsApprovalDeclined(t *testing.T) {
 			last := assertFailureReport(t, failureTrigger{
 				options: func(*testing.T) Options { return opts },
 				args:    args, report: decline.report, schema: decline.schema,
-				project: decline.project, stream: true, code: issue1011ApprovalDeclined,
+				project: decline.project, code: issue1011ApprovalDeclined,
 			}, args[0])
 			if terminal.calls != len(terminal.answers) {
 				t.Fatalf("asked %d approvals, want %d: %q", terminal.calls, len(terminal.answers), terminal.prompts)

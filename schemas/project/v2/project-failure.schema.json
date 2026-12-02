@@ -53,7 +53,15 @@
       }
     },
     "actions_executed": { "type": "integer", "minimum": 0 },
-    "approval_requested": { "type": "boolean" }
+    "approval_requested": { "type": "boolean" },
+    "preview": {
+      "description": "The project preview report the command computed before it failed, with its disposition, blockers, and remediation.",
+      "type": "object",
+      "required": ["schema_version", "report", "dry_run", "pack", "disposition"],
+      "properties": {
+        "report": { "enum": ["project-install-preview", "project-uninstall-preview", "project-activation-preview", "project-deactivation-preview"] }
+      }
+    }
   },
   "additionalProperties": false
 }

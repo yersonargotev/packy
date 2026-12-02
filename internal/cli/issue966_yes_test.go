@@ -2,13 +2,12 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -54,19 +53,9 @@ func TestIssue966YesKeepsJSONOutputParseable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate --yes --json: %v\n%s", err, out)
 	}
-	decoder := json.NewDecoder(strings.NewReader(out))
-	reports := 0
-	for {
-		var report map[string]any
-		if err := decoder.Decode(&report); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			t.Fatalf("non-JSON output after %d reports: %v\n%s", reports, err, out)
-		}
-		reports++
-	}
-	if reports < 2 {
-		t.Fatalf("want preview and apply reports, got %d:\n%s", reports, out)
+	var report capabilitypack.JSONApplyResult
+	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Report != "pack-lifecycle-apply" || report.Plan.Operation != capabilitypack.OperationActivate {
+		t.Fatalf("want one apply report embedding its plan: %v\n%s", err, out)
 	}
 }
 
@@ -247,5 +236,47 @@ func TestIssue966YesApprovesProjectUpdateDestructiveCleanup(t *testing.T) {
 	}
 	if terminal.calls != 0 {
 		t.Fatalf("--yes asked the terminal %d times", terminal.calls)
+	}
+}
+
+func TestLifecycleJSONWritesOneDocumentPerInvocation(t *testing.T) {
+	terminal := &fakeTerminal{interactive: false}
+	global, pack := testsupport.SkillVariants("one-doc-global"), testsupport.CapabilityRich("one-doc-project")
+	fixture := newSyntheticCLIFixture(t, terminal, global, pack)
+	opts := fixture.options
+	project := filepath.Join(t.TempDir(), "project")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeTestGitWorktree(t, project)
+	opts.Getwd = func() (string, error) { return project, nil }
+	globalID, packID := global.Manifest().ID, pack.Manifest().ID
+
+	for _, step := range []struct {
+		args   []string
+		report string
+	}{
+		{[]string{"activate", globalID, "--surface", "agents", "--dry-run"}, "pack-lifecycle-preview"},
+		{[]string{"activate", globalID, "--surface", "agents", "--yes"}, "pack-lifecycle-apply"},
+		{[]string{"update", globalID, "--surface", "agents", "--yes"}, "pack-lifecycle-preview"},
+		{[]string{"deactivate", globalID, "--surface", "agents", "--yes"}, "pack-lifecycle-apply"},
+		{append(issue452InstallArgs(packID), "--dry-run"), "project-install-preview"},
+		{append(issue452InstallArgs(packID), "--yes"), "project-install-apply"},
+		{[]string{"update", packID, "--surface", "agents", "--project", "--yes"}, "project-install-apply"},
+		{[]string{"activate", packID, "--surface", "agents", "--project", "--dry-run"}, "project-activation-preview"},
+		{[]string{"deactivate", packID, "--surface", "agents", "--project", "--dry-run"}, "project-deactivation-preview"},
+		{[]string{"uninstall", packID, "--dry-run"}, "project-uninstall-preview"},
+		{[]string{"uninstall", packID, "--yes"}, "project-uninstall-apply"},
+	} {
+		out, err := executeCommand(t, NewRootCommand(opts), append(step.args, "--json")...)
+		if err != nil {
+			t.Fatalf("%v --json: %v\n%s", step.args, err, out)
+		}
+		var report struct {
+			Report string `json:"report"`
+		}
+		if documents := jsonDocuments(t, out); len(documents) != 1 || json.Unmarshal([]byte(out), &report) != nil || report.Report != step.report {
+			t.Fatalf("%v --json wrote %d documents, want one %s:\n%s", step.args, len(documents), step.report, out)
+		}
 	}
 }

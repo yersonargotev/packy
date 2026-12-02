@@ -123,11 +123,9 @@ func TestPackLifecycleJSONCancellationReportsRequestedApprovalAndZeroEffects(t *
 	if err == nil {
 		t.Fatal("cancelled activation unexpectedly succeeded")
 	}
-	decoder := json.NewDecoder(strings.NewReader(out))
-	var preview capabilitypack.JSONLifecyclePlan
 	var failure capabilitypack.JSONLifecycleFailure
-	if decoder.Decode(&preview) != nil || decoder.Decode(&failure) != nil || failure.Stage != "approval" || failure.ApprovalRequested == nil || !*failure.ApprovalRequested || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 {
-		t.Fatalf("cancellation events: preview=%#v failure=%#v\n%s", preview, failure, out)
+	if json.Unmarshal([]byte(out), &failure) != nil || failure.Stage != "approval" || failure.Plan == nil || failure.ApprovalRequested == nil || !*failure.ApprovalRequested || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 {
+		t.Fatalf("cancellation report: %#v\n%s", failure, out)
 	}
 	if terminal.calls != 1 || snapshotTree(t, fixture.home) != before {
 		t.Fatal("cancelled JSON activation mutated sandbox or requested extra approval")
