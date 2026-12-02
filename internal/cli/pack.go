@@ -1765,7 +1765,11 @@ host reports still fails the gate.`,
 				if err != nil {
 					return err
 				}
+				requirementErr := projectRequirementError(report, require)
 				if jsonOutput {
+					if requirementErr != nil {
+						report.Error = failureObject(requirementErr)
+					}
 					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 						return err
 					}
@@ -1776,21 +1780,7 @@ host reports still fails the gate.`,
 				} else if err := renderProjectStatusSummary(cmd, report); err != nil {
 					return err
 				}
-				for _, status := range report.Packs {
-					if require == "installed" && !status.RequirementSatisfied {
-						return fmt.Errorf("pack %q on %s is not installed", status.Pack.ID, status.Surface)
-					}
-					if require == "usable" && !status.RequirementSatisfied {
-						return fmt.Errorf("pack %q on %s is not usable", status.Pack.ID, status.Surface)
-					}
-				}
-				if require == "installed" && len(report.Packs) == 0 {
-					return errors.New("project has no installed capability packs")
-				}
-				if require == "usable" && len(report.Packs) == 0 {
-					return errors.New("project has no usable capability packs")
-				}
-				return nil
+				return reportedWhen(jsonOutput, requirementErr)
 			}
 			if require != "" && (require != "usable" || packID == "" || surface == "") {
 				return usageErrorf("--require usable is valid only for status of one pack and surface")
@@ -1809,10 +1799,22 @@ host reports still fails the gate.`,
 			if err != nil {
 				return err
 			}
+			var requirementErr error
+			if report.Requirement != nil && !report.Requirement.Satisfied {
+				message := fmt.Sprintf("pack %q on %s is not freshly observed usable", packID, surface)
+				if report.Requirement.Resource.Kind != "" {
+					message = fmt.Sprintf("resource %q in pack %q on %s is not freshly observed usable", report.Requirement.Resource, packID, surface)
+				}
+				requirementErr = failurecode.Error{Code: failurecode.RequirementUnmet, Message: message}
+			}
 			if jsonOutput {
 				var document any = report.JSONOverviewReport()
 				if packID != "" && surface != "" {
-					document = report.JSONTargetedReport()
+					targeted := report.JSONTargetedReport()
+					if requirementErr != nil {
+						targeted.Error = failureObject(requirementErr)
+					}
+					document = targeted
 				}
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 					return err
@@ -1839,13 +1841,7 @@ host reports still fails the gate.`,
 					}
 				}
 			}
-			if report.Requirement != nil && !report.Requirement.Satisfied {
-				if report.Requirement.Resource.Kind != "" {
-					return reportedWhen(jsonOutput, fmt.Errorf("resource %q in pack %q on %s is not freshly observed usable", report.Requirement.Resource, packID, surface))
-				}
-				return reportedWhen(jsonOutput, fmt.Errorf("pack %q on %s is not freshly observed usable", packID, surface))
-			}
-			return nil
+			return reportedWhen(jsonOutput, requirementErr)
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
@@ -1855,6 +1851,23 @@ host reports still fails the gate.`,
 	cmd.Flags().BoolVar(&project, "project", false, "Inspect the shared project installation and personal runtime axes")
 	cmd.Flags().BoolVar(&verbose, "verbose", false, "Print the complete status evidence for one pack instead of its Lifecycle summary")
 	return cmd
+}
+
+// projectRequirementError reports the first Pack of report that fails the
+// --require dimension, or nil when require is empty or met.
+func projectRequirementError(report capabilitypack.JSONProjectStatusReport, require string) error {
+	if require == "" {
+		return nil
+	}
+	for _, status := range report.Packs {
+		if !status.RequirementSatisfied {
+			return failurecode.Error{Code: failurecode.RequirementUnmet, Message: fmt.Sprintf("pack %q on %s is not %s", status.Pack.ID, status.Surface, require)}
+		}
+	}
+	if len(report.Packs) == 0 {
+		return failurecode.Error{Code: failurecode.RequirementUnmet, Message: fmt.Sprintf("project has no %s capability packs", require)}
+	}
+	return nil
 }
 
 func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
@@ -1884,8 +1897,8 @@ func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
 			} else if err := renderProjectVerification(cmd, report); err != nil {
 				return err
 			}
-			if report.Result == capabilitypack.ProjectVerificationFailed {
-				return reportedWhen(jsonOutput, errors.New("project Pack verification failed"))
+			if report.Error != nil {
+				return reportedWhen(jsonOutput, *report.Error)
 			}
 			return nil
 		},

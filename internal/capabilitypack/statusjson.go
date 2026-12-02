@@ -3,6 +3,8 @@ package capabilitypack
 import (
 	"slices"
 	"sort"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const StatusSchemaVersion = 15
@@ -109,6 +111,8 @@ type JSONStatusReport struct {
 	Entries       []JSONStatusEntry      `json:"entries"`
 	Focused       *JSONResourceStatus    `json:"focused_resource,omitempty"`
 	Requirement   *JSONStatusRequirement `json:"requirement,omitempty"`
+	// Error is present exactly when an unmet --require fails the command.
+	Error *failurecode.Error `json:"error,omitempty"`
 }
 
 // JSONOverviewReport is the `pack-status-overview` document of `packy status --json`.

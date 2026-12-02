@@ -33,6 +33,8 @@ persists the resulting installed Pack receipt, not the preview.
 | project installation/update preview | `schemas/project/v6/project-preview.schema.json` |
 | project lock `packy.lock.json` | `schemas/project/v2/project-lock.schema.json` |
 | project Pack lifecycle failure | `schemas/project/v2/project-failure.schema.json` |
+| `packy verify --json` | `schemas/project/v2/project-verification.schema.json` |
+| `packy status --project --json` | `schemas/project/v6/project-status.schema.json` |
 | other project Pack lifecycle | `schemas/project/v1.0.0/` |
 
 Canonical fixtures live under `internal/cli/testdata/`. Repository tests compile
@@ -117,7 +119,11 @@ A command family with its own failure context keeps its own report:
 `catalog-publication`, and `catalog-candidate-transition`. Doctor, audit,
 project verification, catalog refresh, and status with an unmet `--require`
 write their complete report and exit nonzero; that report is the only stdout
-document. Every other failure writes the shared version 1 `command-failure`
+document. A failed `project-verification` report adds a top-level `error`:
+`project_contract_absent` when the project has no Pack contract, otherwise
+`verification_failed`. A `pack-status` or `project-status` report whose
+`--require` is unmet adds a top-level `error` with `requirement_unmet`. The
+`error` is absent when the command succeeds. Every other failure writes the shared version 1 `command-failure`
 report.
 
 A usage error found while Packy parses flags and validates arguments, before
@@ -167,7 +173,9 @@ without parsing the message:
 | `unknown_pack` | No Pack with that identity in the selected Catalog Snapshots. |
 | `ambiguous_pack` | Several registered catalogs provide the Pack. |
 | `not_installed` | The Pack is not active or installed where the command needs it. |
+| `requirement_unmet` | `status --require` found a Pack or resource that is not installed or not usable; the status report carries the evidence. |
 | `unknown_skill` | The Pack has no such skill. |
+| `unknown_resource` | The Pack declares no resource with that `<kind>:<id>`; `packy show PACK` lists its resources. |
 | `incompatible_resource` | The selected resources cannot be used as requested: a skill has no reviewed standalone on-demand tree for the surface, a role or instruction does not support the scope or client, or an installed receipt is retired or inconsistent. |
 | `catalog_unavailable` | No usable Catalog Snapshot; run `packy init` or `packy catalog refresh`. |
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
@@ -178,6 +186,8 @@ without parsing the message:
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `project_apply_interrupted` | A project install, update, or uninstall stopped before it finished; the next project install, update, or uninstall restores it first. |
 | `project_recovery_conflict` | An interrupted project Apply cannot be restored because the listed paths changed after the interruption. |
+| `project_contract_absent` | `packy verify` found no `packy.json` or `packy.lock.json`; install a Pack in the project first. |
+| `verification_failed` | `packy verify` found drift or an invalid project contract; each finding names its remediation. |
 | `plan_blocked` | The fresh plan has blockers and is not actionable. |
 | `plan_stale` | The previewed plan no longer matches current state; preview again. |
 | `approval_declined` | A person declined an approval prompt, so the step it guarded did not run. A refusal without a terminal is a `usage_error`. |
@@ -193,8 +203,9 @@ without parsing the message:
 | `publication_failed` | An unexpected publication error. |
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
-Global lifecycle v16, project lifecycle v2, and each failed entry of catalog
-refresh v3 carry this error object. The earlier generations
+Global lifecycle v16, project lifecycle v2, pack status v15, project status
+v6, project verification v2, and each failed entry of catalog refresh v3 carry
+this error object. The earlier generations
 `project/v1.0.0` and `cli/v1` and `cli/v2` catalog refresh stay immutable.
 Distinct exit codes per failure are not part of this contract.
 

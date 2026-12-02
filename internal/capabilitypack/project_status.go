@@ -17,7 +17,7 @@ import (
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
-const ProjectStatusSchemaVersion = 5
+const ProjectStatusSchemaVersion = 6
 
 type ProjectInstallationState string
 
@@ -104,6 +104,8 @@ type JSONProjectStatusReport struct {
 	Report        string                  `json:"report"`
 	ProjectRoot   string                  `json:"project_root"`
 	Packs         []JSONProjectPackStatus `json:"packs"`
+	// Error is present exactly when an unmet --require fails the command.
+	Error *failurecode.Error `json:"error,omitempty"`
 
 	contractAbsent bool
 }
@@ -1193,6 +1195,6 @@ func (r JSONProjectStatusReport) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(report{
 		SchemaVersion: r.SchemaVersion, Report: r.Report, ProjectRoot: r.ProjectRoot,
-		Packs: packs,
+		Packs: packs, Error: r.Error,
 	})
 }

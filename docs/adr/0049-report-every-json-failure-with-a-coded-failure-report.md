@@ -99,3 +99,20 @@ embeds the `plan`. `project-lifecycle-failure` v2, still unreleased, gains an
 optional `preview` that holds the project preview report the command computed,
 with its disposition, blockers, and remediation. A project apply report still
 names its preview by `observation` or `digest`.
+
+## Amendment: coded errors in report-only failures
+
+Amended 2026-12-02. A report that is the only document of a failing command
+also carries a top-level `error` object from the shared vocabulary, so every
+`--json` failure names a specific `error.code`. A failed
+`project-verification` report carries `project_contract_absent` when the
+project has no Pack contract and `verification_failed` otherwise; it moves to
+`project/v2` because `project/v1.0.0` is immutable. A `pack-status` report
+(v15, unreleased, amended in place) or `project-status` report (moves to
+`project/v6`) with an unmet `--require` carries `requirement_unmet` and
+keeps its complete status data. `status --project --require` with `--json`
+therefore writes only its `project-status` report instead of that report
+followed by `project-lifecycle-failure`. A requested resource that the Pack
+does not declare reports `unknown_resource`, and its message names
+`packy show <pack>`. Doctor, audit, and catalog refresh keep their reports
+without a top-level `error`.

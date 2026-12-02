@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -893,15 +894,18 @@ func TestPackStatusJSONRequireEmitsDocumentBeforeGateError(t *testing.T) {
 		t.Fatalf("gate error=%v", err)
 	}
 	var report capabilitypack.JSONStatusReport
-	if json.Unmarshal([]byte(out), &report) != nil || len(report.Entries) != 1 {
-		t.Fatalf("missing JSON before gate: %s", out)
+	if json.Unmarshal([]byte(out), &report) != nil || len(report.Entries) != 1 || report.Error == nil || report.Error.Code != failurecode.RequirementUnmet || report.Error.Message != err.Error() {
+		t.Fatalf("unmet gate report lacks error requirement_unmet: %s", out)
 	}
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	assertStructuredOutput(t, root, "pack-status.schema.json", out)
 	opts.SurfaceAdapters = alwaysUsableAdapters(t, opts)
 	if activation, activateErr := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents"); activateErr != nil {
 		t.Fatalf("activate: %v\n%s", activateErr, activation)
 	}
 	out, err = executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--require", "usable", "--json")
-	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != capabilitypack.ReadinessTrue {
+	report = capabilitypack.JSONStatusReport{}
+	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != capabilitypack.ReadinessTrue || report.Error != nil {
 		t.Fatalf("successful JSON gate: err=%v\n%s", err, out)
 	}
 }

@@ -80,7 +80,7 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"activate":         {options: catalog, args: []string{"activate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.UnknownPack},
 		"update":           {options: catalog, args: []string{"update", "issue976", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.NotInstalled},
 		"deactivate":       {options: catalog, args: []string{"deactivate", "nonexistent", "--surface", "agents"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.UnknownPack},
-		"verify":           {options: catalog, args: []string{"verify"}, report: "project-verification", schema: "project-verification.schema.json", project: true},
+		"verify":           {options: catalog, args: []string{"verify"}, report: "project-verification", schema: "project-verification.schema.json", project: true, code: failurecode.ProjectContractAbsent},
 		"get skill":        {options: bareOptions, args: []string{"get", "skill", "issue976:guide", "--surface", "agents"}, report: "skill-access", schema: "skill-access.schema.json", code: failurecode.CatalogUnavailable},
 		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(scratch, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
 		"check":            {options: catalog, args: []string{"check", "nonexistent", "--surface", "agents", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
@@ -182,6 +182,18 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 		return opts
 	}
 	assertFailureReport(t, failureTrigger{options: inUninstalledProject, args: []string{"activate", "issue976", "--surface", "agents", "--project"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.NotInstalled}, "activate")
+	inInstalledProject := func(t *testing.T) Options {
+		opts := inUninstalledProject(t)
+		if out, err := executeCommand(t, NewRootCommand(opts), "install", "issue976", "--surface", "agents", "--yes"); err != nil {
+			t.Fatalf("install: %v\n%s", err, out)
+		}
+		return opts
+	}
+	assertFailureReport(t, failureTrigger{options: inInstalledProject, args: []string{"status", "issue976", "--surface", "agents", "--project", "--require", "usable"}, report: "project-status", schema: "project-status.schema.json", project: true, code: failurecode.RequirementUnmet}, "status")
+	unknown := assertFailureReport(t, failureTrigger{options: inUninstalledProject, args: []string{"install", "issue976", "--surface", "agents", "--resource", "skill:nope", "--yes"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.UnknownResource}, "install")
+	if !strings.Contains(unknown, "packy show issue976") {
+		t.Fatalf("unknown resource failure does not name packy show:\n%s", unknown)
+	}
 	assertFailureReport(t, failureTrigger{options: bareOptions, args: []string{"issue976-unknown"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "")
 }
 

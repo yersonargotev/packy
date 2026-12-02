@@ -105,6 +105,16 @@ The previous stable release is `v0.2.39`.
   shared vocabulary, so a strict client of those reports can now see codes
   such as `unclassified` or `project_unavailable`. See
   [Failure Reports](https://github.com/yersonargotev/packy/blob/main/docs/structured-output.md#failure-reports).
+- A failing `--json` report that is the command's only document now names a
+  specific `error.code`. `packy verify --json` writes `project-verification`
+  `schema_version` 2 with `error.code` `project_contract_absent` or
+  `verification_failed`. `status --require` that is not met adds
+  `error.code` `requirement_unmet` to `pack-status` v15 and to
+  `project-status` `schema_version` 6, which keep their status data; with
+  `--project` the command no longer writes a second
+  `project-lifecycle-failure` document. `--resource` with a resource the Pack
+  does not declare reports `unknown_resource` instead of `unclassified` and
+  says to run `packy show <pack>`.
 - `packy catalog refresh --json` now writes `schema_version` 3: each failed
   catalog carries `error` as a `{code, message}` object instead of a string,
   and a catalog whose latest snapshot cannot be fetched or verified reports

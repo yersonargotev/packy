@@ -240,7 +240,8 @@ Add `--verbose` for the complete evidence, including definitions, readiness
 conditions, and graphs. `--verbose` is rejected with `--json`, which already
 carries that evidence.
 
-Project JSON reports use the checked-in `schemas/project/v1.0.0/` suite. CI can
+Project JSON reports use the checked-in `schemas/project/` suites; see
+[structured output](structured-output.md) for the generation of each report. CI can
 verify the committed contract without using personal state, PATH, runtime
 evidence, or the selected catalog:
 
@@ -256,7 +257,8 @@ uses the same portable verification boundary as `packy verify`.
 Verification checks `packy.json`, `packy.lock.json`, required notices, and all
 locked project projections, including their filesystem modes. It emits one
 deterministic `project-verification` report and exits successfully only when
-every installed Pack surface is intact. `packy status --project` remains the
+every installed Pack surface is intact. A failed report carries `error.code`
+`project_contract_absent` or `verification_failed`. `packy status --project` remains the
 richer workstation view when personal trust, prerequisites, and readiness matter.
 
 Tests and manual checks that resolve project or workstation paths must sandbox

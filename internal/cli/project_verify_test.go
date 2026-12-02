@@ -11,6 +11,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -59,6 +60,26 @@ func TestProjectVerifyPassesOfflineWithoutPersonalState(t *testing.T) {
 	}
 	if snapshotTree(t, project) != before {
 		t.Fatal("verification mutated the project")
+	}
+}
+
+func TestProjectVerifyDriftCarriesVerificationFailedCode(t *testing.T) {
+	opts, project := installSyntheticVerificationProject(t, testsupport.PortableAllSurfaces("verify-drift-code"))
+	if err := os.RemoveAll(syntheticProjectProjectionTarget(t, project)); err != nil {
+		t.Fatal(err)
+	}
+	out, err := executeCommand(t, NewRootCommand(opts), "verify", "--json")
+	if err == nil {
+		t.Fatalf("drifted verification passed:\n%s", out)
+	}
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	assertProjectStructuredOutput(t, root, "project-verification.schema.json", out)
+	var report capabilitypack.ProjectVerificationReport
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Result != capabilitypack.ProjectVerificationFailed || report.Error == nil || report.Error.Code != failurecode.VerificationFailed || report.Error.Message != err.Error() || len(report.Entries) != 1 {
+		t.Fatalf("drifted verification = %s", out)
 	}
 }
 
