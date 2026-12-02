@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -144,7 +145,7 @@ func NewRootCommand(opts Options) *cobra.Command {
 const rootHelp = `Packy installs reviewed skill Packs in this Git repo (project) or for you in every project (global).
 
 Common tasks (<surface>: claude|agents; <kind:id>: e.g. skill:deslop):
-  packy init  # once: fetch the catalog
+  packy init  # first run fetches the catalog; later runs are offline
   packy list  # then packy show <pack>, packy search <words>
   packy install <pack> --surface <surface> --yes  # this repo; one resource: add --resource <kind:id>
   packy update <pack> --project --surface <surface> --resource <kind:id> --yes  # set repo selection; repeat --resource per kept resource
@@ -178,44 +179,80 @@ func writeRootHelp(root *cobra.Command) {
 
 func newInitCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var homeFlag string
+	var jsonOutput bool
 
 	cmd := &cobra.Command{
 		Use:   "init",
-		Short: "Initialize Packy's official Catalog Snapshot",
+		Short: "Select the official Catalog Snapshot; offline once one is selected",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return initializeCatalog(cmd.Context(), opts, workstationResolver, initializationRequest{
-				Home: strings.TrimSpace(homeFlag),
-				ReportProgress: func(message string) error {
-					_, err := fmt.Fprintf(cmd.OutOrStdout(), "packy init: %s\n", message)
-					return err
-				},
-			})
+			result, err := initializeCatalog(cmd.Context(), opts, workstationResolver, strings.TrimSpace(homeFlag))
+			if err != nil {
+				return err
+			}
+			if jsonOutput {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(packyInitReport{SchemaVersion: 1, Report: "packy-init", Repository: catalogstore.Official().Repository.String(), Result: result.outcome(), SnapshotID: result.SnapshotID})
+			}
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), result.summary())
+			return err
 		},
 	}
 
 	cmd.Flags().StringVar(&homeFlag, "home", "", "home directory used to store the official Catalog Snapshot")
+	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned packy-init JSON")
 	return cmd
 }
 
-type initializationRequest struct {
-	Home           string
-	ReportProgress func(string) error
+type packyInitReport struct {
+	SchemaVersion int    `json:"schema_version"`
+	Report        string `json:"report"`
+	Repository    string `json:"repository"`
+	Result        string `json:"result"`
+	SnapshotID    string `json:"snapshot_id"`
 }
 
-func initializeCatalog(ctx context.Context, opts Options, resolver *workstation.Resolver, request initializationRequest) error {
-	snapshot, err := resolver.Resolve(workstation.Options{Home: request.Home})
+// initialization is the outcome of packy init. Selected reports that init
+// acquired and selected a Catalog Snapshot instead of keeping a verified one.
+type initialization struct {
+	SnapshotID string
+	Selected   bool
+}
+
+func (i initialization) outcome() string {
+	if i.Selected {
+		return "selected"
+	}
+	return "unchanged"
+}
+
+func (i initialization) summary() string {
+	if i.Selected {
+		return "Packy is ready: selected official Catalog Snapshot " + i.SnapshotID
+	}
+	return "Packy is ready: official Catalog Snapshot " + i.SnapshotID + "; no changes (run packy catalog refresh to update)"
+}
+
+// initializeCatalog keeps a selected official Catalog Snapshot that passes its
+// integrity check without contacting GitHub. Otherwise it acquires and selects
+// the latest one, which also repairs a missing or damaged selection.
+func initializeCatalog(ctx context.Context, opts Options, resolver *workstation.Resolver, home string) (initialization, error) {
+	snapshot, err := resolver.Resolve(workstation.Options{Home: home})
 	if err != nil {
-		return err
+		return initialization{}, err
 	}
-	result, err := newCatalogStore(opts, snapshot).AcquireLatest(ctx, catalogstore.Official().Repository)
+	store := newCatalogStore(opts, snapshot)
+	official := catalogstore.Official().Repository
+	if id, err := store.SelectedID(official); err == nil && id != "" {
+		return initialization{SnapshotID: id}, nil
+	}
+	acquired, err := store.AcquireLatest(ctx, official)
 	if err != nil {
-		return err
+		if failurecode.Of(err) == failurecode.Unclassified {
+			err = failurecode.Wrap(failurecode.CatalogAcquisitionFailed, err)
+		}
+		return initialization{}, err
 	}
-	if request.ReportProgress != nil {
-		return request.ReportProgress(fmt.Sprintf("selected official Catalog Snapshot %s", result.ID))
-	}
-	return nil
+	return initialization{SnapshotID: acquired.ID, Selected: true}, nil
 }
 
 func newCatalogCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {

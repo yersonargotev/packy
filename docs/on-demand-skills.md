@@ -3,7 +3,7 @@
 Obtain a reviewed skill without installing or activating its Pack:
 
 ```sh
-packy init                          # explicit initial acquisition, requires network
+packy init                          # first run needs network; later runs are offline
 packy get skill example:guide --surface agents
 packy get skill example:guide --surface claude --json
 ```

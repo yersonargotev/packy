@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -59,9 +60,15 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		opts.Getwd = func() (string, error) { return directory, nil }
 		return opts
 	}
+	offlineInit := func(t *testing.T) Options {
+		opts := bareOptions(t)
+		opts.CatalogSource = &catalogSourceFixture{err: errors.New("catalog Source is offline")}
+		return opts
+	}
 	scratch := t.TempDir()
 	return map[string]*failureTrigger{
 		"version":          nil,
+		"init":             {options: offlineInit, args: []string{"init"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogAcquisitionFailed},
 		"doctor":           {options: failingHealth, args: []string{"doctor"}, report: "doctor", schema: "doctor.schema.json"},
 		"audit":            {options: failingHealth, args: []string{"audit"}, report: "packy-audit", schema: "pack-audit.schema.json"},
 		"list":             {options: bareOptions, args: []string{"list"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogUnavailable},

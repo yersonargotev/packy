@@ -72,6 +72,7 @@
                   "snapshot_unavailable",
                   "catalog_registration_failed",
                   "catalog_acquisition_failed",
+                  "github_rate_limited",
                   "catalog_in_use",
                   "project_unavailable",
                   "project_apply_interrupted",

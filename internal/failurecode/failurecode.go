@@ -21,6 +21,7 @@ const (
 	SnapshotUnavailable       Code = "snapshot_unavailable"
 	CatalogRegistrationFailed Code = "catalog_registration_failed"
 	CatalogAcquisitionFailed  Code = "catalog_acquisition_failed"
+	GitHubRateLimited         Code = "github_rate_limited"
 	CatalogInUse              Code = "catalog_in_use"
 	ProjectUnavailable        Code = "project_unavailable"
 	ProjectApplyInterrupted   Code = "project_apply_interrupted"
@@ -46,7 +47,7 @@ func Codes() []Code {
 	return []Code{
 		UsageError, InvalidArguments, InvalidIdentity, UnsupportedSurface,
 		UnknownPack, AmbiguousPack, NotInstalled, UnknownSkill, IncompatibleResource,
-		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, CatalogInUse, ProjectUnavailable,
+		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, GitHubRateLimited, CatalogInUse, ProjectUnavailable,
 		ProjectApplyInterrupted, ProjectRecoveryConflict,
 		PlanBlocked, PlanStale, ApprovalDeclined, PreparationFailed, ExportFailed,
 		OriginSetupFailed, ValidationFailed, BuildFailed, TransitionFailed,

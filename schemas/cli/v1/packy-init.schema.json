@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yersonargotev.github.io/packy/schemas/cli/v1/packy-init.schema.json",
+  "title": "Packy init report v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "report",
+    "repository",
+    "result",
+    "snapshot_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "report": {
+      "const": "packy-init"
+    },
+    "repository": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*/[a-z0-9_.-]*[a-z0-9_-][a-z0-9_.-]*$"
+    },
+    "result": {
+      "enum": [
+        "selected",
+        "unchanged"
+      ]
+    },
+    "snapshot_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    }
+  },
+  "additionalProperties": false
+}

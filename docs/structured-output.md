@@ -19,6 +19,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy catalog list --json` | `schemas/cli/v1/catalog-list.schema.json` |
 | `packy catalog refresh --json` | `schemas/cli/v3/catalog-refresh.schema.json` |
 | `packy catalog remove OWNER/REPO --json` | `schemas/cli/v1/catalog-remove.schema.json` |
+| `packy init --json` | `schemas/cli/v1/packy-init.schema.json` |
 | `packy check PACK --surface HOST --dry-run --json` | `schemas/cli/v1/controlled-check-preview.schema.json` |
 | `packy check PACK --surface HOST --result positive\|negative --json` | `schemas/cli/v1/controlled-check-record.schema.json` |
 | `packy list --json` | `schemas/cli/v2/pack-list.schema.json` |
@@ -50,6 +51,7 @@ live producer examples, and reject the checked-in negative project fixtures.
 | `packy catalog list --json` | `catalog-list` |
 | `packy catalog refresh --json` | `catalog-refresh` |
 | `packy catalog remove OWNER/REPO --json` | `catalog-remove` |
+| `packy init --json` | `packy-init` |
 | `packy check PACK --surface HOST --dry-run --json` | `controlled-check-preview` |
 | `packy check PACK --surface HOST --result positive\|negative --json` | `controlled-check-record` |
 | `packy list --json` | `pack-list` |
@@ -171,6 +173,7 @@ without parsing the message:
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
 | `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
+| `github_rate_limited` | GitHub's unauthenticated API rate limit is exhausted; retry after the time the message names. The previous selection stays. |
 | `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
 | `project_unavailable` | The current directory is outside a Git worktree, or the worktree cannot be inspected. |
 | `project_apply_interrupted` | A project install, update, or uninstall stopped before it finished; the next project install, update, or uninstall restores it first. |
@@ -345,6 +348,11 @@ the refresh, so a failed refresh reports the previous selection and an
 `error`. `snapshot_id` is `null` when the catalog has no readable
 selection, and the `error` then says why. When any catalog fails, the command
 exits non-zero after it reports every catalog.
+
+Packy init v1 reports the official `repository` and its selected
+`snapshot_id`. `result` is `unchanged` when a selected Catalog Snapshot passed
+its integrity check, so init contacted no network, or `selected` when init
+acquired and selected the latest one. A failed init writes `command-failure`.
 
 Pack list v2 adds `catalog_repository` to each Pack, which names the catalog
 whose selected Catalog Snapshot provides it. The field is absent only when

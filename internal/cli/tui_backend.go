@@ -203,12 +203,12 @@ func (b *tuiBackend) Initialize(ctx context.Context, progress func(string)) erro
 		return ctx.Err()
 	default:
 	}
-	return initializeCatalog(ctx, b.opts, b.resolver, initializationRequest{
-		ReportProgress: func(detail string) error {
-			progress(detail)
-			return nil
-		},
-	})
+	result, err := initializeCatalog(ctx, b.opts, b.resolver, "")
+	if err != nil {
+		return err
+	}
+	progress(result.summary())
+	return nil
 }
 
 func catalogsForTUI(sources invocationSources) ([]tui.Catalog, error) {

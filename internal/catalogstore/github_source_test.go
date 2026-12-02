@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"io"
 	"net/http"
 	"slices"
@@ -369,6 +370,9 @@ func TestGitHubSourceReportsAFailedVisibilityReadWithoutReadingAToken(t *testing
 	if want := "read latest catalog release of acme/skills: GitHub returned 404 Not Found; read repository visibility: GitHub returned 403 Forbidden; the GitHub API rate limit is exhausted, so try again later"; err == nil || err.Error() != want {
 		t.Fatalf("Release() = %v, want %q", err, want)
 	}
+	if code := failurecode.Of(err); code != failurecode.GitHubRateLimited {
+		t.Fatalf("Release() code = %q, want %q", code, failurecode.GitHubRateLimited)
+	}
 	if github.credentialCalls != 0 {
 		t.Fatalf("Release() read a credential %d times", github.credentialCalls)
 	}
@@ -496,4 +500,15 @@ func mustRepository(t *testing.T, value string) Repository {
 		t.Fatal(err)
 	}
 	return repository
+}
+
+func TestGitHubSourceNamesWhenAnExhaustedRateLimitResets(t *testing.T) {
+	header := http.Header{"X-Ratelimit-Remaining": {"0"}, "X-Ratelimit-Reset": {"1796198400"}}
+	err := statusError(response(http.StatusForbidden, header, ""), nil)
+	if want := "GitHub returned 403 Forbidden; the GitHub API rate limit is exhausted, so try again after 2026-12-02T08:00:00Z"; err.Error() != want {
+		t.Fatalf("statusError() = %q, want %q", err, want)
+	}
+	if code := failurecode.Of(err); code != failurecode.GitHubRateLimited {
+		t.Fatalf("statusError() code = %q", code)
+	}
 }

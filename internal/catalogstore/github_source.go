@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/githubauth"
 )
 
@@ -367,7 +369,11 @@ func statusError(response *http.Response, token *githubauth.Token) error {
 	err := fmt.Errorf("GitHub returned %s", response.Status)
 	switch {
 	case response.Header.Get("X-RateLimit-Remaining") == "0":
-		err = fmt.Errorf("%w; the GitHub API rate limit is exhausted, so try again later", err)
+		retry := "try again later"
+		if reset, parseErr := strconv.ParseInt(response.Header.Get("X-RateLimit-Reset"), 10, 64); parseErr == nil {
+			retry = "try again after " + time.Unix(reset, 0).UTC().Format(time.RFC3339)
+		}
+		err = failurecode.Wrap(failurecode.GitHubRateLimited, fmt.Errorf("%w; the GitHub API rate limit is exhausted, so %s", err, retry))
 	case token == nil:
 	case response.StatusCode == http.StatusUnauthorized:
 		err = fmt.Errorf("%w; GitHub rejected the token from %s, so %s; see %s", err, token, token.Renewal(), privateCatalogGuide)
