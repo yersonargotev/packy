@@ -14,13 +14,9 @@ import (
 
 var updateLifecycleGoldens = flag.Bool("update-lifecycle-goldens", false, "rewrite internal/cli/testdata/lifecycle-text goldens")
 
-var (
-	goldenObservedAt = regexp.MustCompile(`observed_at=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z`)
-	goldenHash       = regexp.MustCompile(`\b[0-9a-f]{12}(?:[0-9a-f]{52})?\b`)
-)
+var goldenHash = regexp.MustCompile(`\b[0-9a-f]{12}(?:[0-9a-f]{52})?\b`)
 
 func normalizeLifecycleGolden(out string) string {
-	out = goldenObservedAt.ReplaceAllString(out, "observed_at=<observed-at>")
 	seen := map[string]string{}
 	return goldenHash.ReplaceAllStringFunc(out, func(value string) string {
 		if _, ok := seen[value]; !ok {
