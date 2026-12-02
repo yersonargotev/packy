@@ -1199,11 +1199,6 @@ func encodeJSONWhen(cmd *cobra.Command, jsonOutput bool, report any) error {
 
 func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.PositionalArgs, jsonOutput, project bool, operation string) error {
 	err := classify(validate(cmd, args), failurecode.UsageError)
-	if yes, _ := cmd.Flags().GetBool("yes"); err == nil && yes {
-		if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun {
-			err = usageErrorf("--yes is not accepted with --dry-run; a dry run applies nothing")
-		}
-	}
 	if verbose, _ := cmd.Flags().GetBool("verbose"); err == nil && verbose {
 		if jsonOutput {
 			err = usageErrorf("--verbose is not accepted with --json; JSON already carries the complete evidence")

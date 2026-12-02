@@ -54,7 +54,7 @@ what blocks it, and what the user consents to:
 `--verbose` prints the complete evidence: the output before this decision,
 plus a `Remediation:` line under each global plan blocker. `--json` stays the
 stable machine contract and is unchanged. `--verbose` with `--json` is a
-`usage_error` that writes `command-failure`, like `--yes` with `--dry-run`.
+`usage_error` that writes `command-failure`.
 `--verbose` on `status` requires one Pack and accepts `--project`. The TUI
 keeps its layout; each global plan blocker shows its detail followed by its
 remediation.

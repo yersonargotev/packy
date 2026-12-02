@@ -216,8 +216,9 @@ path, and drifted notices or contract files; repair those first.
 Lifecycle Apply asks for consent at an interactive terminal. In automation,
 pass `--yes` (or `-y`) to approve every phase of the fresh plan without a
 prompt. Packy still prints the preview. Without a terminal and without
-`--yes`, Apply fails before any change. `--yes` is rejected with `--dry-run`,
-and JSON output, piped input, and environment variables are not consent:
+`--yes`, Apply fails before any change. `--dry-run` wins over `--yes`: it
+previews and applies nothing. JSON output, piped input, and environment
+variables are not consent:
 
 ```sh
 packy install matty --surface agents --dry-run

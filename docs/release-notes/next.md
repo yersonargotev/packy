@@ -30,8 +30,9 @@ The previous stable release is `v0.2.39`.
   declares in one invocation, including the personal activation `install`
   offers. The same operations accept `--yes` after `--` in
   `catalog candidate`. Packy still prints the preview, and the result is the
-  same with or without a terminal. `--yes` with `--dry-run` is an argument
-  error, and `check --result` still requires an interactive terminal. See
+  same with or without a terminal. `--dry-run` wins over `--yes`: it
+  previews and applies nothing, and `check --result` still requires an
+  interactive terminal. See
   [project automation](https://github.com/yersonargotev/packy/blob/main/docs/project-pack-lifecycle.md#automation).
 - With `--json`, `install`, `uninstall`, `activate`, `update`, and
   `deactivate`, global or `--project`, now write their interactive approval

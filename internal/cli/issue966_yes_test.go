@@ -151,11 +151,11 @@ func TestIssue966ApplyWithoutTerminalOrYesSuggestsYes(t *testing.T) {
 	}
 }
 
-func TestIssue966YesWithDryRunIsAnArgumentError(t *testing.T) {
-	terminal := &fakeTerminal{interactive: true, approve: true}
+func TestIssue966DryRunWinsOverYes(t *testing.T) {
+	terminal := &fakeTerminal{interactive: false}
 	pack := testsupport.CapabilityRich("yes-dry-run")
 	fixture := newSyntheticCLIFixture(t, terminal, pack)
-	opts := fixture.options
+	opts, home := fixture.options, fixture.home
 	project := filepath.Join(t.TempDir(), "project")
 	if err := os.MkdirAll(project, 0o700); err != nil {
 		t.Fatal(err)
@@ -165,20 +165,27 @@ func TestIssue966YesWithDryRunIsAnArgumentError(t *testing.T) {
 	packID := pack.Manifest().ID
 
 	for _, args := range [][]string{
-		{"activate", packID, "--surface", "agents", "--yes", "--dry-run"},
-		{"update", packID, "--surface", "agents", "--project", "-y", "--dry-run"},
-		append(issue452InstallArgs(packID), "--dry-run", "--yes"),
+		{"activate", packID, "--surface", "agents", "--resource", "skill:helper", "--dry-run"},
+		append(issue452InstallArgs(packID), "--dry-run"),
 	} {
-		out, err := executeCommand(t, NewRootCommand(opts), args...)
-		if err == nil || !strings.Contains(err.Error(), "--yes is not accepted with --dry-run") {
-			t.Fatalf("%v error = %v\n%s", args, err, out)
+		want, wantErr := executeCommand(t, NewRootCommand(opts), args...)
+		if wantErr != nil {
+			t.Fatalf("%v: %v\n%s", args, wantErr, want)
 		}
-		if strings.Contains(out, "preview") || strings.Contains(out, "dry-run plan") {
-			t.Fatalf("%v previewed before rejecting arguments:\n%s", args, out)
+		for _, yes := range []string{"--yes", "-y"} {
+			out, err := executeCommand(t, NewRootCommand(opts), append(args, yes)...)
+			if err != nil || out != want {
+				t.Fatalf("%v %s error = %v, output differs from plain --dry-run:\n%s\nwant:\n%s", args, yes, err, out, want)
+			}
+		}
+	}
+	for _, path := range []string{filepath.Join(project, "packy.json"), filepath.Join(home, ".agents", "skills", "helper")} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("dry run wrote %s: %v", path, err)
 		}
 	}
 	if terminal.calls != 0 {
-		t.Fatalf("argument error requested approval")
+		t.Fatalf("dry run asked the terminal %d times", terminal.calls)
 	}
 }
 

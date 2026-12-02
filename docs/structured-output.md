@@ -121,7 +121,7 @@ report.
 A usage error found while Packy parses flags and validates arguments, before
 the command runs, always writes `command-failure`, whatever the command's
 family: an unknown command or flag, a wrong argument count, a missing required
-flag, `--yes` with `--dry-run`, or `--verbose` with `--json`. Once a lifecycle command runs, every
+flag, or `--verbose` with `--json`. Once a lifecycle command runs, every
 failure writes its family report, including a flag combination the command
 rejects as `usage_error`. Each lifecycle command writes the Failure Report
 in this table:

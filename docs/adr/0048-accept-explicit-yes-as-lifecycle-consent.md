@@ -29,8 +29,11 @@ that `install` or `update --project` offers. The preview is still printed. Behav
 or without a TTY.
 
 Without `--yes` and without a TTY, Apply still fails, now with "Apply requires
-an interactive terminal or --yes". `--yes` with `--dry-run` is an argument
-error. JSON output, piped input, and environment variables are not consent, and
+an interactive terminal or --yes". `--dry-run` wins over `--yes`: the
+invocation previews and applies nothing, exactly as a plain `--dry-run`, and
+`--yes` is accepted with nothing to approve. Agents often append `--dry-run`
+to a copied command that ends in `--yes`, and rejecting it only cost a failed
+call. JSON output, piped input, and environment variables are not consent, and
 `--json` keeps its existing report contract.
 
 Approval receipts are the only consent evidence in `internal/capabilitypack`.

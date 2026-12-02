@@ -201,7 +201,7 @@ func TestIssue976LifecycleFailuresBeforeAPlanUseTheirFamilyReport(t *testing.T) 
 			t.Fatalf("%v: failure without a plan = %s", test.args, last)
 		}
 	}
-	for _, args := range [][]string{{"uninstall"}, {"install", "matty", "--surface", "agents", "--yes", "--dry-run"}, {"activate", "matty", "--surface", "agents", "--project", "extra"}} {
+	for _, args := range [][]string{{"uninstall"}, {"activate", "matty", "--surface", "agents", "--project", "extra"}} {
 		assertFailureReport(t, failureTrigger{options: bareOptions, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, args[0])
 	}
 	for _, args := range [][]string{{"status", "--surface", "bogus"}, {"status", "matty", "--surface", "bogus"}} {
