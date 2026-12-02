@@ -189,6 +189,12 @@ The previous stable release is `v0.2.39`.
   `.packy-stage-*`, `.packy-tree-stage-*`, and `.packy-batch-stage-*`
   directories beside the reported skill, after renaming its `*.backup` back to
   the skill name if the skill directory itself is missing.
+- `packy init` on a workstation whose selected official Catalog Snapshot
+  passes its integrity check no longer contacts GitHub; it prints
+  `Packy is ready: ...; no changes`. Run `packy catalog refresh` to fetch a
+  newer snapshot. `packy init --json` writes the new `packy-init` v1 report,
+  and download failures report `github_rate_limited` or
+  `catalog_acquisition_failed`.
 - `packy search` without `--surface` searches every surface. Each result
   lists the surfaces it is available on, as an `AVAILABLE ON` text column and
   as `available_on` in `skill-search` `schema_version` 2, which replaces

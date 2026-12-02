@@ -211,9 +211,9 @@ Distinct exit codes per failure are not part of this contract.
 
 The shared `error.code` vocabulary is the one exception to schema generation
 immutability. A new code is added in place to the `error.code` enum of every
-schema that enumerates the shared vocabulary, including released generations
-such as `command-failure` v1 and the `cli/v1` family reports, without a new
-`schema_version`. Commit `8335bd7b` set this precedent when it added
+current-generation schema that enumerates the shared vocabulary, including
+released generations such as the `cli/v1` family reports, without a new
+`schema_version`. Superseded generations keep the codes they shipped with. Commit `8335bd7b` set this precedent when it added
 `catalog_in_use`. Readers must accept an unknown `error.code` and handle it
 as `unclassified`; strict schema validation of an older copy can reject a
 newer code.
