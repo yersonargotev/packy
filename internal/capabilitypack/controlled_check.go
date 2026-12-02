@@ -165,7 +165,7 @@ func (f Facade) RecordControlledCheck(ctx context.Context, preview ControlledChe
 	if fresh.ValidityIdentity != preview.ValidityIdentity {
 		return ControlledCheckStatus{}, fmt.Errorf("controlled check preview is stale; rerun the check preview before recording evidence")
 	}
-	return f.controlledCheckStore(preview.request.PackyHome).Record(ctx, fresh.identity(), result, time.Now().UTC().Truncate(time.Second))
+	return f.controlledCheckStore(preview.request.PackyHome).Record(ctx, fresh.identity(), result, f.observationTime())
 }
 
 func (f Facade) controlledCheckStore(packyHome string) ControlledCheckEvidenceStore {
