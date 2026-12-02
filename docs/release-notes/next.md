@@ -1,8 +1,8 @@
-# {{TAG}} Non-interactive lifecycle consent, coded JSON failures, and on-demand notice fix
+# {{TAG}} Coded JSON failures, interrupted project recovery, and Lifecycle summaries
 
 ## Changes since the previous release
 
-The previous stable release is `v0.2.39`.
+The previous stable release is `v0.2.40`.
 
 - A skill collision now names the exact command that resolves it without
   touching the existing skill, for example
@@ -35,14 +35,8 @@ The previous stable release is `v0.2.39`.
   reports success. Residue from a crash before this release still needs the
   manual fix. See
   [ADR 0051](https://github.com/yersonargotev/packy/blob/main/docs/adr/0051-recover-interrupted-project-applies-with-an-undo-journal.md).
-- `--yes` (or `-y`) on `install`, `uninstall`, `activate`, `update`, and
-  `deactivate`, global or `--project`, approves every consent the fresh plan
-  declares in one invocation, including the personal activation `install`
-  offers. The same operations accept `--yes` after `--` in
-  `catalog candidate`. Packy still prints the preview, and the result is the
-  same with or without a terminal. `--dry-run` wins over `--yes`: it
-  previews and applies nothing, and `check --result` still requires an
-  interactive terminal. See
+- `--dry-run` with `--yes` is no longer an argument error: `--dry-run` wins,
+  previews, and applies nothing. See
   [project automation](https://github.com/yersonargotev/packy/blob/main/docs/project-pack-lifecycle.md#automation).
 - With `--json`, `install`, `uninstall`, `activate`, `update`, and
   `deactivate`, global or `--project`, now write their interactive approval
@@ -65,10 +59,6 @@ The previous stable release is `v0.2.39`.
   select, and an example `activate` command. `packy show matty` shrinks from
   about 31 KB to 3.5 KB. `--verbose` prints the previous complete output, and
   `--json` is unchanged.
-- Without a terminal and without `--yes`, Apply now fails with
-  `Apply requires an interactive terminal or --yes`. JSON output, piped input,
-  and environment variables are still not consent, and `--json` keeps its
-  existing report contract.
 - `packy check PACK --surface HOST --json` writes a versioned controlled check
   report: `controlled-check-preview` with `--dry-run`, or
   `controlled-check-record` after a person approves recording a result.
@@ -93,8 +83,8 @@ The previous stable release is `v0.2.39`.
   negative, stale, or missing evidence still leaves `authorized=unknown`.
   With such a check, Claude Code status also stops listing the policy and
   runtime evidence requests under pending human actions. The `pack-status`
-  v13 and `pack-lifecycle` v14 schemas add `authorization-inferred` to
-  their reason enum in place.
+  v13 schema adds `authorization-inferred` to its reason enum in place, and
+  `pack-status` v15 and `pack-lifecycle` v16 include it.
 - Recorded `packy check` evidence now stays current when another Pack or an
   unrelated user skill or `CLAUDE.md` edit changes the same surface. The
   projection revision covers only the checked Pack's own projections and
@@ -170,10 +160,6 @@ The previous stable release is `v0.2.39`.
 - Before `packy init`, commands say `no Catalog Snapshot of <repo> is
   selected`, and a missing project manifest says `project has no packy.json`,
   instead of printing the file path and system error.
-- On-demand resolution accepts a license notice that references itself. A
-  Pack whose notice lists itself can declare `on_demand` skills, and catalog
-  validation no longer reports an `on-demand dependency cycle` for it. Cycles
-  in `requires` edges and on-demand skill edges still fail.
 - A skill that requires a custom agent role (an `agent:` entry in
   `requires`) still cannot declare `on_demand`. Catalog validation and
   `packy catalog build` now say
@@ -253,6 +239,33 @@ The previous stable release is `v0.2.39`.
   blocker `detail` keeps only the diagnosis. JSON blockers add a required
   `remediation`, and the global lifecycle reports move to
   `pack-lifecycle` v16.
+- Behavior change: lifecycle JSON blockers use the field names `kind`,
+  `subject`, and `detail` instead of `Kind`, `Subject`, and `Detail`. A
+  blocked `--dry-run` failure reports `plan.dry_run` as `true`, and project
+  lifecycle failures no longer redact Pack IDs.
+- Activation is blocked when an existing target is owned by another Pack or
+  by no Pack, even if its bytes match, and a failed Apply rolls back.
+- `packy update PACK --surface SURFACE --project` accepts `--resource` and
+  `--all-resources` to change the installed resource selection. A project
+  `install` with a different selection on an intact surface reports the new
+  `installed_selection_differs` blocker instead of `owned_drift`, and a
+  converged `update --project --json` writes a JSON no-op instead of a
+  trailing text line.
+- A drifted project projection names one repair command,
+  `packy update <pack> --surface <surface> --project --force --yes`. Project
+  `uninstall --force` removes drifted projections, and the uninstall preview
+  JSON adds `force` and `forced_removals`.
+- A project `uninstall PACK` without `--surface` for a Pack installed on both
+  surfaces no longer fails with `duplicate projection`.
+- The `packy status` table adds a `SCOPE` column and a `project` row for each
+  project installation. Global `status PACK` prints a
+  `Project installation:` line, and `ACTION` shows `needs <requirement>` when
+  an External requirement is missing.
+- `packy export` exports the exportable subset of a Pack and lists the rest
+  as `excluded_skills` in `plugin-export` v1. `catalog validate` and
+  `catalog build` reject `plugin_exports` that `packy export` would reject.
+- The TUI shows a loading state while it prepares a preview, and `Esc`
+  cancels it.
 - The `activate`, `install`, and `update` previews and `packy show` name the
   Pack's catalog and its trust policy, such as
   `Catalog: team/private-packs (access-controlled)`, followed by the
@@ -288,7 +301,10 @@ the Apply step after reviewing the dry run.
 
 ## Adoption
 
-Upgrades from `v0.2.38` or `v0.2.39` need no adoption steps. Upgrades from
+Upgrades from `v0.2.38`, `v0.2.39`, or `v0.2.40` need no catalog store or
+receipt adoption; follow the steps in Changes since the previous release for
+Claude instructions, recorded checks, third-party snapshots, and staging
+residue. Upgrades from
 `v0.2.37` or earlier change the catalog store and receipt formats; follow the
 [clean adoption procedure](https://github.com/yersonargotev/packy/blob/main/docs/catalog-adoption.md)
 before replacing the binary.
