@@ -22,7 +22,7 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 	cmd := &cobra.Command{
 		Use:   "audit",
 		Short: "Create a shareable trust report for Packy and the current project",
-		Long: "Audit Packy's workstation health, active global Packs, and the current project's portable Pack contract without changing state. " +
+		Long: "Audit Packy's workstation health, active global Packs, the current project's portable Pack contract, and any interrupted project Apply without changing state. " +
 			"Warnings and unknown runtime observations remain reportable without failing automation; confirmed failures return a non-zero exit status.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -77,6 +77,13 @@ func observeAuditProject(ctx context.Context, resolver *workstation.Resolver) au
 			return audit.ProjectObservation{State: audit.ProjectUnavailable, Detail: "the current directory is outside a Git worktree"}
 		}
 		return failedAuditProject("project-discovery-failed", "the current Git worktree could not be inspected", "repair the Git worktree, then rerun packy audit")
+	}
+	if err := capabilitypack.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot); err != nil {
+		var interrupted capabilitypack.ProjectApplyInterruptedError
+		if errors.As(err, &interrupted) {
+			return failedAuditProject(string(interrupted.FailureCode()), fmt.Sprintf("the %s of %s did not finish; run packy status --project to locate its journal", interrupted.Operation, interrupted.PackID), capabilitypack.ProjectApplyInterruptedRemediation)
+		}
+		return failedAuditProject("project-apply-journal-inspection-failed", "the current project's Apply journal could not be inspected", "run packy status --project for the cause, then rerun packy audit")
 	}
 	present, err := capabilitypack.HasProjectContract(projectRoot)
 	if err != nil {

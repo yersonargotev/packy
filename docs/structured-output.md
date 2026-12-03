@@ -100,7 +100,9 @@ unknown readiness does not become a warning, warnings do not fail automation,
 and confirmed failures produce a complete report before the command exits
 non-zero. Project verification remains portable and never includes personal
 activation or controlled-check evidence. Projects outside a Git worktree and
-Git projects without a Pack contract are reported as informational states.
+Git projects without a Pack contract are reported as informational states. A
+project with an interrupted Apply is a `project_apply_interrupted` failure,
+read from Packy Home and never repaired.
 
 ## Failure Reports
 

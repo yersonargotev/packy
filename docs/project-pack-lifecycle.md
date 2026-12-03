@@ -157,7 +157,8 @@ packy status --project
 
 reports `Installation: interrupted`, the code `project_apply_interrupted`,
 and the remediation "run a project install, update, or uninstall to restore
-it", and changes nothing. The next `packy install`,
+it", and changes nothing. `packy audit` reports the same code and
+remediation as a failure of the current project. The next `packy install`,
 `packy update ... --project`, or `packy uninstall` in the project, or the
 same action in the TUI, restores the project to its state
 before the interrupted Apply, prints one line such as
@@ -253,7 +254,8 @@ packy verify --json
 
 For a shareable view that also includes workstation and active global Pack
 health, run `packy audit` or `packy audit --json`. Audit treats a missing
-project contract as informational; when a contract exists, its project section
+project contract as informational and an interrupted project Apply as a
+failure; otherwise, when a contract exists, its project section
 uses the same portable verification boundary as `packy verify`.
 
 Verification checks `packy.json`, `packy.lock.json`, required notices, and all
