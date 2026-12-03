@@ -11,13 +11,13 @@ import (
 )
 
 type lifecycleWords struct {
-	plan, past, state string
+	plan, past, state, outcome string
 }
 
 var globalLifecycleWords = map[capabilitypack.Operation]lifecycleWords{
-	capabilitypack.OperationActivate:   {plan: "Activation", past: "Activated", state: "active"},
-	capabilitypack.OperationUpdate:     {plan: "Update", past: "Updated", state: "current"},
-	capabilitypack.OperationDeactivate: {plan: "Deactivation", past: "Deactivated", state: "inactive"},
+	capabilitypack.OperationActivate:   {plan: "Activation", past: "Activated", state: "active", outcome: "verified"},
+	capabilitypack.OperationUpdate:     {plan: "Update", past: "Updated", state: "current", outcome: "verified"},
+	capabilitypack.OperationDeactivate: {plan: "Deactivation", past: "Deactivated", state: "inactive", outcome: "removed"},
 }
 
 func summaryPackVersion(plan capabilitypack.ReconciliationPlan) string {
@@ -117,11 +117,12 @@ func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.Reconcilia
 	if err := writePendingHumanActions(&b, result.PendingHumanActions); err != nil {
 		return err
 	}
-	verified := result.Projections
+	count := result.Projections
 	if plan.Operation() == capabilitypack.OperationDeactivate {
-		verified = result.RemovedProjections
+		count = result.RemovedProjections
 	}
-	fmt.Fprintf(&b, "%s %s %s on %s: %d projections verified\n", globalLifecycleWords[plan.Operation()].past, plan.Pack().ID, summaryPackVersion(plan), plan.Surface(), verified)
+	words := globalLifecycleWords[plan.Operation()]
+	fmt.Fprintf(&b, "%s %s %s on %s: %s\n", words.past, plan.Pack().ID, summaryPackVersion(plan), plan.Surface(), projectionOutcome(count, words.outcome))
 	return writeSummary(cmd, &b)
 }
 
@@ -189,14 +190,11 @@ func renderProjectStatusHeader(w io.Writer, status capabilitypack.JSONProjectPac
 	return err
 }
 
-func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, dryRun bool) error {
+func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun bool) error {
 	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
-	header := "Project install preview"
-	if dryRun {
-		header = "Project install dry-run"
-	}
+	header := previewHeader(subject, dryRun)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\nProject root: %s\nPack: %s %s\nSurface: %s\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface)
 	if err := writeCatalogDisclosure(&b, report.Catalog); err != nil {
@@ -247,7 +245,7 @@ func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack
 	if readiness {
 		fmt.Fprintf(&b, "Readiness: configured=%s, authorized=%s, usable=%s\n", result.Readiness.Configured, result.Readiness.Authorized, result.Readiness.Usable)
 	}
-	fmt.Fprintf(&b, "%s %s %s on %s in project: %d projections verified\n", verb, report.Pack.ID, report.Pack.Version, report.Surface, result.Projections)
+	fmt.Fprintf(&b, "%s %s %s on %s in project: %s\n", verb, report.Pack.ID, report.Pack.Version, report.Surface, projectionOutcome(result.Projections, "verified"))
 	return writeSummary(cmd, &b)
 }
 
@@ -256,8 +254,23 @@ func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypa
 	if report.Scope == capabilitypack.ProjectUninstallPack {
 		location = "in project"
 	}
-	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Uninstalled %s %s %s: %d projections verified\n", report.Pack.ID, report.Pack.Version, location, result.Projections)
+	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Uninstalled %s %s %s: %s\n", report.Pack.ID, report.Pack.Version, location, projectionOutcome(result.Projections, "removed"))
 	return err
+}
+
+func previewHeader(subject string, dryRun bool) string {
+	if dryRun {
+		return subject + " dry-run"
+	}
+	return subject + " preview"
+}
+
+func projectionOutcome(count int, outcome string) string {
+	noun := "projections"
+	if count == 1 {
+		noun = "projection"
+	}
+	return fmt.Sprintf("%d %s %s", count, noun, outcome)
 }
 
 func projectRecoverySummary(recovery capabilitypack.ProjectRecovery) string {

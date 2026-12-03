@@ -65,7 +65,9 @@ func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertApprovalsPrintedOnce(t, run("activate", pack.ID(), "--surface", "claude", "--project", "--yes"))
-	assertApprovalsPrintedOnce(t, run("deactivate", pack.ID(), "--surface", "claude", "--project", "--yes"))
+	deactivation := run("deactivate", pack.ID(), "--surface", "claude", "--project", "--yes")
+	assertApprovalsPrintedOnce(t, deactivation)
+	issue1082RequireLine(t, deactivation, "Personal project deactivation preview")
 	run("activate", pack.ID(), "--surface", "claude", "--project", "--yes")
 	assertApprovalsPrintedOnce(t, run("uninstall", pack.ID(), "--yes"))
 }

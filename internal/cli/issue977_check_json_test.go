@@ -62,7 +62,7 @@ func TestIssue977CheckResultJSONRecordsOneReportAfterApproval(t *testing.T) {
 	if status != 0 {
 		t.Fatalf("status=%d stderr=%s stdout=%s", status, stderr, stdout)
 	}
-	if check.terminal.calls != 1 || strings.Contains(stdout, "Record a positive") || !strings.Contains(stderr, check.terminal.prompts[0]) || !strings.Contains(stderr, "CONTROLLED RUNTIME CHECK PREVIEW") {
+	if check.terminal.calls != 1 || strings.Contains(stdout, "Record a positive") || !strings.Contains(stderr, check.terminal.prompts[0]) || !strings.Contains(stderr, "Controlled runtime check preview") {
 		t.Fatalf("approval prompt and preview must go to stderr only\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
 	var report map[string]any
@@ -115,7 +115,7 @@ func TestIssue1015ProjectCheckResultJSONRecordsOneProjectReport(t *testing.T) {
 	if status != 0 {
 		t.Fatalf("status=%d stderr=%s stdout=%s", status, stderr, stdout)
 	}
-	if terminal.calls != 1 || strings.Contains(stdout, terminal.prompts[0]) || strings.Contains(stdout, "CONTROLLED RUNTIME CHECK PREVIEW") || !strings.Contains(stderr, terminal.prompts[0]) || !strings.Contains(stderr, "CONTROLLED RUNTIME CHECK PREVIEW") {
+	if terminal.calls != 1 || strings.Contains(stdout, terminal.prompts[0]) || strings.Contains(stdout, "Controlled runtime check preview") || !strings.Contains(stderr, terminal.prompts[0]) || !strings.Contains(stderr, "Controlled runtime check preview") {
 		t.Fatalf("approval prompt and preview must go to stderr only\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
 	var record capabilitypack.ControlledCheckRecord

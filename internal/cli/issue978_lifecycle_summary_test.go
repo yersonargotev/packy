@@ -53,7 +53,7 @@ func TestIssue978ApplyEndsWithOneResultLineAndRepeatIsOneLine(t *testing.T) {
 		t.Fatalf("activate: %v\n%s", err, out)
 	}
 	assertNoEvidenceLines(t, out)
-	if want := "\nActivated " + packID + " " + version + " on agents: 1 projections verified\n"; !strings.HasSuffix(out, want) {
+	if want := "\nActivated " + packID + " " + version + " on agents: 1 projection verified\n"; !strings.HasSuffix(out, want) {
 		t.Fatalf("Apply does not end with %q:\n%s", want, out)
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "activate", packID, "--surface", "agents", "--yes")
@@ -61,7 +61,7 @@ func TestIssue978ApplyEndsWithOneResultLineAndRepeatIsOneLine(t *testing.T) {
 		t.Fatalf("no-op activate: err=%v\ngot %q\nwant %q", err, out, want)
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "deactivate", packID, "--surface", "agents", "--yes")
-	if want := "\nDeactivated " + packID + " " + version + " on agents: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+	if want := "\nDeactivated " + packID + " " + version + " on agents: 1 projection removed\n"; err != nil || !strings.HasSuffix(out, want) {
 		t.Fatalf("deactivate: err=%v\n%s", err, out)
 	}
 }
@@ -123,7 +123,7 @@ func TestIssue978ProjectInstallIsALifecycleSummary(t *testing.T) {
 		}
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "install", packID, "--surface", "agents", "--yes")
-	if want := "\nInstalled " + packID + " " + version + " on agents in project: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+	if want := "\nInstalled " + packID + " " + version + " on agents in project: 1 projection verified\n"; err != nil || !strings.HasSuffix(out, want) {
 		t.Fatalf("install: err=%v\n%s", err, out)
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "install", packID, "--surface", "agents", "--yes")
@@ -131,7 +131,7 @@ func TestIssue978ProjectInstallIsALifecycleSummary(t *testing.T) {
 		t.Fatalf("no-op install: err=%v\ngot %q\nwant %q", err, out, want)
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "uninstall", packID, "--surface", "agents", "--yes")
-	if want := "\nUninstalled " + packID + " " + version + " on agents in project: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+	if want := "\nUninstalled " + packID + " " + version + " on agents in project: 1 projection removed\n"; err != nil || !strings.HasSuffix(out, want) {
 		t.Fatalf("uninstall: err=%v\n%s", err, out)
 	}
 }
@@ -230,7 +230,7 @@ func TestIssue978DefaultUpdatePreviewNamesTheVersionChangeAndActions(t *testing.
 		"  - copy complete skill guide at ",
 	)
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "update", id, "--surface", "agents", "--yes")
-	if want := "\nUpdated " + id + " " + next + " on agents: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+	if want := "\nUpdated " + id + " " + next + " on agents: 1 projection verified\n"; err != nil || !strings.HasSuffix(out, want) {
 		t.Fatalf("update: err=%v\n%s", err, out)
 	}
 	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", id, "--surface", "agents", "--yes"); err != nil {
@@ -241,7 +241,7 @@ func TestIssue978DefaultUpdatePreviewNamesTheVersionChangeAndActions(t *testing.
 		t.Fatal(err)
 	}
 	out, err = executeCommand(t, NewRootCommand(fixture.options), "update", id, "--surface", "agents", "--project", "--yes")
-	if want := "\nUpdated " + id + " " + projectCandidate.CurrentVersion() + " on agents in project: 1 projections verified\n"; err != nil || !strings.HasSuffix(out, want) {
+	if want := "\nUpdated " + id + " " + projectCandidate.CurrentVersion() + " on agents in project: 1 projection verified\n"; err != nil || !strings.HasSuffix(out, want) {
 		t.Fatalf("project update: err=%v\n%s", err, out)
 	}
 }
@@ -292,7 +292,7 @@ func TestIssue978LongProjectListsBecomeCountsUnlessVerbose(t *testing.T) {
 		return out.String()
 	}
 	install := render(func(cmd *cobra.Command) error {
-		return renderProjectInstallSummary(cmd, capabilitypack.JSONProjectInstallPreview{Projections: planned, Retirements: planned[:2]}, true)
+		return renderProjectInstallSummary(cmd, capabilitypack.JSONProjectInstallPreview{Projections: planned, Retirements: planned[:2]}, "Project install", true)
 	})
 	if !strings.Contains(install, "Projections: 7 skills to .agents/skills (--verbose for the list)\n") || strings.Contains(install, "Projection: ") || strings.Count(install, "Retirement: ") != 2 {
 		t.Fatalf("install summary:\n%s", install)

@@ -101,7 +101,7 @@ func TestRunInteractiveRestrictedProvidesTTYForExplicitActivation(t *testing.T) 
 	}
 	root := t.TempDir()
 	packy := filepath.Join(root, "packy")
-	if err := writeStub(packy, "#!/bin/sh\n[ -t 0 ] || exit 41\nread answer\n[ \"$answer\" = y ] || exit 42\nprintf 'Activated addy 1.0.0 on claude: 1 projections verified\\n'\n"); err != nil {
+	if err := writeStub(packy, "#!/bin/sh\n[ -t 0 ] || exit 41\nread answer\n[ \"$answer\" = y ] || exit 42\nprintf 'Activated addy 1.0.0 on claude: 1 projection verified\\n'\n"); err != nil {
 		t.Fatal(err)
 	}
 	claude := filepath.Join(root, "claude")

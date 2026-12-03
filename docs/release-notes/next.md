@@ -93,7 +93,7 @@ The previous stable release is `v0.2.40`.
 - Lifecycle previews, Apply results, and `packy status <pack>`, global or
   `--project`, now print a short Lifecycle summary: the decision, the exact
   actions, the blockers, and what you approve. A verified Apply ends with one line, such as
-  `Activated packy 1.2.0 on agents: 1 projections verified`, instead of
+  `Activated packy 1.2.0 on agents: 1 projection verified`, instead of
   `Apply result facts:`, and an operation that changes nothing prints one
   line. `--verbose` prints the complete previous output, including definitions,
   readiness conditions, and every `Root selection`. `--verbose` with
@@ -228,6 +228,18 @@ The previous stable release is `v0.2.40`.
 - The ownership blocker for an unmanaged existing global target names the
   target and says to move or remove it, then run the blocked `activate` or
   `update` again.
+- Lifecycle wording is consistent. A result line counts `1 projection` or
+  `N projections` and says `removed` after `deactivate` and `uninstall`
+  instead of `verified`. `update --project` previews are titled
+  `Project update preview` or `Project update dry-run`, and every preview
+  header uses Sentence case, such as `Complete project Pack uninstall
+  dry-run`. A hand-edited project projection previewed by
+  `update --project --force` reads `observed=drifted`, and its JSON
+  `observed_state` is `drifted` instead of `outdated`; `outdated` now
+  only means a projection current with its receipt but older than the
+  Catalog Snapshot. The global ownership blocker names an unmanaged target,
+  a drifted projection the Pack's receipt owns, or a target another Pack
+  owns, each with its own remediation, instead of `unmanaged or drifted`.
 - Every global lifecycle blocker now says how to resolve it. The Lifecycle
   summary and `--verbose` print a `Remediation:` line under each
   `Blocker:` line. It names

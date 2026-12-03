@@ -218,7 +218,7 @@ func TestIssue975ForcedCompleteUninstallRemovesDriftOnOneOfSeveralSurfaces(t *te
 		t.Fatalf("forced complete uninstall dry-run: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"COMPLETE PROJECT PACK UNINSTALL DRY-RUN",
+		"Complete project Pack uninstall dry-run",
 		"Remove drifted projection: skill:guide -> .claude/skills/guide",
 		"Remove projection: skill:guide -> .agents/skills/guide",
 		"Disposition: previewable",

@@ -43,6 +43,8 @@ func TestLifecycleVerboseTextMatchesGoldens(t *testing.T) {
 		{"status", []string{"status", id, "--surface", "agents"}},
 		{"deactivate-preview", []string{"deactivate", id, "--surface", "agents", "--dry-run"}},
 		{"project-install-apply", []string{"install", id, "--surface", "agents", "--yes"}},
+		{"project-update-preview", []string{"update", id, "--surface", "agents", "--project", "--dry-run"}},
+		{"project-uninstall-preview", []string{"uninstall", id, "--surface", "agents", "--dry-run"}},
 		{"project-status-verbose", []string{"status", id, "--surface", "agents", "--project"}},
 	} {
 		out, err := executeCommand(t, NewRootCommand(opts), append(step.args, "--verbose")...)

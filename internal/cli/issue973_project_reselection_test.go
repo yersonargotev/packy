@@ -180,7 +180,7 @@ func TestIssue973ProjectReselectionDryRunAndMissingConsentMutateNothing(t *testi
 	} {
 		args := test.args
 		out, err := p.update(t, "claude", args...)
-		if err != nil || !strings.Contains(out, "Project install dry-run") || !strings.Contains(out, test.want) {
+		if err != nil || !strings.Contains(out, "Project update dry-run\n") || !strings.Contains(out, test.want) {
 			t.Fatalf("%v: %v\n%s", args, err, out)
 		}
 		if snapshotTree(t, p.project) != before {
@@ -212,8 +212,10 @@ func TestIssue973SelectionFlagsAreValidatedBeforePreview(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Fatalf("%v = %v; want %q\n%s", test.args, err, test.want, out)
 		}
-		if strings.Contains(out, "Project install preview") || strings.Contains(out, "PREVIEW") {
-			t.Fatalf("%v previewed before rejecting its arguments:\n%s", test.args, out)
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasSuffix(line, " preview") || strings.HasSuffix(line, " dry-run") {
+				t.Fatalf("%v previewed before rejecting its arguments:\n%s", test.args, out)
+			}
 		}
 	}
 	if snapshotTree(t, p.project) != before {

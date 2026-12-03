@@ -44,7 +44,7 @@ what blocks it, and what the user consents to:
   already removed resources, and updating to the current selection never fail
   for that reason.
 - A verified Apply ends with one result line, such as
-  `Activated packy 1.2.0 on agents: 1 projections verified`; a project
+  `Activated packy 1.2.0 on agents: 1 projection verified`; a project
   operation says `in project`. The count is the projections this Apply
   verified: after `activate`, `update`, or `install`, the projections now
   owned and verified on the surface; after `deactivate` or `uninstall`, the

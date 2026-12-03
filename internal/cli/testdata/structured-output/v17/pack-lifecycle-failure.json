@@ -56,7 +56,7 @@
       {
         "kind": "ownership",
         "subject": "skill:example",
-        "detail": "projection is unmanaged or drifted; preserving existing claude content at /home/user/.claude/skills/example",
+        "detail": "projection is unmanaged; preserving existing claude content at /home/user/.claude/skills/example",
         "remediation": "move or remove /home/user/.claude/skills/example, then activate again"
       }
     ],

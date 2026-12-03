@@ -99,7 +99,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
-				prompt = fmt.Sprintf("Approve complete project pack uninstall for exact preview %s?", report.Observation)
+				prompt = fmt.Sprintf("Approve complete project Pack uninstall for exact preview %s?", report.Observation)
 			}
 			approved, err := approver.approve(prompt)
 			if err != nil {
@@ -186,15 +186,11 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snap
 }
 
 func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, dryRun, verbose bool) error {
-	header := "PROJECT SURFACE UNINSTALL PREVIEW"
-	scope := "surface " + string(report.Surface)
+	subject, scope := "Project uninstall", "surface "+string(report.Surface)
 	if report.Scope == capabilitypack.ProjectUninstallPack {
-		header, scope = "COMPLETE PROJECT PACK UNINSTALL PREVIEW", "complete pack"
+		subject, scope = "Complete project Pack uninstall", "complete pack"
 	}
-	if dryRun {
-		header = strings.Replace(header, "PREVIEW", "DRY-RUN", 1)
-	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nScope: %s\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, scope); err != nil {
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nScope: %s\n", previewHeader(subject, dryRun), report.ProjectRoot, report.Pack.ID, report.Pack.Version, scope); err != nil {
 		return err
 	}
 	forced := make(map[string]bool, len(report.ForcedRemovals))
@@ -302,7 +298,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			outputReport.DryRun = dryRun
 			defer func() { runErr = withPreview(runErr, outputReport) }()
 			if !jsonOutput {
-				if err := renderProjectInstallPreview(cmd, report, dryRun, verbose); err != nil {
+				if err := renderProjectInstallPreview(cmd, report, "Project install", dryRun, verbose); err != nil {
 					return err
 				}
 			}
@@ -422,17 +418,14 @@ func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilityp
 	return approveAndApplyProjectActivation(cmd, opts, facade, preview, adapter, false, verbose, "project installation succeeded but activation was cancelled")
 }
 
-func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, dryRun, verbose bool) error {
+func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun, verbose bool) error {
 	if !verbose {
-		return renderProjectInstallSummary(cmd, report, dryRun)
+		return renderProjectInstallSummary(cmd, report, subject, dryRun)
 	}
 	if err := renderResourceDefinitions(cmd.OutOrStdout(), report.ResourceDefinitions); err != nil {
 		return err
 	}
-	header := "Project install preview"
-	if dryRun {
-		header = "Project install dry-run"
-	}
+	header := previewHeader(subject, dryRun)
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nSurface: %s\nSelection: %s (%d resources)\nManifest: %s (schema %d)\nLock: %s (schema %d)\nNotices: %s (%d contributions)\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface, report.Selection.Mode, len(report.Selection.Resources), report.Manifest.Path, report.Manifest.SchemaVersion, report.Lock.Path, report.Lock.SchemaVersion, report.Notices.Path, len(report.Notices.Contributions)); err != nil {
 		return err
 	}
@@ -589,11 +582,7 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 		}
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "inactive")
 	}
-	header := "PERSONAL PROJECT DEACTIVATION PREVIEW"
-	if dryRun {
-		header = "PERSONAL PROJECT DEACTIVATION DRY-RUN"
-	}
-	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nSurface: %s\nRuntime activation: %s\n", header, preview.ProjectRoot, preview.Pack.ID, preview.Pack.Version, preview.Surface, preview.Runtime); err != nil {
+	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nSurface: %s\nRuntime activation: %s\n", previewHeader("Personal project deactivation", dryRun), preview.ProjectRoot, preview.Pack.ID, preview.Pack.Version, preview.Surface, preview.Runtime); err != nil {
 		return err
 	}
 
@@ -767,7 +756,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	outputReport.DryRun = dryRun
 	defer func() { runErr = withPreview(runErr, outputReport) }()
 	if !jsonOutput {
-		if err := renderProjectInstallPreview(cmd, report, dryRun, verbose); err != nil {
+		if err := renderProjectInstallPreview(cmd, report, "Project update", dryRun, verbose); err != nil {
 			return err
 		}
 	}
@@ -1677,11 +1666,7 @@ approval prompt then go to stderr.`,
 }
 
 func renderControlledCheckPreview(w io.Writer, preview capabilitypack.ControlledCheckPreview, dryRun bool) error {
-	header := "CONTROLLED RUNTIME CHECK PREVIEW"
-	if dryRun {
-		header = "CONTROLLED RUNTIME CHECK DRY-RUN"
-	}
-	if _, err := fmt.Fprintf(w, "%s\nPack: %s %s\nSurface: %s\nScope: %s\nSelected resource closure: %s\nProjection revision: %s\nAdapter version: %s\nObservable host version: %s\nValidity identity: %s\nExisting evidence: %s\n", header, preview.Pack, preview.PackVersion, preview.Surface, preview.Scope, renderIdentityChain(preview.Resources), preview.ProjectionRevision, preview.AdapterVersion, preview.HostVersion, preview.ValidityIdentity, preview.CurrentEvidence.State); err != nil {
+	if _, err := fmt.Fprintf(w, "%s\nPack: %s %s\nSurface: %s\nScope: %s\nSelected resource closure: %s\nProjection revision: %s\nAdapter version: %s\nObservable host version: %s\nValidity identity: %s\nExisting evidence: %s\n", previewHeader("Controlled runtime check", dryRun), preview.Pack, preview.PackVersion, preview.Surface, preview.Scope, renderIdentityChain(preview.Resources), preview.ProjectionRevision, preview.AdapterVersion, preview.HostVersion, preview.ValidityIdentity, preview.CurrentEvidence.State); err != nil {
 		return err
 	}
 	if _, err := fmt.Fprintln(w, "Check instructions:"); err != nil {

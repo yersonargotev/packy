@@ -1,0 +1,10 @@
+Project uninstall dry-run
+Project root: <project-root>
+Pack: golden 1.0.0
+Scope: surface agents
+Remove projection: skill:guide -> .agents/skills/guide mode=copy_tree health=verified
+Remove project contract contribution: PACKY-NOTICES.md
+Remove project contract contribution: packy.json
+Remove project contract contribution: packy.lock.json
+Blockers: none
+Disposition: previewable

@@ -172,7 +172,7 @@ func TestIssue1082FullDeactivationTextListsNoPendingHumanActions(t *testing.T) {
 			t.Fatalf("full deactivation lists pending human actions:\n%s", out)
 		}
 	}
-	issue1082RequireLine(t, out, "Deactivated "+packID+" 1.0.0 on claude: 4 projections verified")
+	issue1082RequireLine(t, out, "Deactivated "+packID+" 1.0.0 on claude: 4 projections removed")
 }
 
 func TestIssue1082GlobalDeactivationRemovesDirectoriesItLeavesEmpty(t *testing.T) {
