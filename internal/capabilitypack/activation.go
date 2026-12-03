@@ -943,7 +943,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			contractBaselineFacts = active.packs
 			switch {
 			case selection.Mode == SelectionCustom && previousSelection.Mode == SelectionCustom:
-				selection, err = mergeCustomSelections(previousSelection, selection)
+				selection, err = mergeSelections(previousSelection, selection)
 				if err != nil {
 					return ReconciliationPlan{}, err
 				}

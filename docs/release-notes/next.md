@@ -58,7 +58,7 @@ The previous stable release is `v0.2.40`.
   description, and surfaces, one line per resource that `--resource` can
   select, and an example `activate` command. `packy show matty` shrinks from
   about 31 KB to 3.5 KB. `--verbose` prints the previous complete output, and
-  `--json` is unchanged.
+  `--json` is unchanged. `--verbose` with `--json` is a `usage_error`.
 - `packy check PACK --surface HOST --json` writes a versioned controlled check
   report: `controlled-check-preview` with `--dry-run`, or
   `controlled-check-record` after a person approves recording a result.
@@ -260,8 +260,10 @@ The previous stable release is `v0.2.40`.
 - `packy update PACK --surface SURFACE --project` accepts `--resource` and
   `--all-resources` to change the installed resource selection. A project
   `install` with a different selection on an intact surface reports the new
-  `installed_selection_differs` blocker instead of `owned_drift`, and a
-  converged `update --project --json` writes a JSON no-op instead of a
+  `installed_selection_differs` blocker instead of `owned_drift`. Its
+  remediation, also in JSON as `remediation_command`, selects the installed
+  and requested resources together, so following it keeps what is installed.
+  A converged `update --project --json` writes a JSON no-op instead of a
   trailing text line.
 - A drifted project projection names one repair command,
   `packy update <pack> --surface <surface> --project --force --yes`. Project

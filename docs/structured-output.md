@@ -261,6 +261,9 @@ A collision blocker, global or in a project install preview, also carries
 `remediation_command`: the exact `packy` command that resolves every
 collision of the plan while keeping the colliding content, such as
 `packy install matty --surface claude --alias skill:tdd=matty-tdd`.
+An `installed_selection_differs` blocker carries `remediation_command` when
+the union of the installed and requested resources adds a resource: the
+`packy update ... --project` command that selects that union.
 A `pack-lifecycle-failure` plan reports the `dry_run` the command received.
 An ownership blocker's `detail` names what holds the target: an unmanaged
 target, a projection drifted from the Pack's installed receipt, or a target

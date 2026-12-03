@@ -1206,7 +1206,7 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 	err := classify(validate(cmd, args), failurecode.UsageError)
 	if verbose, _ := cmd.Flags().GetBool("verbose"); err == nil && verbose {
 		if jsonOutput {
-			err = usageErrorf("--verbose is not accepted with --json; JSON already carries the complete evidence")
+			err = usageErrorf(verboseWithJSON)
 		} else if operation == "status" && len(args) == 0 {
 			err = usageErrorf("--verbose is valid only for status of one pack")
 		}
@@ -2381,11 +2381,22 @@ func newPackListCommand(opts Options, workstationResolver *workstation.Resolver)
 	return cmd
 }
 
+const verboseWithJSON = "--verbose is not accepted with --json; JSON already carries the complete evidence"
+
 func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
 	var jsonOutput, verbose bool
 	var surface string
 	cmd := &cobra.Command{
-		Use: "show <pack>", Short: "Show a capability pack", Args: cobra.ExactArgs(1),
+		Use: "show <pack>", Short: "Show a capability pack",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := cobra.ExactArgs(1)(cmd, args); err != nil {
+				return err
+			}
+			if verbose && jsonOutput {
+				return usageErrorf(verboseWithJSON)
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("surface") {
 				catalog, err := discoverPackCatalog(cmd.Context(), opts, workstationResolver)

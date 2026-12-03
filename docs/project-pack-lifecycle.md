@@ -101,7 +101,11 @@ activation, the update offers it as `install` does.
 `packy install` does not change an installed surface's selection. When the
 project contract is intact and the requested selection differs, install
 reports one `installed_selection_differs` blocker whose remediation names the
-matching `packy update ... --project` command. A matching selection is a
+`packy update ... --project` command that selects the union of the installed
+and requested resources, so following it never retires an installed resource;
+JSON carries it as `remediation_command`. When the installed selection already
+includes every requested resource, the remediation says no change is needed
+and names no command. A matching selection is a
 verified no-op. `owned_drift` is reserved for a lock, notice, or projection
 whose content differs from its receipt.
 

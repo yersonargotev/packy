@@ -866,17 +866,31 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, proj
 	if intact, err := projectSurfaceIntact(ctx, adapter, projectRoot, installation, prior.ID, surface); err != nil || !intact {
 		return nil, err
 	}
+	// Suggest the union so following the remediation never retires an
+	// installed resource.
+	union, err := mergeSelections(installed, requested)
+	if err != nil {
+		return nil, err
+	}
+	detail := fmt.Sprintf("the requested resource selection differs from the one installed on %s", surface)
+	if digestJSON(union) == digestJSON(installed) {
+		return &ProjectInstallBlocker{
+			Code: "installed_selection_differs", Target: "packy.json", Detail: detail,
+			Remediation: "no change is needed: the installed selection already includes the requested resources",
+		}, nil
+	}
 	command := "packy update " + prior.ID + " --surface " + string(surface) + " --project"
-	if requested.Mode == SelectionAll {
+	if union.Mode == SelectionAll {
 		command += " --all-resources"
 	}
-	for _, root := range requested.Roots {
+	for _, root := range union.Roots {
 		command += " --resource " + root.String()
 	}
 	return &ProjectInstallBlocker{
 		Code: "installed_selection_differs", Target: "packy.json",
-		Detail:      fmt.Sprintf("the requested resource selection differs from the one installed on %s", surface),
-		Remediation: "preview and apply the selection change with `" + command + "`",
+		Detail:             detail,
+		Remediation:        "keep the installed resources and add the requested ones with `" + command + "`",
+		RemediationCommand: command,
 	}, nil
 }
 

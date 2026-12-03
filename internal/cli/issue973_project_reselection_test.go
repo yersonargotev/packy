@@ -250,10 +250,11 @@ func TestIssue973InstallReportsADifferentSelectionOnAnIntactSurface(t *testing.T
 		remediation string
 	}{
 		{args: []string{"--surface", "claude", "--resource", "skill:helper", "--resource", "instruction:guidance"}, remediation: "packy update " + p.packID + " --surface claude --project --resource instruction:guidance --resource skill:helper"},
+		{args: []string{"--surface", "claude", "--resource", "instruction:guidance"}, remediation: "packy update " + p.packID + " --surface claude --project --resource instruction:guidance --resource skill:helper"},
 		{args: []string{"--surface", "claude"}, remediation: "packy update " + p.packID + " --surface claude --project --all-resources"},
 	} {
 		blockers := issue973InstallBlockers(t, p, test.args...)
-		if len(blockers) != 1 || blockers[0].Code != "installed_selection_differs" || !strings.Contains(blockers[0].Remediation, test.remediation) {
+		if len(blockers) != 1 || blockers[0].Code != "installed_selection_differs" || blockers[0].RemediationCommand != test.remediation || !strings.Contains(blockers[0].Remediation, "`"+test.remediation+"`") {
 			t.Fatalf("install %v blockers = %#v", test.args, blockers)
 		}
 		human, err := p.run(t, append(append([]string{"install", p.packID}, test.args...), "--dry-run")...)
@@ -267,6 +268,46 @@ func TestIssue973InstallReportsADifferentSelectionOnAnIntactSurface(t *testing.T
 	out, err := p.run(t, "install", p.packID, "--surface", "claude", "--resource", "skill:helper", "--yes")
 	if err != nil || !strings.Contains(out, "; no changes") {
 		t.Fatalf("matching install: %v\n%s", err, out)
+	}
+}
+
+func TestIssue973InstallRemediationKeepsTheInstalledResources(t *testing.T) {
+	p := newIssue973Project(t, testsupport.CapabilityRich("reselect-union"), "--surface", "claude", "--resource", "skill:helper")
+	blockers := issue973InstallBlockers(t, p, "--surface", "claude", "--resource", "instruction:guidance")
+	if len(blockers) != 1 || blockers[0].Code != "installed_selection_differs" {
+		t.Fatalf("install blockers = %#v", blockers)
+	}
+	command, ok := strings.CutPrefix(blockers[0].RemediationCommand, "packy ")
+	if !ok {
+		t.Fatalf("remediation command = %q", blockers[0].RemediationCommand)
+	}
+	if out, err := p.run(t, append(strings.Fields(command), "--yes")...); err != nil {
+		t.Fatalf("%s: %v\n%s", command, err, out)
+	}
+	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[instruction:guidance,skill:helper]" {
+		t.Fatalf("selection after the remediation = %s", got)
+	}
+	for _, target := range []string{".claude/skills/helper", "CLAUDE.md"} {
+		if !issue973Exists(t, filepath.Join(p.project, filepath.FromSlash(target))) {
+			t.Fatalf("remediation left %s unprojected", target)
+		}
+	}
+	lock := readFileString(t, filepath.Join(p.project, "packy.lock.json"))
+	if !strings.Contains(lock, ".claude/skills/helper") || !strings.Contains(lock, "CLAUDE.md") {
+		t.Fatalf("lock does not record both resources:\n%s", lock)
+	}
+	p.verify(t)
+}
+
+func TestIssue973InstallOfInstalledResourcesNamesNoCommand(t *testing.T) {
+	p := newIssue973Project(t, testsupport.CapabilityRich("reselect-covered"), "--surface", "claude", "--resource", "skill:helper", "--resource", "instruction:guidance")
+	before := snapshotTree(t, p.project)
+	blockers := issue973InstallBlockers(t, p, "--surface", "claude", "--resource", "skill:helper")
+	if len(blockers) != 1 || blockers[0].Code != "installed_selection_differs" || blockers[0].RemediationCommand != "" || blockers[0].Remediation != "no change is needed: the installed selection already includes the requested resources" {
+		t.Fatalf("install blockers = %#v", blockers)
+	}
+	if snapshotTree(t, p.project) != before {
+		t.Fatal("blocked install mutated the project")
 	}
 }
 

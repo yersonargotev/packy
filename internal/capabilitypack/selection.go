@@ -87,7 +87,9 @@ func canonicalSelection(selection ResourceSelection) (ResourceSelection, error) 
 	return ResourceSelection{Client: selection.Client, Mode: SelectionCustom, Roots: canonicalRoots}, nil
 }
 
-func mergeCustomSelections(current, requested ResourceSelection) (ResourceSelection, error) {
+// mergeSelections returns the union of two selections. When either selects the
+// whole Pack, so does the union.
+func mergeSelections(current, requested ResourceSelection) (ResourceSelection, error) {
 	current, err := canonicalSelection(current)
 	if err != nil {
 		return ResourceSelection{}, err
@@ -102,8 +104,8 @@ func mergeCustomSelections(current, requested ResourceSelection) (ResourceSelect
 	if current.Client != "" && requested.Client != current.Client {
 		return ResourceSelection{}, fmt.Errorf("cannot merge selections targeting different clients")
 	}
-	if current.Mode == SelectionAll {
-		return current, nil
+	if current.Mode == SelectionAll || requested.Mode == SelectionAll {
+		return ResourceSelection{Client: requested.Client, Mode: SelectionAll, Roots: []ResourceIdentity{}}, nil
 	}
 	roots := append([]ResourceIdentity{}, current.Roots...)
 	roots = append(roots, requested.Roots...)
