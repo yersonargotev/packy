@@ -1,0 +1,101 @@
+package cli
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+)
+
+func issue1082Fixture(t *testing.T) (syntheticCLIFixture, string) {
+	t.Helper()
+	alpha := testsupport.CapabilityRich("alpha")
+	return newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha), alpha.ID()
+}
+
+func issue1082Status(t *testing.T, opts Options, packID string) (capabilitypack.JSONStatusEntry, string, []string) {
+	t.Helper()
+	out := issue990Run(t, opts, "status", packID, "--surface", "claude", "--json")
+	if err := validateStructuredOutput(t, issue1082RepositoryRoot(t), "pack-status.schema.json", []byte(out)); err != nil {
+		t.Fatalf("status does not validate: %v\n%s", err, out)
+	}
+	var report capabilitypack.JSONStatusReport
+	if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Entries) != 1 {
+		t.Fatalf("status report: %v\n%s", err, out)
+	}
+	text := issue990Run(t, opts, "status", packID, "--surface", "claude")
+	var projections []string
+	for _, line := range strings.Split(text, "\n") {
+		if strings.HasPrefix(line, "Projection: ") {
+			projections = append(projections, line)
+		}
+	}
+	return report.Entries[0], text, projections
+}
+
+func issue1082RepositoryRoot(t *testing.T) string {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func issue1082RequireLine(t *testing.T, text, want string) {
+	t.Helper()
+	for _, line := range strings.Split(text, "\n") {
+		if line == want {
+			return
+		}
+	}
+	t.Fatalf("output lacks line %q:\n%s", want, text)
+}
+
+func TestIssue1082InactivePackStatusExpectsNoProjections(t *testing.T) {
+	fixture, packID := issue1082Fixture(t)
+	opts := fixture.options
+	issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
+	issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
+
+	entry, text, projections := issue1082Status(t, opts, packID)
+	if entry.LifecycleState != capabilitypack.PackLifecycleInactiveClean || entry.Projections != (capabilitypack.JSONProjectionSummary{}) || len(entry.ProjectionDetails) != 0 || len(entry.Blockers) != 0 {
+		t.Fatalf("inactive status = state %s summary %+v details %+v blockers %v", entry.LifecycleState, entry.Projections, entry.ProjectionDetails, entry.Blockers)
+	}
+	if len(projections) != 0 {
+		t.Fatalf("inactive status prints projections %v:\n%s", projections, text)
+	}
+	issue1082RequireLine(t, text, "Projections: 0 verified; 0 drifted; 0 ambiguous; 0 missing; 0 unmanaged")
+}
+
+func TestIssue1082ActivePackStatusReportsMissingProjection(t *testing.T) {
+	fixture, packID := issue1082Fixture(t)
+	opts := fixture.options
+	issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
+
+	entry, text, projections := issue1082Status(t, opts, packID)
+	if entry.Projections != (capabilitypack.JSONProjectionSummary{Verified: 4}) || len(projections) != 0 {
+		t.Fatalf("active status = summary %+v projections %v:\n%s", entry.Projections, projections, text)
+	}
+	issue1082RequireLine(t, text, "Projections: 4 verified; 0 drifted; 0 ambiguous; 0 missing; 0 unmanaged")
+
+	if err := os.Remove(filepath.Join(fixture.home, ".claude", "skills", "helper")); err != nil {
+		t.Fatal(err)
+	}
+	entry, text, projections = issue1082Status(t, opts, packID)
+	if entry.Projections != (capabilitypack.JSONProjectionSummary{Verified: 3, Missing: 1}) || !reflect.DeepEqual(entry.Blockers, []string{"skill:helper is missing"}) {
+		t.Fatalf("active status with a missing projection = summary %+v blockers %v", entry.Projections, entry.Blockers)
+	}
+	if len(projections) != 1 {
+		t.Fatalf("active status projections = %v:\n%s", projections, text)
+	}
+	if fields := strings.Fields(projections[0]); len(fields) < 5 || fields[1] != "skill:helper" || fields[4] != "health=missing" {
+		t.Fatalf("active status projection = %q", projections[0])
+	}
+	issue1082RequireLine(t, text, "Projections: 3 verified; 0 drifted; 0 ambiguous; 1 missing; 0 unmanaged")
+}

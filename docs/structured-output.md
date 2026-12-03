@@ -295,7 +295,8 @@ v14 its entries omit `contract`, `resource_selections`, and
 `conditions`, on the entry and on each of its `resources`, omit every
 `projection-integrity` condition; conditions of other types remain.
 `projection_summary`, `readiness`, and `blockers` still summarize projection
-health.
+health. An inactive Pack expects no projections, so its `projection_summary`
+and `projection_details` count only projections present on the surface.
 Read a Pack's surface contracts with `packy show PACK --json`, and the
 contract, resource selections, projection detail, evidence, and complete
 conditions of one installation with `packy status PACK --surface HOST --json`
