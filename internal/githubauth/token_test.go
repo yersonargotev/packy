@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -63,14 +64,45 @@ func TestLookupRunsGHWithAnExplicitEnvironment(t *testing.T) {
 func TestLookupReportsAMissingToken(t *testing.T) {
 	failing, _ := stubGH(t, "echo 'no oauth token found' >&2; exit 1")
 	silent, _ := stubGH(t, "exit 0")
-	for name, path := range map[string]string{"gh absent": t.TempDir(), "gh signed out": failing, "gh prints nothing": silent} {
+	for name, test := range map[string]struct {
+		path  string
+		cause string
+	}{
+		"gh absent":         {t.TempDir(), ""},
+		"gh signed out":     {failing, "gh auth token failed: exit status 1"},
+		"gh prints nothing": {silent, "gh auth token printed no single token"},
+	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := Lookup(context.Background(), mapEnv(map[string]string{"PATH": path}))
-			if !errors.Is(err, ErrMissing) || !strings.Contains(err.Error(), "gh auth login") {
-				t.Fatalf("Lookup() error = %v", err)
+			_, err := Lookup(context.Background(), mapEnv(map[string]string{"PATH": test.path}))
+			if !errors.Is(err, ErrMissing) || err.Error() != ErrMissing.Error() {
+				t.Fatalf("Lookup() error = %v, want only %q", err, ErrMissing)
+			}
+			if test.cause != "" && !slices.Contains(causes(err), test.cause) {
+				t.Fatalf("Lookup() error chain = %q, want the diagnostic %q", causes(err), test.cause)
 			}
 		})
 	}
+	var exit *exec.ExitError
+	if _, err := Lookup(context.Background(), mapEnv(map[string]string{"PATH": failing})); !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Fatalf("Lookup() error = %v, want the exit of gh in its chain", err)
+	}
+}
+
+// causes lists the message of every error in err's tree.
+func causes(err error) []string {
+	if err == nil {
+		return nil
+	}
+	messages := []string{err.Error()}
+	switch err := err.(type) {
+	case interface{ Unwrap() error }:
+		messages = append(messages, causes(err.Unwrap())...)
+	case interface{ Unwrap() []error }:
+		for _, cause := range err.Unwrap() {
+			messages = append(messages, causes(cause)...)
+		}
+	}
+	return messages
 }
 
 func TestTokenFormatsAsItsSource(t *testing.T) {

@@ -137,6 +137,10 @@ The previous stable release is `v0.2.40`.
   suggests `--trust access-controlled`; for a public one it says that the
   catalog needs a build-provenance attestation from its publication workflow.
   Neither suggests `--workflow`.
+- `packy catalog add` of a repository that does not exist or that GitHub
+  hides without a token now says
+  `repository OWNER/REPO was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with gh auth login`.
+  A failing `gh auth token` no longer adds its exit status to any message.
 - `packy catalog add` of a public repository without a stable Catalog
   Snapshot release now says so and reads no GitHub token, instead of asking
   for a token or for read access.

@@ -21,6 +21,13 @@ const ghSource = "gh auth token"
 // ErrMissing reports that no source holds a GitHub token.
 var ErrMissing = errors.New("no GitHub token is available; set GH_TOKEN or GITHUB_TOKEN, or sign in with `gh auth login`")
 
+// missingError reports ErrMissing after gh found no token. Its message is
+// ErrMissing's guidance; why gh failed stays in its chain for diagnostics.
+type missingError struct{ cause error }
+
+func (e missingError) Error() string   { return ErrMissing.Error() }
+func (e missingError) Unwrap() []error { return []error{ErrMissing, e.cause} }
+
 // ghEnvironment names the variables that `gh auth token` needs to find its
 // configuration and the system keyring.
 var ghEnvironment = []string{"PATH", "HOME", "XDG_CONFIG_HOME", "GH_CONFIG_DIR", "DBUS_SESSION_BUS_ADDRESS", "XDG_RUNTIME_DIR"}
@@ -88,11 +95,11 @@ func Lookup(ctx context.Context, getenv func(string) string) (Token, error) {
 	var stdout bytes.Buffer
 	command.Stdout = &stdout
 	if err := command.Run(); err != nil {
-		return Token{}, fmt.Errorf("%w; gh auth token failed: %v", ErrMissing, err)
+		return Token{}, missingError{fmt.Errorf("gh auth token failed: %w", err)}
 	}
 	value := strings.TrimSpace(stdout.String())
 	if value == "" || strings.ContainsAny(value, " \t\r\n") {
-		return Token{}, fmt.Errorf("%w; gh auth token printed no single token", ErrMissing)
+		return Token{}, missingError{errors.New("gh auth token printed no single token")}
 	}
 	return Token{value: &value, source: ghSource}, nil
 }

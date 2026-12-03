@@ -145,6 +145,9 @@ func (source *gitHubSource) Release(ctx context.Context, registration Registrati
 			return Release{}, fmt.Errorf("read %s of %s: %w; the public repository %s has no %s", name, repository, err, repository, missing)
 		}
 		found, tokenErr := source.token(ctx)
+		if errors.Is(tokenErr, githubauth.ErrMissing) {
+			return Release{}, inaccessibleRepositoryError{repository: repository, causes: []error{err, tokenErr}}
+		}
 		if tokenErr != nil {
 			return Release{}, fmt.Errorf("read %s of %s: %w; if the repository is private, %w", name, repository, err, tokenErr)
 		}
@@ -353,6 +356,21 @@ func readAsset(response *http.Response) ([]byte, error) {
 	}
 	return data, nil
 }
+
+// inaccessibleRepositoryError reports a repository that GitHub hides from an
+// anonymous read when no GitHub token is available. GitHub answers the same
+// for a missing and a private repository, so the message names both and the
+// remediation once; the GitHub response and the token lookup stay in its chain.
+type inaccessibleRepositoryError struct {
+	repository string
+	causes     []error
+}
+
+func (e inaccessibleRepositoryError) Error() string {
+	return fmt.Sprintf("repository %s was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with `gh auth login`; see %s", e.repository, privateCatalogGuide)
+}
+
+func (e inaccessibleRepositoryError) Unwrap() []error { return e.causes }
 
 // statusErr keeps the status of a failed GitHub response, because GitHub
 // answers 404, not 403, for a private repository the caller cannot see.

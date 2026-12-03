@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/githubfake"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -141,5 +142,28 @@ func TestIssue1085CandidateExportWithoutOutputIsAUsageError(t *testing.T) {
 	}
 	if document := issue985Document(t, string(output), "command-failure.schema.json"); document != `{"schema_version":1,"report":"command-failure","command":"catalog candidate export","error":{"code":"usage_error","message":"required flag(s) \"output\" not set"}}` {
 		t.Fatalf("command-failure = %s", document)
+	}
+}
+
+func TestIssue1085CatalogAddOfAnInaccessibleRepositoryHidesTheTokenLookup(t *testing.T) {
+	transport := builtIssue929Transport(t)
+	issue929Dists.root = t.TempDir()
+	issue929Dists.built.Clear()
+	_, environment, _ := startIssue937(t, transport, githubfake.Repository{})
+	gh := t.TempDir()
+	called := filepath.Join(t.TempDir(), "gh-called")
+	if err := os.WriteFile(filepath.Join(gh, "gh"), []byte("#!/bin/sh\n: > '"+called+"'\necho 'no oauth token found' >&2\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	environment = issue929Setenv(environment, "PATH="+gh)
+	want := "packy catalog add: repository nobody/does-not-exist was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with `gh auth login`; see https://github.com/yersonargotev/packy/blob/main/docs/private-catalogs.md\n"
+	if out := assertIssue929RefusedRegistration(t, transport, environment, "nobody/does-not-exist", want); out != want {
+		t.Fatalf("catalog add = %q, want %q", out, want)
+	}
+	if _, err := os.Stat(called); err != nil {
+		t.Fatalf("catalog add did not ask gh for a token: %v", err)
+	}
+	if message := issue979FailureMessage(t, transport, environment, "catalog", "add", "nobody/does-not-exist", "--json"); message+"\n" != want {
+		t.Fatalf("catalog add --json message = %q, want %q", message, want)
 	}
 }
