@@ -54,10 +54,12 @@ allows one journal per project.
   An Apply that finds a pending journal under its guard refuses with
   `project_apply_interrupted`.
 - **Read-only commands report and never repair.** `status --project`, human
-  and `--json`, `audit`, and the TUI dashboard report the `interrupted`
-  state with the failure code `project_apply_interrupted` and the remediation
-  "run a project install, update, or uninstall to restore it"; `status`,
-  `audit`, and `activate` never recover. They and `--dry-run` try the
+  and `--json`, and the TUI dashboard report the `interrupted` state with
+  the failure code `project_apply_interrupted` and the remediation
+  "run a project install, update, or uninstall to restore it". `audit`
+  reports a failed project with a `project_apply_interrupted` finding that
+  carries the same remediation. `status`, `audit`, and `activate` never
+  recover. They and `--dry-run` try the
   project guard without waiting. A journal whose guard another process holds
   belongs to a live Apply, so they report the project as they would without it.
 - **Conflicts are all-or-nothing.** When a target matches neither its

@@ -192,10 +192,10 @@ automation. It combines workstation health, active global Pack health, and
 portable verification of the current project's Pack contract in one redacted,
 deterministically ordered result. A missing Git project or an ordinary project
 without a Pack contract is informational; a project whose install, update, or
-uninstall was interrupted is a `project_apply_interrupted` failure. Warnings—including unobservable
-runtime readiness—remain successful; confirmed inspection or project-integrity
-failures return a non-zero status. Use `packy audit --json` for the versioned
-shareable report.
+uninstall was interrupted is a `project_apply_interrupted` failure.
+Warnings—including unobservable runtime readiness—remain successful; confirmed
+inspection or project-integrity failures return a non-zero status. Use
+`packy audit --json` for the versioned shareable report.
 
 ## State and safety
 
