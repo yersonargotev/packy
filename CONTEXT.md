@@ -296,7 +296,7 @@ projection drift.
 
 The read-only, redacted trust report that composes workstation health, active
 global Pack health, and portable verification of the current project's Pack
-contract. It preserves readiness severity: unknown observations are
+contract, and reports an interrupted project Apply. It preserves readiness severity: unknown observations are
 informational, warnings do not fail automation, and confirmed failures return
 a non-zero status after the complete report is emitted.
 

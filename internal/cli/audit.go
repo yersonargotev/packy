@@ -22,7 +22,7 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 	cmd := &cobra.Command{
 		Use:   "audit",
 		Short: "Create a shareable trust report for Packy and the current project",
-		Long: "Audit Packy's workstation health, active global Packs, and the current project's portable Pack contract without changing state. " +
+		Long: "Audit Packy's workstation health, active global Packs, the current project's portable Pack contract, and any interrupted project Apply without changing state. " +
 			"Warnings and unknown runtime observations remain reportable without failing automation; confirmed failures return a non-zero exit status.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
