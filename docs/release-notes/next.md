@@ -260,8 +260,10 @@ The previous stable release is `v0.2.40`.
 - `packy update PACK --surface SURFACE --project` accepts `--resource` and
   `--all-resources` to change the installed resource selection. A project
   `install` with a different selection on an intact surface reports the new
-  `installed_selection_differs` blocker instead of `owned_drift`, and a
-  converged `update --project --json` writes a JSON no-op instead of a
+  `installed_selection_differs` blocker instead of `owned_drift`. Its
+  remediation, also in JSON as `remediation_command`, selects the installed
+  and requested resources together, so following it keeps what is installed.
+  A converged `update --project --json` writes a JSON no-op instead of a
   trailing text line.
 - A drifted project projection names one repair command,
   `packy update <pack> --surface <surface> --project --force --yes`. Project
