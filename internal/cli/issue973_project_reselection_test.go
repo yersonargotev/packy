@@ -212,8 +212,10 @@ func TestIssue973SelectionFlagsAreValidatedBeforePreview(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), test.want) {
 			t.Fatalf("%v = %v; want %q\n%s", test.args, err, test.want, out)
 		}
-		if strings.Contains(out, "Project update preview") {
-			t.Fatalf("%v previewed before rejecting its arguments:\n%s", test.args, out)
+		for _, line := range strings.Split(out, "\n") {
+			if strings.HasSuffix(line, " preview") || strings.HasSuffix(line, " dry-run") {
+				t.Fatalf("%v previewed before rejecting its arguments:\n%s", test.args, out)
+			}
 		}
 	}
 	if snapshotTree(t, p.project) != before {
