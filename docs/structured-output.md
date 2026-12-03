@@ -262,6 +262,17 @@ A collision blocker, global or in a project install preview, also carries
 collision of the plan while keeping the colliding content, such as
 `packy install matty --surface claude --alias skill:tdd=matty-tdd`.
 A `pack-lifecycle-failure` plan reports the `dry_run` the command received.
+An ownership blocker's `detail` names what holds the target: an unmanaged
+target, a projection drifted from the Pack's installed receipt, or a target
+another Pack owns.
+
+Each `projections` entry of a project install or update preview carries
+`observed_state`: `missing` when the target is absent, `owned` when it
+matches the lock receipt and the selected content, `drifted` when its content
+differs from the lock receipt, `outdated` when it matches the receipt but the
+selected Catalog Snapshot carries different content, and `foreign` when no
+receipt owns it. `update --project --force` repairs a `drifted` projection;
+earlier releases reported it as `outdated`.
 
 Pack show v8 exposes `catalog_state` as `current` when describing a Pack in the
 selected Catalog Snapshot, or `retained` when an installed Pack is resolved

@@ -238,7 +238,8 @@ exact actions, the blockers, and what you approve. A list of more than five
 projections or retirements prints as counts, such as `Remove projections: 29
 skills from .agents/skills (--verbose for the list)`. A verified Apply ends with
 one result line, such as `Installed matty 1.2.0 on agents in project: 12
-projections verified`, and an operation that changes nothing prints one line.
+projections verified` or `Uninstalled matty 1.2.0 in project: 12 projections
+removed`, and an operation that changes nothing prints one line.
 Add `--verbose` for the complete evidence, including definitions, readiness
 conditions, and graphs. `--verbose` is rejected with `--json`, which already
 carries that evidence.
