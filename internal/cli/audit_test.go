@@ -169,8 +169,11 @@ func TestAuditTreatsIncompleteProjectContractAsFailure(t *testing.T) {
 }
 
 func TestAuditReportsAnInterruptedProjectApplyWithoutRepairingIt(t *testing.T) {
-	for _, withContract := range []bool{false, true} {
-		t.Run(map[bool]string{false: "without contract", true: "with contract"}[withContract], func(t *testing.T) {
+	for _, test := range []struct {
+		name         string
+		withContract bool
+	}{{"without contract", false}, {"with contract", true}} {
+		t.Run(test.name, func(t *testing.T) {
 			opts, _, home := sandboxOptions(t)
 			project := t.TempDir()
 			writeTestGitWorktree(t, project)
@@ -183,7 +186,7 @@ func TestAuditReportsAnInterruptedProjectApplyWithoutRepairingIt(t *testing.T) {
 				return setuphealth.Report{Checks: []setuphealth.Check{{Name: "packy-core", Scope: setuphealth.CheckScopeWorkstation, Severity: setuphealth.Pass, Detail: "Packy core is available"}}}, nil
 			}
 			manifest := []byte("{}\n")
-			if withContract {
+			if test.withContract {
 				if err := os.WriteFile(filepath.Join(project, "packy.json"), manifest, 0o644); err != nil {
 					t.Fatal(err)
 				}
