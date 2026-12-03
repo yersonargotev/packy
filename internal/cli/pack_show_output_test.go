@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 func TestPackShowSummarizesSelectableResourcesByDefault(t *testing.T) {
@@ -33,5 +35,16 @@ func TestPackShowSummarizesSelectableResourcesByDefault(t *testing.T) {
 	}
 	if !strings.Contains(verbose, "Decision summary:") || !strings.Contains(verbose, "Surface contract: claude") {
 		t.Fatalf("verbose show omitted the complete contract: %s", verbose)
+	}
+}
+
+func TestPackShowRejectsVerboseWithJSON(t *testing.T) {
+	pack := testsupport.CapabilityRich("verbose-json-show").WithSurfaces(testsupport.SurfaceClaude)
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, pack)
+	options := func(*testing.T) Options { return fixture.options }
+	report := assertFailureReport(t, failureTrigger{options: options, args: []string{"show", pack.ID(), "--verbose"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "show")
+	var failure commandFailureReport
+	if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != "--verbose is not accepted with --json; JSON already carries the complete evidence" {
+		t.Fatalf("show --verbose --json failure: %v\n%s", err, report)
 	}
 }

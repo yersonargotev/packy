@@ -2385,7 +2385,16 @@ func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver)
 	var jsonOutput, verbose bool
 	var surface string
 	cmd := &cobra.Command{
-		Use: "show <pack>", Short: "Show a capability pack", Args: cobra.ExactArgs(1),
+		Use: "show <pack>", Short: "Show a capability pack",
+		Args: func(cmd *cobra.Command, args []string) error {
+			if err := cobra.ExactArgs(1)(cmd, args); err != nil {
+				return err
+			}
+			if verbose && jsonOutput {
+				return usageErrorf("--verbose is not accepted with --json; JSON already carries the complete evidence")
+			}
+			return nil
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("surface") {
 				catalog, err := discoverPackCatalog(cmd.Context(), opts, workstationResolver)

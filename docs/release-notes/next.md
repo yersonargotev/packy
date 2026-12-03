@@ -58,7 +58,7 @@ The previous stable release is `v0.2.40`.
   description, and surfaces, one line per resource that `--resource` can
   select, and an example `activate` command. `packy show matty` shrinks from
   about 31 KB to 3.5 KB. `--verbose` prints the previous complete output, and
-  `--json` is unchanged.
+  `--json` is unchanged. `--verbose` with `--json` is a `usage_error`.
 - `packy check PACK --surface HOST --json` writes a versioned controlled check
   report: `controlled-check-preview` with `--dry-run`, or
   `controlled-check-record` after a person approves recording a result.
