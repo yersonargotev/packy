@@ -149,6 +149,10 @@ The previous stable release is `v0.2.40`.
   installed Packs still name reports the new code `catalog_in_use`, and
   removing the official catalog reports `invalid_arguments`. Human output is
   unchanged.
+- `packy catalog remove` and `packy catalog refresh` of a catalog that is not
+  registered report the new code `unknown_catalog` instead of
+  `catalog_registration_failed`, which now means an unreadable or invalid
+  registration or a failed `catalog add`.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or
   `incompatible_resource` instead of `unclassified`.
 - Declining an approval prompt with `--json` now reports the new code

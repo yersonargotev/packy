@@ -85,7 +85,7 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		"export":           {options: bareOptions, args: []string{"export", "issue976", "--surface", "agents", "--output", filepath.Join(scratch, "issue976-export")}, report: "plugin-export", schema: "plugin-export.schema.json", code: failurecode.CatalogUnavailable},
 		"check":            {options: catalog, args: []string{"check", "nonexistent", "--surface", "agents", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack},
 		"catalog add":      {options: bareOptions, args: []string{"catalog", "add", "not-a-repository"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments},
-		"catalog remove":   {options: bareOptions, args: []string{"catalog", "remove", "acme/packs"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},
+		"catalog remove":   {options: bareOptions, args: []string{"catalog", "remove", "acme/packs"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownCatalog},
 		"catalog list":     {options: brokenRegistration, args: []string{"catalog", "list"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.CatalogRegistrationFailed},
 		"catalog refresh":  {options: bareOptions, args: []string{"catalog", "refresh", "acme/packs"}, report: "catalog-refresh", schema: "catalog-refresh.schema.json"},
 		"catalog validate": {options: bareOptions, args: []string{"catalog", "validate", "--project", filepath.Join(scratch, "issue976-absent")}, report: "catalog-validation", schema: "catalog-validation.schema.json", code: failurecode.ValidationFailed},

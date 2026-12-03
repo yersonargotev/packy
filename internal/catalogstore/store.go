@@ -574,7 +574,7 @@ func (s *Store) registration(repository Repository) (Registration, error) {
 	}
 	registration, err := readRegistration(filepath.Join(s.catalog(repository), registrationFile))
 	if errors.Is(err, fs.ErrNotExist) {
-		return Registration{}, failurecode.Error{Code: failurecode.CatalogRegistrationFailed, Message: fmt.Sprintf("catalog %s is not registered", repository)}
+		return Registration{}, failurecode.Error{Code: failurecode.UnknownCatalog, Message: fmt.Sprintf("catalog %s is not registered", repository)}
 	}
 	if err != nil {
 		return Registration{}, err

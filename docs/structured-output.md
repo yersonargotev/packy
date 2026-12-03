@@ -183,9 +183,10 @@ without parsing the message:
 | `unknown_skill` | The Pack has no such skill. |
 | `unknown_resource` | The Pack declares no resource with that `<kind>:<id>`; `packy show PACK` lists its resources. |
 | `incompatible_resource` | The selected resources cannot be used as requested: a skill has no reviewed standalone on-demand tree for the surface, a role or instruction does not support the scope or client, or an installed receipt is retired or inconsistent. |
+| `unknown_catalog` | No registered catalog with that repository; `packy catalog list` lists them. |
 | `catalog_unavailable` | No usable Catalog Snapshot; run `packy init` or `packy catalog refresh`. |
 | `snapshot_unavailable` | A named or retained snapshot is missing or unverified; run the restore command the message names. |
-| `catalog_registration_failed` | A catalog registration is missing, unreadable, or invalid. |
+| `catalog_registration_failed` | A catalog registration is unreadable or invalid, or a catalog could not be registered. |
 | `catalog_acquisition_failed` | The latest Catalog Snapshot of a registered catalog could not be fetched or verified; its previous selection stays. |
 | `github_rate_limited` | GitHub's unauthenticated API rate limit is exhausted; retry after the time the message names. The previous selection stays. |
 | `catalog_in_use` | A receipt, personal project activation, or the current project's lock still names the catalog; deactivate or uninstall those Packs first. |
@@ -384,7 +385,8 @@ Catalog add v1 reports the registered catalog as `catalog`, the same entry
 that catalog list v1 then shows for it. Catalog remove v1 reports the removed
 `repository`. Removing a catalog that a receipt, personal project activation,
 or the current project's lock still names fails with `catalog_in_use`;
-removing the official catalog fails with `invalid_arguments`.
+removing the official catalog fails with `invalid_arguments`, and removing
+a catalog that is not registered fails with `unknown_catalog`.
 
 Catalog refresh v3 reports one entry for each refreshed catalog. `result` is
 `selected` when the refresh selected another Catalog Snapshot or the first
