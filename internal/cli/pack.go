@@ -1207,8 +1207,8 @@ func projectLifecycleArgs(cmd *cobra.Command, args []string, validate cobra.Posi
 	if verbose, _ := cmd.Flags().GetBool("verbose"); err == nil && verbose {
 		if jsonOutput {
 			err = usageErrorf(verboseWithJSON)
-		} else if operation == "status" && len(args) == 0 {
-			err = usageErrorf("--verbose is valid only for status of one pack")
+		} else if operation == "status" && len(args) == 0 && !project {
+			err = usageErrorf("--verbose is valid only for status of one pack or with --project")
 		}
 	}
 	if err == nil {
@@ -1775,7 +1775,7 @@ host reports still fails the gate.`,
 					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 						return err
 					}
-				} else if verbose || packID == "" {
+				} else if verbose {
 					if err := renderProjectStatus(cmd, report); err != nil {
 						return err
 					}
@@ -1851,7 +1851,7 @@ host reports still fails the gate.`,
 	cmd.Flags().StringVar(&require, "require", "", "Require a readiness dimension (usable)")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit stable versioned JSON")
 	cmd.Flags().BoolVar(&project, "project", false, "Inspect the shared project installation and personal runtime axes")
-	cmd.Flags().BoolVar(&verbose, "verbose", false, "Print the complete status evidence for one pack instead of its Lifecycle summary")
+	cmd.Flags().BoolVar(&verbose, "verbose", false, "Print the complete status evidence instead of the Lifecycle summary")
 	return cmd
 }
 

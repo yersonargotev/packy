@@ -116,7 +116,7 @@ packy status --project
 packy status matty --surface agents --project --json
 ```
 
-For one Pack, the text is a Lifecycle summary: the status header, a
+For each Pack and surface, the text is a Lifecycle summary: the status header, a
 `Projection:` line for each projection that is not verified, and a
 `Readiness condition:` line for each condition whose value is `false`. Add
 `--verbose` for every runtime effect and Readiness condition.
