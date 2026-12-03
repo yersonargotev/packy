@@ -174,3 +174,47 @@ func TestIssue1082FullDeactivationTextListsNoPendingHumanActions(t *testing.T) {
 	}
 	issue1082RequireLine(t, out, "Deactivated "+packID+" 1.0.0 on claude: 4 projections verified")
 }
+
+func TestIssue1082GlobalDeactivationRemovesDirectoriesItLeavesEmpty(t *testing.T) {
+	t.Run("claude", func(t *testing.T) {
+		fixture, packID := issue1082Fixture(t)
+		opts := fixture.options
+		host := filepath.Join(fixture.home, ".claude")
+		issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
+		issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
+		issue990RequireAbsent(t, filepath.Join(host, "skills"))
+		issue990RequireAbsent(t, filepath.Join(host, "agents"))
+		if info, err := os.Stat(host); err != nil || !info.IsDir() {
+			t.Fatalf("host home %s was not preserved: %v", host, err)
+		}
+	})
+	t.Run("claude with other skills", func(t *testing.T) {
+		fixture, packID := issue1082Fixture(t)
+		opts := fixture.options
+		skills := filepath.Join(fixture.home, ".claude", "skills")
+		mine := filepath.Join(skills, "mine", "SKILL.md")
+		if err := os.MkdirAll(filepath.Dir(mine), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(mine, []byte("---\nname: mine\ndescription: Mine.\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
+		issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
+		issue990RequireOnlyEntries(t, skills, "mine")
+		if data, err := os.ReadFile(mine); err != nil || string(data) != "---\nname: mine\ndescription: Mine.\n---\n" {
+			t.Fatalf("pre-existing skill changed: %q %v", data, err)
+		}
+	})
+	t.Run("agents", func(t *testing.T) {
+		fixture, packID := issue1082Fixture(t)
+		opts := fixture.options
+		host := filepath.Join(fixture.home, ".agents")
+		issue990Run(t, opts, "activate", packID, "--surface", "agents", "--resource", "skill:workflow", "--yes")
+		issue990Run(t, opts, "deactivate", packID, "--surface", "agents", "--yes")
+		issue990RequireAbsent(t, filepath.Join(host, "skills"))
+		if info, err := os.Stat(host); err != nil || !info.IsDir() {
+			t.Fatalf("host home %s was not preserved: %v", host, err)
+		}
+	})
+}

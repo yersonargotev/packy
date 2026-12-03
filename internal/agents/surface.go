@@ -363,6 +363,10 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	}
 	err = executor.Apply(actions)
 	if err == nil {
+		capabilitypack.RemoveEmptyParents(filepath.Dir(a.skillsDir), actions)
+		if a.rolesDir != "" {
+			capabilitypack.RemoveEmptyParents(filepath.Dir(a.rolesDir), actions)
+		}
 		return nil
 	}
 	if actionErr, ok := err.(capabilitypack.ProjectionActionError); ok {
