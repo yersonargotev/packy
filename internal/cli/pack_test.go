@@ -221,7 +221,7 @@ func TestControlledRuntimeCheckIsExplicitPersonalEvidenceAndSatisfiesStrictStatu
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"CONTROLLED RUNTIME CHECK DRY-RUN", "Selected resource closure:", "Projection revision:", "Adapter version:", "Observable host version:", "Check instructions:"} {
+	for _, want := range []string{"Controlled runtime check dry-run", "Selected resource closure:", "Projection revision:", "Adapter version:", "Observable host version:", "Check instructions:"} {
 		if !strings.Contains(preview, want) {
 			t.Fatalf("controlled check preview omitted %q:\n%s", want, preview)
 		}

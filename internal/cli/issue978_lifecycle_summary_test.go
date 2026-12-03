@@ -292,7 +292,7 @@ func TestIssue978LongProjectListsBecomeCountsUnlessVerbose(t *testing.T) {
 		return out.String()
 	}
 	install := render(func(cmd *cobra.Command) error {
-		return renderProjectInstallSummary(cmd, capabilitypack.JSONProjectInstallPreview{Projections: planned, Retirements: planned[:2]}, true)
+		return renderProjectInstallSummary(cmd, capabilitypack.JSONProjectInstallPreview{Projections: planned, Retirements: planned[:2]}, "install", true)
 	})
 	if !strings.Contains(install, "Projections: 7 skills to .agents/skills (--verbose for the list)\n") || strings.Contains(install, "Projection: ") || strings.Count(install, "Retirement: ") != 2 {
 		t.Fatalf("install summary:\n%s", install)

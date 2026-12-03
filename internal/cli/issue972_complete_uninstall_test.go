@@ -29,7 +29,7 @@ func TestIssue972CompleteUninstallRemovesEverySurfaceOfASharedResource(t *testin
 		t.Fatalf("complete uninstall dry-run: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"COMPLETE PROJECT PACK UNINSTALL DRY-RUN",
+		"Complete project Pack uninstall dry-run",
 		"Remove projection: skill:guide -> .agents/skills/guide",
 		"Remove projection: skill:guide -> .claude/skills/guide",
 		"Disposition: previewable",

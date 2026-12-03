@@ -190,14 +190,11 @@ func renderProjectStatusHeader(w io.Writer, status capabilitypack.JSONProjectPac
 	return err
 }
 
-func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, dryRun bool) error {
+func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, operation string, dryRun bool) error {
 	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
-	header := "Project install preview"
-	if dryRun {
-		header = "Project install dry-run"
-	}
+	header := previewHeader("Project "+operation, dryRun)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\nProject root: %s\nPack: %s %s\nSurface: %s\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface)
 	if err := writeCatalogDisclosure(&b, report.Catalog); err != nil {
@@ -259,6 +256,13 @@ func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypa
 	}
 	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Uninstalled %s %s %s: %s\n", report.Pack.ID, report.Pack.Version, location, projectionOutcome(result.Projections, "removed"))
 	return err
+}
+
+func previewHeader(subject string, dryRun bool) string {
+	if dryRun {
+		return subject + " dry-run"
+	}
+	return subject + " preview"
 }
 
 func projectionOutcome(count int, outcome string) string {

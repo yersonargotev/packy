@@ -28,7 +28,7 @@ func TestIssue454PackWideUninstallPreviewsEveryRemovalWithoutMutation(t *testing
 		t.Fatalf("pack-wide uninstall dry-run: %v\n%s", err, out)
 	}
 	for _, want := range []string{
-		"COMPLETE PROJECT PACK UNINSTALL DRY-RUN",
+		"Complete project Pack uninstall dry-run",
 		"Pack: " + manifest.ID + " " + installation.pack.CurrentVersion(),
 		"Scope: complete pack",
 		"packy.json",
@@ -80,7 +80,7 @@ func TestIssue454PackWideUninstallRemovesOnlyExactOwnedContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pack-wide uninstall: %v\n%s", err, out)
 	}
-	for _, want := range []string{"COMPLETE PROJECT PACK UNINSTALL PREVIEW", "Approve complete project pack uninstall", "Uninstalled "} {
+	for _, want := range []string{"Complete project Pack uninstall preview", "Approve complete project pack uninstall", "Uninstalled "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("uninstall output missing %q:\n%s", want, out)
 		}
@@ -126,7 +126,7 @@ func TestIssue454SurfaceUninstallRemovesOnlyTheSelectedContributor(t *testing.T)
 	if err != nil {
 		t.Fatalf("surface uninstall: %v\n%s", err, out)
 	}
-	for _, want := range []string{"PROJECT SURFACE UNINSTALL PREVIEW", "Scope: surface agents", "Approve project surface uninstall", "Uninstalled "} {
+	for _, want := range []string{"Project uninstall preview", "Scope: surface agents", "Approve project surface uninstall", "Uninstalled "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("surface uninstall output missing %q:\n%s", want, out)
 		}
