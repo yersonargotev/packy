@@ -99,3 +99,37 @@ func TestIssue1082ActivePackStatusReportsMissingProjection(t *testing.T) {
 	}
 	issue1082RequireLine(t, text, "Projections: 3 verified; 0 drifted; 0 ambiguous; 1 missing; 0 unmanaged")
 }
+
+func TestIssue1082ConvergedDeactivationWritesShortNoOp(t *testing.T) {
+	fixture, packID := issue1082Fixture(t)
+	opts := fixture.options
+	issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
+	issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
+
+	out := issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--json")
+	if err := validateStructuredOutput(t, issue1082RepositoryRoot(t), "pack-lifecycle.schema.json", []byte(out)); err != nil {
+		t.Fatalf("no-op report does not validate: %v\n%s", err, out)
+	}
+	if len(out) >= 2048 {
+		t.Fatalf("no-op report is %d bytes:\n%s", len(out), out)
+	}
+	var fields map[string]any
+	if err := json.Unmarshal([]byte(out), &fields); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	planID, _ := fields["plan_id"].(string)
+	want := map[string]any{"schema_version": float64(17), "report": "pack-lifecycle-apply", "status": "no-op", "operation": "deactivate", "pack": packID, "pack_version": "1.0.0", "surface": "claude", "plan_id": planID}
+	if planID == "" || !reflect.DeepEqual(fields, want) {
+		t.Fatalf("no-op report = %v; want %v", fields, want)
+	}
+
+	var preview capabilitypack.JSONLifecyclePlan
+	dryRun := issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--dry-run", "--json")
+	if err := json.Unmarshal([]byte(dryRun), &preview); err != nil || preview.Report != "pack-lifecycle-preview" || !preview.DryRun || preview.PlanID != planID {
+		t.Fatalf("converged deactivation dry run = %v\n%s", err, dryRun)
+	}
+
+	if text := issue990Run(t, opts, "deactivate", packID, "--surface", "claude"); text != packID+" 1.0.0 on claude is already inactive; no changes\n" {
+		t.Fatalf("converged deactivation text = %q", text)
+	}
+}

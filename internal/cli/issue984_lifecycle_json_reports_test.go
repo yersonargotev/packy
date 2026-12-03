@@ -82,8 +82,8 @@ func TestIssue984BlockedLifecycleFailureSerializesSnakeCaseBlockers(t *testing.T
 	if remediation, _ := blocker["remediation"].(string); remediation == "" {
 		t.Fatalf("blocker has no remediation: %v", blocker)
 	}
-	if got := failure["schema_version"]; got != float64(16) {
-		t.Fatalf("schema_version = %v, want 16", got)
+	if got := failure["schema_version"]; got != float64(17) {
+		t.Fatalf("schema_version = %v, want 17", got)
 	}
 }
 

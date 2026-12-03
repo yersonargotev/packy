@@ -1,0 +1,104 @@
+{
+  "schema_version": 17,
+  "report": "pack-lifecycle-failure",
+  "stage": "blocked",
+  "error": {
+    "code": "plan_blocked",
+    "message": "lifecycle plan is not actionable: blocked"
+  },
+  "plan": {
+    "schema_version": 17,
+    "report": "pack-lifecycle-preview",
+    "plan_id": "plan-example",
+    "operation": "activate",
+    "disposition": "blocked",
+    "digest": "sha256:example",
+    "pack": "example-pack",
+    "pack_version": "3.0.0",
+    "catalog": {
+      "repository": "yersonargotev/packy-catalog",
+      "trust": "attested"
+    },
+    "surface": "claude",
+    "intent_revision": 1,
+    "document_revision": 1,
+    "contract": {
+      "compatibility": "blocked",
+      "logical_resource_counts": {
+        "Skills": 1,
+        "Instructions": 0,
+        "Agents": 0,
+        "Assets": 0,
+        "Notices": 0
+      },
+      "dependency_closure": [],
+      "bindings": [],
+      "exclusions": [],
+      "optional_modes": [],
+      "prompt_authorities": [],
+      "aliases": [],
+      "authority_disclosure": "Activation grants only sealed actions.",
+      "resource_graph": {
+        "resources": []
+      },
+      "selection_validity": {
+        "all": {
+          "available": true,
+          "reasons": [],
+          "optional_exclusions": []
+        },
+        "roots": []
+      },
+      "resource_definitions": []
+    },
+    "aliases": [],
+    "blockers": [
+      {
+        "kind": "ownership",
+        "subject": "skill:example",
+        "detail": "projection is unmanaged or drifted; preserving existing claude content at /home/user/.claude/skills/example",
+        "remediation": "move or remove /home/user/.claude/skills/example, then activate again"
+      }
+    ],
+    "phases": [],
+    "pending_human_actions": [],
+    "expected_readiness": {
+      "configured": "false",
+      "authorized": "unknown",
+      "usable": "unknown"
+    },
+    "evidence": [
+      "static projection inspected"
+    ],
+    "pending_evidence": [
+      "supply explicit runtime loading evidence"
+    ],
+    "mandatory_actions": [],
+    "contract_diff": {
+      "added": [
+        "skill:example"
+      ],
+      "changed": [],
+      "removed": [],
+      "retained": [],
+      "baseline_available": true
+    },
+    "dry_run": true,
+    "selection": {
+      "mode": "custom",
+      "roots": [
+        {
+          "kind": "skill",
+          "id": "ask-matt"
+        }
+      ]
+    },
+    "resource_graph": {
+      "resources": []
+    },
+    "sensitive_effects": [],
+    "conditions": []
+  },
+  "actions_executed": 0,
+  "approval_requested": false
+}

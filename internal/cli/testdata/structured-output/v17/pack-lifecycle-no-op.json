@@ -1,0 +1,10 @@
+{
+  "schema_version": 17,
+  "report": "pack-lifecycle-apply",
+  "status": "no-op",
+  "operation": "deactivate",
+  "pack": "example-pack",
+  "pack_version": "1.0.0",
+  "surface": "agents",
+  "plan_id": "plan-example"
+}

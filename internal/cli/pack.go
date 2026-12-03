@@ -820,6 +820,9 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 	if !plan.Applicable() {
 		return lifecycleFailure(cmd, jsonOutput, "blocked", capabilitypack.PlanNotActionableError{Disposition: plan.Disposition()}, &plan)
 	}
+	if report, ok := plan.JSONNoOpReport(); ok && !dryRun {
+		return encodeJSONWhen(cmd, jsonOutput, report)
+	}
 	if dryRun || plan.NoOp() {
 		return encodeJSONWhen(cmd, jsonOutput, plan.JSONReport(dryRun))
 	}
