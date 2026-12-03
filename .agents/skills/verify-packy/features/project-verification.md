@@ -1,16 +1,17 @@
 # Project verification
 
-Users check that a committed project Pack contract and its projections agree without using personal activation state, and read the project status of one Pack.
+Users check that a committed project Pack contract and its projections agree without using personal activation state, read the project status of one Pack, and audit the current project.
 
 ## Sub-features
 
 - Verify a valid contract.
 - Detect a changed receipt-owned projection.
 - Read the project status Lifecycle summary of one Pack.
+- Audit a project whose Apply was interrupted.
 
 ## How to get to it (user POV)
 
-Run `packy verify` or `packy status <pack> --surface agents --project` from a project Git worktree with a Pack contract.
+Run `packy verify`, `packy audit`, or `packy status <pack> --surface agents --project` from a project Git worktree with a Pack contract.
 
 ## Driving it with CLI
 
@@ -20,6 +21,7 @@ Preconditions: Doctor passed. Prepare a disposable Git worktree with a reviewed 
 - Run `"$PACKY_VERIFY_SCRATCH/packy" status <pack> --surface agents --project`. Confirm the header block ends with `Evidence:` and no `Projection:` or `Readiness condition:` line follows it.
 - Change one receipt-owned projection in the disposable project and repeat `verify`. Capture the failed status and drift report. Confirm the command did not repair or further change the file.
 - Repeat the project status. Confirm one `Projection:` line for the changed projection and none for the verified ones, and that every `Readiness condition:` line has `value=false`. Repeat with `--verbose` and confirm every projection's condition, including `true` and `unknown` ones. Confirm `--verbose --json` exits 1 with one `command-failure` `usage_error` and no status.
+- Interrupt a project install in a fresh disposable Git worktree: send SIGKILL to `install <pack> --surface agents --yes` once its first projection appears, and confirm `status --project` reports `Installation: interrupted`. Run `audit` and `audit --json`. Confirm exit 1, one project `FAIL` check `project_apply_interrupted` that names the operation and Pack, the remediation from `status`, and no local path. Confirm `verify` reports only portable findings, such as `project_contract_absent`, never `project_apply_interrupted`, and that the project and home trees are unchanged.
 
 ## Gotchas
 

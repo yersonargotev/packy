@@ -234,3 +234,32 @@ func TestAuditReportsAnInterruptedProjectApplyWithoutRepairingIt(t *testing.T) {
 		})
 	}
 }
+
+func TestAuditFailsClosedOnAnUnreadableProjectApplyJournal(t *testing.T) {
+	opts, _, home := sandboxOptions(t)
+	project := t.TempDir()
+	writeTestGitWorktree(t, project)
+	project, err := filepath.EvalSymlinks(project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Getwd = func() (string, error) { return project, nil }
+	journal := writeInterruptedInstallJournal(t, filepath.Join(home, ".packy"), project, "fixture", []byte("{}\n"))
+	if err := os.WriteFile(journal, []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := executeCommand(t, NewRootCommand(opts), "audit", "--json")
+	var report audit.Report
+	if !errors.Is(err, ErrAuditFailures) || json.Unmarshal([]byte(output), &report) != nil {
+		t.Fatalf("audit --json: %v\n%s", err, output)
+	}
+	want := audit.Check{Scope: audit.Project, Severity: audit.Fail, Code: "project-apply-journal-inspection-failed",
+		Detail: "the current project's Apply journal could not be inspected", Remediation: "run packy status --project for the cause, then rerun packy audit"}
+	if report.Project.State != audit.ProjectFailed || report.Project.Findings != 1 || report.Checks[len(report.Checks)-1] != want {
+		t.Fatalf("audit --json = %#v", report)
+	}
+	if strings.Contains(output, home) || strings.Contains(output, project) {
+		t.Fatalf("audit leaked a local path:\n%s", output)
+	}
+}
