@@ -88,7 +88,6 @@ func TestLookupReportsAMissingToken(t *testing.T) {
 	}
 }
 
-// causes lists the message of every error in err's tree.
 func causes(err error) []string {
 	if err == nil {
 		return nil

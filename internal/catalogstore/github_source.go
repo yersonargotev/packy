@@ -359,8 +359,8 @@ func readAsset(response *http.Response) ([]byte, error) {
 
 // inaccessibleRepositoryError reports a repository that GitHub hides from an
 // anonymous read when no GitHub token is available. GitHub answers the same
-// for a missing and a private repository, so the message names both and the
-// remediation once; the GitHub response and the token lookup stay in its chain.
+// for a missing and a private repository, so the message names both; the
+// GitHub response and the token lookup stay in its chain.
 type inaccessibleRepositoryError struct {
 	repository string
 	causes     []error

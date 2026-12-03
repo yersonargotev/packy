@@ -139,7 +139,8 @@ The previous stable release is `v0.2.40`.
   Neither suggests `--workflow`.
 - `packy catalog add` of a repository that does not exist or that GitHub
   hides without a token now says
-  `repository OWNER/REPO was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with gh auth login`.
+  `repository OWNER/REPO was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with gh auth login`,
+  followed by a link to the private catalog guide.
   A failing `gh auth token` no longer adds its exit status to any message.
 - `packy catalog add` of a public repository without a stable Catalog
   Snapshot release now says so and reads no GitHub token, instead of asking
@@ -153,8 +154,9 @@ The previous stable release is `v0.2.40`.
   installed Packs still name reports the new code `catalog_in_use`, and
   removing the official catalog reports `invalid_arguments`. Human output is
   unchanged.
-- `packy catalog remove` and `packy catalog refresh` of a catalog that is not
-  registered report the new code `unknown_catalog` instead of
+- A command that names a catalog that is not registered, such as
+  `packy catalog remove`, `packy catalog refresh`, or `packy catalog restore`,
+  reports the new code `unknown_catalog` instead of
   `catalog_registration_failed`, which now means an unreadable or invalid
   registration or a failed `catalog add`.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or

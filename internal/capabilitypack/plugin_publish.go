@@ -43,7 +43,7 @@ func publishPlugin(ctx context.Context, snapshotRoot, output string, files map[s
 	}
 	defer parent.Close()
 	name := filepath.Base(destination)
-	before, err := inspectPluginDestination(parent, destination)
+	before, err := inspectPluginDestination(parent, name)
 	if err != nil {
 		return "", err
 	}
@@ -100,7 +100,7 @@ func publishPlugin(ctx context.Context, snapshotRoot, output string, files map[s
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	after, err := inspectPluginDestination(parent, destination)
+	after, err := inspectPluginDestination(parent, name)
 	if err != nil {
 		return "", err
 	}
@@ -120,8 +120,7 @@ func publishPlugin(ctx context.Context, snapshotRoot, output string, files map[s
 	return destination, nil
 }
 
-func inspectPluginDestination(parent *os.Root, destination string) (fs.FileInfo, error) {
-	name := filepath.Base(destination)
+func inspectPluginDestination(parent *os.Root, name string) (fs.FileInfo, error) {
 	info, err := parent.Lstat(name)
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -142,7 +141,7 @@ func inspectPluginDestination(parent *os.Root, destination string) (fs.FileInfo,
 		return nil, err
 	}
 	if len(entries) != 0 {
-		return nil, fmt.Errorf("export output directory %s is not empty; choose a new or empty directory, or remove its contents", destination)
+		return nil, fmt.Errorf("export output directory %s is not empty; choose a new or empty directory, or remove its contents", filepath.Join(parent.Name(), name))
 	}
 	return info, nil
 }
