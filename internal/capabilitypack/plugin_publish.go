@@ -141,7 +141,7 @@ func inspectPluginDestination(parent *os.Root, name string) (fs.FileInfo, error)
 		return nil, err
 	}
 	if len(entries) != 0 {
-		return nil, fmt.Errorf("export output directory is not empty")
+		return nil, fmt.Errorf("export output directory %s is not empty; choose a new or empty directory, or remove its contents", filepath.Join(parent.Name(), name))
 	}
 	return info, nil
 }

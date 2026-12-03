@@ -40,8 +40,11 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		return reportedWhen(jsonOutput, err)
 	}
 	command := &cobra.Command{Use: "export <pack>", Short: "Export reviewed skills as a standalone local plugin", Long: "Export one reviewed Pack as an Agent Plugins package with --surface agents or a Claude plugin with --surface claude. By default exports every skill whose complete native dependency closure is reviewed for the format, and reports each other skill with its exclusion reason; fails before writing when no skill is exportable. --skill selects logical skill IDs and their complete native dependency closure, and fails when that closure is not exportable. Uses the selected or explicitly retained local Catalog Snapshot without acquisition, installation, registration, or content execution. The output must be a new or empty directory whose parent already exists. Native clients own plugin installation and enablement; declared prerequisites are not verified.", Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
-		if (surface != "agents" && surface != "claude") || output == "" {
-			return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("export requires --surface agents or claude and --output <new-or-empty-directory>"))
+		if surface != "agents" && surface != "claude" {
+			return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("--surface must be agents or claude"))
+		}
+		if output == "" {
+			return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("--output must name a new or empty directory"))
 		}
 		for _, skill := range skills {
 			if skill == "" {
@@ -117,6 +120,8 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 	command.Flags().StringVar(&output, "output", "", "caller-selected new or empty output directory")
 	command.Flags().StringSliceVar(&skills, "skill", nil, "logical skill IDs to export (repeat or comma-separate; default: all eligible)")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned plugin-export JSON")
+	_ = command.MarkFlagRequired("surface")
+	_ = command.MarkFlagRequired("output")
 	return command
 }
 

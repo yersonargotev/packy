@@ -137,6 +137,11 @@ The previous stable release is `v0.2.40`.
   suggests `--trust access-controlled`; for a public one it says that the
   catalog needs a build-provenance attestation from its publication workflow.
   Neither suggests `--workflow`.
+- `packy catalog add` of a repository that does not exist or that GitHub
+  hides without a token now says
+  `repository OWNER/REPO was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with gh auth login`,
+  followed by a link to the private catalog guide.
+  A failing `gh auth token` no longer adds its exit status to any message.
 - `packy catalog add` of a public repository without a stable Catalog
   Snapshot release now says so and reads no GitHub token, instead of asking
   for a token or for read access.
@@ -149,6 +154,11 @@ The previous stable release is `v0.2.40`.
   installed Packs still name reports the new code `catalog_in_use`, and
   removing the official catalog reports `invalid_arguments`. Human output is
   unchanged.
+- A command that names a catalog that is not registered, such as
+  `packy catalog remove`, `packy catalog refresh`, or `packy catalog restore`,
+  reports the new code `unknown_catalog` instead of
+  `catalog_registration_failed`, which now means an unreadable or invalid
+  registration or a failed `catalog add`.
 - Client selection errors report `unsupported_surface`, `invalid_arguments`, or
   `incompatible_resource` instead of `unclassified`.
 - Declining an approval prompt with `--json` now reports the new code
@@ -275,6 +285,12 @@ The previous stable release is `v0.2.40`.
   project installation. Global `status PACK` prints a
   `Project installation:` line, and `ACTION` shows `needs <requirement>` when
   an External requirement is missing.
+- `packy export` without `--surface` or `--output` is a missing required
+  flag: with `--json` it writes `command-failure` with `usage_error` instead
+  of `plugin-export` with `invalid_arguments`. An unknown `--surface` value
+  still reports `invalid_arguments`.
+- `packy export` into a directory that is not empty names the directory and
+  says to choose a new or empty directory or remove its contents.
 - `packy export` exports the exportable subset of a Pack and lists the rest
   as `excluded_skills` in `plugin-export` v1. `catalog validate` and
   `catalog build` reject `plugin_exports` that `packy export` would reject.

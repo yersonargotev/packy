@@ -158,6 +158,7 @@
             "unknown_skill",
             "unknown_resource",
             "incompatible_resource",
+            "unknown_catalog",
             "catalog_unavailable",
             "snapshot_unavailable",
             "catalog_registration_failed",

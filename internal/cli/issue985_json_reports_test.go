@@ -152,7 +152,7 @@ func TestIssue985CatalogRemoveRefusalsAreCoded(t *testing.T) {
 		"in use":           {inUse, issue985Acme, failurecode.CatalogInUse, "catalog acme/packs is in use by installed Pack issue985 on claude; deactivate or uninstall it, then remove the catalog"},
 		"official catalog": {issue985WithAcme, issue929OfficialCatalog, failurecode.InvalidArguments, "catalog yersonargotev/packy-catalog is built in and cannot be removed"},
 		"malformed":        {issue985WithAcme, "not-a-repository", failurecode.InvalidArguments, `catalog repository "not-a-repository" is not a GitHub owner/repo`},
-		"not registered":   {issue985WithAcme, "other/packs", failurecode.CatalogRegistrationFailed, "catalog other/packs is not registered"},
+		"not registered":   {issue985WithAcme, "other/packs", failurecode.UnknownCatalog, "catalog other/packs is not registered"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			report := assertFailureReport(t, failureTrigger{options: test.options, args: []string{"catalog", "remove", test.repository}, report: "command-failure", schema: "command-failure.schema.json", code: test.code}, "catalog remove")

@@ -332,7 +332,7 @@ func catalogEntry(store *catalogstore.Store, registration catalogstore.Registrat
 func registeredIndex(registrations []catalogstore.Registration, repository catalogstore.Repository) (int, error) {
 	index := slices.IndexFunc(registrations, func(registration catalogstore.Registration) bool { return registration.Repository == repository })
 	if index < 0 {
-		return -1, failurecode.Error{Code: failurecode.CatalogRegistrationFailed, Message: fmt.Sprintf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)}
+		return -1, failurecode.Error{Code: failurecode.UnknownCatalog, Message: fmt.Sprintf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)}
 	}
 	return index, nil
 }

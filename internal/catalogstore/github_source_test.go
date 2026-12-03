@@ -303,13 +303,12 @@ func TestGitHubSourceExplainsARefusedPrivateAttestedCatalog(t *testing.T) {
 	github := newFakeGitHub(t, "team/private", true)
 	github.credentialErr = githubauth.ErrMissing
 	_, err := NewGitHubSource(github.client(), &recordingVerifier{}, github.credential).Release(context.Background(), registration, "")
-	if err == nil || len(github.requests) != 2 || strings.Count(err.Error(), privateCatalogGuide) != 1 {
-		t.Fatalf("Release() without a token = %v after %d requests", err, len(github.requests))
+	if want := "repository team/private was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with `gh auth login`; see " + privateCatalogGuide; err == nil || len(github.requests) != 2 || err.Error() != want {
+		t.Fatalf("Release() without a token = %v after %d requests, want %q", err, len(github.requests), want)
 	}
-	for _, want := range []string{"read latest catalog release of team/private", "404", "if the repository is private, a private catalog needs a GitHub token", "gh auth login"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("Release() without a token = %v, want %q", err, want)
-		}
+	var status *statusErr
+	if !errors.Is(err, githubauth.ErrMissing) || !errors.As(err, &status) || status.code != http.StatusNotFound {
+		t.Fatalf("Release() without a token = %v, want ErrMissing and the 404 response in its chain", err)
 	}
 
 	github = newFakeGitHub(t, "team/private", true)

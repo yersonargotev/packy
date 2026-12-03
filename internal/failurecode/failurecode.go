@@ -19,6 +19,7 @@ const (
 	UnknownSkill              Code = "unknown_skill"
 	UnknownResource           Code = "unknown_resource"
 	IncompatibleResource      Code = "incompatible_resource"
+	UnknownCatalog            Code = "unknown_catalog"
 	CatalogUnavailable        Code = "catalog_unavailable"
 	SnapshotUnavailable       Code = "snapshot_unavailable"
 	CatalogRegistrationFailed Code = "catalog_registration_failed"
@@ -51,7 +52,7 @@ func Codes() []Code {
 	return []Code{
 		UsageError, InvalidArguments, InvalidIdentity, UnsupportedSurface,
 		UnknownPack, AmbiguousPack, NotInstalled, RequirementUnmet, UnknownSkill, UnknownResource, IncompatibleResource,
-		CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, GitHubRateLimited, CatalogInUse, ProjectUnavailable,
+		UnknownCatalog, CatalogUnavailable, SnapshotUnavailable, CatalogRegistrationFailed, CatalogAcquisitionFailed, GitHubRateLimited, CatalogInUse, ProjectUnavailable,
 		ProjectApplyInterrupted, ProjectRecoveryConflict, ProjectContractAbsent, VerificationFailed,
 		PlanBlocked, PlanStale, ApprovalDeclined, PreparationFailed, ExportFailed,
 		OriginSetupFailed, ValidationFailed, BuildFailed, TransitionFailed,

@@ -134,7 +134,10 @@ func testIssue937RegisterPrivateAttestedCatalog(t *testing.T, transport string) 
 
 func testIssue937MissingToken(t *testing.T, transport string) {
 	_, environment, _ := startIssue937(t, transport, githubfake.Repository{})
-	assertIssue929RefusedAdd(t, transport, environment, []string{"catalog", "add", issue937Private, "--trust", "attested"}, "packy catalog add: read latest catalog release of team/attested-packs: GitHub returned 404 Not Found; if the repository is private, a private catalog needs a GitHub token", "GH_TOKEN", "gh auth login", "docs/private-catalogs.md")
+	want := "packy catalog add: repository team/attested-packs was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with `gh auth login`; see https://github.com/yersonargotev/packy/blob/main/docs/private-catalogs.md\n"
+	if out := assertIssue929RefusedAdd(t, transport, environment, []string{"catalog", "add", issue937Private, "--trust", "attested"}, want); out != want {
+		t.Fatalf("catalog add = %q, want %q", out, want)
+	}
 }
 
 func testIssue937ForeignWorkflow(t *testing.T, transport string) {

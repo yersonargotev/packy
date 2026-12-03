@@ -84,7 +84,10 @@ func testIssue979PublicRepositoryWithoutCatalogRelease(t *testing.T, transport s
 
 func testIssue979MissingRepository(t *testing.T, transport string) {
 	_, environment, _ := startIssue937(t, transport, githubfake.Repository{})
-	assertIssue929RefusedRegistration(t, transport, environment, "nobody/missing", "packy catalog add: read latest catalog release of nobody/missing: GitHub returned 404 Not Found; if the repository is private, a private catalog needs a GitHub token", "gh auth login")
+	want := "packy catalog add: repository nobody/missing was not found or is not accessible; if it is private, set GH_TOKEN or GITHUB_TOKEN, or sign in with `gh auth login`; see https://github.com/yersonargotev/packy/blob/main/docs/private-catalogs.md\n"
+	if out := assertIssue929RefusedRegistration(t, transport, environment, "nobody/missing", want); out != want {
+		t.Fatalf("catalog add = %q, want %q", out, want)
+	}
 	assertIssue929RefusedRegistration(t, transport, issue929Setenv(environment, "GH_TOKEN="+issue937Token), "nobody/missing", "packy catalog add: read latest catalog release of nobody/missing: GitHub returned 404 Not Found; the token from GH_TOKEN needs read access to the repository and its contents")
 }
 

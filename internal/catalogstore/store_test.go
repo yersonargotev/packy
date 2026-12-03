@@ -553,8 +553,8 @@ func TestRegistrationLifecycleKeepsRetainedSnapshots(t *testing.T) {
 	if _, err := os.Stat(selected.Root); err != nil {
 		t.Fatalf("Unregister() removed the retained snapshot: %v", err)
 	}
-	if _, err := store.Selected(acme); err == nil || !strings.Contains(err.Error(), "not registered") {
-		t.Fatalf("Selected() after Unregister() = %v", err)
+	if _, err := store.Selected(acme); err == nil || err.Error() != "catalog acme/packs is not registered" || failurecode.Of(err) != failurecode.UnknownCatalog {
+		t.Fatalf("Selected() after Unregister() = %v (%s)", err, failurecode.Of(err))
 	}
 	if _, err := store.Resolve(acme, selected.ID); err == nil || !strings.Contains(err.Error(), "not registered") {
 		t.Fatalf("Resolve() after Unregister() = %v", err)
