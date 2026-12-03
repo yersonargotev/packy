@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -78,6 +81,52 @@ func TestIssue1085ExportRejectsAnInvalidFlagValue(t *testing.T) {
 				t.Fatalf("plugin-export = %s", document)
 			}
 		})
+	}
+}
+
+func TestIssue1085ExportIntoANonEmptyDirectoryNamesTheRemediation(t *testing.T) {
+	binary := builtPackyExecutable(t)
+	assets := pluginExportAssets(t, pluginExportProject(t, nil), strings.Repeat("a", 40))
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	output := filepath.Join(parent, "plugin")
+	if err := os.Mkdir(output, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(output, "kept.txt"), []byte("caller content\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	message := "export output directory " + output + " is not empty; choose a new or empty directory, or remove its contents"
+	for _, jsonOutput := range []bool{false, true} {
+		args := []string{"catalog", "candidate", "--snapshot", assets, "--workspace", filepath.Join(t.TempDir(), "candidate"), "--", "export", "reviewed", "--surface", "agents", "--output", output}
+		if jsonOutput {
+			args = append(args, "--json")
+		}
+		stdout, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), args...)
+		var exit *exec.ExitError
+		lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 || lines[len(lines)-1] != message {
+			t.Fatalf("export --json=%t: %v stderr=%q stdout=%s", jsonOutput, err, stderr, stdout)
+		}
+		if !jsonOutput {
+			if len(stdout) != 0 {
+				t.Fatalf("text export wrote stdout %q", stdout)
+			}
+			continue
+		}
+		want, err := json.Marshal(pluginExportReport{SchemaVersion: 1, Report: "plugin-export", Result: "failed", Error: &failurecode.Error{Code: failurecode.ExportFailed, Message: message}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if document := issue985Document(t, string(stdout), "plugin-export.schema.json"); document != string(want) {
+			t.Fatalf("plugin-export = %s, want %s", document, want)
+		}
+	}
+	entries, err := os.ReadDir(output)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "kept.txt" {
+		t.Fatalf("refused export changed the output: %v, %v", entries, err)
 	}
 }
 

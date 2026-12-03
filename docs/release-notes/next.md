@@ -283,6 +283,8 @@ The previous stable release is `v0.2.40`.
   flag: with `--json` it writes `command-failure` with `usage_error` instead
   of `plugin-export` with `invalid_arguments`. An unknown `--surface` value
   still reports `invalid_arguments`.
+- `packy export` into a directory that is not empty names the directory and
+  says to choose a new or empty directory or remove its contents.
 - `packy export` exports the exportable subset of a Pack and lists the rest
   as `excluded_skills` in `plugin-export` v1. `catalog validate` and
   `catalog build` reject `plugin_exports` that `packy export` would reject.
