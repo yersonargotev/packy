@@ -336,6 +336,7 @@ type Model struct {
 	applying                 bool
 	applyPhase               string
 	applyStartedAt           time.Time
+	clock                    func() time.Time
 	applyEvents              chan tea.Msg
 	applyContext             context.Context
 	applySpinner             spinner.Model
@@ -363,18 +364,18 @@ type Model struct {
 	help                     help.Model
 }
 
-func NewModel(backend Backend) Model {
-	return newModel(context.Background(), backend)
+func NewModel(backend Backend, clock func() time.Time) Model {
+	return newModel(context.Background(), backend, clock)
 }
 
-func newModel(ctx context.Context, backend Backend) Model {
+func newModel(ctx context.Context, backend Backend, clock func() time.Time) Model {
 	operationCtx, cancel := context.WithCancel(ctx)
-	return Model{backend: backend, ctx: operationCtx, cancel: cancel, applySpinner: spinner.New(), help: newHelpModel()}
+	return Model{backend: backend, clock: clock, ctx: operationCtx, cancel: cancel, applySpinner: spinner.New(), help: newHelpModel()}
 }
 
 // Run executes the full-screen dashboard with caller-owned process I/O.
-func Run(ctx context.Context, backend Backend, input io.Reader, output io.Writer) error {
-	model := newModel(ctx, backend)
+func Run(ctx context.Context, backend Backend, clock func() time.Time, input io.Reader, output io.Writer) error {
+	model := newModel(ctx, backend, clock)
 	defer model.cancel()
 	programCtx, stopProgram := context.WithCancel(context.WithoutCancel(ctx))
 	program := tea.NewProgram(model, tea.WithContext(programCtx), tea.WithInput(input), tea.WithOutput(output), tea.WithoutSignalHandler())
@@ -2188,7 +2189,7 @@ func (m Model) reloadAfterProjectCancellation() (tea.Model, tea.Cmd) {
 func (m Model) startApply(request ApplyRequest) (tea.Model, tea.Cmd) {
 	m.applying = true
 	m.applyPhase = "revalidation"
-	m.applyStartedAt = time.Now()
+	m.applyStartedAt = m.clock()
 	m.applyEvents = make(chan tea.Msg, 64)
 	m.applyContext = context.WithoutCancel(m.ctx)
 	m.applyReloadComplete = false
@@ -2299,7 +2300,7 @@ func checkSelection(selection Selection) string {
 func (m Model) renderApplyProgress() string {
 	lines := []string{
 		sectionHeading("Current phase", 0),
-		fmt.Sprintf("%s %s · elapsed %s", m.applySpinner.View(), m.applyPhase, time.Since(m.applyStartedAt).Truncate(time.Second)),
+		fmt.Sprintf("%s %s · elapsed %s", m.applySpinner.View(), m.applyPhase, m.clock().Sub(m.applyStartedAt).Truncate(time.Second)),
 		"", lipgloss.NewStyle().Foreground(mochaYellow).Render("Apply is non-interruptible; ordinary exit waits for the operation to return."),
 	}
 	if m.deferredQuit {

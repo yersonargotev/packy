@@ -1176,6 +1176,30 @@ func TestDestructiveConsentDefaultsToCancelAndApprovesTheExactRequiredCombinatio
 	}
 }
 
+func TestApplyElapsedTimeComesFromTheInjectedClock(t *testing.T) {
+	backend := &fakeBackend{
+		dashboard: tui.Dashboard{Health: tui.Health{Status: "healthy"}, Global: tui.Scope{Available: true, Packs: []tui.Pack{{
+			ID: "argote", Version: "1.2.0", Resources: []tui.Resource{{Identity: "skill:review", Role: "root"}}, SurfaceStatuses: []tui.SurfaceStatus{{Name: "agents", Supported: true}},
+		}}}},
+		preview: tui.Preview{ID: "plan-3", Digest: "digest-3", Operation: "activate", Disposition: "applicable", PackID: "argote", PackVersion: "1.2.0", Surface: "agents", Scope: "global", Selection: tui.Selection{Mode: "all"}, Phases: []tui.PreviewPhase{{Kind: "reversible-local", ApprovalRequired: true}}},
+	}
+	now := fixedClock()
+	model := tea.Model(tui.NewModel(backend, func() time.Time { return now }))
+	model, _ = model.Update(model.Init()())
+	model, _ = model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	model, _ = model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
+	model = runModelMessage(t, model, tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	model, _ = model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	model, applyCommand := model.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if applyCommand == nil {
+		t.Fatal("approved activation did not schedule Apply")
+	}
+	now = now.Add(3*time.Second + 400*time.Millisecond)
+	if view := ansi.Strip(model.View().Content); !strings.Contains(view, "revalidation · elapsed 3s") {
+		t.Fatalf("active Apply does not show the injected-clock elapsed time:\n%s", view)
+	}
+}
+
 func TestApplyShowsKnownProgressAndReloadsFreshStatusIntoItsResult(t *testing.T) {
 	backend := &fakeBackend{
 		dashboard: tui.Dashboard{Health: tui.Health{Status: "healthy"}, Global: tui.Scope{Available: true, Packs: []tui.Pack{{
@@ -1310,7 +1334,7 @@ func TestRunEntersAndRestoresAlternateScreen(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	if err := tui.Run(ctx, backend, input, &output); err != nil {
+	if err := tui.Run(ctx, backend, fixedClock, input, &output); err != nil {
 		t.Fatal(err)
 	}
 	for _, sequence := range []string{"\x1b[?1049h", "\x1b[?1049l"} {
@@ -1407,7 +1431,7 @@ func TestDashboardNavigationKeyMapAndNarrowLayout(t *testing.T) {
 		}},
 		Project: tui.Scope{Available: true, Root: "/workspace/project", Packs: []tui.Pack{{ID: "matty", Version: "1.0.0"}}},
 	}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	current, _ = current.Update(tea.WindowSizeMsg{Width: 64, Height: 30})
 
@@ -1677,7 +1701,7 @@ func TestCatalogCanBeFilteredAndOpensCompletePackDetail(t *testing.T) {
 			},
 		}},
 	}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	current, _ = current.Update(tea.WindowSizeMsg{Width: 64, Height: 30})
 
@@ -2071,7 +2095,7 @@ func TestScopeStatusCannotBeMistakenInPackDetail(t *testing.T) {
 		Global:  tui.Scope{Available: true, Packs: []tui.Pack{{ID: "matty", Version: "1.0.0"}}},
 		Project: tui.Scope{Available: true, Root: "/workspace/project", Packs: []tui.Pack{{ID: "matty", Version: "1.0.0"}}},
 	}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	current, _ = current.Update(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
 	current, _ = current.Update(tea.KeyPressMsg(tea.Key{Code: 'i', Text: "i"}))
@@ -2114,7 +2138,7 @@ func TestDashboardRendersEmptyAndLoadFailureStates(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			model := tui.NewModel(test.backend)
+			model := tui.NewModel(test.backend, fixedClock)
 			updated, _ := model.Update(model.Init()())
 			view := updated.View().Content
 			for _, want := range test.want {
@@ -2128,7 +2152,7 @@ func TestDashboardRendersEmptyAndLoadFailureStates(t *testing.T) {
 
 func TestDashboardReloadsAfterFailureAndAlwaysRequestsAlternateScreen(t *testing.T) {
 	backend := &fakeBackend{err: errors.New("temporary failure")}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	if !current.View().AltScreen {
 		t.Fatal("dashboard did not request the alternate screen")
@@ -2151,7 +2175,7 @@ func TestReloadReflectsDynamicCatalogChanges(t *testing.T) {
 		Health: tui.Health{Status: "healthy"},
 		Global: tui.Scope{Available: true, Packs: []tui.Pack{{ID: "first", Version: "1.0.0"}}},
 	}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 
 	backend.dashboard.Global.Packs = []tui.Pack{{ID: "newly-reviewed", Version: "2.0.0"}}
@@ -2176,7 +2200,7 @@ func TestDashboardLoadsThroughInjectedBackendOutsideUpdate(t *testing.T) {
 		Health: tui.Health{Status: "healthy", Passes: 1, Checks: []tui.HealthCheck{{Name: "packy-core", Severity: "PASS", Detail: "Packy core is available"}}},
 		Global: tui.Scope{Packs: []tui.Pack{{ID: "matty", Version: "1.0.0"}}},
 	}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 
 	if backend.loads != 0 {
 		t.Fatal("constructing the model performed I/O")
@@ -2252,7 +2276,7 @@ func TestUninitializedDashboardRequiresExplicitFocusedInitialization(t *testing.
 			}},
 		},
 	}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	view := ansi.Strip(current.View().Content)
 	for _, want := range []string{"healthy", "Installed Source is missing", "Affected actions: Pack catalog inspection, Pack lifecycle actions", "Initialize Packy", "selected", "Enter initialize"} {
@@ -2425,9 +2449,12 @@ func TestInitializationProgressResultReloadAndRetryAreRecoverable(t *testing.T) 
 	}
 }
 
+// fixedClock is the injected clock of test models; Apply shows no elapsed time.
+func fixedClock() time.Time { return time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC) }
+
 func loadModel(t *testing.T, backend *fakeBackend) tea.Model {
 	t.Helper()
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	return current
 }

@@ -21,7 +21,7 @@ import (
 func RunTUI(ctx context.Context, opts Options, input io.Reader, output io.Writer) error {
 	opts = opts.withDefaults()
 	resolver := newWorkstationResolver(opts)
-	return tui.Run(ctx, newTUIBackend(opts, resolver), input, output)
+	return tui.Run(ctx, newTUIBackend(opts, resolver), opts.Clock, input, output)
 }
 
 type tuiBackend struct {

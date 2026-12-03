@@ -11,6 +11,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// fixedClock is the injected clock of test models.
+func fixedClock() time.Time { return time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC) }
+
 type blockingLifecycleBackend struct {
 	loadStarted       chan struct{}
 	initializeStarted chan struct{}
@@ -109,7 +112,7 @@ func TestRunCancellationStopsBlockedLoad(t *testing.T) {
 	backend := &blockingLifecycleBackend{loadStarted: make(chan struct{}), initializeStarted: make(chan struct{}), previewStarted: make(chan struct{})}
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, backend, input, &bytes.Buffer{})
+		done <- Run(ctx, backend, fixedClock, input, &bytes.Buffer{})
 	}()
 	<-backend.loadStarted
 	cancel()
@@ -127,7 +130,7 @@ func TestRunCancellationStopsBlockedLoad(t *testing.T) {
 func TestInitializationAndPreviewObserveModelCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	backend := &blockingLifecycleBackend{loadStarted: make(chan struct{}), initializeStarted: make(chan struct{}), previewStarted: make(chan struct{})}
-	model := newModel(ctx, backend)
+	model := newModel(ctx, backend, fixedClock)
 
 	_, initializeCommand := model.startInitialization()
 	initializeBatch := initializeCommand().(tea.BatchMsg)
@@ -146,7 +149,7 @@ func TestInitializationAndPreviewObserveModelCancellation(t *testing.T) {
 	}
 
 	previewCtx, previewCancel := context.WithCancel(context.Background())
-	previewModel := newModel(previewCtx, backend)
+	previewModel := newModel(previewCtx, backend, fixedClock)
 	previewModel.dashboard.Global = Scope{Available: true, Packs: []Pack{{ID: "argote", Surfaces: []string{"agents"}}}}
 	previewModel.operation = "activate"
 	_, previewCommand := previewModel.startPreview()
@@ -169,7 +172,7 @@ func TestApplyAndFreshReloadOutliveCanceledRequest(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	backend := &cancellationBackend{}
-	model := newModel(ctx, backend)
+	model := newModel(ctx, backend, fixedClock)
 
 	current, command := model.startApply(ApplyRequest{})
 	current, firstInterrupt := current.Update(requestCanceled{})

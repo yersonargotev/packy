@@ -11,7 +11,7 @@ import (
 
 func TestOlderReceiptDetailDisplaysUpdateAndUnavailableEvidence(t *testing.T) {
 	backend := &fakeBackend{dashboard: tui.Dashboard{Global: tui.Scope{Available: true, Packs: []tui.Pack{{ID: "older", Version: "2.0.0", SurfaceStatuses: []tui.SurfaceStatus{{Name: "agents", Supported: true, Active: true, UpdateAvailable: true, InstalledVersion: "1.0.0", HistoricalEvidenceMessage: "Historical resource and contract evidence is unavailable"}}}}}}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	current, _ = current.Update(tea.KeyPressMsg(tea.Key{Code: 'i', Text: "i"}))
 	view := ansi.Strip(current.View().Content)
@@ -24,7 +24,7 @@ func TestOlderReceiptDetailDisplaysUpdateAndUnavailableEvidence(t *testing.T) {
 
 func TestRemovedSurfaceRetainsVisibleReceiptWithDeactivationOnly(t *testing.T) {
 	backend := &fakeBackend{dashboard: tui.Dashboard{Global: tui.Scope{Available: true, Packs: []tui.Pack{{ID: "older", Version: "2.0.0", SurfaceStatuses: []tui.SurfaceStatus{{Name: "claude", Active: true, CatalogUpdateAvailable: true, InstalledVersion: "1.0.0", Ownership: 2, Drift: 1, HistoricalEvidenceMessage: "Historical manifest is unavailable"}}}}}}}
-	model := tui.NewModel(backend)
+	model := tui.NewModel(backend, fixedClock)
 	current, _ := model.Update(model.Init()())
 	current, _ = current.Update(tea.KeyPressMsg(tea.Key{Code: 'i', Text: "i"}))
 	view := ansi.Strip(current.View().Content)
