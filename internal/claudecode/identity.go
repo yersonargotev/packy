@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"path/filepath"
-	"strings"
 )
 
 func Fingerprint(data []byte) string {
@@ -23,15 +22,6 @@ func (i SkillIdentity) Matches(surface, projectionID, path, expectedSource strin
 
 type InstructionIdentity struct{ Document, StartMarker, EndMarker, ContributorID, ContributionFingerprint string }
 type AgentIdentity struct{ Surface, ProjectionID, Path, FileFingerprint string }
-
-func Redact(value string, secrets ...string) string {
-	for _, s := range secrets {
-		if s != "" {
-			value = strings.ReplaceAll(value, s, "[REDACTED]")
-		}
-	}
-	return value
-}
 
 type OwnershipRecord struct {
 	StateOwner, ContributorID, ID, Kind, Target, Fingerprint string

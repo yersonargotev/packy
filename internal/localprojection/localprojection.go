@@ -329,30 +329,6 @@ func ObserveSkillTarget(root string) (string, bool, error) {
 	return FingerprintPath(root)
 }
 
-// ChangedExactTreePaths derives the sorted concrete relative paths whose exact
-// directory or regular-file facts differ between two snapshots.
-func ChangedExactTreePaths(before, after ExactTreeSnapshot) []string {
-	beforeFacts := exactTreeFactsByPath(before.Entries)
-	afterFacts := exactTreeFactsByPath(after.Entries)
-	paths := map[string]bool{}
-	for path, fact := range beforeFacts {
-		if afterFacts[path] != fact {
-			paths[path] = true
-		}
-	}
-	for path, fact := range afterFacts {
-		if beforeFacts[path] != fact {
-			paths[path] = true
-		}
-	}
-	result := make([]string, 0, len(paths))
-	for path := range paths {
-		result = append(result, path)
-	}
-	sort.Strings(result)
-	return result
-}
-
 func fingerprintExactTreeEntries(entries []ExactTreeEntry) string {
 	facts := make([]string, len(entries))
 	for i, entry := range entries {
@@ -360,14 +336,6 @@ func fingerprintExactTreeEntries(entries []ExactTreeEntry) string {
 	}
 	sort.Strings(facts)
 	return FingerprintBytes([]byte(strings.Join(facts, "\n")))
-}
-
-func exactTreeFactsByPath(entries []ExactTreeEntry) map[string]string {
-	facts := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		facts[entry.Path] = exactTreeEntryFact(entry)
-	}
-	return facts
 }
 
 func exactTreeEntryFact(entry ExactTreeEntry) string {

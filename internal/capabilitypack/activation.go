@@ -2740,15 +2740,6 @@ func (f Facade) resolveExecutables(ctx context.Context, pack Pack, surface Surfa
 	return result, nil
 }
 
-func ResolvedExecutablePath(command string, resolutions []ExecutableResolution) string {
-	for _, resolution := range resolutions {
-		if resolution.Tool == command && resolution.Path != "" {
-			return resolution.Path
-		}
-	}
-	return command
-}
-
 func resolutionFingerprint(resolution ExecutableResolution) string {
 	return digestJSON(struct {
 		Tool, Path, ResolvedPath, Origin, Version, Precondition string
