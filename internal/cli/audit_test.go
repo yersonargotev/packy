@@ -3,12 +3,16 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/audit"
+	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 )
@@ -161,5 +165,72 @@ func TestAuditTreatsIncompleteProjectContractAsFailure(t *testing.T) {
 	output, err := executeCommand(t, NewRootCommand(opts), "audit")
 	if !errors.Is(err, ErrAuditFailures) || !strings.Contains(output, "project_contract_invalid") || !strings.Contains(output, "Remediation:") {
 		t.Fatalf("incomplete audit: err=%v\n%s", err, output)
+	}
+}
+
+func TestAuditReportsAnInterruptedProjectApplyWithoutRepairingIt(t *testing.T) {
+	for _, withContract := range []bool{false, true} {
+		t.Run(map[bool]string{false: "without contract", true: "with contract"}[withContract], func(t *testing.T) {
+			opts, _, home := sandboxOptions(t)
+			project := t.TempDir()
+			writeTestGitWorktree(t, project)
+			project, err := filepath.EvalSymlinks(project)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts.Getwd = func() (string, error) { return project, nil }
+			opts.SetupHealthDiagnose = func() (setuphealth.Report, error) {
+				return setuphealth.Report{Checks: []setuphealth.Check{{Name: "packy-core", Scope: setuphealth.CheckScopeWorkstation, Severity: setuphealth.Pass, Detail: "Packy core is available"}}}, nil
+			}
+			manifest := []byte("{}\n")
+			if withContract {
+				if err := os.WriteFile(filepath.Join(project, "packy.json"), manifest, 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := func(args ...string) string {
+				output, err := executeCommand(t, NewRootCommand(opts), args...)
+				return fmt.Sprintf("%s\nerror: %v", output, err)
+			}
+			auditWithoutJournal, verifyWithoutJournal := run("audit", "--json"), run("verify")
+			writeInterruptedInstallJournal(t, filepath.Join(home, ".packy"), project, "fixture", manifest)
+			beforeProject, beforeHome := snapshotTree(t, project), snapshotTree(t, home)
+
+			output, err := executeCommand(t, NewRootCommand(opts), "audit", "--json")
+			var report audit.Report
+			if !errors.Is(err, ErrAuditFailures) || json.Unmarshal([]byte(output), &report) != nil {
+				t.Fatalf("audit --json: %v\n%s", err, output)
+			}
+			want := audit.Check{Scope: audit.Project, Severity: audit.Fail, Code: "project_apply_interrupted",
+				Detail: "the install of fixture did not finish; run packy status --project to locate its journal", Remediation: capabilitypack.ProjectApplyInterruptedRemediation}
+			if report.Result != audit.Failures || report.Project.State != audit.ProjectFailed || report.Project.Findings != 1 || report.Summary.Failures != 1 || report.Checks[len(report.Checks)-1] != want {
+				t.Fatalf("audit --json = %#v", report)
+			}
+			if strings.Contains(output, home) || strings.Contains(output, project) {
+				t.Fatalf("audit leaked a local path:\n%s", output)
+			}
+			output, err = executeCommand(t, NewRootCommand(opts), "audit")
+			if !errors.Is(err, ErrAuditFailures) || !slices.Contains(strings.Split(output, "\n"), "[FAIL] project_apply_interrupted: "+want.Detail) || !slices.Contains(strings.Split(output, "\n"), "  Remediation: "+want.Remediation) || strings.Contains(output, "project-absent") {
+				t.Fatalf("audit: %v\n%s", err, output)
+			}
+			if got := run("verify"); got != verifyWithoutJournal {
+				t.Fatalf("verify changed with a pending journal:\n%s\nwant:\n%s", got, verifyWithoutJournal)
+			}
+
+			guard, err := os.Open(project)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer guard.Close()
+			if err := syscall.Flock(int(guard.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+				t.Fatal(err)
+			}
+			if got := run("audit", "--json"); got != auditWithoutJournal {
+				t.Fatalf("audit reported the journal of a live Apply:\n%s\nwant:\n%s", got, auditWithoutJournal)
+			}
+			if snapshotTree(t, project) != beforeProject || snapshotTree(t, home) != beforeHome {
+				t.Fatal("audit or verify changed the interrupted project or its journal")
+			}
+		})
 	}
 }
