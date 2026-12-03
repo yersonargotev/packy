@@ -33,7 +33,7 @@ const sensitiveFixtureValue = "PACKY_SMOKE_SECRET_7f6e5d4c3b2a"
 const syntheticSourceRef = "packy-smoke-proved-source"
 
 // The PTY transcript ends lines in CRLF.
-var activationResultLine = regexp.MustCompile(`(?m)^Activated addy \S+ on claude: \d+ projections verified\r?$`)
+var activationResultLine = regexp.MustCompile(`(?m)^Activated addy \S+ on claude: \d+ projections? verified\r?$`)
 
 type Config struct {
 	Packy, SourceRepo, SourceRef, ClaudeSelector, EvidencePath, NPM string

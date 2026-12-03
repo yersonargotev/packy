@@ -52,7 +52,7 @@ func TestUnrelatedSyntheticPacksPreserveReadinessAcrossSurfacesScopesAndPresenta
 				t.Fatalf("%s/%s preview omitted %s:\n%s", manifest.ID, test.surface, fact, preview)
 			}
 		}
-		if out, err := executeCommand(t, NewRootCommand(opts), activateArgs...); err != nil || !strings.Contains(out, " projections verified") {
+		if out, err := executeCommand(t, NewRootCommand(opts), activateArgs...); err != nil || !strings.Contains(out, " verified\n") {
 			t.Fatalf("%s/%s activation: %v\n%s", manifest.ID, test.surface, err, out)
 		}
 		status, err := executeCommand(t, NewRootCommand(opts), "status", manifest.ID, "--surface", test.surface, "--json")

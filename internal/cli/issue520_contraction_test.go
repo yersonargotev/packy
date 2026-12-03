@@ -22,7 +22,7 @@ func TestIssue520CurrentLifecycleAcrossSupportedAdapters(t *testing.T) {
 			pack := testsupport.SkillVariants("lifecycle-" + surface)
 			fixture := newSyntheticCLIFixture(t, terminal, pack)
 			packID := pack.Manifest().ID
-			if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", packID, "--surface", surface); err != nil || !strings.Contains(out, " projections verified") {
+			if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", packID, "--surface", surface); err != nil || !strings.Contains(out, ": 1 projection verified\n") {
 				t.Fatalf("activate: %v\n%s", err, out)
 			}
 			if out, err := executeCommand(t, NewRootCommand(fixture.options), "status", packID, "--surface", surface); err != nil || !strings.Contains(out, "active") {
@@ -31,7 +31,7 @@ func TestIssue520CurrentLifecycleAcrossSupportedAdapters(t *testing.T) {
 			if out, err := executeCommand(t, NewRootCommand(fixture.options), "update", packID, "--surface", surface); err != nil || !strings.Contains(out, "; no changes") {
 				t.Fatalf("update: %v\n%s", err, out)
 			}
-			if out, err := executeCommand(t, NewRootCommand(fixture.options), "deactivate", packID, "--surface", surface); err != nil || !strings.Contains(out, " projections verified") {
+			if out, err := executeCommand(t, NewRootCommand(fixture.options), "deactivate", packID, "--surface", surface); err != nil || !strings.Contains(out, ": 1 projection removed\n") {
 				t.Fatalf("deactivate: %v\n%s", err, out)
 			}
 		})

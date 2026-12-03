@@ -614,7 +614,7 @@ func TestPackActivateAgentsAppliesApprovedPlanAndRepeatIsNoOp(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate failed: %v\n%s", err, out)
 	}
-	if terminal.calls != 1 || !strings.Contains(out, ": 1 projections verified") {
+	if terminal.calls != 1 || !strings.Contains(out, ": 1 projection verified") {
 		t.Fatalf("unexpected interaction/output: calls=%d\n%s", terminal.calls, out)
 	}
 	if guidance, err := os.ReadFile(filepath.Join(home, ".agents", "skills", "guide", "SKILL.md")); err != nil || !strings.Contains(string(guidance), "reviewed common") {
@@ -1038,7 +1038,7 @@ func TestPackDeactivateDryRunApplyAndInactiveNoOpOnBothSurfaces(t *testing.T) {
 				t.Fatal("deactivation dry-run prompted or mutated HOME")
 			}
 			out, err = executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", surface)
-			if err != nil || !strings.Contains(out, " projections verified") {
+			if err != nil || !strings.Contains(out, ": 1 projection removed\n") {
 				t.Fatalf("apply: %v\n%s", err, out)
 			}
 			out, err = executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", surface)

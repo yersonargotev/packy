@@ -49,7 +49,7 @@ func TestIssue817EmilAliasPreservesMattyThroughLifecycle(t *testing.T) {
 		t.Fatalf("unaliased collision: err=%v\n%s", err, output)
 	}
 	output = run("activate", "emil", "--surface", "agents", "--resource", "skill:prototype", "--alias", "skill:prototype=emil-prototype")
-	if !strings.Contains(output, " projections verified") {
+	if !strings.Contains(output, ": 1 projection verified\n") {
 		t.Fatalf("aliased activation was not verified:\n%s", output)
 	}
 	aliased := filepath.Join(fixture.home, ".agents", "skills", "emil-prototype")
