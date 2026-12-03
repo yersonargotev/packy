@@ -240,8 +240,9 @@ project scope. It includes inspection, consent, application, and verification.
 ### Lifecycle summary
 
 The default human view of one Pack lifecycle preview, Apply, or targeted
-status. It contains the decision, what changes, what blocks it, and what the
-user consents to, and an Apply ends with one result line. The count in that line
+status, and of project status for one Pack or every Pack. It contains the
+decision, what changes, what blocks it, and what the user consents to, and an
+Apply ends with one result line. The count in that line
 is the projections this Apply verified: those now owned on the surface after an
 activation, update, or install, and those whose removal it verified after a
 deactivation or uninstall. The complete evidence stays available through

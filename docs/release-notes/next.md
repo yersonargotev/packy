@@ -97,9 +97,10 @@ The previous stable release is `v0.2.40`.
   projection revision covers only the checked Pack's own projections and
   same-name skills that shadow them, so their drift still makes the evidence
   stale. Evidence recorded by an earlier version reads as stale once.
-- Lifecycle previews, Apply results, and `packy status <pack>`, global or
-  `--project`, now print a short Lifecycle summary: the decision, the exact
-  actions, the blockers, and what you approve. A verified Apply ends with one line, such as
+- Lifecycle previews, Apply results, `packy status <pack>`, global or
+  `--project`, and `packy status --project` now print a short Lifecycle
+  summary: the decision, the exact actions, the blockers, and what you
+  approve. A verified Apply ends with one line, such as
   `Activated packy 1.2.0 on agents: 1 projection verified`, instead of
   `Apply result facts:`, and an operation that changes nothing prints one
   line. `--verbose` prints the complete previous output, including definitions,

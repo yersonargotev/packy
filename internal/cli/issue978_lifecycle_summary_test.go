@@ -145,17 +145,16 @@ func TestIssue978VerboseWithJSONIsAUsageError(t *testing.T) {
 		{"install", "matty", "--surface", "agents", "--dry-run", "--verbose"},
 		{"uninstall", "matty", "--verbose"},
 		{"status", "matty", "--surface", "agents", "--verbose"},
+		{"status", "--project", "--verbose"},
 	} {
 		assertFailureReport(t, failureTrigger{options: bareOptions, args: args, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, args[0])
 	}
 }
 
 func TestIssue978VerboseStatusNeedsOnePack(t *testing.T) {
-	for _, args := range [][]string{{"status", "--verbose"}, {"status", "--project", "--verbose"}} {
-		out, err := executeCommand(t, NewRootCommand(bareOptions(t)), args...)
-		if err == nil || failurecode.Of(err) != failurecode.UsageError || !strings.Contains(err.Error(), "--verbose is valid only for status of one pack") {
-			t.Fatalf("%v: err=%v\n%s", args, err, out)
-		}
+	out, err := executeCommand(t, NewRootCommand(bareOptions(t)), "status", "--verbose")
+	if err == nil || failurecode.Of(err) != failurecode.UsageError || !strings.Contains(err.Error(), "--verbose is valid only for status of one pack or with --project") {
+		t.Fatalf("err=%v\n%s", err, out)
 	}
 }
 

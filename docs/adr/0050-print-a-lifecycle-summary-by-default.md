@@ -19,9 +19,9 @@ Agents read this output and paid for it in context.
 ## Decision
 
 The default text of `install`, `uninstall`, `activate`, `update`, and
-`deactivate`, global or `--project`, and of `status PACK`, global or
-`--project`, is a **Lifecycle summary**. It holds the decision, what changes,
-what blocks it, and what the user consents to:
+`deactivate`, global or `--project`, of `status PACK`, global or
+`--project`, and of `status --project` is a **Lifecycle summary**. It holds
+the decision, what changes, what blocks it, and what the user consents to:
 
 - A global preview prints the plan heading, Pack, surface, selection mode and
   roots, the consent-bearing authority lines, the contract diff, the expected
@@ -56,16 +56,16 @@ what blocks it, and what the user consents to:
   surface and scope where the Pack is active, or one line saying it is not
   installed or active on any surface; with `--verbose` it prints the complete
   evidence of each active global surface.
-- `status PACK --project` keeps its header block, prints `Projection:` only
-  for a projection that is not verified, and prints `Readiness condition:`
-  only for a condition whose value is `false`. `status --project` without a
-  Pack keeps its full output.
+- `status --project`, with or without a Pack, keeps the header block of each
+  Pack and surface it reports, prints `Projection:` only for a projection
+  that is not verified, and prints `Readiness condition:` only for a
+  condition whose value is `false`.
 
 `--verbose` prints the complete evidence: the output before this decision,
 plus a `Remediation:` line under each global plan blocker. `--json` stays the
 stable machine contract and is unchanged. `--verbose` with `--json` is a
 `usage_error` that writes `command-failure`.
-`--verbose` on `status` requires one Pack and accepts `--project`. The TUI
+`--verbose` on `status` requires one Pack or `--project`. The TUI
 keeps its layout; each global plan blocker shows its detail followed by its
 remediation.
 

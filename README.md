@@ -149,9 +149,10 @@ packy uninstall <pack> [--surface <surface>]
 ```
 
 Inspection and `--dry-run` do not mutate Pack state or CLI surfaces. Lifecycle
-commands operate on one Pack and receipt at a time. Their previews, results, and
-`packy status <pack>`, global or `--project`, print a short Lifecycle summary;
-add `--verbose` for the complete evidence or `--json` for the versioned report.
+commands operate on one Pack and receipt at a time. Their previews, results,
+`packy status <pack>`, global or `--project`, and `packy status --project`
+print a short Lifecycle summary; add `--verbose` for the complete evidence or
+`--json` for the versioned report.
 Without `--surface`, `packy status <pack>` prints one overview row for each
 surface and scope where the Pack is active, or says it is not installed or
 active on any surface. `packy search <query>...` searches every surface unless
