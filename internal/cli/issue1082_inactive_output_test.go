@@ -133,3 +133,44 @@ func TestIssue1082ConvergedDeactivationWritesShortNoOp(t *testing.T) {
 		t.Fatalf("converged deactivation text = %q", text)
 	}
 }
+
+func TestIssue1082DeactivationPendingHumanActionsFollowRemainingProjections(t *testing.T) {
+	fixture, packID := issue1082Fixture(t)
+	opts := fixture.options
+	apply := func(args ...string) capabilitypack.JSONApplyResult {
+		t.Helper()
+		out := issue990Run(t, opts, append(args, "--surface", "claude", "--yes", "--json")...)
+		var result capabilitypack.JSONApplyResult
+		if err := json.Unmarshal([]byte(out), &result); err != nil || !result.Verified {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return result
+	}
+	activated := apply("activate", packID)
+	if len(activated.PendingHumanActions) == 0 {
+		t.Fatal("activation reports no pending human actions to carry")
+	}
+
+	partial := apply("deactivate", packID, "--resource", "skill:workflow")
+	if partial.Projections != 3 || !reflect.DeepEqual(partial.PendingHumanActions, activated.PendingHumanActions) {
+		t.Fatalf("partial deactivation = %d projections, pending %v; want 3 and %v", partial.Projections, partial.PendingHumanActions, activated.PendingHumanActions)
+	}
+
+	full := apply("deactivate", packID)
+	if full.Projections != 0 || len(full.PendingHumanActions) != 0 {
+		t.Fatalf("full deactivation = %d projections, pending %v", full.Projections, full.PendingHumanActions)
+	}
+}
+
+func TestIssue1082FullDeactivationTextListsNoPendingHumanActions(t *testing.T) {
+	fixture, packID := issue1082Fixture(t)
+	opts := fixture.options
+	issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
+	out := issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
+	for _, line := range strings.Split(out, "\n") {
+		if line == "Pending human actions:" {
+			t.Fatalf("full deactivation lists pending human actions:\n%s", out)
+		}
+	}
+	issue1082RequireLine(t, out, "Deactivated "+packID+" 1.0.0 on claude: 4 projections verified")
+}
