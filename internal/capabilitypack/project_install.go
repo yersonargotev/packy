@@ -667,9 +667,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 				state = "owned"
 				if projection.ObservedFingerprint != lockedProjection.DesiredFingerprint {
 					state = "drifted"
-					if request.force {
-						state = "outdated"
-					} else {
+					if !request.force {
 						blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Resource: resource, Target: target, Detail: "Packy-owned project target differs from the locked content", Remediation: projectTargetRepair(request.ProjectRoot, target, projectRepairCommand(pack.ID, request.Surface))})
 					}
 				} else if lockedProjection.DesiredFingerprint != projection.DesiredFingerprint {
@@ -687,7 +685,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			mode, fileMode = "merge_marked_file", projection.Action.FileMode
 		}
 		projections = append(projections, ProjectProjectionPlan{ClientProjection: selectedRoleProjection(pack, resource, request.Surface), Resource: resource, Target: target, Mode: mode, FileMode: fileMode, DesiredFingerprint: projection.DesiredFingerprint, ObservedState: state, OwnerPack: pack.ID, Surface: request.Surface, Command: projection.Action.Command, Args: append([]string(nil), projection.Action.Args...)})
-		if state != "owned" && state != "drifted" {
+		if state != "owned" && (state != "drifted" || request.force) {
 			action := projection.Action
 			action.PreviewOnly = false
 			actions = append(actions, action)
