@@ -109,10 +109,10 @@ func TestIssue966YesAppliesCandidateLifecycleWithoutTerminal(t *testing.T) {
 	if out, err := candidate("activate", pack.ID(), "--surface", "agents"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("candidate activate without --yes = %v\n%s", err, out)
 	}
-	for operation, outcome := range map[string]string{"activate": ": 1 projection verified\n", "deactivate": ": 1 projection removed\n"} {
-		out, err := candidate(operation, pack.ID(), "--surface", "agents", "--yes")
-		if err != nil || !strings.Contains(out, outcome) {
-			t.Fatalf("candidate %s --yes: %v\n%s", operation, err, out)
+	for _, step := range []struct{ operation, outcome string }{{"activate", ": 1 projection verified\n"}, {"deactivate", ": 1 projection removed\n"}} {
+		out, err := candidate(step.operation, pack.ID(), "--surface", "agents", "--yes")
+		if err != nil || !strings.Contains(out, step.outcome) {
+			t.Fatalf("candidate %s --yes: %v\n%s", step.operation, err, out)
 		}
 	}
 	if terminal.calls != 0 {
