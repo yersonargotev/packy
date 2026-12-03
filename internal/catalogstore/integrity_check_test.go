@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/yersonargotev/packy/internal/catalogstore"
 )
@@ -31,10 +30,10 @@ func TestStoreChecksASnapshotOnceAndTheNextStoreChecksItAgain(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dataRoot, commit := t.TempDir(), strings.Repeat("a", 40)
-			if _, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official); err != nil {
+			if _, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock).AcquireLatest(context.Background(), official); err != nil {
 				t.Fatal(err)
 			}
-			store := catalogstore.New(dataRoot, nil)
+			store := catalogstore.New(dataRoot, nil, testClock)
 			checked, err := store.Selected(official)
 			if err != nil {
 				t.Fatal(err)
@@ -56,7 +55,7 @@ func TestStoreChecksASnapshotOnceAndTheNextStoreChecksItAgain(t *testing.T) {
 			}
 
 			restore := "run `packy catalog restore yersonargotev/packy-catalog " + commit + "`"
-			next := func() *catalogstore.Store { return catalogstore.New(dataRoot, nil) }
+			next := func() *catalogstore.Store { return catalogstore.New(dataRoot, nil, testClock) }
 			if _, err := next().Selected(official); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), restore) {
 				t.Fatalf("Selected() from a new Store = %v; want %q and %q", err, test.want, restore)
 			}
@@ -71,7 +70,7 @@ func TestStoreChecksASnapshotOnceAndTheNextStoreChecksItAgain(t *testing.T) {
 }
 
 func TestNextStoreRejectsASnapshotTheCurrentTrustPolicyDidNotVerify(t *testing.T) {
-	defer catalogstore.SetSettleMargin(-time.Hour)() // a matching integrity record must not bypass trust
+	// Every check here settles and is recorded; a matching record must not bypass trust.
 	root := t.TempDir()
 	private := mustRepository(t, "acme/private")
 	older, newer := strings.Repeat("c", 40), strings.Repeat("d", 40)
@@ -79,15 +78,15 @@ func TestNextStoreRejectsASnapshotTheCurrentTrustPolicyDidNotVerify(t *testing.T
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/private":    catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "1.0.0")),
 	}
-	if _, err := catalogstore.New(root, source).Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err != nil {
+	if _, err := catalogstore.New(root, source, settledClock).Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err != nil {
 		t.Fatal(err)
 	}
-	store := catalogstore.New(root, nil)
+	store := catalogstore.New(root, nil, settledClock)
 	if _, err := store.Resolve(private, older); err != nil {
 		t.Fatalf("Resolve() under the trust policy that verified the snapshot = %v", err)
 	}
 
-	other := catalogstore.New(root, source)
+	other := catalogstore.New(root, source, settledClock)
 	if err := other.Unregister(context.Background(), private, func(context.Context, catalogstore.Repository) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +96,7 @@ func TestNextStoreRejectsASnapshotTheCurrentTrustPolicyDidNotVerify(t *testing.T
 	}
 
 	want, restore := "did not verify it", "run `packy catalog restore acme/private "+older+"`"
-	for name, current := range map[string]*catalogstore.Store{"the Store that checked it": store, "a new Store": catalogstore.New(root, nil)} {
+	for name, current := range map[string]*catalogstore.Store{"the Store that checked it": store, "a new Store": catalogstore.New(root, nil, settledClock)} {
 		if _, err := current.Resolve(private, older); err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), restore) {
 			t.Fatalf("Resolve() from %s = %v; want %q and %q", name, err, want, restore)
 		}
@@ -110,7 +109,7 @@ func TestNextStoreRejectsASnapshotTheCurrentTrustPolicyDidNotVerify(t *testing.T
 func TestStoreChecksSnapshotsAgainAfterItLocksTheStore(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	source := catalogSource{official.String(): validRelease(t, commit, validManifest("example", "1.2.3"))}
-	store := catalogstore.New(t.TempDir(), source)
+	store := catalogstore.New(t.TempDir(), source, testClock)
 	snapshot, err := store.AcquireLatest(context.Background(), official)
 	if err != nil {
 		t.Fatal(err)
@@ -135,10 +134,10 @@ func TestStoreChecksSnapshotsAgainAfterItLocksTheStore(t *testing.T) {
 func TestStoreReportsEachIntegrityCheckItRuns(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	dataRoot := t.TempDir()
-	if _, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official); err != nil {
+	if _, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock).AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
-	store := catalogstore.New(dataRoot, nil)
+	store := catalogstore.New(dataRoot, nil, testClock)
 	var checks []string
 	store.ObserveIntegrityChecks(func(repository catalogstore.Repository, id string) {
 		checks = append(checks, repository.String()+"@"+id)
@@ -171,7 +170,7 @@ func TestSnapshotValidationReportsTheFirstInvalidPackInIndexOrder(t *testing.T) 
 	}
 	release := validRelease(t, strings.Repeat("a", 40), manifests...)
 	for range 10 {
-		_, err := catalogstore.New(t.TempDir(), staticSource{release: release}).AcquireLatest(context.Background(), official)
+		_, err := catalogstore.New(t.TempDir(), staticSource{release: release}, testClock).AcquireLatest(context.Background(), official)
 		if err == nil || !strings.HasPrefix(err.Error(), "validate Catalog Snapshot Pack \"pack-05\": ") {
 			t.Fatalf("AcquireLatest() = %v; want the error of pack-05, the first invalid Pack in the index", err)
 		}
@@ -181,7 +180,6 @@ func TestSnapshotValidationReportsTheFirstInvalidPackInIndexOrder(t *testing.T) 
 // A later invocation trusts the integrity record of a snapshot only while
 // every file and directory still has the lstat facts the passed check saw.
 func TestNextStoreTrustsTheIntegrityRecordOnlyWhileTheSnapshotIsUnchanged(t *testing.T) {
-	defer catalogstore.SetSettleMargin(-time.Hour)()
 	skill := filepath.Join("packs", "example", "skills", "example", "SKILL.md")
 	for _, test := range []struct {
 		name   string
@@ -205,18 +203,18 @@ func TestNextStoreTrustsTheIntegrityRecordOnlyWhileTheSnapshotIsUnchanged(t *tes
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dataRoot, commit := t.TempDir(), strings.Repeat("a", 40)
-			acquired, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official)
+			acquired, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, settledClock).AcquireLatest(context.Background(), official)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := catalogstore.New(dataRoot, nil).Selected(official); err != nil {
+			if _, err := catalogstore.New(dataRoot, nil, settledClock).Selected(official); err != nil {
 				t.Fatal(err)
 			}
 			record, err := os.Stat(integrityRecord(acquired.Root))
 			if err != nil {
 				t.Fatalf("integrity record after a passed check: %v", err)
 			}
-			if _, err := catalogstore.New(dataRoot, nil).Selected(official); err != nil {
+			if _, err := catalogstore.New(dataRoot, nil, settledClock).Selected(official); err != nil {
 				t.Fatalf("Selected() from a Store that trusts the record = %v", err)
 			}
 			if again, err := os.Stat(integrityRecord(acquired.Root)); err != nil || !os.SameFile(record, again) {
@@ -227,7 +225,7 @@ func TestNextStoreTrustsTheIntegrityRecordOnlyWhileTheSnapshotIsUnchanged(t *tes
 				t.Fatal(err)
 			}
 			restore := "run `packy catalog restore yersonargotev/packy-catalog " + commit + "`"
-			if _, err := catalogstore.New(dataRoot, nil).Selected(official); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), restore) {
+			if _, err := catalogstore.New(dataRoot, nil, settledClock).Selected(official); err == nil || !strings.Contains(err.Error(), test.want) || !strings.Contains(err.Error(), restore) {
 				t.Fatalf("Selected() after the change = %v; want %q and %q", err, test.want, restore)
 			}
 			if _, err := os.Stat(integrityRecord(acquired.Root)); !errors.Is(err, fs.ErrNotExist) {
@@ -239,11 +237,11 @@ func TestNextStoreTrustsTheIntegrityRecordOnlyWhileTheSnapshotIsUnchanged(t *tes
 
 func TestStoreRecordsOnlyASnapshotWhoseFilesSettled(t *testing.T) {
 	dataRoot := t.TempDir()
-	acquired, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official)
+	acquired, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}, testClock).AcquireLatest(context.Background(), official)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := catalogstore.New(dataRoot, nil).Selected(official); err != nil {
+	if _, err := catalogstore.New(dataRoot, nil, testClock).Selected(official); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(integrityRecord(acquired.Root)); !errors.Is(err, fs.ErrNotExist) {
@@ -252,9 +250,8 @@ func TestStoreRecordsOnlyASnapshotWhoseFilesSettled(t *testing.T) {
 }
 
 func TestStoreReplacesAnIntegrityRecordThatNoLongerMatches(t *testing.T) {
-	defer catalogstore.SetSettleMargin(-time.Hour)()
 	dataRoot := t.TempDir()
-	acquired, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official)
+	acquired, err := catalogstore.New(dataRoot, staticSource{release: validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}, settledClock).AcquireLatest(context.Background(), official)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +259,7 @@ func TestStoreReplacesAnIntegrityRecordThatNoLongerMatches(t *testing.T) {
 	if err := os.WriteFile(record, []byte(`{"facts":"stale","paths":["."]}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := catalogstore.New(dataRoot, nil).Selected(official); err != nil {
+	if _, err := catalogstore.New(dataRoot, nil, settledClock).Selected(official); err != nil {
 		t.Fatalf("Selected() with a stale integrity record = %v", err)
 	}
 	data, err := os.ReadFile(record)

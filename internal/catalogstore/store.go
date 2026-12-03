@@ -21,6 +21,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
@@ -108,6 +109,7 @@ type Store struct {
 	checked    map[checkKey]Snapshot
 	generation int
 	observe    func(Repository, string)
+	clock      func() time.Time
 }
 
 type checkKey struct {
@@ -121,8 +123,8 @@ func DefaultDataRoot(home string) string {
 }
 
 // New constructs the default catalog store beneath a caller-provided data root.
-func New(dataRoot string, source Source) *Store {
-	return &Store{root: filepath.Join(dataRoot, "catalog"), source: source}
+func New(dataRoot string, source Source, clock func() time.Time) *Store {
+	return &Store{root: filepath.Join(dataRoot, "catalog"), source: source, clock: clock}
 }
 
 // ObserveIntegrityChecks calls observe with the repository and snapshot ID of
@@ -506,7 +508,7 @@ func (s *Store) validateRetained(registration Registration, id string) (Snapshot
 func (s *Store) checkRetained(registration Registration, id string) (Snapshot, error) {
 	repository := registration.Repository
 	root := s.snapshot(repository, id)
-	index, err := checkSnapshot(root, repository, id)
+	index, err := checkSnapshot(root, repository, id, s.clock())
 	if err != nil {
 		return Snapshot{}, err
 	}

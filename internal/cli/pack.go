@@ -892,7 +892,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if err != nil {
 					return err
 				}
-				repositories, err := registeredCatalogRepositories(snapshot)
+				repositories, err := registeredCatalogRepositories(snapshot, opts.Clock)
 				if err != nil {
 					return err
 				}
@@ -1013,7 +1013,7 @@ func projectExecutableResolver(opts Options, snapshot workstation.Snapshot) capa
 }
 
 func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
-	repositories, err := registeredCatalogRepositories(snapshot)
+	repositories, err := registeredCatalogRepositories(snapshot, opts.Clock)
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
@@ -1048,8 +1048,8 @@ func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
 	return capabilitypack.DiscoverProjectRoot(cwd)
 }
 
-func registeredCatalogRepositories(snapshot workstation.Snapshot) ([]string, error) {
-	registrations, err := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), nil).Registrations()
+func registeredCatalogRepositories(snapshot workstation.Snapshot, clock func() time.Time) ([]string, error) {
+	registrations, err := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), nil, clock).Registrations()
 	if err != nil {
 		return nil, err
 	}

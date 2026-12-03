@@ -16,11 +16,20 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
+
+// testClock is the injected clock of test Stores. It precedes every file a test
+// writes, so no test snapshot settles and no integrity record is written.
+func testClock() time.Time { return time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC) }
+
+// settledClock follows every file a test writes by far more than the settle
+// margin, so each passed integrity check is recorded.
+func settledClock() time.Time { return time.Date(2100, time.January, 1, 0, 0, 0, 0, time.UTC) }
 
 var official = catalogstore.Official().Repository
 
@@ -28,7 +37,7 @@ func TestStoreAcquiresValidatesAndSelectsAnImmutableOfficialSnapshot(t *testing.
 	commit := strings.Repeat("a", 40)
 	release := validRelease(t, commit, validManifest("example", "1.2.3"))
 	dataRoot := t.TempDir()
-	store := catalogstore.New(dataRoot, staticSource{release: release})
+	store := catalogstore.New(dataRoot, staticSource{release: release}, testClock)
 
 	snapshot, err := store.AcquireLatest(context.Background(), official)
 	if err != nil {
@@ -57,7 +66,7 @@ func TestStoreAcquiresValidatesAndSelectsAnImmutableOfficialSnapshot(t *testing.
 func TestFailedAcquisitionPreservesPreviousSelection(t *testing.T) {
 	firstCommit := strings.Repeat("a", 40)
 	root := t.TempDir()
-	store := catalogstore.New(root, staticSource{release: validRelease(t, firstCommit, validManifest("example", "1.2.3"))})
+	store := catalogstore.New(root, staticSource{release: validRelease(t, firstCommit, validManifest("example", "1.2.3"))}, testClock)
 	if _, err := store.AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +104,7 @@ func TestFailedAcquisitionPreservesPreviousSelection(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			candidate := validRelease(t, fmt.Sprintf("%040x", i+2), validManifest("newer", "2.0.0"))
 			test.mutate(&candidate)
-			failed := catalogstore.New(root, staticSource{release: candidate})
+			failed := catalogstore.New(root, staticSource{release: candidate}, testClock)
 			if _, err := failed.AcquireLatest(context.Background(), official); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("AcquireLatest() error = %v, want %q", err, test.want)
 			}
@@ -111,7 +120,7 @@ func TestConcurrentRepeatAcquisitionRetainsOneValidSnapshot(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	release := validRelease(t, commit, validManifest("example", "1.2.3"))
 	root := t.TempDir()
-	stores := []*catalogstore.Store{catalogstore.New(root, staticSource{release: release}), catalogstore.New(root, staticSource{release: release})}
+	stores := []*catalogstore.Store{catalogstore.New(root, staticSource{release: release}, testClock), catalogstore.New(root, staticSource{release: release}, testClock)}
 	var wait sync.WaitGroup
 	errors := make(chan error, len(stores))
 	for _, store := range stores {
@@ -148,8 +157,8 @@ func TestConcurrentAcquisitionFetchesLatestReleaseInsideStoreLock(t *testing.T) 
 		secondStarted: make(chan struct{}),
 	}
 	root := t.TempDir()
-	first := catalogstore.New(root, source)
-	second := catalogstore.New(root, source)
+	first := catalogstore.New(root, source, testClock)
+	second := catalogstore.New(root, source, testClock)
 	firstDone := make(chan error, 1)
 	go func() {
 		_, err := first.AcquireLatest(context.Background(), official)
@@ -183,7 +192,7 @@ func TestConcurrentAcquisitionFetchesLatestReleaseInsideStoreLock(t *testing.T) 
 
 func TestRetainedSnapshotReadsFailClosedAfterLocalTampering(t *testing.T) {
 	commit := strings.Repeat("a", 40)
-	store := catalogstore.New(t.TempDir(), staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))})
+	store := catalogstore.New(t.TempDir(), staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock)
 	snapshot, err := store.AcquireLatest(context.Background(), official)
 	if err != nil {
 		t.Fatal(err)
@@ -202,7 +211,7 @@ func TestRetainedSnapshotReadsFailClosedAfterLocalTampering(t *testing.T) {
 func TestRefreshRestoresATamperedRetainedSnapshot(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	release := validRelease(t, commit, validManifest("example", "1.2.3"))
-	store := catalogstore.New(t.TempDir(), staticSource{release: release})
+	store := catalogstore.New(t.TempDir(), staticSource{release: release}, testClock)
 	snapshot, err := store.AcquireLatest(context.Background(), official)
 	if err != nil {
 		t.Fatal(err)
@@ -241,11 +250,11 @@ func TestReadsOfATamperedRetainedSnapshotNameTheRestoreCommand(t *testing.T) {
 	root := t.TempDir()
 	older, newer := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	for _, commit := range []string{older, newer} {
-		if _, err := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official); err != nil {
+		if _, err := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock).AcquireLatest(context.Background(), official); err != nil {
 			t.Fatal(err)
 		}
 	}
-	store := catalogstore.New(root, nil)
+	store := catalogstore.New(root, nil, testClock)
 	for _, commit := range []string{older, newer} {
 		tamper(t, filepath.Join(root, "catalog", "v2", "yersonargotev", "packy-catalog", "snapshots", commit))
 	}
@@ -270,7 +279,7 @@ func TestProvidingAnExactSnapshotReportsTheCatalogThatRetainsIt(t *testing.T) {
 	store := catalogstore.New(root, catalogSource{
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		acme.String():     catalogRelease(t, "acme/packs", "acme/packs", commit, validManifest("tools", "1.0.0")),
-	})
+	}, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
 		t.Fatal(err)
 	}
@@ -288,7 +297,7 @@ func TestPackIDCheckNamesTheRestoreOfAnUnreadableOtherIndex(t *testing.T) {
 	store := catalogstore.New(root, catalogSource{
 		official.String(): validRelease(t, officialCommit, validManifest("example", "1.2.3")),
 		acme.String():     catalogRelease(t, "acme/packs", "acme/packs", acmeCommit, validManifest("tools", "1.0.0")),
-	})
+	}, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
 		t.Fatal(err)
 	}
@@ -325,10 +334,10 @@ func TestRestoreRepairsAnOlderRetainedSnapshotAndKeepsTheSelection(t *testing.T)
 	root := t.TempDir()
 	older, newer := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	releases := releasesSource{validRelease(t, older, validManifest("example", "1.0.0")), validRelease(t, newer, validManifest("example", "2.0.0"))}
-	if _, err := catalogstore.New(root, staticSource{release: releases[0]}).AcquireLatest(context.Background(), official); err != nil {
+	if _, err := catalogstore.New(root, staticSource{release: releases[0]}, testClock).AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
-	store := catalogstore.New(root, releases)
+	store := catalogstore.New(root, releases, testClock)
 	if _, err := store.AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +386,7 @@ func TestRestoreRepairsAnOlderRetainedSnapshotAndKeepsTheSelection(t *testing.T)
 func TestRestoreRefusesAnotherCommitAndInvalidRequests(t *testing.T) {
 	root := t.TempDir()
 	older, newer := strings.Repeat("a", 40), strings.Repeat("b", 40)
-	store := catalogstore.New(root, staticSource{release: validRelease(t, newer, validManifest("example", "2.0.0"))})
+	store := catalogstore.New(root, staticSource{release: validRelease(t, newer, validManifest("example", "2.0.0"))}, testClock)
 	if _, _, err := store.Restore(context.Background(), official, older); err == nil || !strings.Contains(err.Error(), "release of commit "+older+" names commit "+newer) {
 		t.Fatalf("Restore() of a release that names another commit = %v", err)
 	}
@@ -415,10 +424,10 @@ func tamper(t *testing.T, snapshot string) {
 func TestFailedSourceKeepsThePreviousSelection(t *testing.T) {
 	root := t.TempDir()
 	commit := strings.Repeat("a", 40)
-	if _, err := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}).AcquireLatest(context.Background(), official); err != nil {
+	if _, err := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock).AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
-	failing := catalogstore.New(root, staticSource{err: fmt.Errorf("GitHub returned 500")})
+	failing := catalogstore.New(root, staticSource{err: fmt.Errorf("GitHub returned 500")}, testClock)
 	if _, err := failing.AcquireLatest(context.Background(), official); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Fatalf("AcquireLatest() error = %v", err)
 	}
@@ -433,7 +442,7 @@ func TestRefreshCatalogsKeepsAFailedSelectionAndRefreshesTheOthers(t *testing.T)
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		acme.String():     catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
 	}
-	store := catalogstore.New(t.TempDir(), source)
+	store := catalogstore.New(t.TempDir(), source, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +503,7 @@ func TestRegistrationLifecycleKeepsRetainedSnapshots(t *testing.T) {
 		"acme/packs":      catalogRelease(t, "acme/packs", "ACME/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
 		"acme/private":    unattested,
 	}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	if _, err := store.AcquireLatest(context.Background(), acme); err == nil || !strings.Contains(err.Error(), "catalog acme/packs is not registered") {
 		t.Fatalf("AcquireLatest() of an unregistered catalog = %v", err)
 	}
@@ -588,7 +597,7 @@ func TestAccessControlledRegistrationKeepsTheReleaseChecks(t *testing.T) {
 			store := catalogstore.New(t.TempDir(), catalogSource{
 				official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 				"acme/private":    release,
-			})
+			}, testClock)
 			if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("Register() error = %v, want %q", err, test.want)
 			}
@@ -607,7 +616,7 @@ func TestPackIDCollisionIsRejectedWithoutResidue(t *testing.T) {
 		official.String(): validRelease(t, officialCommit, validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("example", "9.0.0")),
 	}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	if _, err := store.AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
@@ -645,7 +654,7 @@ func TestRegisterSelectsTheOfficialCatalogFirst(t *testing.T) {
 		"evil/packs": catalogRelease(t, "evil/packs", "evil/packs", strings.Repeat("e", 40), validManifest("example", "9.0.0")),
 		"acme/packs": catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
 	}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	attested := catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: attested}); err == nil || !strings.HasPrefix(err.Error(), "select the official catalog first: ") || !strings.Contains(err.Error(), "no release for "+official.String()) {
 		t.Fatalf("Register() while the official catalog cannot be selected = %v", err)
@@ -684,10 +693,10 @@ func TestEarlierStoreLayoutIsRejectedWithAdoptionGuidance(t *testing.T) {
 		}
 	}
 	incompatible := validRelease(t, strings.Repeat("c", 40), strings.Replace(validManifest("example", "1.2.3"), `"resources":[`, `"future_engine_field":true,"resources":[`, 1))
-	if _, err := catalogstore.New(root, staticSource{release: incompatible}).AcquireLatest(context.Background(), official); err == nil {
+	if _, err := catalogstore.New(root, staticSource{release: incompatible}, testClock).AcquireLatest(context.Background(), official); err == nil {
 		t.Fatal("AcquireLatest() accepted an incompatible snapshot")
 	}
-	store := catalogstore.New(root, staticSource{release: validRelease(t, strings.Repeat("b", 40), validManifest("example", "1.2.3"))})
+	store := catalogstore.New(root, staticSource{release: validRelease(t, strings.Repeat("b", 40), validManifest("example", "1.2.3"))}, testClock)
 	if _, err := store.Selected(official); !errors.Is(err, catalogstore.ErrEarlierLayout) {
 		t.Fatalf("Selected() over the earlier layout = %v", err)
 	}
@@ -713,7 +722,7 @@ func TestEarlierStoreLayoutIsRejectedWithAdoptionGuidance(t *testing.T) {
 func TestSelectionMustNameItsCatalog(t *testing.T) {
 	root := t.TempDir()
 	commit := strings.Repeat("a", 40)
-	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))})
+	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock)
 	snapshot, err := store.AcquireLatest(context.Background(), official)
 	if err != nil {
 		t.Fatal(err)
@@ -753,7 +762,7 @@ func TestRegistrationsFailClosedOnAnInvalidRegistration(t *testing.T) {
 		if err := os.WriteFile(path, []byte(document), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if registrations, err := catalogstore.New(root, nil).Registrations(); err == nil {
+		if registrations, err := catalogstore.New(root, nil, testClock).Registrations(); err == nil {
 			t.Fatalf("Registrations() accepted %s: %v", document, registrations)
 		}
 	}
@@ -792,7 +801,7 @@ func TestParseRepositoryCanonicalizesGitHubNames(t *testing.T) {
 func TestSelectedIDReportsASelectionWhoseSnapshotIsMissing(t *testing.T) {
 	root := t.TempDir()
 	commit := strings.Repeat("a", 40)
-	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))})
+	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock)
 	if id, err := store.SelectedID(official); id != "" || err != nil {
 		t.Fatalf("SelectedID() before any selection = %q, %v", id, err)
 	}
@@ -807,7 +816,7 @@ func TestSelectedIDReportsASelectionWhoseSnapshotIsMissing(t *testing.T) {
 	if id, err := store.SelectedID(official); err == nil || !strings.Contains(err.Error(), restore) {
 		t.Fatalf("SelectedID() of a missing selected snapshot = %q, %v; want an error naming %q", id, err, restore)
 	}
-	failing := catalogstore.New(root, staticSource{err: errors.New("network down")})
+	failing := catalogstore.New(root, staticSource{err: errors.New("network down")}, testClock)
 	var refreshes []catalogstore.Refresh
 	if err := failing.RefreshCatalogs(context.Background(), []catalogstore.Registration{catalogstore.Official()}, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
 		refreshes = append(refreshes, refresh)
@@ -830,7 +839,7 @@ func TestRetainedSnapshotsServeOnlyTheTrustPolicyThatVerifiedThem(t *testing.T) 
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/private":    unattested,
 	}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	accessControlled := catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}
 	attested := catalogstore.Registration{Repository: private, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}
 	free := func(context.Context, catalogstore.Repository) error { return nil }
@@ -877,7 +886,7 @@ func TestRetainedSnapshotsServeOnlyTheTrustPolicyThatVerifiedThem(t *testing.T) 
 func TestStoreOperationsRemoveResidueOfKilledAcquisitions(t *testing.T) {
 	root := t.TempDir()
 	commit := strings.Repeat("a", 40)
-	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))})
+	store := catalogstore.New(root, staticSource{release: validRelease(t, commit, validManifest("example", "1.2.3"))}, testClock)
 	snapshots := filepath.Join(root, "catalog", "v2", "yersonargotev", "packy-catalog", "snapshots")
 	for _, name := range []string{".staging-killed", ".discarded-killed"} {
 		if err := os.MkdirAll(filepath.Join(snapshots, name, "packs"), 0o755); err != nil {
@@ -909,7 +918,7 @@ func TestFailedUnregisterKeepsTheCatalogRegistered(t *testing.T) {
 	store := catalogstore.New(root, catalogSource{
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
-	})
+	}, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
 		t.Fatal(err)
 	}
@@ -936,7 +945,7 @@ func TestUnreadableTrustPolicyRecordReportsItsCause(t *testing.T) {
 	store := catalogstore.New(root, catalogSource{
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", commit, validManifest("tools", "1.0.0")),
-	})
+	}, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
 		t.Fatal(err)
 	}
@@ -955,7 +964,7 @@ func TestRegisteredCatalogWithoutSelectionNamesItsRecovery(t *testing.T) {
 	store := catalogstore.New(root, catalogSource{
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
-	})
+	}, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}); err != nil {
 		t.Fatal(err)
 	}
@@ -983,7 +992,7 @@ func TestFailedRegisterRemovesTheTrustPolicyRecordOfItsNewSnapshot(t *testing.T)
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", older, validManifest("tools", "1.0.0")),
 	}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	registration := catalogstore.Registration{Repository: acme, Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}
 	if _, err := store.Register(context.Background(), registration); err != nil {
 		t.Fatal(err)
@@ -1024,7 +1033,7 @@ func TestRetainedSnapshotIsReplacedByTheReleaseANewTrustPolicyVerified(t *testin
 	forgedOlder := catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "6.6.6"))
 	forgedOlder.AttestationVerified = false
 	source := releasesByCommit{official.String(): {validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}, "acme/private": {forgedOlder, forged}}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	free := func(context.Context, catalogstore.Repository) error { return nil }
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err != nil {
 		t.Fatal(err)
@@ -1068,7 +1077,7 @@ func TestFailedReplacementKeepsTheNewTrustPolicyFromRetainedBytes(t *testing.T) 
 	forgedOlder := catalogRelease(t, "acme/private", "acme/private", older, validManifest("secret", "6.6.6"))
 	forgedOlder.AttestationVerified = false
 	source := releasesByCommit{official.String(): {validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3"))}, "acme/private": {forgedOlder, forged}}
-	store := catalogstore.New(root, source)
+	store := catalogstore.New(root, source, testClock)
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: private, Trust: catalogstore.AccessControlled{}}); err != nil {
 		t.Fatal(err)
 	}
@@ -1278,7 +1287,7 @@ func digestFileIndex(files []cataloglayout.FileRecord) string {
 
 func TestMissingSelectionNamesTheCatalogWithoutItsPath(t *testing.T) {
 	root := t.TempDir()
-	_, err := catalogstore.New(root, nil).Selected(catalogstore.Official().Repository)
+	_, err := catalogstore.New(root, nil, testClock).Selected(catalogstore.Official().Repository)
 	want := "no Catalog Snapshot of yersonargotev/packy-catalog is selected"
 	if err == nil || err.Error() != want || !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("Selected() = %v, want %q that is fs.ErrNotExist", err, want)
