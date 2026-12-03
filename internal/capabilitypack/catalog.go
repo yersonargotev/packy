@@ -1115,17 +1115,6 @@ func ValidateRuntimeEvidence(evidence RuntimeEvidence) error {
 	return nil
 }
 
-func DecodeRuntimeEvidence(data []byte) (RuntimeEvidence, error) {
-	var evidence RuntimeEvidence
-	if err := strictDecode(data, &evidence); err != nil {
-		return RuntimeEvidence{}, err
-	}
-	if err := ValidateRuntimeEvidence(evidence); err != nil {
-		return RuntimeEvidence{}, err
-	}
-	return evidence, nil
-}
-
 func validateResourceV3(resource Resource, surfaces []Surface, optionalModes []OptionalMode) error {
 	if err := validatePluginExports(resource); err != nil {
 		return err

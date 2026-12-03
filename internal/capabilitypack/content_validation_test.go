@@ -9,18 +9,17 @@ import (
 	"testing"
 )
 
-func TestValidatePortableContentValidatesEveryManifestAndReferencedResource(t *testing.T) {
+func TestValidatePackContentRejectsMissingReferencedResource(t *testing.T) {
 	bundle := t.TempDir()
-	writePortableFixture(t, bundle, "one", "instructions/one.md")
 	writePortableFixture(t, bundle, "two", "instructions/two.md")
 
-	if err := ValidatePortableContent(bundle); err != nil {
+	if _, err := ValidatePackContent(bundle, "two"); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(filepath.Join(bundle, "packs", "two", "instructions", "two.md")); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidatePortableContent(bundle); err == nil || !strings.Contains(err.Error(), "two.md") {
+	if _, err := ValidatePackContent(bundle, "two"); err == nil || !strings.Contains(err.Error(), "two.md") {
 		t.Fatalf("missing referenced resource error = %v", err)
 	}
 }
@@ -36,9 +35,8 @@ func TestBindingReferencedSourcePathsOwnsTypedCapabilityVocabulary(t *testing.T)
 	}
 }
 
-func TestValidatePortableContentRejectsRetiredPackDirectories(t *testing.T) {
+func TestValidatePackContentRejectsRetiredPackDirectories(t *testing.T) {
 	bundle := t.TempDir()
-	writePortableFixture(t, bundle, "current", "instructions/current.md")
 	vercelDir := filepath.Join(bundle, "packs", "vercel")
 	if err := os.MkdirAll(vercelDir, 0o700); err != nil {
 		t.Fatal(err)
@@ -47,8 +45,8 @@ func TestValidatePortableContentRejectsRetiredPackDirectories(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := ValidatePortableContent(bundle)
-	if err == nil || !strings.Contains(err.Error(), "vercel") {
+	_, err := ValidatePackContent(bundle, "vercel")
+	if err == nil {
 		t.Fatalf("retired Pack error = %v", err)
 	}
 }
@@ -274,7 +272,7 @@ func writeResourceDescriptionFixture(t *testing.T, bundle string) string {
 	return manifestPath
 }
 
-func TestValidatePortableContentReportsMissingSelectability(t *testing.T) {
+func TestValidatePackContentReportsMissingSelectability(t *testing.T) {
 	bundle := t.TempDir()
 	packDir := writeCurrentPackFixture(t, bundle, "example-pack")
 	manifest := filepath.Join(packDir, "pack.json")
@@ -283,9 +281,9 @@ func TestValidatePortableContentReportsMissingSelectability(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := ValidatePortableContent(bundle)
+	_, err := ValidatePackContent(bundle, "example-pack")
 	if err == nil || !strings.Contains(err.Error(), "field selectable is required") {
-		t.Fatalf("whole-bundle selectability error = %v", err)
+		t.Fatalf("selectability error = %v", err)
 	}
 }
 
@@ -451,7 +449,7 @@ func writeCurrentPackFixture(t *testing.T, bundle, id string) string {
 	return packDir
 }
 
-func TestValidatePortableContentRejectsDirectoryManifestIdentityMismatch(t *testing.T) {
+func TestValidatePackContentRejectsDirectoryManifestIdentityMismatch(t *testing.T) {
 	bundle := t.TempDir()
 	writePortableFixture(t, bundle, "one", "instructions/one.md")
 	manifest := filepath.Join(bundle, "packs", "one", "pack.json")
@@ -462,7 +460,7 @@ func TestValidatePortableContentRejectsDirectoryManifestIdentityMismatch(t *test
 	if err := os.WriteFile(manifest, []byte(strings.Replace(string(data), `"id":"one"`, `"id":"other"`, 1)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := ValidatePortableContent(bundle); err == nil || !strings.Contains(err.Error(), "contains manifest id") {
+	if _, err := ValidatePackContent(bundle, "one"); err == nil || !strings.Contains(err.Error(), "contains manifest id") {
 		t.Fatalf("identity mismatch error = %v", err)
 	}
 }

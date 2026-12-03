@@ -92,16 +92,6 @@ func ObserveSkill(path, expectedSource string) SkillObservation {
 	}
 	return o
 }
-func ObserveAgent(path string) AgentObservation {
-	fp, exists, err := localprojection.FingerprintPath(path)
-	if err != nil {
-		return AgentObservation{Path: path, Err: err}
-	}
-	if !exists {
-		return AgentObservation{Path: path, Kind: PathMissing}
-	}
-	return AgentObservation{Path: path, Kind: PathFile, Fingerprint: fp}
-}
 
 const instructionStart = "<!-- packy:claude:start -->"
 const instructionEnd = "<!-- packy:claude:end -->"

@@ -135,19 +135,6 @@ func (e RuntimeEvidenceError) Error() string {
 	return fmt.Sprintf("runtime evidence: %s: %s", e.Problem, strings.Join(e.Affected, ", "))
 }
 
-// RuntimePreflightError means the requested mode must fail before effects.
-type RuntimePreflightError struct {
-	ResourceID string
-	ModeID     string
-	State      RuntimeModeState
-	Affected   []string
-}
-
-func (e RuntimePreflightError) Error() string {
-	return fmt.Sprintf("runtime preflight failed before effects for %s:%s (%s): %s",
-		e.ResourceID, e.ModeID, e.State, strings.Join(e.Affected, ", "))
-}
-
 // EvaluateRuntimeModes validates exact evidence coverage and evaluates every
 // declared runtime mode. maxAge must be positive; an observation older
 // than maxAge is normalized to unverified/stale.
@@ -227,31 +214,6 @@ func EvaluateRuntimeModes(pack Pack, records []RuntimeModeEvidence, now time.Tim
 		}
 	}
 	return results, nil
-}
-
-// PreflightRuntimeMode evaluates the entire evidence set, then fails closed
-// for an unavailable or unverified requested mode. It never selects fallback.
-func PreflightRuntimeMode(pack Pack, resourceID, modeID string, records []RuntimeModeEvidence, now time.Time, maxAge time.Duration) (RuntimeModeResult, error) {
-	results, err := EvaluateRuntimeModes(pack, records, now, maxAge)
-	if err != nil {
-		return RuntimeModeResult{}, err
-	}
-	for _, result := range results {
-		if result.ResourceID != resourceID || result.ModeID != modeID {
-			continue
-		}
-		if result.State != RuntimeModeAvailable {
-			return result, RuntimePreflightError{
-				ResourceID: resourceID, ModeID: modeID, State: result.State,
-				Affected: append([]string(nil), result.Affected...),
-			}
-		}
-		return result, nil
-	}
-	return RuntimeModeResult{}, RuntimeEvidenceError{
-		Problem:  "requested mode is not declared",
-		Affected: []string{portableModeIdentity(resourceID, modeID)},
-	}
 }
 
 func exactRuntimeFactCoverage(mode RuntimeMode, evidence RuntimeEvidence) ([]string, error) {

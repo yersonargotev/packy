@@ -1,7 +1,6 @@
 package capabilitypack
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -43,14 +42,6 @@ func TestEvaluateRuntimeModesTriStateStaleFallbackAndDeterminism(t *testing.T) {
 	}
 	if first[1].FallbackState == nil || *first[1].FallbackState != RuntimeModeAvailable {
 		t.Fatalf("fallback truth = %#v", first[1].FallbackState)
-	}
-	if _, err := PreflightRuntimeMode(pack, "skill", "primary", records, now, time.Hour); err == nil {
-		t.Fatal("unverified primary must fail before effects rather than select fallback")
-	} else {
-		var preflight RuntimePreflightError
-		if !errors.As(err, &preflight) || preflight.ModeID != "primary" {
-			t.Fatalf("preflight error = %T %v", err, err)
-		}
 	}
 
 	staleRecords := append([]RuntimeModeEvidence(nil), records...)

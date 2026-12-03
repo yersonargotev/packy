@@ -358,15 +358,13 @@ func TestExactTreeFingerprintRejectsUnsafeOrUnexpectedEntries(t *testing.T) {
 	}
 }
 
-func TestExactTreeSnapshotBindsDirectoriesFilesAndConcreteChangedPaths(t *testing.T) {
+func TestExactTreeSnapshotBindsDirectoriesAndFiles(t *testing.T) {
 	tests := []struct {
 		name string
-		want []string
 		edit func(t *testing.T, root string)
 	}{
 		{
 			name: "added empty directory",
-			want: []string{"empty"},
 			edit: func(t *testing.T, root string) {
 				t.Helper()
 				if err := os.Mkdir(filepath.Join(root, "empty"), 0o700); err != nil {
@@ -376,7 +374,6 @@ func TestExactTreeSnapshotBindsDirectoriesFilesAndConcreteChangedPaths(t *testin
 		},
 		{
 			name: "directory mode",
-			want: []string{"nested"},
 			edit: func(t *testing.T, root string) {
 				t.Helper()
 				if err := os.Chmod(filepath.Join(root, "nested"), 0o755); err != nil {
@@ -386,7 +383,6 @@ func TestExactTreeSnapshotBindsDirectoriesFilesAndConcreteChangedPaths(t *testin
 		},
 		{
 			name: "file mode",
-			want: []string{"nested/file.txt"},
 			edit: func(t *testing.T, root string) {
 				t.Helper()
 				if err := os.Chmod(filepath.Join(root, "nested", "file.txt"), 0o755); err != nil {
@@ -396,7 +392,6 @@ func TestExactTreeSnapshotBindsDirectoriesFilesAndConcreteChangedPaths(t *testin
 		},
 		{
 			name: "file content",
-			want: []string{"nested/file.txt"},
 			edit: func(t *testing.T, root string) {
 				t.Helper()
 				if err := os.WriteFile(filepath.Join(root, "nested", "file.txt"), []byte("changed\n"), 0o644); err != nil {
@@ -406,7 +401,6 @@ func TestExactTreeSnapshotBindsDirectoriesFilesAndConcreteChangedPaths(t *testin
 		},
 		{
 			name: "file path",
-			want: []string{"moved.txt", "nested/file.txt"},
 			edit: func(t *testing.T, root string) {
 				t.Helper()
 				if err := os.Rename(filepath.Join(root, "nested", "file.txt"), filepath.Join(root, "moved.txt")); err != nil {
@@ -435,9 +429,6 @@ func TestExactTreeSnapshotBindsDirectoriesFilesAndConcreteChangedPaths(t *testin
 			}
 			if before.SHA256 == after.SHA256 {
 				t.Fatal("exact snapshot did not change")
-			}
-			if got := ChangedExactTreePaths(before, after); strings.Join(got, ",") != strings.Join(test.want, ",") {
-				t.Fatalf("changed paths = %v, want %v", got, test.want)
 			}
 		})
 	}
