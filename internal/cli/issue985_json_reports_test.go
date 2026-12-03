@@ -197,6 +197,9 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 	if stdout, stderr, status := runIssue985(t, opts, "install", "issue985", "--surface", "agents", "--resource", "instruction:guidance"); status != 0 {
 		t.Fatalf("install: status=%d stdout=%s stderr=%q", status, stdout, stderr)
 	}
+	if stdout, stderr, status := runIssue985(t, opts, "activate", "issue985", "--surface", "claude", "--yes"); status != 0 {
+		t.Fatalf("activate: status=%d stdout=%s stderr=%q", status, stdout, stderr)
+	}
 	terminal.calls = 0
 	for _, test := range []struct {
 		args  []string

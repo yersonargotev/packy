@@ -135,6 +135,9 @@ packy check <pack> --surface claude --project --result positive
 
 The result remains beneath Packy Home and is never written to `packy.json` or
 `packy.lock.json`; another workstation or clone therefore starts unknown.
+Without an Installed Pack receipt for the Pack and surface in the current
+project, `check --project` fails with `not_installed` before the preview and
+names `packy install PACK --surface HOST`.
 
 Every update preflights all receipt-owned projections. Drift or a target
 collision stops the operation before any write. `--force` remains limited to
