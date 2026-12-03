@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
 type issue1007Host struct {
-	options Options
+	options app.Options
 	packID  string
 }
 

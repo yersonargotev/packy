@@ -9,13 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
-func installSyntheticVerificationProject(t *testing.T, pack testsupport.Fixture) (Options, string) {
+func installSyntheticVerificationProject(t *testing.T, pack testsupport.Fixture) (app.Options, string) {
 	t.Helper()
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 	project := t.TempDir()
@@ -44,7 +45,7 @@ func syntheticProjectProjectionTarget(t *testing.T, project string) string {
 
 func TestProjectVerifyPassesOfflineWithoutPersonalState(t *testing.T) {
 	opts, project := installSyntheticVerificationProject(t, testsupport.PortableAllSurfaces("verify-offline"))
-	opts.Env = MapEnv{}
+	opts.Env = app.MapEnv{}
 	before := snapshotTree(t, project)
 
 	out, err := executeCommand(t, NewRootCommand(opts), "verify", "--json")
@@ -109,7 +110,7 @@ func TestProjectVerifyPassesAfterGitCheckout(t *testing.T) {
 			checkout := filepath.Join(t.TempDir(), "checkout")
 			git(project, "clone", "--quiet", "--no-local", project, checkout)
 			opts.Getwd = func() (string, error) { return checkout, nil }
-			opts.Env = MapEnv{}
+			opts.Env = app.MapEnv{}
 			out, err := executeCommand(t, NewRootCommand(opts), "verify", "--json")
 			if err != nil {
 				t.Fatalf("verify Git checkout: %v\n%s", err, out)
@@ -151,7 +152,7 @@ func TestProjectVerifyEmptyEnvironmentHelper(t *testing.T) {
 		return
 	}
 	project := os.Getenv("PACKY_VERIFY_PROJECT")
-	opts := Options{Env: MapEnv{}, Getwd: func() (string, error) { return project, nil }}
+	opts := app.Options{Env: app.MapEnv{}, Getwd: func() (string, error) { return project, nil }}
 	out, err := executeCommand(t, NewRootCommand(opts), "verify", "--json")
 	if err != nil {
 		t.Fatalf("verify: %v\n%s", err, out)

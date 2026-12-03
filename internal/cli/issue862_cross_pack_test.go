@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/skillaccess"
@@ -524,8 +525,8 @@ func checkInvalidUnselectedPack(t *testing.T, binary string) {
 		}
 		release.Assets = append(release.Assets, catalogstore.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
 	}
-	opts := Options{Env: env, Getwd: func() (string, error) { return directory, nil }, CatalogSource: &catalogSourceFixture{release: release}}
-	store := catalogstore.New(catalogstore.DefaultDataRoot(env["HOME"]), nil, defaultClock)
+	opts := app.Options{Env: env, Getwd: func() (string, error) { return directory, nil }, CatalogSource: &catalogSourceFixture{release: release}}
+	store := catalogstore.New(catalogstore.DefaultDataRoot(env["HOME"]), nil, app.DefaultClock)
 	before, err := store.Selected(catalogstore.Official().Repository)
 	if err != nil {
 		t.Fatal(err)
@@ -583,7 +584,7 @@ func TestIssue862NativeLifecycleKeepsPackLocalOwnership(t *testing.T) {
 			directory := t.TempDir()
 			writeTestGitWorktree(t, directory)
 			acquireSkillAccessCatalog(t, env, directory, assets, id, "init")
-			opts := Options{Env: env, Getwd: func() (string, error) { return directory, nil }, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
+			opts := app.Options{Env: env, Getwd: func() (string, error) { return directory, nil }, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
 			before := snapshotTree(t, project)
 			for _, verb := range []string{"activate", "install"} {
 				out, err := executeCommand(t, NewRootCommand(opts), verb, "reviewed", "--surface", host, "--resource", "skill:guide", "--alias", "skill:grilling=local-grill")

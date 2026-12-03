@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/agents"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
@@ -26,7 +27,7 @@ type pluginExportReport struct {
 	Error *failurecode.Error `json:"error,omitempty"`
 }
 
-func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newPluginExportCommand(a app.App) *cobra.Command {
 	var surface, snapshotID, output string
 	var skills []string
 	var jsonOutput bool
@@ -51,23 +52,11 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 				return failure(cmd, failurecode.InvalidArguments, fmt.Errorf("--skill must name a logical skill ID"))
 			}
 		}
-		station, err := resolver.Resolve(workstation.Options{})
+		station, err := a.Workstation().Resolve(workstation.Options{})
 		if err != nil {
 			return failure(cmd, failurecode.CatalogUnavailable, err)
 		}
-		var root string
-		var identity capabilitypack.CatalogRef
-		if opts.localCandidate != nil {
-			identity, err = snapshotCatalogRef(opts.localCandidate.Snapshot)
-			if snapshotID != "" {
-				identity.Commit = snapshotID
-			}
-			if err == nil {
-				root, err = opts.localCandidate.Resolve(cmd.Context(), identity.Commit)
-			}
-		} else {
-			root, identity, err = packSnapshot(catalogstore.New(catalogstore.DefaultDataRoot(station.Home()), nil, opts.Clock), args[0], snapshotID)
-		}
+		root, identity, err := a.PackSnapshot(cmd.Context(), station, args[0], snapshotID)
 		if err != nil {
 			if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {
 				return failure(cmd, failurecode.CatalogUnavailable, err)
@@ -79,7 +68,7 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		}
 		destination := output
 		if !filepath.IsAbs(destination) {
-			directory, err := opts.Getwd()
+			directory, err := a.WorkingDirectory()
 			if err != nil {
 				return failure(cmd, failurecode.ExportFailed, err)
 			}
@@ -88,13 +77,13 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 		// Keep Packy-managed inputs/state and native client content outside caller output.
 		protected := []string{root, catalogstore.DefaultDataRoot(station.Home()), station.PackyHome()}
 		protected = append(protected, pluginClientContentDirectories(station.Home())...)
-		directory, wdErr := opts.Getwd()
+		directory, wdErr := a.WorkingDirectory()
 		if wdErr != nil {
 			return failure(cmd, failurecode.ExportFailed, wdErr)
 		}
 		protected = append(protected, pluginClientContentDirectories(directory)...)
-		if opts.localCandidate != nil {
-			protected = append(protected, filepath.Dir(opts.localCandidate.Home))
+		if a.Candidate() != nil {
+			protected = append(protected, filepath.Dir(a.Candidate().Home))
 		}
 		for _, boundary := range protected {
 			if err := checkPluginOutputBoundary(destination, boundary); err != nil {

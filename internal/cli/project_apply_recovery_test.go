@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/githubfake"
@@ -152,7 +153,7 @@ func TestTUIBackendShowsAnInterruptedProjectAndRecoversItOnAProjectAction(t *tes
 	pack := testsupport.PortableAllSurfaces("tui-interrupted")
 	packID := pack.Manifest().ID
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, pack)
-	opts := fixture.options.withDefaults()
+	opts := fixture.options
 	project, err := opts.Getwd()
 	if err == nil {
 		project, err = filepath.EvalSymlinks(project)
@@ -165,7 +166,7 @@ func TestTUIBackendShowsAnInterruptedProjectAndRecoversItOnAProjectAction(t *tes
 		t.Fatal(err)
 	}
 	journal := writeInterruptedInstallJournal(t, filepath.Join(fixture.home, ".packy"), project, packID, manifest)
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {

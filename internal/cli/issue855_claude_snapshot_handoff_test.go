@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -17,7 +18,7 @@ type issue855ClaudeFixture struct {
 	source   *catalogSourceFixture
 	fixture  syntheticCLIFixture
 	terminal *fakeTerminal
-	opts     Options
+	opts     app.Options
 }
 
 func newIssue855ClaudeFixture(t *testing.T, id, snapshot string) *issue855ClaudeFixture {
@@ -27,7 +28,7 @@ func newIssue855ClaudeFixture(t *testing.T, id, snapshot string) *issue855Claude
 	terminal := &fakeTerminal{interactive: true, approve: true}
 	fixture := newSyntheticCLIFixture(t, terminal, pack)
 	opts := fixture.options
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.CatalogSource = source
 	return &issue855ClaudeFixture{pack: pack, source: source, fixture: fixture, terminal: terminal, opts: opts}
 }

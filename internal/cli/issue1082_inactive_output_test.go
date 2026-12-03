@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -18,7 +19,7 @@ func issue1082Fixture(t *testing.T) (syntheticCLIFixture, string) {
 	return newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha), alpha.ID()
 }
 
-func issue1082Status(t *testing.T, opts Options, packID string) (capabilitypack.JSONStatusEntry, string, []string) {
+func issue1082Status(t *testing.T, opts app.Options, packID string) (capabilitypack.JSONStatusEntry, string, []string) {
 	t.Helper()
 	out := issue990Run(t, opts, "status", packID, "--surface", "claude", "--json")
 	if err := validateStructuredOutput(t, issue1082RepositoryRoot(t), "pack-status.schema.json", []byte(out)); err != nil {

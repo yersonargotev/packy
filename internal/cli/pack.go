@@ -6,33 +6,23 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
-	"github.com/yersonargotev/packy/internal/agents"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogstore"
-	"github.com/yersonargotev/packy/internal/claudecode"
-	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/reportredaction"
-	"github.com/yersonargotev/packy/internal/skilldiscovery"
-	"github.com/yersonargotev/packy/internal/skilllayout"
-	"github.com/yersonargotev/packy/internal/toolbin"
-	packyversion "github.com/yersonargotev/packy/internal/version"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 const verboseLifecycleUsage = "Print the complete lifecycle evidence instead of the Lifecycle summary"
 
-func newPackUninstallCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackUninstallCommand(a app.App) *cobra.Command {
 	var surface string
 	var dryRun, force bool
 	var jsonOutput, verbose bool
@@ -48,7 +38,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 					runErr = projectLifecycleFailure(cmd, jsonOutput, "uninstall", "command", runErr)
 				}
 			}()
-			snapshot, err := workstationResolver.Resolve(workstation.Options{})
+			snapshot, err := a.Workstation().Resolve(workstation.Options{})
 			if err != nil {
 				return err
 			}
@@ -59,8 +49,8 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
-			adapters := projectUninstallAdapters()
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force, ObservedAt: opts.Clock()}, adapters)
+			adapters := app.ProjectOfflineAdapters()
+			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force, ObservedAt: a.Now()}, adapters)
 			if err != nil {
 				return err
 			}
@@ -74,7 +64,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			outputReport := report
 			outputReport.DryRun = dryRun
 			defer func() { runErr = withPreview(runErr, outputReport) }()
-			deactivations, err := previewProjectUninstallDeactivations(cmd, opts, snapshot, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
+			deactivations, err := previewProjectUninstallDeactivations(cmd, a, snapshot, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
 			if err != nil {
 				return err
 			}
@@ -89,7 +79,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			if dryRun {
 				return encodeJSONWhen(cmd, jsonOutput, outputReport)
 			}
-			approver := newApprover(cmd, opts.Terminal)
+			approver := newApprover(cmd, a.Terminal())
 			if err := approver.ready(); err != nil {
 				return err
 			}
@@ -158,10 +148,10 @@ func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.JSONPr
 	return err
 }
 
-func previewProjectUninstallDeactivations(cmd *cobra.Command, opts Options, snapshot workstation.Snapshot, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
+func previewProjectUninstallDeactivations(cmd *cobra.Command, a app.App, snapshot workstation.Snapshot, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
 	var deactivations []capabilitypack.JSONProjectDeactivationPreview
 	for _, projectSurface := range surfaces {
-		adapter := projectRuntimeAdapter(cmd.Context(), opts, projectSurface, snapshot)
+		adapter := a.ProjectRuntimeAdapter(cmd.Context(), projectSurface, snapshot)
 		preview, previewErr := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{
 			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter,
 		})
@@ -245,7 +235,7 @@ func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSO
 	return err
 }
 
-func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackInstallCommand(a app.App) *cobra.Command {
 	var surface, client string
 	var dryRun bool
 	var jsonOutput, verbose bool
@@ -271,7 +261,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			snapshot, err := workstationResolver.Resolve(workstation.Options{})
+			snapshot, err := a.Workstation().Resolve(workstation.Options{})
 			if err != nil {
 				return err
 			}
@@ -285,12 +275,12 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
-			composition, err := resolvePackComposition(cmd.Context(), opts, workstationResolver)
+			composition, err := a.Compose(cmd.Context())
 			if err != nil {
 				return err
 			}
-			facade := capabilitypack.NewFacade(composition.catalog, capabilitypack.WithClock(opts.Clock), capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil), capabilitypack.WithExternalEffects(composition.tools, nil, nil))
-			adapter := projectInstallAdapter(capabilitypack.Surface(surface), composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+			facade := a.ProjectFacade(composition)
+			adapter := composition.InstallAdapter(capabilitypack.Surface(surface))
 			report, err := facade.PreviewProjectInstall(cmd.Context(), capabilitypack.ProjectInstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection, Aliases: aliases}, adapter)
 			if err != nil {
 				return err
@@ -312,7 +302,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if report.Disposition == capabilitypack.ProjectInstallConverged {
 				return renderProjectNoOp(cmd, report, jsonOutput, verbose)
 			}
-			approver := newApprover(cmd, opts.Terminal)
+			approver := newApprover(cmd, a.Terminal())
 			if err := approver.ready(); err != nil {
 				return err
 			}
@@ -331,17 +321,17 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
 			}
 			if !verbose {
-				if err := renderProjectInstallResultSummary(cmd, report, result, "Installed", opts.localCandidate == nil); err != nil || result.Status == "no-op" || opts.localCandidate != nil {
+				if err := renderProjectInstallResultSummary(cmd, report, result, "Installed", a.Candidate() == nil); err != nil || result.Status == "no-op" || a.Candidate() != nil {
 					return err
 				}
-				return offerProjectActivation(cmd, opts, facade, report, projectRoot, snapshot.PackyHome(), projectRuntimeAdapter(cmd.Context(), opts, report.Surface, snapshot), verbose)
+				return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), report.Surface, snapshot), verbose)
 			}
 			if result.Status == "no-op" {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
 			} else {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project installation")
 			}
-			if err != nil || jsonOutput || result.Status == "no-op" || len(args) == 0 || opts.localCandidate != nil {
+			if err != nil || jsonOutput || result.Status == "no-op" || len(args) == 0 || a.Candidate() != nil {
 				return err
 			}
 			if _, err = fmt.Fprintf(cmd.OutOrStdout(), "Readiness: configured=%s, authorized=%s, usable=%s\n", result.Readiness.Configured, result.Readiness.Authorized, result.Readiness.Usable); err != nil {
@@ -350,7 +340,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			if err = renderReadinessConditions(cmd.OutOrStdout(), result.Conditions); err != nil {
 				return err
 			}
-			return offerProjectActivation(cmd, opts, facade, report, projectRoot, snapshot.PackyHome(), projectRuntimeAdapter(cmd.Context(), opts, report.Surface, snapshot), verbose)
+			return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), report.Surface, snapshot), verbose)
 		},
 	}
 	cmd.Flags().StringVar(&client, "client", "", "Explicit custom-agent client (codex; global scope only)")
@@ -382,7 +372,7 @@ func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectInst
 	return err
 }
 
-func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, install capabilitypack.JSONProjectInstallPreview, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter, verbose bool) error {
+func offerProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, install capabilitypack.JSONProjectInstallPreview, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter, verbose bool) error {
 	if !capabilitypack.ProjectPackRequiresActivation(install.Lock, install.Pack.ID, install.Surface) {
 		return nil
 	}
@@ -408,7 +398,7 @@ func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilityp
 	if err := renderProjectActivationPreview(cmd, preview, verbose); err != nil {
 		return err
 	}
-	approved, err := newApprover(cmd, opts.Terminal).approve("Continue with the separately previewed personal project activation?")
+	approved, err := newApprover(cmd, a.Terminal()).approve("Continue with the separately previewed personal project activation?")
 	if err != nil {
 		return err
 	}
@@ -416,7 +406,7 @@ func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilityp
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Project installation remains installed; activate later with `packy activate %s --surface %s --project`\n", preview.Pack.ID, preview.Surface)
 		return err
 	}
-	return approveAndApplyProjectActivation(cmd, opts, facade, preview, adapter, false, verbose, "project installation succeeded but activation was cancelled")
+	return approveAndApplyProjectActivation(cmd, a, facade, preview, adapter, false, verbose, "project installation succeeded but activation was cancelled")
 }
 
 func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun, verbose bool) error {
@@ -492,7 +482,7 @@ func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONP
 	return err
 }
 
-func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackDeactivateCommand(a app.App) *cobra.Command {
 	var surface string
 	var dryRun bool
 	var resourceValues []string
@@ -514,7 +504,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 			if len(resourceValues) > 0 {
 				return usageErrorf("--resource is not accepted with --project; personal project deactivation consumes exact receipts")
 			}
-			snapshot, err := workstationResolver.Resolve(workstation.Options{})
+			snapshot, err := a.Workstation().Resolve(workstation.Options{})
 			if err != nil {
 				return err
 			}
@@ -522,7 +512,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 			if err != nil {
 				return err
 			}
-			adapter := projectRuntimeAdapter(cmd.Context(), opts, capabilitypack.Surface(surface), snapshot)
+			adapter := a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
 			preview, err := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter})
 			if err != nil {
 				return err
@@ -541,7 +531,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 			if dryRun || preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 				return encodeJSONWhen(cmd, jsonOutput, outputPreview)
 			}
-			return approveAndApplyProjectDeactivation(cmd, opts, preview, adapter, jsonOutput, verbose)
+			return approveAndApplyProjectDeactivation(cmd, a, preview, adapter, jsonOutput, verbose)
 		}
 		resources := make([]capabilitypack.ResourceIdentity, 0, len(resourceValues))
 		for _, value := range resourceValues {
@@ -551,7 +541,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 			}
 			resources = append(resources, resource)
 		}
-		facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
+		facade, err := a.ActivationFacade(cmd.Context())
 		if err != nil {
 			return err
 		}
@@ -562,7 +552,7 @@ func newPackDeactivateCommand(opts Options, workstationResolver *workstation.Res
 		if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput, verbose); err != nil {
 			return err
 		}
-		return applyPackPlan(cmd, opts, facade, plan, dryRun, jsonOutput, verbose)
+		return applyPackPlan(cmd, a, facade, plan, dryRun, jsonOutput, verbose)
 	}}
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the immutable plan without approval or mutation")
@@ -593,8 +583,8 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 	return nil
 }
 
-func approveAndApplyProjectDeactivation(cmd *cobra.Command, opts Options, preview capabilitypack.JSONProjectDeactivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool) error {
-	approver := newApprover(cmd, opts.Terminal)
+func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, preview capabilitypack.JSONProjectDeactivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool) error {
+	approver := newApprover(cmd, a.Terminal())
 	if err := approver.ready(); err != nil {
 		return err
 	}
@@ -631,7 +621,7 @@ func renderProjectDeactivationResult(cmd *cobra.Command, preview capabilitypack.
 	return err
 }
 
-func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackUpdateCommand(a app.App) *cobra.Command {
 	var surface string
 	var dryRun bool
 	var aliasValues []string
@@ -664,7 +654,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 				if len(aliasValues) > 0 {
 					return usageErrorf("--alias is not accepted for project update")
 				}
-				return runProjectPackUpdate(cmd, opts, workstationResolver, args[0], capabilitypack.Surface(surface), selection, force, dryRun, jsonOutput, verbose)
+				return runProjectPackUpdate(cmd, a, args[0], capabilitypack.Surface(surface), selection, force, dryRun, jsonOutput, verbose)
 			}
 			if surface == "" {
 				return usageErrorf("--surface is required for global update")
@@ -673,7 +663,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 			if err != nil {
 				return err
 			}
-			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
+			facade, err := a.ActivationFacade(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -684,7 +674,7 @@ func newPackUpdateCommand(opts Options, workstationResolver *workstation.Resolve
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput, verbose); err != nil {
 				return err
 			}
-			return applyPackPlan(cmd, opts, facade, plan, dryRun, jsonOutput, verbose)
+			return applyPackPlan(cmd, a, facade, plan, dryRun, jsonOutput, verbose)
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
@@ -731,8 +721,8 @@ func projectUpdateSelection(resourceValues []string, allResources bool) (*capabi
 	return &selection, nil
 }
 
-func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, packID string, surface capabilitypack.Surface, selection *capabilitypack.ResourceSelection, force, dryRun, jsonOutput, verbose bool) (runErr error) {
-	snapshot, err := workstationResolver.Resolve(workstation.Options{})
+func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface capabilitypack.Surface, selection *capabilitypack.ResourceSelection, force, dryRun, jsonOutput, verbose bool) (runErr error) {
+	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return err
 	}
@@ -743,12 +733,12 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 		return err
 	}
-	composition, err := resolvePackComposition(cmd.Context(), opts, workstationResolver)
+	composition, err := a.Compose(cmd.Context())
 	if err != nil {
 		return err
 	}
-	facade := capabilitypack.NewFacade(composition.catalog, capabilitypack.WithClock(opts.Clock), capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil), capabilitypack.WithExternalEffects(composition.tools, nil, nil))
-	adapter := projectInstallAdapter(surface, composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+	facade := a.ProjectFacade(composition)
+	adapter := composition.InstallAdapter(surface)
 	report, err := facade.PreviewProjectUpdate(cmd.Context(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection, Force: force}, adapter)
 	if err != nil {
 		return err
@@ -770,7 +760,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	if report.Disposition == capabilitypack.ProjectInstallConverged {
 		return renderProjectNoOp(cmd, report, jsonOutput, verbose)
 	}
-	approver := newApprover(cmd, opts.Terminal)
+	approver := newApprover(cmd, a.Terminal())
 	approved, err := approver.approve(fmt.Sprintf("Approve project update for exact preview %s?", report.Observation))
 	if err != nil {
 		return err
@@ -800,13 +790,13 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	} else {
 		_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project update")
 	}
-	if err != nil || opts.localCandidate != nil {
+	if err != nil || a.Candidate() != nil {
 		return err
 	}
-	return offerProjectActivation(cmd, opts, facade, report, projectRoot, snapshot.PackyHome(), projectRuntimeAdapter(cmd.Context(), opts, surface, snapshot), verbose)
+	return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), surface, snapshot), verbose)
 }
 
-func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
+func applyPackPlan(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
 	if !plan.Applicable() {
 		return lifecycleFailure(cmd, jsonOutput, "blocked", capabilitypack.PlanNotActionableError{Disposition: plan.Disposition()}, &plan)
 	}
@@ -816,7 +806,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 	if dryRun || plan.NoOp() {
 		return encodeJSONWhen(cmd, jsonOutput, plan.JSONReport(dryRun))
 	}
-	approver := newApprover(cmd, opts.Terminal)
+	approver := newApprover(cmd, a.Terminal())
 	if err := approver.ready(); err != nil {
 		return lifecycleFailure(cmd, jsonOutput, "apply-noninteractive", err, &plan)
 	}
@@ -863,7 +853,7 @@ func applyPackPlan(cmd *cobra.Command, opts Options, facade capabilitypack.Facad
 	return writePendingHumanActions(cmd.OutOrStdout(), result.PendingHumanActions)
 }
 
-func newPackActivateCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackActivateCommand(a app.App) *cobra.Command {
 	var surface, client string
 	var dryRun bool
 	var project bool
@@ -884,7 +874,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if len(aliasValues) > 0 || len(resourceValues) > 0 || client != "" {
 					return usageErrorf("--alias, --resource, and --client are not accepted with --project; project activation consumes the exact installed lock")
 				}
-				snapshot, err := workstationResolver.Resolve(workstation.Options{})
+				snapshot, err := a.Workstation().Resolve(workstation.Options{})
 				if err != nil {
 					return err
 				}
@@ -892,11 +882,10 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if err != nil {
 					return err
 				}
-				repositories, err := registeredCatalogRepositories(snapshot, opts.Clock)
+				facade, err := a.ProjectActivationFacade(snapshot)
 				if err != nil {
 					return err
 				}
-				facade := capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithClock(opts.Clock), capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(projectExecutableResolver(opts, snapshot), nil, nil))
 				store := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File())
 				global := capabilitypack.ObserveActiveIntents(cmd.Context(), store)
 				globalRelevant := slices.Contains(global.FailedSurfaces, capabilitypack.Surface(surface))
@@ -904,12 +893,12 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 					globalRelevant = globalRelevant || intent.PackID == args[0] && intent.Surface == capabilitypack.Surface(surface)
 				}
 				if globalRelevant {
-					facade, err = activationFacade(cmd.Context(), opts, workstationResolver)
+					facade, err = a.ActivationFacade(cmd.Context())
 					if err != nil {
 						return err
 					}
 				}
-				adapter := projectRuntimeAdapter(cmd.Context(), opts, capabilitypack.Surface(surface), snapshot)
+				adapter := a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
 				preview, err := facade.PreviewProjectActivation(cmd.Context(), capabilitypack.ProjectActivationRequest{
 					PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot,
 					PackyHome: snapshot.PackyHome(), Adapter: adapter,
@@ -928,10 +917,10 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if !preview.RuntimeRequired || dryRun || preview.Disposition == capabilitypack.ProjectActivationConverged || preview.Disposition == capabilitypack.ProjectActivationInheritedGlobal {
 					return encodeJSONWhen(cmd, jsonOutput, outputPreview)
 				}
-				if err := newApprover(cmd, opts.Terminal).ready(); err != nil {
+				if err := newApprover(cmd, a.Terminal()).ready(); err != nil {
 					return err
 				}
-				return approveAndApplyProjectActivation(cmd, opts, facade, preview, adapter, jsonOutput, verbose, "project activation cancelled")
+				return approveAndApplyProjectActivation(cmd, a, facade, preview, adapter, jsonOutput, verbose, "project activation cancelled")
 			}
 			aliases, err := parseSurfaceAliases(aliasValues)
 			if err != nil {
@@ -941,7 +930,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			if err != nil {
 				return err
 			}
-			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
+			facade, err := a.ActivationFacade(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -952,7 +941,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput, verbose); err != nil {
 				return err
 			}
-			return applyPackPlan(cmd, opts, facade, plan, dryRun, jsonOutput, verbose)
+			return applyPackPlan(cmd, a, facade, plan, dryRun, jsonOutput, verbose)
 		},
 	}
 	cmd.Flags().StringVar(&client, "client", "", "Explicit custom-agent client (codex; global scope only)")
@@ -968,67 +957,8 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 	return cmd
 }
 
-func projectRuntimeAdapter(ctx context.Context, opts Options, surface capabilitypack.Surface, snapshot workstation.Snapshot) capabilitypack.SurfaceAdapter {
-	if surface == "" {
-		return projectOfflineAdapter(surface)
-	}
-	return discoveryAdapter(surface, nativeProjectRuntimeAdapter(ctx, opts, surface, snapshot), snapshot.Home(), "")
-}
-
-func nativeProjectRuntimeAdapter(ctx context.Context, opts Options, surface capabilitypack.Surface, snapshot workstation.Snapshot) capabilitypack.SurfaceAdapter {
-	if adapter := opts.SurfaceAdapters[surface]; adapter != nil {
-		return adapter
-	}
-	home := snapshot.Home()
-	if surface == capabilitypack.SurfaceAgents && home != "" {
-		layout := agents.NewCanonicalLayout(home)
-		return withControlledCheckFacts(ctx, opts, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir(), ""))
-	}
-	if surface == capabilitypack.SurfaceClaude && home != "" {
-		executable, _ := opts.ClaudeLookPath("claude")
-		layout := claudecode.NewCanonicalLayout(home)
-		var adapter *claudecode.SurfaceAdapter
-		if opts.ClaudeAuthorization != nil {
-			adapter = claudecode.NewSurfaceAdapterWithAuthorization("", layout, snapshot.PackyHome(), executable, opts.ClaudeRunner, nil, opts.ClaudeAuthorization)
-		} else {
-			adapter = claudecode.NewSurfaceAdapter("", layout, snapshot.PackyHome(), executable, opts.ClaudeRunner, nil)
-		}
-		if opts.ClaudeRuntimeEvidence != nil {
-			adapter = adapter.WithRuntimeEvidence(opts.ClaudeRuntimeEvidence)
-		}
-		return withControlledCheckFacts(ctx, opts, surface, adapter)
-	}
-	return withControlledCheckFacts(ctx, opts, surface, nativeProjectOfflineAdapter(surface))
-}
-
-func projectStatusAdapters(ctx context.Context, opts Options, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
-	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceClaude: projectRuntimeAdapter(ctx, opts, capabilitypack.SurfaceClaude, snapshot),
-		capabilitypack.SurfaceAgents: projectRuntimeAdapter(ctx, opts, capabilitypack.SurfaceAgents, snapshot),
-	}
-}
-
-func projectExecutableResolver(opts Options, snapshot workstation.Snapshot) capabilitypack.ExecutableResolver {
-	return toolbin.NewPATHResolver(opts.Runner.LookPath)
-}
-
-func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
-	repositories, err := registeredCatalogRepositories(snapshot, opts.Clock)
-	if err != nil {
-		return capabilitypack.Facade{}, err
-	}
-	adapters := projectStatusAdapters(ctx, opts, snapshot)
-	return capabilitypack.NewFacade(capabilitypack.Catalog{},
-		capabilitypack.WithClock(opts.Clock),
-		capabilitypack.WithRegisteredCatalogs(repositories),
-		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File()), adapters),
-		capabilitypack.WithExternalEffects(projectExecutableResolver(opts, snapshot), nil, nil),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
-	), nil
-}
-
-func hasProjectReceipt(workstationResolver *workstation.Resolver, entry capabilitypack.StatusEntry) bool {
-	snapshot, err := workstationResolver.Resolve(workstation.Options{})
+func hasProjectReceipt(resolver *workstation.Resolver, entry capabilitypack.StatusEntry) bool {
+	snapshot, err := resolver.Resolve(workstation.Options{})
 	if err != nil {
 		return false
 	}
@@ -1048,20 +978,8 @@ func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
 	return capabilitypack.DiscoverProjectRoot(cwd)
 }
 
-func registeredCatalogRepositories(snapshot workstation.Snapshot, clock func() time.Time) ([]string, error) {
-	registrations, err := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), nil, clock).Registrations()
-	if err != nil {
-		return nil, err
-	}
-	repositories := make([]string, 0, len(registrations))
-	for _, registration := range registrations {
-		repositories = append(repositories, registration.Repository.String())
-	}
-	return repositories, nil
-}
-
-func approveAndApplyProjectActivation(cmd *cobra.Command, opts Options, facade capabilitypack.Facade, preview capabilitypack.JSONProjectActivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool, cancellation string) error {
-	approver := newApprover(cmd, opts.Terminal)
+func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, preview capabilitypack.JSONProjectActivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool, cancellation string) error {
+	approver := newApprover(cmd, a.Terminal())
 	approvals := make([]capabilitypack.ProjectActivationApproval, 0, len(preview.Categories))
 	for _, category := range preview.Categories {
 		approved, err := approver.approve(fmt.Sprintf("Approve project %s for exact activation %s?", category.Kind, preview.Digest))
@@ -1262,119 +1180,6 @@ func readinessValue(value capabilitypack.ReadinessValue) string {
 	return string(value)
 }
 
-func activationFacade(ctx context.Context, opts Options, workstationResolver *workstation.Resolver) (capabilitypack.Facade, error) {
-	composition, err := resolvePackComposition(ctx, opts, workstationResolver)
-	if err != nil {
-		return capabilitypack.Facade{}, err
-	}
-	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), filepath.Dir(composition.state.File()))
-
-	store := capabilitypack.NewFileActivationStore(composition.state.File())
-	claudeLayout := composition.claude
-	claudeExecutable, _ := opts.ClaudeLookPath("claude")
-	ownership := claudecode.NewCapabilityPackOwnershipProvider(store, composition.catalog.IntentPackResolver(), claudeLayout, composition.catalogRoot)
-	var claudeAdapter *claudecode.SurfaceAdapter
-	if opts.ClaudeAuthorization != nil {
-		claudeAdapter = claudecode.NewSurfaceAdapterWithAuthorization(composition.catalogRoot, claudeLayout, filepath.Dir(composition.state.File()), claudeExecutable, opts.ClaudeRunner, ownership, opts.ClaudeAuthorization)
-	} else {
-		claudeAdapter = claudecode.NewSurfaceAdapter(composition.catalogRoot, claudeLayout, filepath.Dir(composition.state.File()), claudeExecutable, opts.ClaudeRunner, ownership)
-	}
-	if opts.ClaudeRuntimeEvidence != nil {
-		claudeAdapter = claudeAdapter.WithRuntimeEvidence(opts.ClaudeRuntimeEvidence)
-	}
-	cwd, err := opts.Getwd()
-	if err != nil {
-		return capabilitypack.Facade{}, err
-	}
-	adapters := opts.SurfaceAdapters
-	if adapters == nil {
-		adapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-			capabilitypack.SurfaceAgents: withControlledCheckFacts(ctx, opts, capabilitypack.SurfaceAgents, discoveryAdapter(capabilitypack.SurfaceAgents, agentsAdapter, composition.claude.Home, cwd)),
-
-			capabilitypack.SurfaceClaude: withControlledCheckFacts(ctx, opts, capabilitypack.SurfaceClaude, discoveryAdapter(capabilitypack.SurfaceClaude, claudeAdapter, composition.claude.Home, cwd)),
-		}
-	}
-	acquirers := externalToolAcquirers(composition.engram)
-	var executor capabilitypack.ExternalExecutor = runnerExternalExecutor{runner: opts.Runner}
-	if opts.localCandidate != nil {
-		acquirers = nil
-		executor = nil
-	}
-	return capabilitypack.NewFacade(composition.catalog,
-		capabilitypack.WithClock(opts.Clock),
-		capabilitypack.WithActivation(store, adapters),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
-		capabilitypack.WithExternalEffects(
-			composition.tools,
-			acquirers,
-			executor,
-		),
-	), nil
-}
-
-func withControlledCheckFacts(ctx context.Context, opts Options, surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
-	if surface == capabilitypack.SurfaceAgents {
-		return capabilitypack.WithControlledCheckDescriptor(adapter, func() capabilitypack.ControlledCheckDescriptor {
-			return capabilitypack.ControlledCheckDescriptor{
-				AdapterVersion: "packy/" + packyversion.Value + "/agents-surface/v1",
-				HostVersion:    "unobservable",
-				Instructions:   []string{"In your explicitly selected client, exercise the selected Pack behavior. Projected content alone does not establish authorization or runtime usability."},
-			}
-		})
-	}
-	return capabilitypack.WithControlledCheckDescriptor(adapter, sync.OnceValue(func() capabilitypack.ControlledCheckDescriptor {
-		return capabilitypack.ControlledCheckDescriptor{
-			AdapterVersion: "packy/" + packyversion.Value + "/" + string(surface) + "-surface/v1",
-			HostVersion:    observableSurfaceVersion(ctx, opts.Runner, string(surface)),
-			Instructions:   []string{fmt.Sprintf("In a fresh %s session, exercise the selected Pack behavior and record whether it succeeds.", surface)},
-		}
-	}))
-}
-
-func observableSurfaceVersion(ctx context.Context, runner Runner, command string) string {
-	path, err := runner.LookPath(command)
-	if err != nil {
-		return "unobservable"
-	}
-	output, ok := runner.(outputRunner)
-	if !ok {
-		return "unobservable"
-	}
-	stdout, stderr, exitCode, err := output.RunOutput(ctx, path, "--version")
-	if err != nil || exitCode != 0 {
-		return "unobservable"
-	}
-	outputText := strings.TrimSpace(stdout)
-	if outputText == "" {
-		outputText = strings.TrimSpace(stderr)
-	}
-	if index := strings.IndexByte(outputText, '\n'); index >= 0 {
-		outputText = outputText[:index]
-	}
-	version := observableVersionPattern.FindString(outputText)
-	if version == "" {
-		return "unobservable"
-	}
-	return command + "/" + version
-}
-
-var observableVersionPattern = regexp.MustCompile(`\bv?[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?\b`)
-
-type outputRunner interface {
-	RunOutput(context.Context, string, ...string) (string, string, int, error)
-}
-
-type claudeRunner struct{ runner Runner }
-
-func (r claudeRunner) Run(ctx context.Context, command claudecode.Command) claudecode.Result {
-	if runner, ok := r.runner.(outputRunner); ok {
-		stdout, stderr, exitCode, err := runner.RunOutput(ctx, command.Executable, command.Args...)
-		return claudecode.Result{Stdout: stdout, Stderr: stderr, ExitCode: exitCode, Err: err}
-	}
-	err := r.runner.Run(ctx, command.Executable, command.Args...)
-	return claudecode.Result{Err: err}
-}
-
 func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, dryRun bool) error {
 	words := globalLifecycleWords[plan.Operation()]
 	prefix := words.plan + " plan"
@@ -1548,13 +1353,7 @@ func factOrNone(value string) string {
 	return value
 }
 
-type runnerExternalExecutor struct{ runner Runner }
-
-func (e runnerExternalExecutor) Execute(ctx context.Context, action capabilitypack.ProjectionAction) error {
-	return e.runner.Run(ctx, action.Command, action.Args...)
-}
-
-func newControlledCheckCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newControlledCheckCommand(a app.App) *cobra.Command {
 	var surface, result, client string
 	var project, dryRun, jsonOutput bool
 	var resourceValues []string
@@ -1597,10 +1396,10 @@ approval prompt then go to stderr.`,
 			if !dryRun && result != "positive" && result != "negative" {
 				return usageErrorf("--result must be positive or negative when recording a controlled runtime check")
 			}
-			if !dryRun && !opts.Terminal.Interactive(cmd.InOrStdin()) {
+			if !dryRun && !a.Terminal().Interactive(cmd.InOrStdin()) {
 				return errControlledCheckInteractiveRequired
 			}
-			snapshot, err := workstationResolver.Resolve(workstation.Options{})
+			snapshot, err := a.Workstation().Resolve(workstation.Options{})
 			if err != nil {
 				return err
 			}
@@ -1611,9 +1410,9 @@ approval prompt then go to stderr.`,
 				if err != nil {
 					return err
 				}
-				adapter = projectRuntimeAdapter(cmd.Context(), opts, capabilitypack.Surface(surface), snapshot)
+				adapter = a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
 			}
-			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
+			facade, err := a.ActivationFacade(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -1638,7 +1437,7 @@ approval prompt then go to stderr.`,
 				return nil
 			}
 			prompt := fmt.Sprintf("Record a %s controlled runtime result for exact identity %s?", result, preview.ValidityIdentity)
-			approved, err := opts.Terminal.Approve(cmd.InOrStdin(), human, prompt)
+			approved, err := a.Terminal().Approve(cmd.InOrStdin(), human, prompt)
 			if err != nil {
 				return err
 			}
@@ -1686,7 +1485,7 @@ func renderControlledCheckPreview(w io.Writer, preview capabilitypack.Controlled
 	return nil
 }
 
-func newPackStatusCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackStatusCommand(a app.App) *cobra.Command {
 	var surface string
 	var resource string
 	var require string
@@ -1725,7 +1524,7 @@ host reports still fails the gate.`,
 				if require == "usable" && (packID == "" || surface == "") {
 					return usageErrorf("--require usable with --project requires one pack and --surface")
 				}
-				snapshot, err := workstationResolver.Resolve(workstation.Options{})
+				snapshot, err := a.Workstation().Resolve(workstation.Options{})
 				if err != nil {
 					return err
 				}
@@ -1735,9 +1534,9 @@ host reports still fails the gate.`,
 				}
 				statusRequest := capabilitypack.ProjectStatusRequest{
 					ProjectRoot: projectRoot, PackID: packID, Surface: capabilitypack.Surface(surface), RequireInstalled: require == "installed", RequireUsable: require == "usable", PackyHome: snapshot.PackyHome(),
-					Adapters: projectStatusAdapters(cmd.Context(), opts, snapshot), Resolver: projectExecutableResolver(opts, snapshot),
+					Adapters: a.ProjectStatusAdapters(cmd.Context(), snapshot), Resolver: a.ExecutableResolver(),
 				}
-				facade, err := projectStatusFacade(cmd.Context(), opts, snapshot)
+				facade, err := a.ProjectStatusFacade(cmd.Context(), snapshot)
 				if err != nil {
 					return err
 				}
@@ -1751,7 +1550,7 @@ host reports still fails the gate.`,
 					globalRelevant = globalRelevant || intent.PackID == packID && (surface == "" || intent.Surface == capabilitypack.Surface(surface))
 				}
 				if globalRelevant {
-					fullFacade, facadeErr := activationFacade(cmd.Context(), opts, workstationResolver)
+					fullFacade, facadeErr := a.ActivationFacade(cmd.Context())
 					if facadeErr != nil {
 						return facadeErr
 					}
@@ -1791,7 +1590,7 @@ host reports still fails the gate.`,
 			if resource != "" && (packID == "" || surface == "") {
 				return usageErrorf("--resource is valid only for status of one pack and surface")
 			}
-			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
+			facade, err := a.ActivationFacade(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -1823,9 +1622,9 @@ host reports still fails the gate.`,
 					return err
 				}
 			} else if packID == "" {
-				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, opts, workstationResolver, facade, capabilitypack.Surface(surface)))
+				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, a, facade, capabilitypack.Surface(surface)))
 			} else if surface == "" && (!verbose || len(report.Entries) == 0) {
-				project := slices.DeleteFunc(currentProjectStatuses(cmd, opts, workstationResolver, facade, ""), func(status capabilitypack.JSONProjectPackStatus) bool {
+				project := slices.DeleteFunc(currentProjectStatuses(cmd, a, facade, ""), func(status capabilitypack.JSONProjectPackStatus) bool {
 					return status.Pack.ID != packID
 				})
 				if len(report.Entries) == 0 && len(project) == 0 {
@@ -1839,7 +1638,7 @@ host reports still fails the gate.`,
 					render = renderPackStatusVerbose
 				}
 				for _, entry := range report.Entries {
-					if err := render(cmd, entry, report.Focused, hasProjectReceipt(workstationResolver, entry)); err != nil {
+					if err := render(cmd, entry, report.Focused, hasProjectReceipt(a.Workstation(), entry)); err != nil {
 						return err
 					}
 				}
@@ -1889,10 +1688,7 @@ func newProjectVerifyCommand(getwd func() (string, error), clock func() time.Tim
 			if err != nil {
 				return err
 			}
-			report := capabilitypack.VerifyProject(cmd.Context(), projectRoot, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-				capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
-				capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
-			}, clock())
+			report := capabilitypack.VerifyProject(cmd.Context(), projectRoot, app.ProjectOfflineAdapters(), clock())
 			if jsonOutput {
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 					return err
@@ -1940,7 +1736,7 @@ func recoverProjectApply(cmd *cobra.Command, snapshot workstation.Snapshot, proj
 	if dryRun {
 		return capabilitypack.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot)
 	}
-	recovery, err := capabilitypack.RecoverProjectApply(cmd.Context(), capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: projectOfflineAdapter("")})
+	recovery, err := capabilitypack.RecoverProjectApply(cmd.Context(), capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter("")})
 	if err != nil || recovery.Operation == "" {
 		return err
 	}
@@ -1950,59 +1746,6 @@ func recoverProjectApply(cmd *cobra.Command, snapshot workstation.Snapshot, proj
 	}
 	_, err = fmt.Fprintln(out, projectRecoverySummary(recovery))
 	return err
-}
-
-func projectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
-	if surface != "" {
-		return discoveryAdapter(surface, nativeProjectOfflineAdapter(surface), "", "")
-	}
-	return capabilitypack.NewProjectSurfaceAdapterSet(map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
-		capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
-	}, capabilitypack.SurfaceAgents)
-}
-
-func projectUninstallAdapters() map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
-	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
-		capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
-	}
-}
-
-func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
-	if surface == capabilitypack.SurfaceClaude {
-		return claudeProjectAdapter("")
-	}
-	return agents.NewSurfaceAdapter("", "", "", "")
-}
-
-func projectInstallAdapter(surface capabilitypack.Surface, catalogRoot, skillsRoot, rolesDir string) capabilitypack.SurfaceAdapter {
-	home := filepath.Dir(filepath.Dir(skillsRoot))
-	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceClaude: claudeProjectAdapter(catalogRoot),
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(catalogRoot, skillsRoot, rolesDir, ""),
-	}
-	for host, adapter := range adapters {
-		adapters[host] = discoveryAdapter(host, adapter, home, "")
-	}
-	if surface == "" {
-		return capabilitypack.NewProjectSurfaceAdapterSet(adapters, capabilitypack.SurfaceAgents)
-	}
-	return adapters[surface]
-}
-
-func discoveryAdapter(surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter, home, cwd string) capabilitypack.SurfaceAdapter {
-	roots := map[capabilitypack.Surface]string{}
-	if home != "" && home != "." {
-		roots[capabilitypack.SurfaceAgents] = skilllayout.NewGlobalLayout(home).Root()
-		roots[capabilitypack.SurfaceClaude] = claudecode.NewCanonicalLayout(home).SkillsDir
-	}
-	observer := skilldiscovery.Observer{Surface: surface, GlobalRoots: roots, WorkingDirectory: cwd}
-	return capabilitypack.WithSkillDiscoveryObserver(adapter, observer.Observe)
-}
-
-func claudeProjectAdapter(catalogRoot string) capabilitypack.SurfaceAdapter {
-	return claudecode.NewSurfaceAdapter(catalogRoot, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
 }
 
 func renderProjectStatus(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
@@ -2063,8 +1806,8 @@ func renderProjectInstallBlockers(blockers []capabilitypack.ProjectInstallBlocke
 
 // Project inspection never fails global status: a failure is reported on
 // stderr so the global rows still print.
-func currentProjectStatuses(cmd *cobra.Command, opts Options, workstationResolver *workstation.Resolver, facade capabilitypack.Facade, surface capabilitypack.Surface) []capabilitypack.JSONProjectPackStatus {
-	snapshot, err := workstationResolver.Resolve(workstation.Options{})
+func currentProjectStatuses(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, surface capabilitypack.Surface) []capabilitypack.JSONProjectPackStatus {
+	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err == nil {
 		var projectRoot string
 		projectRoot, err = currentProjectRoot(snapshot)
@@ -2076,7 +1819,7 @@ func currentProjectStatuses(cmd *cobra.Command, opts Options, workstationResolve
 			var report capabilitypack.JSONProjectStatusReport
 			report, err = facade.InspectProjectStatus(cmd.Context(), capabilitypack.ProjectStatusRequest{
 				ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(),
-				Adapters: projectStatusAdapters(cmd.Context(), opts, snapshot), Resolver: projectExecutableResolver(opts, snapshot),
+				Adapters: a.ProjectStatusAdapters(cmd.Context(), snapshot), Resolver: a.ExecutableResolver(),
 			})
 			if err == nil {
 				return slices.DeleteFunc(report.Packs, func(status capabilitypack.JSONProjectPackStatus) bool {
@@ -2349,12 +2092,12 @@ func renderPendingAction(actions []string) string {
 	return strings.Join(actions, "; ")
 }
 
-func newPackListCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackListCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use: "list", Short: "List available capability packs", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			catalog, err := discoverPackCatalog(cmd.Context(), opts, workstationResolver)
+			catalog, err := discoverPackCatalog(cmd.Context(), a)
 			if err != nil {
 				return err
 			}
@@ -2389,7 +2132,7 @@ func newPackListCommand(opts Options, workstationResolver *workstation.Resolver)
 
 const verboseWithJSON = "--verbose is not accepted with --json; JSON already carries the complete evidence"
 
-func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newPackShowCommand(a app.App) *cobra.Command {
 	var jsonOutput, verbose bool
 	var surface string
 	cmd := &cobra.Command{
@@ -2405,7 +2148,7 @@ func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if cmd.Flags().Changed("surface") {
-				catalog, err := discoverPackCatalog(cmd.Context(), opts, workstationResolver)
+				catalog, err := discoverPackCatalog(cmd.Context(), a)
 				if err != nil {
 					return err
 				}
@@ -2415,7 +2158,7 @@ func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver)
 				}
 				return renderSkillDiscovery(cmd.OutOrStdout(), report, jsonOutput)
 			}
-			facade, err := activationFacade(cmd.Context(), opts, workstationResolver)
+			facade, err := a.ActivationFacade(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -2435,116 +2178,12 @@ func newPackShowCommand(opts Options, workstationResolver *workstation.Resolver)
 	return cmd
 }
 
-type packComposition struct {
-	catalog     capabilitypack.Catalog
-	state       capabilitypack.StateLayout
-	skills      skilllayout.GlobalLayout
-	catalogRoot string
-	agents      agents.CanonicalLayout
-
-	claude claudecode.CanonicalLayout
-	tools  toolbin.PATHResolver
-	engram engrambin.Acquirer
-}
-
-func resolvePackComposition(ctx context.Context, opts Options, workstationResolver *workstation.Resolver) (packComposition, error) {
-	snapshot, err := workstationResolver.Resolve(workstation.Options{})
-	if err != nil {
-		return packComposition{}, err
-	}
-	sources, err := resolveInvocationSources(ctx, opts, snapshot)
-	if err != nil {
-		return packComposition{}, err
-	}
-	catalogRoot := sources.catalogRoot
-	catalog, err := loadInvocationCatalog(ctx, sources)
-	if err != nil {
-		return packComposition{}, err
-	}
-	engramAcquirer := engrambin.NewAcquirer(snapshot.HomebrewPrefix())
-	if opts.EngramFormulaInspector != nil {
-		engramAcquirer = engramAcquirer.WithFormulaInspector(opts.EngramFormulaInspector)
-	}
-	return packComposition{
-		catalog:     catalog,
-		state:       capabilitypack.NewStateLayout(snapshot.PackyHome()),
-		skills:      skilllayout.NewGlobalLayout(snapshot.Home()),
-		catalogRoot: catalogRoot,
-		agents:      agents.NewCanonicalLayout(snapshot.Home()),
-
-		claude: claudecode.NewCanonicalLayout(snapshot.Home()),
-		tools:  toolbin.NewPATHResolver(opts.Runner.LookPath),
-		engram: engramAcquirer,
-	}, nil
-}
-
-func externalToolAcquirers(engram engrambin.Acquirer) map[capabilitypack.SurfaceCapabilityType]capabilitypack.ExecutableAcquirer {
-	return map[capabilitypack.SurfaceCapabilityType]capabilitypack.ExecutableAcquirer{
-		capabilitypack.SurfaceCapabilityExternalExecutableAcquisition: engram,
-	}
-}
-
-// loadInvocationCatalog preserves source selection intent while the catalog owns
-// the transaction spanning validation, discovery, and later resource reads.
-func loadInvocationCatalog(ctx context.Context, sources invocationSources) (capabilitypack.Catalog, error) {
-	catalogRoot := sources.catalogRoot
-	if !sources.isDefault && sources.candidate == nil {
-		return capabilitypack.DiscoverForDurableIntents(ctx, catalogRoot)
-	}
-	var selected []capabilitypack.SelectedSnapshot
-	for _, snapshot := range append([]catalogstore.Snapshot{sources.snapshot}, sources.others...) {
-		ref, err := snapshotCatalogRef(snapshot)
-		if err != nil {
-			return capabilitypack.Catalog{}, err
-		}
-		selected = append(selected, capabilitypack.SelectedSnapshot{Root: snapshot.Root, Ref: ref, Trust: sources.trust[ref.Repository]})
-	}
-	if sources.candidate != nil {
-		return capabilitypack.DiscoverRetainedForDurableIntents(ctx, selected, func(ctx context.Context, ref capabilitypack.CatalogRef) (string, error) {
-			if ref.Repository != selected[0].Ref.Repository {
-				return "", fmt.Errorf("catalog %s is outside this candidate workspace", ref.Repository)
-			}
-			return sources.candidate.Resolve(ctx, ref.Commit)
-		})
-	}
-	return capabilitypack.DiscoverRetainedForDurableIntents(ctx, selected, func(_ context.Context, ref capabilitypack.CatalogRef) (string, error) {
-		return resolveRetainedSnapshot(sources.store, ref)
-	})
-}
-
-func snapshotCatalogRef(snapshot catalogstore.Snapshot) (capabilitypack.CatalogRef, error) {
-	repository, err := catalogstore.ParseRepository(snapshot.Index.Source.Repository)
-	if err != nil {
-		return capabilitypack.CatalogRef{}, err
-	}
-	return capabilitypack.CatalogRef{Repository: repository.String(), Commit: snapshot.Commit}, nil
-}
-
-// packSnapshot returns the root and catalog identity of the Catalog Snapshot
-// that provides packID.
-func packSnapshot(store *catalogstore.Store, packID, snapshotID string) (string, capabilitypack.CatalogRef, error) {
-	snapshot, err := store.Providing(packID, snapshotID)
-	if err != nil {
-		return "", capabilitypack.CatalogRef{}, err
-	}
-	ref, err := snapshotCatalogRef(snapshot)
-	return snapshot.Root, ref, err
-}
-
-func resolveRetainedSnapshot(store *catalogstore.Store, ref capabilitypack.CatalogRef) (string, error) {
-	repository, err := catalogstore.ParseRepository(ref.Repository)
-	if err != nil {
-		return "", err
-	}
-	return store.Resolve(repository, ref.Commit)
-}
-
-func discoverPackCatalog(ctx context.Context, opts Options, workstationResolver *workstation.Resolver) (capabilitypack.Catalog, error) {
-	composition, err := resolvePackComposition(ctx, opts, workstationResolver)
+func discoverPackCatalog(ctx context.Context, a app.App) (capabilitypack.Catalog, error) {
+	composition, err := a.Compose(ctx)
 	if err != nil {
 		return capabilitypack.Catalog{}, err
 	}
-	return composition.catalog, nil
+	return composition.Catalog, nil
 }
 
 func joinSurfaces(values []capabilitypack.Surface) string {

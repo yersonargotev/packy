@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
@@ -87,8 +88,8 @@ func TestOlderReceiptStatusPresentationsBeforeApply(t *testing.T) {
 			}) {
 				t.Fatalf("multi-Pack overview dropped historical receipt: %#v", all)
 			}
-			backendOpts := opts.withDefaults()
-			dashboard, err := newTUIBackend(backendOpts, newWorkstationResolver(backendOpts)).Load(context.Background())
+			backendOpts := opts
+			dashboard, err := newTUIBackend(app.New(backendOpts)).Load(context.Background())
 			if err != nil || len(dashboard.Setup.Blockers) != 0 {
 				t.Fatalf("multi-Pack dashboard blocked: %v %#v", err, dashboard.Setup)
 			}
@@ -130,7 +131,7 @@ func TestOlderReceiptStatusPresentationsBeforeApply(t *testing.T) {
 			}) {
 				t.Fatalf("removed-surface overview dropped receipt: %#v", all)
 			}
-			dashboard, err = newTUIBackend(backendOpts, newWorkstationResolver(backendOpts)).Load(context.Background())
+			dashboard, err = newTUIBackend(app.New(backendOpts)).Load(context.Background())
 			if err != nil || len(dashboard.Setup.Blockers) != 0 {
 				t.Fatalf("removed-surface dashboard blocked: %v %#v", err, dashboard.Setup)
 			}

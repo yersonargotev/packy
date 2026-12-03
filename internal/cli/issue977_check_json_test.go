@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/agents"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
 type issue977Check struct {
-	options  Options
+	options  app.Options
 	terminal *fakeTerminal
 	packID   string
 	evidence string
@@ -31,7 +32,7 @@ func newIssue977Check(t *testing.T) issue977Check {
 	opts := fixture.options
 	layout := resolvePackTestLayout(t, opts.Env)
 	opts.SurfaceAdapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: &controlledCheckHostAdapter{
-		delegate:    agents.NewSurfaceAdapter(opts.catalogRootOverride, layout.skills.Root(), layout.agents.RolesDir(), ""),
+		delegate:    agents.NewSurfaceAdapter(opts.CatalogRoot, layout.skills.Root(), layout.agents.RolesDir(), ""),
 		hostVersion: "agents/v1",
 	}}
 	packID := pack.Manifest().ID

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -190,7 +191,7 @@ func TestIssue966DryRunWinsOverYes(t *testing.T) {
 }
 
 func TestIssue966YesIsOfferedOnLifecycleCommandsButNotCheck(t *testing.T) {
-	root := NewRootCommand(Options{})
+	root := NewRootCommand(app.Options{})
 	for _, name := range []string{"install", "uninstall", "activate", "update", "deactivate"} {
 		command, _, err := root.Find([]string{name})
 		if err != nil {

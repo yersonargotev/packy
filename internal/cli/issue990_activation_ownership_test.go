@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
-func issue990Run(t *testing.T, opts Options, args ...string) string {
+func issue990Run(t *testing.T, opts app.Options, args ...string) string {
 	t.Helper()
 	out, err := executeCommand(t, NewRootCommand(opts), args...)
 	if err != nil {
@@ -42,7 +43,7 @@ func issue990RequireOnlyEntries(t *testing.T, dir string, want ...string) {
 	}
 }
 
-func issue990RequireStatus(t *testing.T, opts Options, packID, surface, want string) {
+func issue990RequireStatus(t *testing.T, opts app.Options, packID, surface, want string) {
 	t.Helper()
 	if out := issue990Run(t, opts, "status", packID, "--surface", surface); !strings.Contains(out, want) {
 		t.Fatalf("status %s on %s lacks %q:\n%s", packID, surface, want, out)
@@ -202,7 +203,7 @@ func TestIssue990FailedExternalActionLeavesNoProjection(t *testing.T) {
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 	opts := fixture.options
 	opts.Runner = &issue990FailingRunner{}
-	opts.Env.(MapEnv)["HOMEBREW_PREFIX"] = t.TempDir()
+	opts.Env.(app.MapEnv)["HOMEBREW_PREFIX"] = t.TempDir()
 
 	out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents")
 	if err == nil || !strings.Contains(err.Error(), "simulated acquisition failure") {
@@ -223,7 +224,7 @@ func TestIssue990RollbackKeepsChangesMadeDuringApply(t *testing.T) {
 			t.Error(err)
 		}
 	}}
-	opts.Env.(MapEnv)["HOMEBREW_PREFIX"] = t.TempDir()
+	opts.Env.(app.MapEnv)["HOMEBREW_PREFIX"] = t.TempDir()
 
 	_, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents")
 	if err == nil || !strings.Contains(err.Error(), "rollback of local changes failed") {

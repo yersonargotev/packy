@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 )
 
@@ -28,7 +29,7 @@ func TestCatalogCreateCanAtomicallyCreateTheFirstPack(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(project, ".git"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	out, err := executeCommand(t, NewRootCommand(Options{}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{}),
 		"catalog", "create", "first-pack", "--project", project, "--template", "empty",
 		"--version", "1.0.0", "--description", "First reviewed Pack", "--surface", "agents",
 	)
@@ -54,7 +55,7 @@ func TestCatalogCreateAndImportPrepareReviewableValidatedContent(t *testing.T) {
 	writeAuthoringFile(t, filepath.Join(origin, "LICENSE"), "MIT License\n")
 	writeAuthoringFile(t, filepath.Join(origin, "skills", "focus", "SKILL.md"), "# Focus\n")
 	commit := strings.Repeat("a", 40)
-	opts := Options{
+	opts := app.Options{
 		CatalogOriginResolver: authoringOriginResolver{"example/upstream@" + commit: origin},
 	}
 
@@ -155,7 +156,7 @@ func TestCatalogImportDiagnosesMissingInformationWithoutPartialChanges(t *testin
 	writeAuthoringFile(t, filepath.Join(origin, "LICENSE"), "MIT License\n")
 	writeAuthoringFile(t, filepath.Join(origin, "guide.md"), "guidance\n")
 	commit := strings.Repeat("b", 40)
-	opts := Options{
+	opts := app.Options{
 		CatalogOriginResolver: authoringOriginResolver{"example/guide@" + commit: origin},
 	}
 
@@ -227,7 +228,7 @@ func TestCatalogImportRollsBackAWriteWhenTheManifestChanges(t *testing.T) {
 		}
 	}
 	commit := strings.Repeat("c", 40)
-	opts := Options{CatalogOriginResolver: resolver}
+	opts := app.Options{CatalogOriginResolver: resolver}
 
 	out, err := executeCommand(t, NewRootCommand(opts),
 		"catalog", "import", "seed",
@@ -260,7 +261,7 @@ func TestCatalogImportRollsBackAWriteWhenTheManifestChanges(t *testing.T) {
 func TestCatalogCreateRejectsPackPathTraversalWithoutChanges(t *testing.T) {
 	project := writeAuthoringCatalog(t)
 	before := snapshotTree(t, filepath.Join(project, "packs"))
-	out, err := executeCommand(t, NewRootCommand(Options{}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{}),
 		"catalog", "create", "../../escaped",
 		"--project", project,
 		"--template", "empty",

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -64,7 +65,7 @@ func TestCandidateWorkspaceRejectsConflictsAndRetainedDriftWithoutMutation(t *te
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			workspace := filepath.Join(t.TempDir(), "workspace")
-			opts := Options{Terminal: &fakeTerminal{}}
+			opts := app.Options{Terminal: &fakeTerminal{}}
 			args := []string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--", "list", "--json"}
 			if test.name != "existing unrelated directory" {
 				if out, err := executeCommand(t, NewRootCommand(opts), args...); err != nil {
@@ -104,7 +105,7 @@ func TestCandidateCannotDiscoverAnEnclosingPersonalProject(t *testing.T) {
 			writeTestGitWorktree(t, parent)
 			writeAuthoringFile(t, filepath.Join(parent, "AGENTS.md"), "Enclosing personal guidance\n")
 			workspace := filepath.Join(parent, "workspace")
-			opts := Options{Terminal: &fakeTerminal{interactive: true, approve: true}}
+			opts := app.Options{Terminal: &fakeTerminal{interactive: true, approve: true}}
 			prefix := []string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--"}
 			if out, err := executeCommand(t, NewRootCommand(opts), append(append([]string{}, prefix...), "list", "--json")...); err != nil {
 				t.Fatalf("prepare workspace: %v %s", err, out)

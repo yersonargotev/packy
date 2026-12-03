@@ -3,96 +3,29 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogauthor"
-	"github.com/yersonargotev/packy/internal/catalogcandidate"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
-	"github.com/yersonargotev/packy/internal/claudecode"
-	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/githubauth"
 	"github.com/yersonargotev/packy/internal/setuphealth"
-	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
 	packyversion "github.com/yersonargotev/packy/internal/version"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
-var defaultClock = time.Now
-
-// Options carries injectable process boundaries for tests and future command
-// implementations. The zero value uses the real OS environment and runner.
-type Options struct {
-	Env                    Env
-	Getwd                  func() (string, error)
-	Runner                 Runner
-	Clock                  func() time.Time
-	Terminal               Terminal
-	SurfaceAdapters        map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
-	EngramFormulaInspector func(context.Context, string) (engrambin.FormulaMetadata, error)
-	SetupHealthDiagnose    func() (setuphealth.Report, error)
-	ClaudeRunner           claudecode.Runner
-	ClaudeLookPath         claudecode.LookPath
-	ClaudeAuthorization    claudecode.AuthorizationObserver
-	ClaudeRuntimeEvidence  claudecode.RuntimeEvidenceObserver
-	TUIRunner              func(context.Context, Options, io.Reader, io.Writer) error
-	CatalogSource          catalogstore.Source
-	HTTPClient             *http.Client
-	AttestationVerifier    catalogstore.AttestationVerifier
-	CatalogOriginResolver  cataloglayout.OriginResolver
-	catalogRootOverride    string
-	localCandidate         *catalogcandidate.Workspace
-	observeIntegrityCheck  func(catalogstore.Repository, string)
-}
-
-func (o Options) withDefaults() Options {
-	runnerInjected := o.Runner != nil
-	if o.Env == nil {
-		o.Env = osEnv{}
-	}
-	if o.Runner == nil {
-		o.Runner = execRunner{}
-	}
-	if o.ClaudeRunner == nil {
-		if runnerInjected {
-			o.ClaudeRunner = claudeRunner{runner: o.Runner}
-		} else {
-			o.ClaudeRunner = execClaudeRunner{}
-		}
-	}
-	if o.ClaudeLookPath == nil {
-		o.ClaudeLookPath = claudecode.LookPath(o.Runner.LookPath)
-	}
-	if o.Getwd == nil {
-		o.Getwd = os.Getwd
-	}
-	if o.Clock == nil {
-		o.Clock = defaultClock
-	}
-	if o.Terminal == nil {
-		o.Terminal = processTerminal{}
-	}
-	if o.TUIRunner == nil {
-		o.TUIRunner = RunTUI
-	}
-	return o
-}
-
 // NewRootCommand constructs the Packy CLI command tree.
-func NewRootCommand(opts Options) *cobra.Command {
-	opts = opts.withDefaults()
-	workstationResolver := newWorkstationResolver(opts)
+func NewRootCommand(opts app.Options) *cobra.Command {
+	a := app.New(opts)
+	runTUI := a.TUIRunner()
+	if runTUI == nil {
+		runTUI = RunTUI
+	}
 
 	root := &cobra.Command{
 		Use:           "packy",
@@ -103,32 +36,32 @@ func NewRootCommand(opts Options) *cobra.Command {
 		Version:       packyversion.Value,
 		Args:          cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if !opts.Terminal.InteractiveSession(cmd.InOrStdin(), cmd.OutOrStdout()) {
+			if !a.Terminal().InteractiveSession(cmd.InOrStdin(), cmd.OutOrStdout()) {
 				return cmd.Help()
 			}
-			return opts.TUIRunner(cmd.Context(), opts, cmd.InOrStdin(), cmd.OutOrStdout())
+			return runTUI(cmd.Context(), a, cmd.InOrStdin(), cmd.OutOrStdout())
 		},
 	}
 
 	root.AddCommand(
 		newVersionCommand(),
-		newGetCommand(opts, workstationResolver),
-		newPluginExportCommand(opts, workstationResolver),
-		newInitCommand(opts, workstationResolver),
-		newCatalogCommand(opts, workstationResolver),
-		newDoctorCommand(opts, workstationResolver),
-		newAuditCommand(opts, workstationResolver),
-		newPackListCommand(opts, workstationResolver),
-		newPackShowCommand(opts, workstationResolver),
-		newSkillSearchCommand(opts, workstationResolver),
-		newProjectVerifyCommand(opts.Getwd, opts.Clock),
-		newPackStatusCommand(opts, workstationResolver),
-		newControlledCheckCommand(opts, workstationResolver),
-		newPackInstallCommand(opts, workstationResolver),
-		newPackUninstallCommand(opts, workstationResolver),
-		newPackActivateCommand(opts, workstationResolver),
-		newPackUpdateCommand(opts, workstationResolver),
-		newPackDeactivateCommand(opts, workstationResolver),
+		newGetCommand(a),
+		newPluginExportCommand(a),
+		newInitCommand(a),
+		newCatalogCommand(a),
+		newDoctorCommand(a),
+		newAuditCommand(a),
+		newPackListCommand(a),
+		newPackShowCommand(a),
+		newSkillSearchCommand(a),
+		newProjectVerifyCommand(a.WorkingDirectory, a.Now),
+		newPackStatusCommand(a),
+		newControlledCheckCommand(a),
+		newPackInstallCommand(a),
+		newPackUninstallCommand(a),
+		newPackActivateCommand(a),
+		newPackUpdateCommand(a),
+		newPackDeactivateCommand(a),
 	)
 	classifyUsageErrors(root)
 	commandHelp := root.HelpFunc()
@@ -177,7 +110,7 @@ func writeRootHelp(root *cobra.Command) {
 	_, _ = io.WriteString(root.OutOrStdout(), out.String())
 }
 
-func newInitCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newInitCommand(a app.App) *cobra.Command {
 	var homeFlag string
 	var jsonOutput bool
 
@@ -186,7 +119,7 @@ func newInitCommand(opts Options, workstationResolver *workstation.Resolver) *co
 		Short: "Select the official Catalog Snapshot; offline once one is selected",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			result, err := initializeCatalog(cmd.Context(), opts, workstationResolver, strings.TrimSpace(homeFlag))
+			result, err := initializeCatalog(cmd.Context(), a, strings.TrimSpace(homeFlag))
 			if err != nil {
 				return err
 			}
@@ -235,12 +168,12 @@ func (i initialization) summary() string {
 // initializeCatalog keeps a selected official Catalog Snapshot that passes its
 // integrity check without contacting GitHub. Otherwise it acquires and selects
 // the latest one, which also repairs a missing or damaged selection.
-func initializeCatalog(ctx context.Context, opts Options, resolver *workstation.Resolver, home string) (initialization, error) {
-	snapshot, err := resolver.Resolve(workstation.Options{Home: home})
+func initializeCatalog(ctx context.Context, a app.App, home string) (initialization, error) {
+	snapshot, err := a.Workstation().Resolve(workstation.Options{Home: home})
 	if err != nil {
 		return initialization{}, err
 	}
-	store := newCatalogStore(opts, snapshot)
+	store := a.CatalogStore(snapshot)
 	official := catalogstore.Official().Repository
 	if id, err := store.SelectedID(official); err == nil && id != "" {
 		return initialization{SnapshotID: id}, nil
@@ -255,14 +188,14 @@ func initializeCatalog(ctx context.Context, opts Options, resolver *workstation.
 	return initialization{SnapshotID: acquired.ID, Selected: true}, nil
 }
 
-func newCatalogCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newCatalogCommand(a app.App) *cobra.Command {
 	command := &cobra.Command{Use: "catalog", Short: "Manage registered Pack catalogs and author Catalog Projects", Args: cobra.NoArgs}
-	command.AddCommand(newCatalogAddCommand(opts, resolver), newCatalogRemoveCommand(opts, resolver), newCatalogListCommand(opts, resolver), newCatalogRefreshCommand(opts, resolver), newCatalogRestoreCommand(opts, resolver))
-	command.AddCommand(newCatalogValidateCommand(opts), newCatalogBuildCommand(opts), newCatalogPublishCommand(), newCatalogCandidateCommand(opts), newCatalogCreateCommand(opts), newCatalogImportCommand(opts), newCatalogUpstreamRefreshCommand(opts))
+	command.AddCommand(newCatalogAddCommand(a), newCatalogRemoveCommand(a), newCatalogListCommand(a), newCatalogRefreshCommand(a), newCatalogRestoreCommand(a))
+	command.AddCommand(newCatalogValidateCommand(a), newCatalogBuildCommand(a), newCatalogPublishCommand(), newCatalogCandidateCommand(a), newCatalogCreateCommand(a), newCatalogImportCommand(a), newCatalogUpstreamRefreshCommand(a))
 	return command
 }
 
-func newCatalogUpstreamRefreshCommand(opts Options) *cobra.Command {
+func newCatalogUpstreamRefreshCommand(a app.App) *cobra.Command {
 	var request catalogauthor.RefreshRequest
 	command := &cobra.Command{
 		Use: "upstream-refresh <pack>", Short: "Refresh and reconcile resources from a selected upstream commit", Args: cobra.ExactArgs(1),
@@ -272,12 +205,12 @@ func newCatalogUpstreamRefreshCommand(opts Options) *cobra.Command {
 				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "adapted resource %s upstream changes:\n%s", diff.Resource, diff.Changes); err != nil {
 					return false, err
 				}
-				if !opts.Terminal.InteractiveSession(cmd.InOrStdin(), cmd.OutOrStdout()) {
+				if !a.Terminal().InteractiveSession(cmd.InOrStdin(), cmd.OutOrStdout()) {
 					return false, nil
 				}
-				return opts.Terminal.Approve(cmd.InOrStdin(), cmd.OutOrStdout(), "Confirm the maintained adaptation for "+diff.Resource+" reconciles these upstream changes and continue?")
+				return a.Terminal().Approve(cmd.InOrStdin(), cmd.OutOrStdout(), "Confirm the maintained adaptation for "+diff.Resource+" reconciles these upstream changes and continue?")
 			}
-			originResolver, cleanup, err := resolveCatalogOrigins(opts)
+			originResolver, cleanup, err := a.CatalogOrigins()
 			if err != nil {
 				return err
 			}
@@ -310,7 +243,7 @@ func newCatalogUpstreamRefreshCommand(opts Options) *cobra.Command {
 	return command
 }
 
-func newCatalogCreateCommand(opts Options) *cobra.Command {
+func newCatalogCreateCommand(a app.App) *cobra.Command {
 	var request catalogauthor.CreateRequest
 	var surfaces []string
 	command := &cobra.Command{
@@ -318,7 +251,7 @@ func newCatalogCreateCommand(opts Options) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			request.PackID = args[0]
 			request.Surfaces = surfaces
-			originResolver, cleanup, err := resolveCatalogOrigins(opts)
+			originResolver, cleanup, err := a.CatalogOrigins()
 			if err != nil {
 				return err
 			}
@@ -343,7 +276,7 @@ func newCatalogCreateCommand(opts Options) *cobra.Command {
 	return command
 }
 
-func newCatalogImportCommand(opts Options) *cobra.Command {
+func newCatalogImportCommand(a app.App) *cobra.Command {
 	var request catalogauthor.ImportRequest
 	var hosts, notices, requires, conflicts []string
 	command := &cobra.Command{
@@ -352,7 +285,7 @@ func newCatalogImportCommand(opts Options) *cobra.Command {
 			request.PackID = args[0]
 			request.Hosts, request.Notices = hosts, notices
 			request.Requires, request.Conflicts = requires, conflicts
-			originResolver, cleanup, err := resolveCatalogOrigins(opts)
+			originResolver, cleanup, err := a.CatalogOrigins()
 			if err != nil {
 				return err
 			}
@@ -390,54 +323,7 @@ func newCatalogImportCommand(opts Options) *cobra.Command {
 	return command
 }
 
-func resolveCatalogOrigins(opts Options) (cataloglayout.OriginResolver, func() error, error) {
-	if opts.CatalogOriginResolver != nil {
-		return opts.CatalogOriginResolver, func() error { return nil }, nil
-	}
-	resolver, err := catalogorigin.New()
-	if err != nil {
-		return nil, nil, err
-	}
-	return resolver, resolver.Close, nil
-}
-
-func newCatalogStore(opts Options, snapshot workstation.Snapshot) *catalogstore.Store {
-	source := opts.CatalogSource
-	if source == nil {
-		client := opts.HTTPClient
-		if client == nil {
-			client = &http.Client{Timeout: 2 * time.Minute}
-		}
-		verifier := opts.AttestationVerifier
-		if verifier == nil {
-			verifier = catalogstore.NewGitHubAttestationVerifier()
-		}
-		source = catalogstore.NewGitHubSource(client, verifier, func(ctx context.Context) (githubauth.Token, error) {
-			return githubauth.Lookup(ctx, opts.Env.Getenv)
-		})
-	}
-	store := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), source, opts.Clock)
-	if opts.observeIntegrityCheck != nil {
-		store.ObserveIntegrityChecks(opts.observeIntegrityCheck)
-	}
-	return store
-}
-
-func newWorkstationResolver(opts Options) *workstation.Resolver {
-	return workstation.NewResolver(func() (workstation.Inputs, error) {
-		cwd, err := opts.Getwd()
-		return workstation.Inputs{
-			Home:                 opts.Env.Getenv("HOME"),
-			ConfigurationHome:    opts.Env.Getenv("XDG_CONFIG_HOME"),
-			ExecutableSearchPath: opts.Env.Getenv("PATH"),
-			HomebrewPrefix:       opts.Env.Getenv("HOMEBREW_PREFIX"),
-			CurrentDirectory:     cwd,
-			CurrentDirectoryErr:  err,
-		}, nil
-	})
-}
-
-func newDoctorCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newDoctorCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "doctor",
@@ -448,10 +334,10 @@ func newDoctorCommand(opts Options, workstationResolver *workstation.Resolver) *
 				report setuphealth.Report
 				err    error
 			)
-			if opts.SetupHealthDiagnose != nil {
-				report, err = opts.SetupHealthDiagnose()
+			if diagnose := a.SetupHealthDiagnose(); diagnose != nil {
+				report, err = diagnose()
 			} else {
-				report, err = diagnoseSetupHealth(cmd.Context(), opts, workstationResolver)
+				report, err = diagnoseSetupHealth(cmd.Context(), a)
 			}
 			if err != nil {
 				return err
@@ -470,8 +356,8 @@ func newDoctorCommand(opts Options, workstationResolver *workstation.Resolver) *
 	return cmd
 }
 
-func diagnoseSetupHealth(ctx context.Context, opts Options, resolver *workstation.Resolver) (setuphealth.Report, error) {
-	snapshot, err := resolver.Resolve(workstation.Options{})
+func diagnoseSetupHealth(ctx context.Context, a app.App) (setuphealth.Report, error) {
+	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return setuphealth.Report{}, err
 	}
@@ -487,7 +373,7 @@ func diagnoseSetupHealth(ctx context.Context, opts Options, resolver *workstatio
 			observation.StateFailures[string(surface)] = failure
 		}
 	}
-	if _, err := resolveInvocationSources(ctx, opts, snapshot); err != nil {
+	if _, err := a.Sources(ctx, snapshot); err != nil {
 		observation.CatalogFailure = err.Error()
 		observation.ActivePacks = failedActivePackObservations(intentObservation.Intents)
 		return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
@@ -495,7 +381,7 @@ func diagnoseSetupHealth(ctx context.Context, opts Options, resolver *workstatio
 	if len(intentObservation.Intents) == 0 {
 		return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
 	}
-	facade, err := activationFacade(ctx, opts, resolver)
+	facade, err := a.ActivationFacade(ctx)
 	if err != nil {
 		observation.CatalogFailure = err.Error()
 		observation.ActivePacks = failedActivePackObservations(intentObservation.Intents)
@@ -553,64 +439,4 @@ func failedActivePackObservations(intents []capabilitypack.ActivationIntent) []s
 		result = append(result, setuphealth.ActivePack{ID: intent.PackID, Surface: string(intent.Surface), InspectionFailed: true})
 	}
 	return result
-}
-
-type invocationSources struct {
-	catalogRoot string
-	isDefault   bool
-	snapshot    catalogstore.Snapshot
-	others      []catalogstore.Snapshot
-	trust       map[string]string
-	store       *catalogstore.Store
-	candidate   *catalogcandidate.Workspace
-}
-
-func resolveInvocationSources(ctx context.Context, opts Options, snapshot workstation.Snapshot) (invocationSources, error) {
-	if opts.localCandidate != nil {
-		return invocationSources{catalogRoot: opts.localCandidate.Snapshot.Root, snapshot: opts.localCandidate.Snapshot, candidate: opts.localCandidate}, nil
-	}
-	explicit := strings.TrimSpace(opts.catalogRootOverride)
-	if explicit != "" {
-		if !filepath.IsAbs(explicit) {
-			currentDirectory, err := snapshot.CurrentDirectory()
-			if err != nil {
-				return invocationSources{}, fmt.Errorf("resolve catalog root: %w", err)
-			}
-			explicit = filepath.Join(currentDirectory, explicit)
-		}
-		return invocationSources{catalogRoot: filepath.Clean(explicit)}, nil
-	}
-	store := newCatalogStore(opts, snapshot)
-	selected, err := store.Selected(catalogstore.Official().Repository)
-	if errors.Is(err, catalogstore.ErrEarlierLayout) {
-		return invocationSources{}, err
-	}
-	if err != nil {
-		return invocationSources{}, failurecode.Wrap(failurecode.CatalogUnavailable, fmt.Errorf("official Catalog Snapshot is unavailable; run `packy init`: %w", err))
-	}
-	registrations, err := store.Registrations()
-	if err != nil {
-		return invocationSources{}, err
-	}
-	var others []catalogstore.Snapshot
-	trust := map[string]string{}
-	for _, registration := range registrations {
-		trust[registration.Repository.String()], _ = catalogstore.TrustPolicyName(registration.Trust)
-		if registration.Repository == catalogstore.Official().Repository {
-			continue
-		}
-		other, err := store.Selected(registration.Repository)
-		if err != nil {
-			return invocationSources{}, failurecode.Wrap(failurecode.CatalogUnavailable, fmt.Errorf("catalog %s has no usable Catalog Snapshot; run `packy catalog refresh %s`: %w", registration.Repository, registration.Repository, err))
-		}
-		others = append(others, other)
-	}
-	return invocationSources{
-		catalogRoot: selected.Root,
-		isDefault:   true,
-		snapshot:    selected,
-		others:      others,
-		trust:       trust,
-		store:       store,
-	}, nil
 }

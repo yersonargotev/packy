@@ -6,11 +6,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
-func installIssue1055Project(t *testing.T, pack testsupport.Fixture) (Options, string) {
+func installIssue1055Project(t *testing.T, pack testsupport.Fixture) (app.Options, string) {
 	t.Helper()
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: false}, pack)
 	project := t.TempDir()

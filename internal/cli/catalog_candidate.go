@@ -1,20 +1,19 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/catalogcandidate"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/filelock"
 )
 
-func newCatalogCandidateCommand(opts Options) *cobra.Command {
+func newCatalogCandidateCommand(a app.App) *cobra.Command {
 	var assetsRoot, workspaceRoot string
 	command := &cobra.Command{
 		Use:   "candidate --snapshot <assets-directory> --workspace <new-directory> -- <operation> [args...]",
@@ -54,17 +53,9 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Local authoring candidate: snapshot=%s archive_sha256=%s; not an official Catalog Publication; source/builder labels are unauthenticated; project=%s\n", workspace.Snapshot.ID, workspace.ArchiveSHA256, workspace.Project); err != nil {
 				return err
 			}
-			isolated := opts
-			isolated.Env = MapEnv{"HOME": workspace.Home, "XDG_CONFIG_HOME": workspace.ConfigurationHome}
-			isolated.Getwd = func() (string, error) { return workspace.Project, nil }
-			isolated.Runner = candidateRunner{}
-			isolated.ClaudeRunner = claudeRunner{runner: isolated.Runner}
-			isolated.ClaudeLookPath = claudecode.LookPath(isolated.Runner.LookPath)
-			isolated.localCandidate = &workspace
-			isolated.catalogRootOverride = ""
-			resolver := newWorkstationResolver(isolated)
+			isolated := a.ForCandidate(&workspace)
 			root := &cobra.Command{Use: "candidate", SilenceUsage: true, SilenceErrors: true}
-			activate, deactivate := newPackActivateCommand(isolated, resolver), newPackDeactivateCommand(isolated, resolver)
+			activate, deactivate := newPackActivateCommand(isolated), newPackDeactivateCommand(isolated)
 			for _, operation := range []*cobra.Command{activate, deactivate} {
 				originalArgs := operation.Args
 				operation.Args = func(cmd *cobra.Command, args []string) error {
@@ -76,8 +67,8 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 				}
 			}
 			root.AddCommand(activate, deactivate)
-			root.AddCommand(newGetCommand(isolated, resolver), newPluginExportCommand(isolated, resolver))
-			root.AddCommand(newPackListCommand(isolated, resolver), newPackShowCommand(isolated, resolver), newPackInstallCommand(isolated, resolver), newProjectVerifyCommand(isolated.Getwd, isolated.Clock), newPackUninstallCommand(isolated, resolver), newPackUpdateCommand(isolated, resolver))
+			root.AddCommand(newGetCommand(isolated), newPluginExportCommand(isolated))
+			root.AddCommand(newPackListCommand(isolated), newPackShowCommand(isolated), newPackInstallCommand(isolated), newProjectVerifyCommand(isolated.WorkingDirectory, isolated.Now), newPackUninstallCommand(isolated), newPackUpdateCommand(isolated))
 			root.SetIn(cmd.InOrStdin())
 			root.SetOut(cmd.OutOrStdout())
 			root.SetErr(cmd.ErrOrStderr())
@@ -140,14 +131,4 @@ func executeCandidateTransition(parent *cobra.Command, assetsRoot, workspaceRoot
 	command.SetErr(parent.ErrOrStderr())
 	classifyUsageErrors(command)
 	return execute(parent.Context(), command, args, commandPath("", parent)+" transition")
-}
-
-type candidateRunner struct{}
-
-func (candidateRunner) LookPath(name string) (string, error) {
-	return "", fmt.Errorf("host executable %q is unavailable in candidate workspaces", name)
-}
-
-func (candidateRunner) Run(context.Context, string, ...string) error {
-	return errors.New("host execution is unavailable in candidate workspaces")
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	packyversion "github.com/yersonargotev/packy/internal/version"
@@ -21,7 +22,7 @@ type catalogBuildReport struct {
 	Error         *failurecode.Error                  `json:"error,omitempty"`
 }
 
-func newCatalogBuildCommand(opts Options) *cobra.Command {
+func newCatalogBuildCommand(a app.App) *cobra.Command {
 	var project, baseline, repository, sourceCommit, outputDir string
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
@@ -39,7 +40,7 @@ func newCatalogBuildCommand(opts Options) *cobra.Command {
 		Args:  cobra.NoArgs,
 		Short: "Build a complete validated Catalog Snapshot with this executable's identity",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolver, cleanup, err := resolveCatalogOrigins(opts)
+			resolver, cleanup, err := a.CatalogOrigins()
 			if err != nil {
 				return failure(cmd, failurecode.OriginSetupFailed, err)
 			}

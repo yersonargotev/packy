@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
@@ -28,8 +29,7 @@ func TestTUIBackendConfiguresExactResourcesAndClearsPack(t *testing.T) {
 			writeTestGitWorktree(t, project)
 			opts := fixture.options
 			opts.Getwd = func() (string, error) { return project, nil }
-			opts = opts.withDefaults()
-			backend := newTUIBackend(opts, newWorkstationResolver(opts))
+			backend := newTUIBackend(app.New(opts))
 			request := tui.PreviewRequest{Operation: "activate", PackID: synthetic.ID(), Surface: surface, Scope: scope, Selection: tui.Selection{Mode: "custom", Roots: []string{"skill:helper"}}}
 			if scope == "project" {
 				request.Operation, request.ProjectRoot = "install", project
@@ -169,8 +169,8 @@ func TestTUIBackendConfiguresExactResourcesAndClearsPack(t *testing.T) {
 func TestTUIBackendResourceClosuresIncludeSupportingContent(t *testing.T) {
 	synthetic := testsupport.CapabilityRich("tui-resource-closures")
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, synthetic)
-	opts := fixture.options.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	opts := fixture.options
+	backend := newTUIBackend(app.New(opts))
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -210,8 +210,7 @@ func TestTUIBackendProjectConfigurationRetiresUnsharedResource(t *testing.T) {
 	writeTestGitWorktree(t, project)
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	request := tui.PreviewRequest{
 		Operation: "install", PackID: synthetic.ID(), Surface: "agents", Scope: "project", ProjectRoot: project,
 		Selection: tui.Selection{Mode: "custom", Roots: []string{"skill:helper"}},

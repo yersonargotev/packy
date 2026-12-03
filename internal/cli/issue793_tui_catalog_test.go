@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -21,14 +22,14 @@ func TestIssue793TUIRefreshUsesCatalogStoreAndPreservesActivePack(t *testing.T) 
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, initialCommit, pack)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, pack)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env = env
 	opts.CatalogSource = source
-	backend := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults()))
+	backend := newTUIBackend(app.New(opts))
 	if err := backend.Initialize(context.Background(), func(string) {}); err != nil {
 		t.Fatal(err)
 	}

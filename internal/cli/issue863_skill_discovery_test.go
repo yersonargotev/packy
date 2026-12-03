@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -105,7 +106,7 @@ func checkIssue863Discovery(t *testing.T, binary string) {
 	target, outside := t.TempDir(), t.TempDir()
 	writeTestGitWorktree(t, target)
 	acquireSkillAccessCatalog(t, env, target, assets, revision, "init")
-	opts := Options{Env: env, Getwd: func() (string, error) { return target, nil }, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
+	opts := app.Options{Env: env, Getwd: func() (string, error) { return target, nil }, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
 	for _, verb := range []string{"activate", "install"} {
 		if out, err := executeCommand(t, NewRootCommand(opts), verb, "other", "--surface", "agents", "--resource", "skill:shared", "--alias", "skill:shared=custom-shared"); err != nil {
 			t.Fatalf("seed %s: %v %s", verb, err, out)

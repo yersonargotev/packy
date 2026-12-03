@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -16,7 +17,7 @@ type issue1053Row struct {
 	pack, surface, scope, configured string
 }
 
-func issue1053StatusRows(t *testing.T, opts Options, args ...string) []issue1053Row {
+func issue1053StatusRows(t *testing.T, opts app.Options, args ...string) []issue1053Row {
 	t.Helper()
 	out, err := executeCommand(t, NewRootCommand(opts), append([]string{"status"}, args...)...)
 	if err != nil {

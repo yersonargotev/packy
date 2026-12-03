@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -23,7 +24,7 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 	executablesRoot = root
-	defaultClock = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
+	app.DefaultClock = func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
 	code := m.Run()
 	_ = os.RemoveAll(root)
 	os.Exit(code)

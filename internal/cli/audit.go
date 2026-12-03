@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/audit"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/setuphealth"
@@ -18,7 +19,7 @@ import (
 
 var ErrAuditFailures = errors.New("Packy audit found confirmed failures")
 
-func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newAuditCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "audit",
@@ -31,10 +32,10 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 				health setuphealth.Report
 				err    error
 			)
-			if opts.SetupHealthDiagnose != nil {
-				health, err = opts.SetupHealthDiagnose()
+			if diagnose := a.SetupHealthDiagnose(); diagnose != nil {
+				health, err = diagnose()
 			} else {
-				health, err = diagnoseSetupHealth(cmd.Context(), opts, resolver)
+				health, err = diagnoseSetupHealth(cmd.Context(), a)
 			}
 			if err != nil {
 				health = setuphealth.Report{Checks: []setuphealth.Check{{
@@ -42,7 +43,7 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 					Detail: "Packy's workstation context could not be inspected; ensure HOME, XDG_CONFIG_HOME, and the current directory are readable, then rerun packy audit",
 				}}}
 			}
-			project := observeAuditProject(cmd.Context(), resolver, opts.Clock())
+			project := observeAuditProject(cmd.Context(), a.Workstation(), a.Now())
 			report := audit.Aggregate(health, project)
 			if jsonOutput {
 				err = json.NewEncoder(cmd.OutOrStdout()).Encode(report)
@@ -93,10 +94,7 @@ func observeAuditProject(ctx context.Context, resolver *workstation.Resolver, ob
 	if !present {
 		return audit.ProjectObservation{State: audit.ProjectAbsent, Detail: "the current Git project has no Pack contract"}
 	}
-	verification := capabilitypack.VerifyProject(ctx, projectRoot, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
-		capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
-	}, observedAt)
+	verification := capabilitypack.VerifyProject(ctx, projectRoot, app.ProjectOfflineAdapters(), observedAt)
 	observation := audit.ProjectObservation{Summary: audit.VerificationSummary{
 		Packs: verification.Summary.Packs, Surfaces: verification.Summary.Surfaces,
 		Projections: verification.Summary.Projections, Verified: verification.Summary.Verified, Findings: verification.Summary.Findings,

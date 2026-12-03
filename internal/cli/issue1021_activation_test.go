@@ -8,10 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
-func issue1021ContractDiff(t *testing.T, opts Options, args ...string) map[string][]string {
+func issue1021ContractDiff(t *testing.T, opts app.Options, args ...string) map[string][]string {
 	t.Helper()
 	out := issue990Run(t, opts, append(args, "--dry-run", "--json")...)
 	var report struct {

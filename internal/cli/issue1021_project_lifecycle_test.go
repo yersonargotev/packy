@@ -7,11 +7,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
-func issue1021Project(t *testing.T, pack testsupport.Fixture) (Options, string) {
+func issue1021Project(t *testing.T, pack testsupport.Fixture) (app.Options, string) {
 	t.Helper()
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: false}, pack)
 	project := t.TempDir()
@@ -176,7 +177,7 @@ func TestIssue1021UninstallRemovesProjectionParentsItLeavesEmpty(t *testing.T) {
 	}
 }
 
-func issue1021InstalledNotRequiredPack(t *testing.T, id string) (Options, string) {
+func issue1021InstalledNotRequiredPack(t *testing.T, id string) (app.Options, string) {
 	t.Helper()
 	pack := testsupport.SkillVariants(id)
 	opts, _ := issue1021Project(t, pack)

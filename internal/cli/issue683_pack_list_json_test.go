@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/yersonargotev/packy/internal/app"
 )
 
 func TestPackListJSONRepresentsAnEmptyCatalogWithAnEmptyArray(t *testing.T) {
@@ -13,9 +15,9 @@ func TestPackListJSONRepresentsAnEmptyCatalogWithAnEmptyArray(t *testing.T) {
 	}
 	createSkillSourceAt(t, catalogRoot)
 	home := t.TempDir()
-	opts := Options{Env: MapEnv{
+	opts := app.Options{Env: app.MapEnv{
 		"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, "xdg"), "PATH": "",
-	}, catalogRootOverride: catalogRoot}
+	}, CatalogRoot: catalogRoot}
 
 	output, err := executeCommand(t, NewRootCommand(opts), "list", "--json")
 	if err != nil {

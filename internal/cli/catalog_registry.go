@@ -11,6 +11,7 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -56,13 +57,13 @@ type catalogRefreshEntry struct {
 	Error      *failurecode.Error `json:"error,omitempty"`
 }
 
-func newCatalogAddCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newCatalogAddCommand(a app.App) *cobra.Command {
 	var trust, workflow string
 	var jsonOutput bool
 	command := &cobra.Command{
 		Use: "add <owner/repo>", Short: "Register a GitHub catalog and select its first Catalog Snapshot", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if err := addCatalog(cmd, opts, resolver, args[0], trust, workflow, jsonOutput); err != nil {
+			if err := addCatalog(cmd, a, args[0], trust, workflow, jsonOutput); err != nil {
 				return fmt.Errorf("packy catalog add: %w", err)
 			}
 			return nil
@@ -74,7 +75,7 @@ func newCatalogAddCommand(opts Options, resolver *workstation.Resolver) *cobra.C
 	return command
 }
 
-func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver, name, trust, workflow string, jsonOutput bool) error {
+func addCatalog(cmd *cobra.Command, a app.App, name, trust, workflow string, jsonOutput bool) error {
 	repository, err := catalogstore.ParseRepository(name)
 	if err != nil {
 		return classify(err, failurecode.InvalidArguments)
@@ -84,7 +85,7 @@ func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver
 		return classify(err, failurecode.InvalidArguments)
 	}
 	registration := catalogstore.Registration{Repository: repository, Trust: policy}
-	store, _, err := registryStore(opts, resolver)
+	store, _, err := registryStore(a)
 	if err != nil {
 		return err
 	}
@@ -122,7 +123,7 @@ func addCatalog(cmd *cobra.Command, opts Options, resolver *workstation.Resolver
 	return err
 }
 
-func newCatalogRemoveCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newCatalogRemoveCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	command := &cobra.Command{
 		Use: "remove <owner/repo>", Short: "Unregister a catalog that no receipt, personal project activation, or lock of the current project names; retained Catalog Snapshots stay", Args: cobra.ExactArgs(1),
@@ -131,7 +132,7 @@ func newCatalogRemoveCommand(opts Options, resolver *workstation.Resolver) *cobr
 			if err != nil {
 				return classify(err, failurecode.InvalidArguments)
 			}
-			store, station, err := registryStore(opts, resolver)
+			store, station, err := registryStore(a)
 			if err != nil {
 				return err
 			}
@@ -182,12 +183,12 @@ func newCatalogRemoveCommand(opts Options, resolver *workstation.Resolver) *cobr
 	return command
 }
 
-func newCatalogListCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newCatalogListCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	command := &cobra.Command{
 		Use: "list", Short: "List registered catalogs with their trust policy and selected Catalog Snapshot", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			store, _, err := registryStore(opts, resolver)
+			store, _, err := registryStore(a)
 			if err != nil {
 				return err
 			}
@@ -213,12 +214,12 @@ func newCatalogListCommand(opts Options, resolver *workstation.Resolver) *cobra.
 	return command
 }
 
-func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newCatalogRefreshCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	command := &cobra.Command{
 		Use: "refresh [<owner/repo>]", Short: "Acquire and select the latest Catalog Snapshot of every registered catalog, or of one", Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			store, _, err := registryStore(opts, resolver)
+			store, _, err := registryStore(a)
 			if err != nil {
 				return err
 			}
@@ -283,7 +284,7 @@ func newCatalogRefreshCommand(opts Options, resolver *workstation.Resolver) *cob
 	return command
 }
 
-func newCatalogRestoreCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newCatalogRestoreCommand(a app.App) *cobra.Command {
 	return &cobra.Command{
 		Use: "restore <owner/repo> <snapshot>", Short: "Download one exact Catalog Snapshot again and restore its retained files if they changed; the selection stays", Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -291,7 +292,7 @@ func newCatalogRestoreCommand(opts Options, resolver *workstation.Resolver) *cob
 			if err != nil {
 				return classify(err, failurecode.InvalidArguments)
 			}
-			store, _, err := registryStore(opts, resolver)
+			store, _, err := registryStore(a)
 			if err != nil {
 				return err
 			}
@@ -348,12 +349,12 @@ func currentProjectLockFromCatalog(station workstation.Snapshot, repository stri
 	return capabilitypack.ProjectLockFromCatalog(projectRoot, repository)
 }
 
-func registryStore(opts Options, resolver *workstation.Resolver) (*catalogstore.Store, workstation.Snapshot, error) {
-	station, err := resolver.Resolve(workstation.Options{})
+func registryStore(a app.App) (*catalogstore.Store, workstation.Snapshot, error) {
+	station, err := a.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return nil, workstation.Snapshot{}, err
 	}
-	return newCatalogStore(opts, station), station, nil
+	return a.CatalogStore(station), station, nil
 }
 
 const accessControlledNote = "trusts GitHub access to a private repository in place of build provenance, a weaker trust level"

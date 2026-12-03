@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
 type installedSyntheticProject struct {
-	options Options
+	options app.Options
 	project string
 	pack    testsupport.Fixture
 }
@@ -51,11 +52,11 @@ func TestIssue453ProjectStatusReportsIndependentAxesOffline(t *testing.T) {
 	installation := installIssue453Project(t)
 	opts, project := installation.options, installation.project
 	packID := installation.pack.Manifest().ID
-	opts.Env = MapEnv{
+	opts.Env = app.MapEnv{
 		"HOME": opts.Env.Getenv("HOME"), "XDG_CONFIG_HOME": opts.Env.Getenv("XDG_CONFIG_HOME"),
 		"PATH": "",
 	}
-	opts.catalogRootOverride = filepath.Join(t.TempDir(), "missing-catalog")
+	opts.CatalogRoot = filepath.Join(t.TempDir(), "missing-catalog")
 
 	out, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--project", "--require", "installed", "--json")
 	if err != nil {
@@ -162,11 +163,11 @@ func TestIssue453NamedInstallNeverInventsMissingBytesFromDigest(t *testing.T) {
 	if err := os.Remove(missing); err != nil {
 		t.Fatal(err)
 	}
-	opts.Env = MapEnv{
+	opts.Env = app.MapEnv{
 		"HOME": opts.Env.Getenv("HOME"), "XDG_CONFIG_HOME": opts.Env.Getenv("XDG_CONFIG_HOME"),
 		"PATH": "",
 	}
-	opts.catalogRootOverride = filepath.Join(t.TempDir(), "missing-catalog")
+	opts.CatalogRoot = filepath.Join(t.TempDir(), "missing-catalog")
 	before := snapshotTree(t, project)
 	_, err := executeCommand(t, NewRootCommand(opts), "install", packID, "--surface", "agents")
 	if err == nil {

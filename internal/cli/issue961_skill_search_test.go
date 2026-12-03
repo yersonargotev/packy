@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -64,7 +65,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 	env := adoptionEnvironmentMap(environment)
 	target, outside := t.TempDir(), t.TempDir()
 	writeTestGitWorktree(t, target)
-	opts := Options{Env: env, Getwd: func() (string, error) { return target, nil }, CatalogSource: source, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
+	opts := app.Options{Env: env, Getwd: func() (string, error) { return target, nil }, CatalogSource: source, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
 	for _, args := range [][]string{{"init"}, {"catalog", "add", issue961Acme}} {
 		if out, err := executeCommand(t, NewRootCommand(opts), args...); err != nil {
 			t.Fatalf("explicit acquisition %v: %v %s", args, err, out)
@@ -304,7 +305,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 	})
 }
 
-func assertIssue961Unchanged(t *testing.T, protected map[string]string, env MapEnv) {
+func assertIssue961Unchanged(t *testing.T, protected map[string]string, env app.MapEnv) {
 	t.Helper()
 	for root, before := range protected {
 		if snapshotTree(t, root) != before {

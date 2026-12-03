@@ -5,17 +5,18 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
-func packyInitOptions(t *testing.T) (Options, *catalogSourceFixture, string) {
+func packyInitOptions(t *testing.T) (app.Options, *catalogSourceFixture, string) {
 	t.Helper()
 	pack := testsupport.SkillVariants("init-fixture")
 	commit := strings.Repeat("a", 40)
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, commit, pack)}
 	opts := newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.CatalogSource = source
 	return opts, source, commit
 }
@@ -65,7 +66,7 @@ func TestPackyInitFailuresAreCoded(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			opts, source, _ := packyInitOptions(t)
 			source.err = test.err
-			assertFailureReport(t, failureTrigger{options: func(*testing.T) Options { return opts }, args: []string{"init"}, report: "command-failure", schema: "command-failure.schema.json", code: test.code}, "init")
+			assertFailureReport(t, failureTrigger{options: func(*testing.T) app.Options { return opts }, args: []string{"init"}, report: "command-failure", schema: "command-failure.schema.json", code: test.code}, "init")
 		})
 	}
 }

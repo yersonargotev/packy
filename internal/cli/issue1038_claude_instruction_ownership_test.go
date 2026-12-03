@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -103,7 +104,7 @@ func TestIssue1038SameNamedClaudeProjectInstructionIsBlockedAtInstall(t *testing
 }
 
 type issue1038Host struct {
-	options Options
+	options app.Options
 	home    string
 }
 

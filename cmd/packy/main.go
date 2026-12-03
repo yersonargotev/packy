@@ -6,12 +6,13 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cli"
 )
 
 func main() {
 	ctx, stop := terminationContext()
-	status := cli.Execute(ctx, cli.Options{}, os.Args[1:], os.Stdout, os.Stderr)
+	status := cli.Execute(ctx, app.Options{}, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
 	os.Exit(status)
 }

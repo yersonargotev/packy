@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -26,7 +27,7 @@ type catalogValidatedPack struct {
 	Files          int    `json:"files"`
 }
 
-func newCatalogValidateCommand(opts Options) *cobra.Command {
+func newCatalogValidateCommand(a app.App) *cobra.Command {
 	var project, baseline string
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
@@ -42,7 +43,7 @@ func newCatalogValidateCommand(opts Options) *cobra.Command {
 	command := &cobra.Command{
 		Use: "validate", Short: "Validate a complete inert Catalog Project and optional baseline", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			resolver, cleanup, err := resolveCatalogOrigins(opts)
+			resolver, cleanup, err := a.CatalogOrigins()
 			if err != nil {
 				return failure(cmd, failurecode.OriginSetupFailed, err)
 			}

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
@@ -23,11 +24,11 @@ func TestIssue797WithdrawnPackRemainsInspectableAndDeactivatable(t *testing.T) {
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, withdrawn, blockedActivation, remaining)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, withdrawn, blockedActivation, remaining)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env = env
 	opts.CatalogSource = source
 	project := filepath.Join(t.TempDir(), "project")
@@ -120,7 +121,7 @@ func TestIssue797WithdrawnPackRemainsInspectableAndDeactivatable(t *testing.T) {
 		t.Fatalf("withdrawn update = %v\n%s", err, out)
 	}
 
-	backend := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults()))
+	backend := newTUIBackend(app.New(opts))
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -183,11 +184,11 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, withdrawn, remaining)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, withdrawn, remaining)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env, opts.CatalogSource = env, source
 	project := filepath.Join(t.TempDir(), "project")
 	if err := os.MkdirAll(project, 0o700); err != nil {
@@ -265,7 +266,7 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 		t.Fatalf("withdraw orphaned project Pack: %v\n%s", err, out)
 	}
 
-	backend := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults()))
+	backend := newTUIBackend(app.New(opts))
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -294,11 +295,11 @@ func TestIssue797WithdrawnShowKeepsExactContractIdentityPerSurface(t *testing.T)
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, firstSnapshot, v1, remaining)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, v1, remaining)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env, opts.CatalogSource = env, source
 
 	if out, err := executeCommand(t, NewRootCommand(opts), "init"); err != nil {
@@ -370,11 +371,11 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, pack, remaining)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack, remaining)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env, opts.CatalogSource = env, source
 	project := filepath.Join(t.TempDir(), "project")
 	if err := os.MkdirAll(project, 0o700); err != nil {
@@ -431,11 +432,11 @@ func TestIssue797RemovedSurfaceKeepsEvidenceWithoutOfferingUpdate(t *testing.T) 
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, firstSnapshot, v1)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, v1)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env, opts.CatalogSource = env, source
 	if out, err := executeCommand(t, NewRootCommand(opts), "init"); err != nil {
 		t.Fatalf("initialize v1: %v\n%s", err, out)
@@ -482,7 +483,7 @@ func TestIssue797RemovedSurfaceKeepsEvidenceWithoutOfferingUpdate(t *testing.T) 
 	if err != nil || strings.Contains(human, "packy update "+v1.ID()+" --surface claude") || !strings.Contains(human, "packy status "+v1.ID()+" --surface claude") {
 		t.Fatalf("removed surface decision summary: %v\n%s", err, human)
 	}
-	dashboard, err := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults())).Load(context.Background())
+	dashboard, err := newTUIBackend(app.New(opts)).Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}

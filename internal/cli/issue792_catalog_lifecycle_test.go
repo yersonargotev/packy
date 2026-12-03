@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
@@ -42,11 +43,11 @@ func TestIssue798ContentOnlyPublicationPreservesAndUpdatesSelectedActivations(t 
 	terminal := &fakeTerminal{interactive: true, approve: true}
 	fixture := newSyntheticCLIFixture(t, terminal, first, second)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env = env
 	opts.CatalogSource = source
 
@@ -144,14 +145,14 @@ func TestIssue792TUIInitializationAcquiresSnapshotThenLoadsOffline(t *testing.T)
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, commit, pack)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, pack)
 	opts := fixture.options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.Env = env
 	opts.CatalogSource = source
-	backend := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults()))
+	backend := newTUIBackend(app.New(opts))
 	var progress []string
 	if err := backend.Initialize(context.Background(), func(message string) { progress = append(progress, message) }); err != nil {
 		t.Fatal(err)

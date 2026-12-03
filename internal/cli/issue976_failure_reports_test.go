@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -22,7 +23,7 @@ import (
 // failureTrigger is one failing command line run with --json and the Failure
 // Report its last stdout document must be.
 type failureTrigger struct {
-	options func(*testing.T) Options
+	options func(*testing.T) app.Options
 	args    []string
 	report  string
 	schema  string
@@ -35,15 +36,15 @@ type failureTrigger struct {
 // issue976Unreachable says why.
 func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 	pack := testsupport.PortableAllSurfaces("issue976")
-	catalog := func(t *testing.T) Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
-	failingHealth := func(t *testing.T) Options {
+	catalog := func(t *testing.T) app.Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
+	failingHealth := func(t *testing.T) app.Options {
 		opts := bareOptions(t)
 		opts.SetupHealthDiagnose = func() (setuphealth.Report, error) {
 			return setuphealth.Report{SchemaVersion: 3, Kind: "doctor", Checks: []setuphealth.Check{{Name: "packy-core", Severity: setuphealth.Fail, Detail: "Packy core is unavailable"}}, Summary: setuphealth.Summary{Status: "failures", Failures: 1}}, nil
 		}
 		return opts
 	}
-	brokenRegistration := func(t *testing.T) Options {
+	brokenRegistration := func(t *testing.T) app.Options {
 		opts := bareOptions(t)
 		registration := filepath.Join(catalogstore.DefaultDataRoot(opts.Env.Getenv("HOME")), "catalog", "v2", "acme", "packs", "registration.json")
 		if err := os.MkdirAll(filepath.Dir(registration), 0o700); err != nil {
@@ -54,13 +55,13 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 		}
 		return opts
 	}
-	outsideGit := func(t *testing.T) Options {
+	outsideGit := func(t *testing.T) app.Options {
 		opts := catalog(t)
 		directory := t.TempDir()
 		opts.Getwd = func() (string, error) { return directory, nil }
 		return opts
 	}
-	offlineInit := func(t *testing.T) Options {
+	offlineInit := func(t *testing.T) app.Options {
 		opts := bareOptions(t)
 		opts.CatalogSource = &catalogSourceFixture{err: errors.New("catalog Source is offline")}
 		return opts
@@ -98,12 +99,12 @@ var issue976Unreachable = map[string]string{
 	"version": "version reports only the identity embedded at build time",
 }
 
-func bareOptions(t *testing.T) Options {
+func bareOptions(t *testing.T) app.Options {
 	t.Helper()
 	home := t.TempDir()
 	project := t.TempDir()
-	return Options{
-		Env:      MapEnv{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, "xdg"), "PATH": ""},
+	return app.Options{
+		Env:      app.MapEnv{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, "xdg"), "PATH": ""},
 		Getwd:    func() (string, error) { return project, nil },
 		Runner:   &fakeRunner{},
 		Terminal: &fakeTerminal{},
@@ -159,11 +160,11 @@ func TestIssue976EveryJSONCommandFailsWithOneFailureReport(t *testing.T) {
 
 func TestIssue976NamedFailureReports(t *testing.T) {
 	pack := testsupport.PortableAllSurfaces("issue976")
-	catalog := func(t *testing.T) Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
+	catalog := func(t *testing.T) app.Options { return newSyntheticCLIFixture(t, &fakeTerminal{}, pack).options }
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"status", "nonexistent", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UnknownPack}, "status")
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"search"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.InvalidArguments}, "search")
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"check", "matty", "--surface", "agents"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "check")
-	outsideGit := func(t *testing.T) Options {
+	outsideGit := func(t *testing.T) app.Options {
 		opts := catalog(t)
 		directory := t.TempDir()
 		opts.Getwd = func() (string, error) { return directory, nil }
@@ -171,7 +172,7 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 	}
 	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"install", "nonexistent", "--surface", "agents"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "install")
 	assertFailureReport(t, failureTrigger{options: outsideGit, args: []string{"check", "issue976", "--surface", "agents", "--project", "--dry-run"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.ProjectUnavailable}, "check")
-	inUninstalledProject := func(t *testing.T) Options {
+	inUninstalledProject := func(t *testing.T) app.Options {
 		opts := catalog(t)
 		project := filepath.Join(t.TempDir(), "project")
 		if err := os.MkdirAll(project, 0o700); err != nil {
@@ -182,7 +183,7 @@ func TestIssue976NamedFailureReports(t *testing.T) {
 		return opts
 	}
 	assertFailureReport(t, failureTrigger{options: inUninstalledProject, args: []string{"activate", "issue976", "--surface", "agents", "--project"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.NotInstalled}, "activate")
-	inInstalledProject := func(t *testing.T) Options {
+	inInstalledProject := func(t *testing.T) app.Options {
 		opts := inUninstalledProject(t)
 		if out, err := executeCommand(t, NewRootCommand(opts), "install", "issue976", "--surface", "agents", "--yes"); err != nil {
 			t.Fatalf("install: %v\n%s", err, out)

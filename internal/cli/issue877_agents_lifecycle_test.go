@@ -124,7 +124,7 @@ func TestIssue877RequiredCodexRoleIsExplicitOwnedAndRemovable(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireIssue877Role(t, candidateRoot, pack.ID())
-	opts.catalogRootOverride = candidateRoot
+	opts.CatalogRoot = candidateRoot
 	if out, err := executeCommand(t, NewRootCommand(opts), "update", pack.ID(), "--surface", "agents"); err != nil {
 		t.Fatalf("role update lost client: %v %s", err, out)
 	}

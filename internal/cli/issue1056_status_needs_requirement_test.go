@@ -5,10 +5,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
-func issue1056Actions(t *testing.T, opts Options) map[string]string {
+func issue1056Actions(t *testing.T, opts app.Options) map[string]string {
 	t.Helper()
 	out, err := executeCommand(t, NewRootCommand(opts), "status")
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -105,7 +106,7 @@ func TestUnrelatedSyntheticPacksPreserveReadinessAcrossSurfacesScopesAndPresenta
 		assertProjectStructuredOutput(t, root, "project-status.schema.json", status)
 	}
 
-	backend := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults()))
+	backend := newTUIBackend(app.New(opts))
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)

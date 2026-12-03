@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -78,7 +79,7 @@ func TestIssue1086CheckRefusesAGlobalPackThatIsNotActive(t *testing.T) {
 			setup(t, host)
 			remediation := "packy activate issue1086-global --surface agents"
 			host.assertCheckRefused(t, remediation, "--resource", "skill:helper")
-			report := assertFailureReport(t, failureTrigger{options: func(*testing.T) Options { return host.fixture.options }, args: []string{"check", host.packID, "--surface", "agents", "--resource", "skill:helper", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.NotInstalled}, "check")
+			report := assertFailureReport(t, failureTrigger{options: func(*testing.T) app.Options { return host.fixture.options }, args: []string{"check", host.packID, "--surface", "agents", "--resource", "skill:helper", "--dry-run"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.NotInstalled}, "check")
 			if !strings.Contains(report, remediation) {
 				t.Fatalf("failure report omits the remediation:\n%s", report)
 			}
@@ -98,7 +99,7 @@ func TestIssue1086ProjectCheckRefusesAPackWithoutAProjectReceipt(t *testing.T) {
 			setup(t, host)
 			remediation := "packy install issue1086-project --surface agents"
 			host.assertCheckRefused(t, remediation, "--project")
-			report := assertFailureReport(t, failureTrigger{options: func(*testing.T) Options { return host.fixture.options }, args: []string{"check", host.packID, "--surface", "agents", "--project", "--dry-run"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.NotInstalled}, "check")
+			report := assertFailureReport(t, failureTrigger{options: func(*testing.T) app.Options { return host.fixture.options }, args: []string{"check", host.packID, "--surface", "agents", "--project", "--dry-run"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, code: failurecode.NotInstalled}, "check")
 			if !strings.Contains(report, remediation) {
 				t.Fatalf("failure report omits the remediation:\n%s", report)
 			}

@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/testprocess"
@@ -25,7 +26,7 @@ func TestIssue823AllKindsGlobalAndProjectVariantLifecycle(t *testing.T) {
 				fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 				opts := fixture.options
 				source := &catalogSourceFixture{release: catalogReleaseFixture(t, strings.Repeat("a", 40), pack)}
-				opts.catalogRootOverride = ""
+				opts.CatalogRoot = ""
 				opts.CatalogSource = source
 				opts.ClaudeLookPath = func(string) (string, error) { return "fixture-claude", nil }
 				opts.ClaudeRunner = issue823ClaudeRunner{}
@@ -235,7 +236,7 @@ func TestIssue823VariantRefreshPreservesMaintainedBodies(t *testing.T) {
 			}
 			writeAuthoringFile(t, filepath.Join(fixture.project, "packs/seed/pack.json"), string(data))
 			before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
-			out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver, Terminal: &fakeTerminal{interactive: true, approve: approve}}), "catalog", "upstream-refresh", "seed", "--project", fixture.project, "--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
+			out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver, Terminal: &fakeTerminal{interactive: true, approve: approve}}), "catalog", "upstream-refresh", "seed", "--project", fixture.project, "--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 			if !approve {
 				if err == nil || snapshotTree(t, filepath.Join(fixture.project, "packs")) != before {
 					t.Fatalf("declined reconciliation mutated pack: %v %s", err, out)
@@ -262,7 +263,7 @@ func TestIssue823VariantRefreshPreservesMaintainedBodies(t *testing.T) {
 
 func TestIssue823VariantImportKeepsOriginalAndLogicalIdentity(t *testing.T) {
 	fixture := writeUpstreamRefreshFixture(t, "exact-copy")
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver}), "catalog", "import", "seed", "--project", fixture.project, "--version", "1.1.0", "--repository", "example/upstream", "--commit", fixture.oldCommit, "--origin-id", "upstream", "--origin-path", "skills/seed", "--destination", "skills/agents", "--relationship", "adapted", "--kind", "skill", "--resource-id", "seed", "--description", "Reviewed Agents adaptation", "--notice", "notice:seed", "--variant-surface", "agents")
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}), "catalog", "import", "seed", "--project", fixture.project, "--version", "1.1.0", "--repository", "example/upstream", "--commit", fixture.oldCommit, "--origin-id", "upstream", "--origin-path", "skills/seed", "--destination", "skills/agents", "--relationship", "adapted", "--kind", "skill", "--resource-id", "seed", "--description", "Reviewed Agents adaptation", "--notice", "notice:seed", "--variant-surface", "agents")
 	if err != nil {
 		t.Fatalf("variant import: %v\n%s", err, out)
 	}
@@ -298,7 +299,7 @@ func TestIssue823BuiltCLIConsumesAllKindVariantSnapshot(t *testing.T) {
 			project := t.TempDir()
 			writeTestGitWorktree(t, project)
 			pack := testsupport.AllKindVariants("binary-variants")
-			opts := Options{Env: env, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}, Getwd: func() (string, error) { return project, nil }, CatalogSource: &catalogSourceFixture{release: catalogReleaseFixture(t, strings.Repeat("c", 40), pack)}}
+			opts := app.Options{Env: env, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}, Getwd: func() (string, error) { return project, nil }, CatalogSource: &catalogSourceFixture{release: catalogReleaseFixture(t, strings.Repeat("c", 40), pack)}}
 			for _, args := range [][]string{{"init"}, {"install", pack.ID(), "--surface", surface, "--json"}} {
 				if args[0] == "install" && surface == "agents" {
 					args = append(args, "--resource", "skill:sample-skill", "--resource", "instruction:sample-instruction")
@@ -352,7 +353,7 @@ func TestIssue823RefreshFindsVariantOnlyProvenance(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs/seed/pack.json"), string(data))
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver}), "catalog", "upstream-refresh", "seed", "--project", fixture.project, "--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}), "catalog", "upstream-refresh", "seed", "--project", fixture.project, "--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 	if err != nil {
 		t.Fatalf("variant-only exact refresh: %v\n%s", err, out)
 	}
@@ -380,7 +381,7 @@ func TestIssue823AuthoringRoundTripRetainsAllKindsAndVariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: authoringOriginResolver{"example/upstream@" + commit: upstream}}), "catalog", "import", pack.ID(), "--project", root, "--version", "1.1.0", "--repository", "example/upstream", "--commit", commit, "--origin-id", "upstream", "--origin-path", "LICENSE", "--destination", "notices/imported", "--relationship", "exact-copy", "--kind", "notice", "--resource-id", "imported", "--description", "Imported legal text", "--license", "MIT", "--attribution", "Original Authors")
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: authoringOriginResolver{"example/upstream@" + commit: upstream}}), "catalog", "import", pack.ID(), "--project", root, "--version", "1.1.0", "--repository", "example/upstream", "--commit", commit, "--origin-id", "upstream", "--origin-path", "LICENSE", "--destination", "notices/imported", "--relationship", "exact-copy", "--kind", "notice", "--resource-id", "imported", "--description", "Imported legal text", "--license", "MIT", "--attribution", "Original Authors")
 	if err != nil {
 		t.Fatalf("import into all-kind Pack: %v\n%s", err, out)
 	}
@@ -419,7 +420,7 @@ func TestIssue823RefreshBlocksOverlappingMaintainedVariant(t *testing.T) {
 	}
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs/seed/pack.json"), string(data))
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver, Terminal: &fakeTerminal{interactive: true, approve: true}}), "catalog", "upstream-refresh", "seed", "--project", fixture.project, "--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver, Terminal: &fakeTerminal{interactive: true, approve: true}}), "catalog", "upstream-refresh", "seed", "--project", fixture.project, "--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 	if err == nil || !strings.Contains(err.Error(), "overlaps maintained source") {
 		t.Fatalf("overlapping refresh accepted: %v %s", err, out)
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -15,12 +16,12 @@ import (
 // applies.
 func issue1031Prompts() []issue1011Decline {
 	return append(issue1011Declines(),
-		issue1011Decline{name: "approved global activation", setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
+		issue1011Decline{name: "approved global activation", setup: func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			terminal := &fakeTerminal{interactive: true, approve: true}
 			pack := testsupport.SkillVariants("issue1031")
 			return newSyntheticCLIFixture(t, terminal, pack).options, terminal, []string{"activate", pack.ID(), "--surface", "agents"}
 		}},
-		issue1011Decline{name: "approved global deactivation", setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
+		issue1011Decline{name: "approved global deactivation", setup: func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			terminal := &fakeTerminal{interactive: true, approve: true}
 			pack := testsupport.SkillVariants("issue1031")
 			opts := newSyntheticCLIFixture(t, terminal, pack).options
@@ -30,7 +31,7 @@ func issue1031Prompts() []issue1011Decline {
 			terminal.calls, terminal.prompts = 0, nil
 			return opts, terminal, []string{"deactivate", pack.ID(), "--surface", "agents"}
 		}},
-		issue1011Decline{name: "approved project install", setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
+		issue1011Decline{name: "approved project install", setup: func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			pack := testsupport.CapabilityRich("issue1031")
 			opts, terminal := issue1011ProjectInstalled(t, pack)
 			return opts, terminal, []string{"install", pack.ID(), "--surface", "claude"}

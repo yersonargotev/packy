@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -17,7 +18,7 @@ func issue1020Drift(t *testing.T, skill string) {
 	}
 }
 
-func issue1020Blocker(t *testing.T, opts Options, args ...string) (string, string, map[string]any) {
+func issue1020Blocker(t *testing.T, opts app.Options, args ...string) (string, string, map[string]any) {
 	t.Helper()
 	text, err := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run")...)
 	if err == nil {

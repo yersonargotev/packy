@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 )
@@ -19,7 +20,7 @@ func TestCatalogUpstreamRefreshReconcilesAdaptedResourceExplicitly(t *testing.T)
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs", "seed", "skills", "seed", "SKILL.md"), maintained)
 	terminal := &fakeTerminal{interactive: true, approve: true}
 
-	out, err := executeCommand(t, NewRootCommand(Options{
+	out, err := executeCommand(t, NewRootCommand(app.Options{
 		CatalogOriginResolver: fixture.resolver,
 		Terminal:              terminal,
 	}),
@@ -80,7 +81,7 @@ func TestCatalogUpstreamRefreshDoesNotPromptForIncompleteAdaptationDiff(t *testi
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 	terminal := &fakeTerminal{interactive: true, approve: true}
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
 		"catalog", "upstream-refresh", "seed", "--project", fixture.project,
 		"--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 	if err == nil || !strings.Contains(err.Error(), "differences exceed") {
@@ -100,7 +101,7 @@ func TestCatalogUpstreamRefreshShowsChangedFinalNewline(t *testing.T) {
 	writeAuthoringFile(t, filepath.Join(fixture.newRoot, "skills", "seed", "SKILL.md"), "same line\n")
 	terminal := &fakeTerminal{interactive: true, approve: true}
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
 		"catalog", "upstream-refresh", "seed", "--project", fixture.project,
 		"--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 	if err != nil {
@@ -141,7 +142,7 @@ func TestCatalogUpstreamRefreshDistinguishesAddedAndRemovedEmptyUpstreamFiles(t 
 			test.prepare(t, fixture)
 			terminal := &fakeTerminal{interactive: true, approve: true}
 
-			out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
+			out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
 				"catalog", "upstream-refresh", "seed", "--project", fixture.project,
 				"--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 			if err != nil {
@@ -165,7 +166,7 @@ func TestCatalogUpstreamRefreshShowsUpstreamFileModeChanges(t *testing.T) {
 	}
 	terminal := &fakeTerminal{interactive: true, approve: true}
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver, Terminal: terminal}),
 		"catalog", "upstream-refresh", "seed", "--project", fixture.project,
 		"--origin-id", "upstream", "--commit", fixture.newCommit, "--version", "1.1.0")
 	if err != nil {
@@ -183,7 +184,7 @@ func TestCatalogUpstreamRefreshLeavesMixedRequestUnappliedOnFailure(t *testing.T
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 	terminal := &fakeTerminal{interactive: true, approve: true}
 
-	out, err := executeCommand(t, NewRootCommand(Options{
+	out, err := executeCommand(t, NewRootCommand(app.Options{
 		CatalogOriginResolver: fixture.resolver,
 		Terminal:              terminal,
 	}),

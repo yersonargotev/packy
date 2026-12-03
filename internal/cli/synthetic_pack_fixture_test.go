@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -13,13 +14,13 @@ import (
 // It owns only workstation wiring; manifest vocabulary and bundle bytes remain
 // owned by the domain fixture package.
 type syntheticCLIFixture struct {
-	options     Options
+	options     app.Options
 	home        string
 	catalogRoot string
 	packs       map[string]testsupport.Fixture
 }
 
-func newSyntheticCLIFixture(t *testing.T, terminal Terminal, packs ...testsupport.Fixture) syntheticCLIFixture {
+func newSyntheticCLIFixture(t *testing.T, terminal app.Terminal, packs ...testsupport.Fixture) syntheticCLIFixture {
 	t.Helper()
 	if len(packs) == 0 {
 		t.Fatal("synthetic CLI fixture requires at least one Pack")
@@ -55,16 +56,16 @@ func newSyntheticCLIFixture(t *testing.T, terminal Terminal, packs ...testsuppor
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	return syntheticCLIFixture{
-		options: Options{
+		options: app.Options{
 			Getwd: func() (string, error) { return project, nil },
-			Env: MapEnv{
+			Env: app.MapEnv{
 				"HOME":            home,
 				"XDG_CONFIG_HOME": filepath.Join(home, "xdg"),
 				"PATH":            "",
 			},
-			Runner:              &fakeRunner{},
-			Terminal:            terminal,
-			catalogRootOverride: catalogRoot,
+			Runner:      &fakeRunner{},
+			Terminal:    terminal,
+			CatalogRoot: catalogRoot,
 		},
 		home:        home,
 		catalogRoot: catalogRoot,
