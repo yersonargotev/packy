@@ -1,7 +1,14 @@
 package cli
 
 import (
+	"errors"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
 func TestIssue1085CatalogRemoveOfAnUnregisteredCatalogIsUnknownCatalog(t *testing.T) {
@@ -29,5 +36,61 @@ func TestIssue1085CatalogRefreshOfAnUnregisteredCatalogIsUnknownCatalog(t *testi
 	}
 	if document := issue985Document(t, stdout, "catalog-refresh.schema.json"); document != `{"schema_version":3,"report":"catalog-refresh","catalogs":[{"repository":"nobody/packs","result":"failed","snapshot_id":null,"error":{"code":"unknown_catalog","message":"`+message+`"}}]}` {
 		t.Fatalf("catalog-refresh = %s", document)
+	}
+}
+
+func TestIssue1085ExportWithoutARequiredFlagIsAUsageError(t *testing.T) {
+	for name, test := range map[string]struct {
+		args    []string
+		message string
+	}{
+		"no --output":  {[]string{"export", "issue1085", "--surface", "agents"}, `required flag(s) "output" not set`},
+		"no --surface": {[]string{"export", "issue1085", "--output", filepath.Join(t.TempDir(), "plugin")}, `required flag(s) "surface" not set`},
+		"neither":      {[]string{"export", "issue1085"}, `required flag(s) "output", "surface" not set`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stdout, stderr, status := runIssue985(t, bareOptions(t), append(test.args, "--json")...)
+			if status != 1 || stderr != test.message+"\n" {
+				t.Fatalf("export --json: status=%d stderr=%q stdout=%s", status, stderr, stdout)
+			}
+			if document := issue985Document(t, stdout, "command-failure.schema.json"); document != `{"schema_version":1,"report":"command-failure","command":"export","error":{"code":"usage_error","message":`+strconv.Quote(test.message)+`}}` {
+				t.Fatalf("command-failure = %s", document)
+			}
+		})
+	}
+}
+
+func TestIssue1085ExportRejectsAnInvalidFlagValue(t *testing.T) {
+	for name, test := range map[string]struct {
+		args    []string
+		message string
+	}{
+		"unknown surface": {[]string{"--surface", "codex", "--output", "plugin"}, "--surface must be agents or claude"},
+		"empty output":    {[]string{"--surface", "agents", "--output", ""}, "--output must name a new or empty directory"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			args := append(append([]string{"export", "issue1085"}, test.args...), "--json")
+			stdout, stderr, status := runIssue985(t, bareOptions(t), args...)
+			if status != 1 || stderr != test.message+"\n" {
+				t.Fatalf("export --json: status=%d stderr=%q stdout=%s", status, stderr, stdout)
+			}
+			if document := issue985Document(t, stdout, "plugin-export.schema.json"); document != `{"schema_version":1,"report":"plugin-export","result":"failed","error":{"code":"invalid_arguments","message":"`+test.message+`"}}` {
+				t.Fatalf("plugin-export = %s", document)
+			}
+		})
+	}
+}
+
+func TestIssue1085CandidateExportWithoutOutputIsAUsageError(t *testing.T) {
+	binary := builtPackyExecutable(t)
+	assets := pluginExportAssets(t, pluginExportProject(t, nil), strings.Repeat("a", 40))
+	output, stderr, err := runSkillAccessCLI(t, binary, t.TempDir(), testprocess.Env(t, "PATH="+t.TempDir()), "catalog", "candidate", "--snapshot", assets, "--workspace", filepath.Join(t.TempDir(), "candidate"), "--", "export", "reviewed", "--surface", "agents", "--json")
+	var exit *exec.ExitError
+	lines := strings.Split(strings.TrimSuffix(stderr, "\n"), "\n")
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || lines[len(lines)-1] != `required flag(s) "output" not set` {
+		t.Fatalf("candidate export: %v stderr=%q stdout=%s", err, stderr, output)
+	}
+	if document := issue985Document(t, string(output), "command-failure.schema.json"); document != `{"schema_version":1,"report":"command-failure","command":"catalog candidate export","error":{"code":"usage_error","message":"required flag(s) \"output\" not set"}}` {
+		t.Fatalf("command-failure = %s", document)
 	}
 }

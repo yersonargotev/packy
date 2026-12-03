@@ -279,6 +279,10 @@ The previous stable release is `v0.2.40`.
   project installation. Global `status PACK` prints a
   `Project installation:` line, and `ACTION` shows `needs <requirement>` when
   an External requirement is missing.
+- `packy export` without `--surface` or `--output` is a missing required
+  flag: with `--json` it writes `command-failure` with `usage_error` instead
+  of `plugin-export` with `invalid_arguments`. An unknown `--surface` value
+  still reports `invalid_arguments`.
 - `packy export` exports the exportable subset of a Pack and lists the rest
   as `excluded_skills` in `plugin-export` v1. `catalog validate` and
   `catalog build` reject `plugin_exports` that `packy export` would reject.
