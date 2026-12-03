@@ -1020,14 +1020,22 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 				managedDrift = true
 			}
 			if projection.Exists && !owned && !managedDrift {
+				drifted := forceRepairEligible(state.Ownership, projection, composition)
+				detail := fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s", request.Surface, projection.Action.Target)
 				remediation := fmt.Sprintf("%s, then %s again", manualRemovalRemediation(projection), operation)
-				if requestedActive && forceRepairEligible(state.Ownership, projection, composition) {
+				if owner, found := projectionOwner(state.Ownership, projection, composition); drifted {
+					detail = fmt.Sprintf("projection is drifted from its installed Pack receipt; preserving existing %s content at %s", request.Surface, projection.Action.Target)
+				} else if found && (owner.PackID != requested.ID || owner.Surface != request.Surface) {
+					detail = fmt.Sprintf("projection is owned by Pack %s on %s; preserving existing %s content at %s", owner.PackID, owner.Surface, request.Surface, projection.Action.Target)
+					remediation = fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)
+				}
+				if requestedActive && drifted {
 					remediation = fmt.Sprintf("run `packy update %s --surface %s --force` to replace it with the Pack's content", request.PackID, request.Surface)
 				} else if resource, ok := collisionResourceForTarget(pack, request.Surface, projection.Action.Target); ok {
 					colliding[resource] = projection.Action.Target
 					collisionSubjects[projection.ID] = true
 				}
-				composition.blockers = append(composition.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: fmt.Sprintf("projection is unmanaged or drifted; preserving existing %s content at %s", request.Surface, projection.Action.Target), Remediation: remediation})
+				composition.blockers = append(composition.blockers, PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: detail, Remediation: remediation})
 				continue
 			}
 			if managedDrift {

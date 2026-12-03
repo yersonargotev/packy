@@ -68,17 +68,17 @@ func TestIssue1021UnmanagedTargetBlockerNamesTargetAndRemediation(t *testing.T) 
 			name: "skill", surface: "agents", resource: "skill:helper", projection: "skill:helper",
 			target: filepath.Join(".agents", "skills", "helper", "SKILL.md"), content: "---\nname: helper\ndescription: Mine.\n---\n",
 			detail: func(target string) string {
-				return "projection is unmanaged or drifted; preserving existing agents content at " + filepath.Dir(target)
+				return "projection is unmanaged; preserving existing agents content at " + filepath.Dir(target)
 			},
 			remediation: func(string) string {
 				return "keep the existing content and install skill:helper as alpha-helper: run `packy activate alpha --surface agents --resource skill:helper --alias skill:helper=alpha-helper`"
 			},
 		},
 		{
-			name: "drifted instruction", surface: "claude", resource: "instruction:guidance", projection: "instruction:alpha:guidance",
+			name: "unmanaged instruction", surface: "claude", resource: "instruction:guidance", projection: "instruction:alpha:guidance",
 			target: filepath.Join(".claude", "CLAUDE.md"), content: instructionBlock("Mine.\n"),
 			detail: func(target string) string {
-				return "projection is unmanaged or drifted; preserving existing claude content at " + target
+				return "projection is unmanaged; preserving existing claude content at " + target
 			},
 			remediation: func(target string) string {
 				return "remove its Packy contribution from " + target + ", then activate again"
