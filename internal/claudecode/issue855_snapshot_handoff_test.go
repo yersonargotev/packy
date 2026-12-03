@@ -56,7 +56,7 @@ func TestIssue855SkillInspectionRequiresImmutableSourceIdentity(t *testing.T) {
 		Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "guide"}},
 	}}}
 
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestIssue855SkillInspectionRequiresImmutableSourceIdentity(t *testing.T) {
 		t.Fatalf("updated skill target = %s, want %s", resolvedTarget, resolvedB)
 	}
 
-	converged, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	converged, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}

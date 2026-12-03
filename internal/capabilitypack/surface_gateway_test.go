@@ -4,7 +4,11 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
+
+// testObservedAt is the fixed injected-clock instant of test inspections.
+var testObservedAt = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 type gatewayAdapter struct {
 	inspection SurfaceInspection
@@ -49,6 +53,7 @@ func TestSurfaceGatewayRejectsMalformedProjectionContracts(t *testing.T) {
 
 func TestSurfaceGatewayClonesAndCanonicalizesTransitionAndInspection(t *testing.T) {
 	transition := SurfaceTransition{
+		ObservedAt:          testObservedAt,
 		Desired:             Pack{ID: "app", Resources: []Resource{{ID: "guide", Requires: []string{"original"}}}},
 		ResidualOwnership:   []ProjectionOwnership{{ID: "instruction:guide", PackID: "app", Surface: SurfaceAgents}},
 		ResolvedExecutables: []ExecutableResolution{{Tool: "tool", AcquisitionArgs: []string{"install"}}},

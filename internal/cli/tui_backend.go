@@ -659,7 +659,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 func (b *tuiBackend) previewProjectUninstall(ctx context.Context, snapshot workstation.Snapshot, packID string, surface capabilitypack.Surface, projectRoot string) (tui.Preview, capabilitypack.ProjectPackUninstallPreview, error) {
 	preview, err := capabilitypack.PreviewProjectPackUninstall(ctx, capabilitypack.ProjectPackUninstallRequest{
 		PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(),
-		UninstallAdapter: projectOfflineAdapter(surface), RuntimeAdapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot),
+		UninstallAdapter: projectOfflineAdapter(surface), RuntimeAdapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot), ObservedAt: b.opts.Clock(),
 	})
 	if err != nil {
 		return tui.Preview{}, capabilitypack.ProjectPackUninstallPreview{}, err

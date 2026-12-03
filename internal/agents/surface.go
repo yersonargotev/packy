@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/filelock"
@@ -88,7 +87,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 		return capabilitypack.SurfaceInspection{}, err
 	}
 	observation.RuntimeModeEvidence, err = capabilitypack.UnverifiedRuntimeModeEvidence(
-		readinessPack, time.Now().UTC(), observation.Revision,
+		readinessPack, transition.ObservedAt, observation.Revision,
 	)
 	return observation, err
 }

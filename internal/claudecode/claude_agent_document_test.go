@@ -267,7 +267,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 	}
 	adapter := NewSurfaceAdapterWithAuthorization(bundle, layout, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, provider, AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return auth }))
 
-	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		}
 	}
 	ownership = NewOwnershipSnapshot(records...)
-	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -330,7 +330,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		}
 		evidence = append(evidence, NewRuntimeEvidence(pack, projection, "2.1.203", auth, "loading"))
 	}
-	ready, err := adapter.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	ready, err := adapter.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		t.Fatalf("installed agent = %q err=%v", agentBytes, err)
 	}
 
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Prior: pack})
+	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack})
 	if err != nil {
 		t.Fatal(err)
 	}

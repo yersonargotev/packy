@@ -25,7 +25,7 @@ func TestCompleteProjectUninstallRemovesASharedResourceFromEverySurface(t *testi
 			project, packyHome := installSharedSurfaceProject(t, others...)
 			adapters := offlineProjectUninstallAdapters()
 
-			preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: sharedSurfacePack, ProjectRoot: project}, adapters)
+			preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: sharedSurfacePack, ProjectRoot: project}, adapters)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -75,7 +75,7 @@ func TestCompleteProjectUninstallRemovesASharedResourceFromEverySurface(t *testi
 					t.Fatalf("%s still references the uninstalled Pack:\n%s", contract, data)
 				}
 			}
-			if report := capabilitypack.VerifyProject(context.Background(), project, adapters); report.Result == capabilitypack.ProjectVerificationFailed {
+			if report := capabilitypack.VerifyProject(context.Background(), project, adapters, testObservedAt); report.Result == capabilitypack.ProjectVerificationFailed {
 				t.Fatalf("remaining project does not verify: %#v", report.Findings)
 			}
 		})
@@ -94,7 +94,7 @@ func TestCompleteProjectUninstallBlocksOnDriftOnAnySurface(t *testing.T) {
 			if err := os.WriteFile(path, append(data, []byte("local drift\n")...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: sharedSurfacePack, ProjectRoot: project}, offlineProjectUninstallAdapters())
+			preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: sharedSurfacePack, ProjectRoot: project}, offlineProjectUninstallAdapters())
 			if err != nil {
 				t.Fatal(err)
 			}

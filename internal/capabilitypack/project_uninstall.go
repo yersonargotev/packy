@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -23,6 +24,7 @@ type ProjectUninstallRequest struct {
 	Surface     Surface
 	ProjectRoot string
 	Force       bool
+	ObservedAt  time.Time
 }
 
 type ProjectUninstallScope string
@@ -138,7 +140,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		}
 		status, err := InspectProjectStatus(ctx, ProjectStatusRequest{
 			ProjectRoot: request.ProjectRoot, PackID: pack.ID, Surface: surface, RequireInstalled: true,
-			Adapters: map[Surface]SurfaceAdapter{surface: adapter},
+			Adapters: map[Surface]SurfaceAdapter{surface: adapter}, ObservedAt: request.ObservedAt,
 		})
 		if err != nil {
 			return report, err
@@ -158,7 +160,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 		}
 		requirementSatisfied = requirementSatisfied && status.Packs[0].RequirementSatisfied
 		observation, err := inspectSurface(ctx, adapter, SurfaceTransition{
-			ProjectRoot: request.ProjectRoot, ProjectInstallation: &scopedInstallation, ProjectGoal: ProjectionAbsent,
+			ProjectRoot: request.ProjectRoot, ProjectInstallation: &scopedInstallation, ProjectGoal: ProjectionAbsent, ObservedAt: request.ObservedAt,
 		})
 		if err != nil {
 			return report, err

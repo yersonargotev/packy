@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -77,8 +78,8 @@ func HasProjectContract(projectRoot string) (bool, error) {
 // VerifyProject checks only the committed project contract and its projections.
 // It deliberately excludes personal activation, executable discovery, runtime
 // readiness, and controlled-check evidence so the result is portable in CI.
-func VerifyProject(ctx context.Context, projectRoot string, adapters map[Surface]SurfaceAdapter) ProjectVerificationReport {
-	report := verifyProject(ctx, projectRoot, adapters)
+func VerifyProject(ctx context.Context, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
+	report := verifyProject(ctx, projectRoot, adapters, observedAt)
 	if report.Result != ProjectVerificationFailed {
 		return report
 	}
@@ -90,7 +91,7 @@ func VerifyProject(ctx context.Context, projectRoot string, adapters map[Surface
 	return report
 }
 
-func verifyProject(ctx context.Context, projectRoot string, adapters map[Surface]SurfaceAdapter) ProjectVerificationReport {
+func verifyProject(ctx context.Context, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
 	report := ProjectVerificationReport{
 		SchemaVersion: ProjectVerificationSchemaVersion,
 		Report:        "project-verification",
@@ -99,7 +100,7 @@ func verifyProject(ctx context.Context, projectRoot string, adapters map[Surface
 		Entries:       []ProjectVerificationEntry{},
 		Findings:      []ProjectVerificationFinding{},
 	}
-	status, err := InspectProjectStatus(ctx, ProjectStatusRequest{ProjectRoot: projectRoot, Adapters: adapters, InspectionScope: ProjectInspectionScopeContract})
+	status, err := InspectProjectStatus(ctx, ProjectStatusRequest{ProjectRoot: projectRoot, Adapters: adapters, InspectionScope: ProjectInspectionScopeContract, ObservedAt: observedAt})
 	if err != nil {
 		report.Result = ProjectVerificationFailed
 		report.Findings = append(report.Findings, ProjectVerificationFinding{

@@ -249,7 +249,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{Client: selection.Client, Desired: relevantPack, CurrentOwnership: state.Ownership})
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ObservedAt: f.observationTime(), Client: selection.Client, Desired: relevantPack, CurrentOwnership: state.Ownership})
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -284,7 +284,7 @@ func (f Facade) projectControlledCheckIdentity(ctx context.Context, request Cont
 		return ControlledCheckIdentity{}, nil, fmt.Errorf("project controlled check does not support CLI surface %q", request.Surface)
 	}
 	scoped := projectInstallationForPack(installation, request.PackID)
-	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ProjectRoot: request.ProjectRoot, ProjectInstallation: &scoped, ProjectGoal: ProjectionPresent})
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ObservedAt: f.observationTime(), ProjectRoot: request.ProjectRoot, ProjectInstallation: &scoped, ProjectGoal: ProjectionPresent})
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}

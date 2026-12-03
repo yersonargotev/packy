@@ -5,10 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/localprojection"
 )
+
+// testObservedAt is the fixed injected-clock instant of test inspections.
+var testObservedAt = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 func TestBindAdapterProvenancePublishesCanonicalObservationWithoutChangingAction(t *testing.T) {
 	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{Goal: capabilitypack.ProjectionPresent, Action: capabilitypack.ProjectionAction{Kind: capabilitypack.ActionCodexAgentFile}}}}
@@ -101,7 +105,7 @@ func TestCodexResidualInspectionReportsDriftBeforeOwnedRemoval(t *testing.T) {
 	if err := os.WriteFile(target, []byte("drifted"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: capabilitypack.Pack{ID: "empty"}, ResidualOwnership: []capabilitypack.ProjectionOwnership{{ID: "agent:coach", Fingerprint: initial, PackID: "pack", Surface: capabilitypack.SurfaceAgents}}})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}, ResidualOwnership: []capabilitypack.ProjectionOwnership{{ID: "agent:coach", Fingerprint: initial, PackID: "pack", Surface: capabilitypack.SurfaceAgents}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,5 +115,32 @@ func TestCodexResidualInspectionReportsDriftBeforeOwnedRemoval(t *testing.T) {
 	projection := inspection.Projections[0]
 	if projection.ObservedFingerprint == initial || projection.Action.Mode != capabilitypack.ProjectionDeleteTarget {
 		t.Fatalf("drift was hidden: %+v", projection)
+	}
+}
+
+func TestInspectionStampsRuntimeModeEvidenceAtTheTransitionObservationTime(t *testing.T) {
+	observedAt := time.Date(2026, time.December, 1, 9, 30, 15, 0, time.FixedZone("test", -5*60*60))
+	mode := capabilitypack.RuntimeMode{
+		ID: "primary", Role: capabilitypack.RuntimeModePrimary,
+		Requirements: []capabilitypack.RuntimeRequirement{{Kind: capabilitypack.RuntimeRequirementAuthentication, ID: "service"}},
+		Authorities:  []capabilitypack.RuntimeAuthority{{Kind: capabilitypack.RuntimeAuthoritySecretUse, Scope: capabilitypack.RuntimeScopeVercelAccount}},
+		Effects:      []capabilitypack.RuntimeEffect{}, Fallback: capabilitypack.RuntimeFallback{Kind: capabilitypack.RuntimeFallbackNone}, OnUnavailable: capabilitypack.RuntimeFailBeforeEffects,
+	}
+	pack := capabilitypack.Pack{ID: "p", Version: "1", Resources: []capabilitypack.Resource{{ID: "guide", RuntimeModes: []capabilitypack.RuntimeMode{mode}}}}
+	inspection, err := NewSurfaceAdapter(t.TempDir(), "", "", "").InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: observedAt, Desired: pack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inspection.RuntimeModeEvidence) != 1 {
+		t.Fatalf("runtime-mode evidence = %+v", inspection.RuntimeModeEvidence)
+	}
+	evidence := inspection.RuntimeModeEvidence[0].Evidence
+	if len(evidence.Requirements) != 1 || len(evidence.Authorities) != 1 {
+		t.Fatalf("runtime-mode evidence = %+v", evidence)
+	}
+	for _, got := range []string{evidence.Requirements[0].ObservedAt, evidence.Authorities[0].ObservedAt} {
+		if got != "2026-12-01T14:30:15Z" {
+			t.Fatalf("observed_at = %q, want the transition observation time 2026-12-01T14:30:15Z", got)
+		}
 	}
 }

@@ -121,7 +121,7 @@ func NewRootCommand(opts Options) *cobra.Command {
 		newPackListCommand(opts, workstationResolver),
 		newPackShowCommand(opts, workstationResolver),
 		newSkillSearchCommand(opts, workstationResolver),
-		newProjectVerifyCommand(opts.Getwd),
+		newProjectVerifyCommand(opts.Getwd, opts.Clock),
 		newPackStatusCommand(opts, workstationResolver),
 		newControlledCheckCommand(opts, workstationResolver),
 		newPackInstallCommand(opts, workstationResolver),

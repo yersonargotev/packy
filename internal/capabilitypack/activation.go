@@ -250,6 +250,9 @@ type SurfaceTransition struct {
 	ProjectInstallation    *ProjectInstallation
 	ProjectGoal            ProjectionGoal
 	ProjectInspectionScope ProjectInspectionScope
+	// ObservedAt is the injected-clock instant of the inspection. Adapters stamp
+	// runtime-mode evidence with it, and its freshness is evaluated at it.
+	ObservedAt time.Time
 }
 
 type SurfaceInspection struct {
@@ -743,7 +746,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 	if err != nil {
 		return ReconciliationPlan{}, err
 	}
-	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, selection.Client, OperationDeactivate, before.combinedPack(), combined, state.Ownership, resolutions))
+	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, selection.Client, OperationDeactivate, before.combinedPack(), combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return ReconciliationPlan{}, fmt.Errorf("inspect deactivation of pack %q on %s: %w", requested.ID, request.Surface, err)
 	}
@@ -832,7 +835,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 		return ReconciliationPlan{}, err
 	}
 	adapter := f.activation.adapters[request.Surface]
-	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, previousSelection.Client, OperationDeactivate, combinedBefore, combined, state.Ownership, resolutions))
+	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, previousSelection.Client, OperationDeactivate, combinedBefore, combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return ReconciliationPlan{}, fmt.Errorf("inspect partial deactivation of pack %q on %s: %w", requested.ID, request.Surface, err)
 	}
@@ -988,7 +991,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 	if err != nil {
 		return ReconciliationPlan{}, err
 	}
-	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, selection.Client, operation, previousPack, pack, state.Ownership, resolutions))
+	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, selection.Client, operation, previousPack, pack, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return ReconciliationPlan{}, fmt.Errorf("inspect activation of pack %q on %s: %w", pack.ID, request.Surface, err)
 	}
@@ -1332,7 +1335,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		}
 	}
 	prior := priorCombinedPack(request.Plan, pack)
-	verified, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions))
+	verified, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return fail(ReportSafeError(err, &request.Plan))
 	}
@@ -1377,7 +1380,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		}
 	}
 	if len(externalActions) > 0 || len(destructiveActions) > 0 {
-		verified, err = inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions))
+		verified, err = inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions, f.observationTime()))
 		if err != nil {
 			return fail(ReportSafeError(err, &request.Plan))
 		}
@@ -1716,7 +1719,7 @@ func (f Facade) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("executable resolution changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
 	before := priorCombinedPack(plan, pack)
-	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(plan.surface, plan.transitionClient(), plan.operation, before, combined, state.Ownership, resolutions))
+	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(plan.surface, plan.transitionClient(), plan.operation, before, combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return planPreflight{}, err
 	}
@@ -2573,7 +2576,7 @@ func inspectSurface(ctx context.Context, adapter SurfaceAdapter, transition Surf
 	if transition.Prior.ID != "" {
 		relevantPack = transition.Prior
 	}
-	results, err := EvaluateRuntimeModes(relevantPack, observation.RuntimeModeEvidence, time.Now().UTC().Truncate(time.Second), runtimeEvidenceFreshness)
+	results, err := EvaluateRuntimeModes(relevantPack, observation.RuntimeModeEvidence, transition.ObservedAt.UTC().Truncate(time.Second), runtimeEvidenceFreshness)
 	if err != nil {
 		return SurfaceInspection{}, err
 	}
@@ -2615,9 +2618,9 @@ func (p ReconciliationPlan) transitionClient() string {
 	return p.selection.Client
 }
 
-func surfaceTransitionFacts(surface Surface, client string, operation Operation, prior, desired Pack, ownership []ProjectionOwnership, resolutions []ExecutableResolution) SurfaceTransition {
+func surfaceTransitionFacts(surface Surface, client string, operation Operation, prior, desired Pack, ownership []ProjectionOwnership, resolutions []ExecutableResolution, observedAt time.Time) SurfaceTransition {
 	adapterOwnership := adapterOwnershipForSurface(ownership, surface)
-	transition := SurfaceTransition{Client: client, Desired: desired, CurrentOwnership: adapterOwnership, ResolvedExecutables: resolutions}
+	transition := SurfaceTransition{Client: client, Desired: desired, CurrentOwnership: adapterOwnership, ResolvedExecutables: resolutions, ObservedAt: observedAt}
 	switch operation {
 	case OperationDeactivate:
 		transition.Prior = prior

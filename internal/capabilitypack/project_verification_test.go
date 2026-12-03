@@ -8,7 +8,7 @@ import (
 )
 
 func TestVerifyProjectRejectsAbsentContractDeterministically(t *testing.T) {
-	report := VerifyProject(context.Background(), t.TempDir(), map[Surface]SurfaceAdapter{})
+	report := VerifyProject(context.Background(), t.TempDir(), map[Surface]SurfaceAdapter{}, testObservedAt)
 	if report.Result != ProjectVerificationFailed || report.ProjectRoot != "<project-root>" || report.Summary.Findings != 1 || len(report.Findings) != 1 || report.Findings[0].Code != "project_contract_absent" {
 		t.Fatalf("verification report = %#v", report)
 	}
@@ -22,7 +22,7 @@ func TestVerifyProjectTurnsInvalidContractIntoPortableFinding(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "packy.lock.json"), []byte(`{}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	report := VerifyProject(context.Background(), root, map[Surface]SurfaceAdapter{})
+	report := VerifyProject(context.Background(), root, map[Surface]SurfaceAdapter{}, testObservedAt)
 	if report.Result != ProjectVerificationFailed || len(report.Findings) != 1 || report.Findings[0].Code != "project_contract_invalid" {
 		t.Fatalf("verification report = %#v", report)
 	}

@@ -77,7 +77,7 @@ func newCatalogCandidateCommand(opts Options) *cobra.Command {
 			}
 			root.AddCommand(activate, deactivate)
 			root.AddCommand(newGetCommand(isolated, resolver), newPluginExportCommand(isolated, resolver))
-			root.AddCommand(newPackListCommand(isolated, resolver), newPackShowCommand(isolated, resolver), newPackInstallCommand(isolated, resolver), newProjectVerifyCommand(isolated.Getwd), newPackUninstallCommand(isolated, resolver), newPackUpdateCommand(isolated, resolver))
+			root.AddCommand(newPackListCommand(isolated, resolver), newPackShowCommand(isolated, resolver), newPackInstallCommand(isolated, resolver), newProjectVerifyCommand(isolated.Getwd, isolated.Clock), newPackUninstallCommand(isolated, resolver), newPackUpdateCommand(isolated, resolver))
 			root.SetIn(cmd.InOrStdin())
 			root.SetOut(cmd.OutOrStdout())
 			root.SetErr(cmd.ErrOrStderr())

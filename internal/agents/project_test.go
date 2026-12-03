@@ -40,7 +40,7 @@ func TestProjectInstructionCapabilityBuildsCopiedTreeAndComposableInstructions(t
 		Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Name: "ask-matt", Capabilities: []capabilitypack.SurfaceCapability{{Type: capabilitypack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &capabilitypack.ProjectInstructionCapability{ID: "project-guidance", Source: "instructions/project.md"}}}}},
 	}}}
 	adapter := NewSurfaceAdapter(bundle, "", "", "")
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestAgentsProjectInspectionBuildsSharedComposableInstructions(t *testing.T)
 		{Kind: "instruction", ID: "two", Source: "instructions/two.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "instruction", Name: "two", Capabilities: []capabilitypack.SurfaceCapability{}}}},
 	}}
 	adapter := NewSurfaceAdapter(bundle, "", "", "")
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
