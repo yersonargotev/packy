@@ -581,8 +581,10 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	entry := StatusEntry{Pack: pack, Surface: surface, HistoricalEvidence: HistoricalEvidenceStatus{Available: true}}
 	var err error
 	var evidencePack Pack
+	var aliases []SurfaceAlias
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	if intent, ok := intentForPack(state, pack.ID, surface); ok {
+		aliases = intent.Aliases
 		selection, err = canonicalSelection(intent.Selection)
 		if err != nil {
 			return StatusEntry{}, err
@@ -644,7 +646,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	if err != nil {
 		return StatusEntry{}, err
 	}
-	relevantPack, err := f.statusEvidencePack(selectedEvidencePack, surface)
+	relevantPack, err := f.statusEvidencePack(selectedEvidencePack, surface, aliases)
 	if err != nil {
 		return StatusEntry{}, err
 	}
@@ -786,9 +788,9 @@ func addProjectionHealth(summary *ProjectionSummary, health ProjectionHealth) {
 }
 
 // statusEvidencePack excludes unrelated active packs while retaining the
-// requested pack's dependency closure.
-func (f Facade) statusEvidencePack(pack Pack, surface Surface) (Pack, error) {
-	composition, err := f.compose(pack, ActivationState{}, surface, false)
+// requested pack's dependency closure and its recorded surface aliases.
+func (f Facade) statusEvidencePack(pack Pack, surface Surface, aliases []SurfaceAlias) (Pack, error) {
+	composition, err := f.composeProject(pack, ActivationState{}, surface, aliases)
 	if err != nil {
 		return Pack{}, err
 	}

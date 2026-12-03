@@ -208,11 +208,13 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 		return ControlledCheckIdentity{}, nil, err
 	}
 	selection := request.Selection
+	var aliases []SurfaceAlias
 	if intent, ok := intentForPack(state, request.PackID, request.Surface); ok {
 		if request.Selection.Client != "" && request.Selection.Client != intent.Selection.Client {
 			return ControlledCheckIdentity{}, nil, errors.New("requested client does not match the installed native role selection")
 		}
 		selection = intent.Selection
+		aliases = intent.Aliases
 		pack, err = f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return ControlledCheckIdentity{}, nil, err
@@ -236,7 +238,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err := validateSelectedClient(selectedPack, selection, request.Surface, "global"); err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	relevantPack, err := f.statusEvidencePack(selectedPack, request.Surface)
+	relevantPack, err := f.statusEvidencePack(selectedPack, request.Surface, aliases)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
