@@ -99,7 +99,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
-				prompt = fmt.Sprintf("Approve complete project pack uninstall for exact preview %s?", report.Observation)
+				prompt = fmt.Sprintf("Approve complete project Pack uninstall for exact preview %s?", report.Observation)
 			}
 			approved, err := approver.approve(prompt)
 			if err != nil {
@@ -298,7 +298,7 @@ func newPackInstallCommand(opts Options, workstationResolver *workstation.Resolv
 			outputReport.DryRun = dryRun
 			defer func() { runErr = withPreview(runErr, outputReport) }()
 			if !jsonOutput {
-				if err := renderProjectInstallPreview(cmd, report, "install", dryRun, verbose); err != nil {
+				if err := renderProjectInstallPreview(cmd, report, "Project install", dryRun, verbose); err != nil {
 					return err
 				}
 			}
@@ -418,14 +418,14 @@ func offerProjectActivation(cmd *cobra.Command, opts Options, facade capabilityp
 	return approveAndApplyProjectActivation(cmd, opts, facade, preview, adapter, false, verbose, "project installation succeeded but activation was cancelled")
 }
 
-func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, operation string, dryRun, verbose bool) error {
+func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun, verbose bool) error {
 	if !verbose {
-		return renderProjectInstallSummary(cmd, report, operation, dryRun)
+		return renderProjectInstallSummary(cmd, report, subject, dryRun)
 	}
 	if err := renderResourceDefinitions(cmd.OutOrStdout(), report.ResourceDefinitions); err != nil {
 		return err
 	}
-	header := previewHeader("Project "+operation, dryRun)
+	header := previewHeader(subject, dryRun)
 	if _, err := fmt.Fprintf(cmd.OutOrStdout(), "%s\nProject root: %s\nPack: %s %s\nSurface: %s\nSelection: %s (%d resources)\nManifest: %s (schema %d)\nLock: %s (schema %d)\nNotices: %s (%d contributions)\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface, report.Selection.Mode, len(report.Selection.Resources), report.Manifest.Path, report.Manifest.SchemaVersion, report.Lock.Path, report.Lock.SchemaVersion, report.Notices.Path, len(report.Notices.Contributions)); err != nil {
 		return err
 	}
@@ -756,7 +756,7 @@ func runProjectPackUpdate(cmd *cobra.Command, opts Options, workstationResolver 
 	outputReport.DryRun = dryRun
 	defer func() { runErr = withPreview(runErr, outputReport) }()
 	if !jsonOutput {
-		if err := renderProjectInstallPreview(cmd, report, "update", dryRun, verbose); err != nil {
+		if err := renderProjectInstallPreview(cmd, report, "Project update", dryRun, verbose); err != nil {
 			return err
 		}
 	}

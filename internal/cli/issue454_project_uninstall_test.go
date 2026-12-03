@@ -80,7 +80,7 @@ func TestIssue454PackWideUninstallRemovesOnlyExactOwnedContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pack-wide uninstall: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Complete project Pack uninstall preview", "Approve complete project pack uninstall", "Uninstalled "} {
+	for _, want := range []string{"Complete project Pack uninstall preview", "Approve complete project Pack uninstall", "Uninstalled "} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("uninstall output missing %q:\n%s", want, out)
 		}

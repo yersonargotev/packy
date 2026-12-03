@@ -190,11 +190,11 @@ func renderProjectStatusHeader(w io.Writer, status capabilitypack.JSONProjectPac
 	return err
 }
 
-func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, operation string, dryRun bool) error {
+func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun bool) error {
 	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
-	header := previewHeader("Project "+operation, dryRun)
+	header := previewHeader(subject, dryRun)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\nProject root: %s\nPack: %s %s\nSurface: %s\n", header, report.ProjectRoot, report.Pack.ID, report.Pack.Version, report.Surface)
 	if err := writeCatalogDisclosure(&b, report.Catalog); err != nil {
