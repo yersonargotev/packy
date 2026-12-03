@@ -120,8 +120,8 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 	command.Flags().StringVar(&output, "output", "", "caller-selected new or empty output directory")
 	command.Flags().StringSliceVar(&skills, "skill", nil, "logical skill IDs to export (repeat or comma-separate; default: all eligible)")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned plugin-export JSON")
-	command.MarkFlagRequired("surface")
-	command.MarkFlagRequired("output")
+	_ = command.MarkFlagRequired("surface")
+	_ = command.MarkFlagRequired("output")
 	return command
 }
 
