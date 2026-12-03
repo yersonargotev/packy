@@ -119,7 +119,10 @@ func TestIssue1083GlobalOwnershipBlockersNameUnmanagedAndDriftedApart(t *testing
 	type blocker struct{ Subject, Detail, Remediation string }
 	blockers := func(t *testing.T, opts Options, args ...string) []blocker {
 		t.Helper()
-		out, _ := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
+		out, err := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
+		if err == nil {
+			t.Fatalf("%v previewed without blockers:\n%s", args, out)
+		}
 		var failure struct {
 			Plan struct {
 				Blockers []blocker `json:"blockers"`
@@ -170,10 +173,15 @@ func TestIssue1083GlobalOwnershipBlockersNameUnmanagedAndDriftedApart(t *testing
 			t.Fatalf("drifted blockers = %+v, want [%+v]", got, want)
 		}
 	})
-	t.Run("owned by another Pack", func(t *testing.T) {
+	otherPack := func(t *testing.T) (syntheticCLIFixture, string) {
+		t.Helper()
 		beta := testsupport.CapabilityRich("beta").WithExactCopyBytes("skill:helper", "SKILL.md", []byte("---\nname: helper\ndescription: Beta helper.\n---\n"))
 		fixture, target := newFixture(t, beta, testsupport.CapabilityRich("alpha"))
 		issue990Run(t, fixture.options, "activate", "beta", "--surface", "agents", "--resource", "skill:helper", "--yes")
+		return fixture, target
+	}
+	t.Run("owned by another Pack", func(t *testing.T) {
+		fixture, target := otherPack(t)
 		want := blocker{
 			Subject:     "skill:helper",
 			Detail:      "projection is owned by Pack beta on agents; preserving existing agents content at " + target,
@@ -181,6 +189,20 @@ func TestIssue1083GlobalOwnershipBlockersNameUnmanagedAndDriftedApart(t *testing
 		}
 		if got := blockers(t, fixture.options, activate...); len(got) != 1 || got[0] != want {
 			t.Fatalf("other-Pack blockers = %+v, want [%+v]", got, want)
+		}
+	})
+	t.Run("owned by another Pack without a free alias", func(t *testing.T) {
+		fixture, target := otherPack(t)
+		if err := os.MkdirAll(filepath.Join(filepath.Dir(target), "alpha-helper"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		want := blocker{
+			Subject:     "skill:helper",
+			Detail:      "projection is owned by Pack beta on agents; preserving existing agents content at " + target,
+			Remediation: "run `packy deactivate beta --surface agents` to release it, then activate again",
+		}
+		if got := blockers(t, fixture.options, activate...); len(got) != 1 || got[0] != want {
+			t.Fatalf("other-Pack blockers without a free alias = %+v, want [%+v]", got, want)
 		}
 	})
 }

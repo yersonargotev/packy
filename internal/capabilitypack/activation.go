@@ -1015,20 +1015,19 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 			if operation == OperationUpdate && removal && !owned && ownedBeforeUpdate != nil {
 				owned = ownedBeforeUpdate(projection, projection.ObservedFingerprint)
 			}
-			managedDrift := false
-			if force && projection.Exists && forceRepairEligible(state.Ownership, projection, composition) {
-				managedDrift = true
-			}
+			drifted := forceRepairEligible(state.Ownership, projection, composition)
+			managedDrift := force && projection.Exists && drifted
 			if projection.Exists && !owned && !managedDrift {
-				drifted := forceRepairEligible(state.Ownership, projection, composition)
-				detail := fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s", request.Surface, projection.Action.Target)
+				owner, found := projectionOwner(state.Ownership, projection, composition)
+				reason := "projection is unmanaged"
 				remediation := fmt.Sprintf("%s, then %s again", manualRemovalRemediation(projection), operation)
-				if owner, found := projectionOwner(state.Ownership, projection, composition); drifted {
-					detail = fmt.Sprintf("projection is drifted from its installed Pack receipt; preserving existing %s content at %s", request.Surface, projection.Action.Target)
-				} else if found && (owner.PackID != requested.ID || owner.Surface != request.Surface) {
-					detail = fmt.Sprintf("projection is owned by Pack %s on %s; preserving existing %s content at %s", owner.PackID, owner.Surface, request.Surface, projection.Action.Target)
-					remediation = fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)
+				switch {
+				case drifted:
+					reason = "projection is drifted from its installed Pack receipt"
+				case found && (owner.PackID != requested.ID || owner.Surface != request.Surface):
+					reason, remediation = ownedByOtherPack(owner), releaseOwnerRemediation(owner, operation)
 				}
+				detail := fmt.Sprintf("%s; preserving existing %s content at %s", reason, request.Surface, projection.Action.Target)
 				if requestedActive && drifted {
 					remediation = fmt.Sprintf("run `packy update %s --surface %s --force` to replace it with the Pack's content", request.PackID, request.Surface)
 				} else if resource, ok := collisionResourceForTarget(pack, request.Surface, projection.Action.Target); ok {
@@ -2208,9 +2207,17 @@ func adoptionBlocker(owners []ProjectionOwnership, projection ObservedProjection
 	case !ok:
 		return PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: fmt.Sprintf("projection is unmanaged; preserving existing %s content at %s", c.surface, projection.Action.Target), Remediation: fmt.Sprintf("if an interrupted Apply left it, %s and %s again", manualRemovalRemediation(projection), operation)}, true
 	case owner.PackID != c.requested.ID || owner.Surface != c.surface:
-		return PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: fmt.Sprintf("projection is owned by Pack %s on %s; preserving its receipt", owner.PackID, owner.Surface), Remediation: fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)}, true
+		return PlanBlocker{Kind: BlockerOwnership, Subject: projection.ID, Detail: ownedByOtherPack(owner) + "; preserving its receipt", Remediation: releaseOwnerRemediation(owner, operation)}, true
 	}
 	return PlanBlocker{}, false
+}
+
+func ownedByOtherPack(owner ProjectionOwnership) string {
+	return fmt.Sprintf("projection is owned by Pack %s on %s", owner.PackID, owner.Surface)
+}
+
+func releaseOwnerRemediation(owner ProjectionOwnership, operation Operation) string {
+	return fmt.Sprintf("run `packy deactivate %s --surface %s` to release it, then %s again", owner.PackID, owner.Surface, operation)
 }
 
 func projectionOwner(owners []ProjectionOwnership, projection ObservedProjection, c composition) (ProjectionOwnership, bool) {
