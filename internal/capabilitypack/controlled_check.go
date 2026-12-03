@@ -297,12 +297,6 @@ func (f Facade) projectControlledCheckIdentity(ctx context.Context, request Cont
 	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckProject, digest, resources, observation, descriptor), descriptor.Instructions, nil
 }
 
-func hasProjectReceipt(lock ProjectLockProposal, packID string, surface Surface) bool {
-	return slices.ContainsFunc(lock.Receipts, func(receipt installedPackReceipt) bool {
-		return receipt.Pack.ID == packID && receipt.Surface == surface
-	})
-}
-
 func containsSurface(values []Surface, target Surface) bool {
 	for _, value := range values {
 		if value == target {

@@ -345,7 +345,7 @@ func TestFacadeControlledCheckRequiresAnActivePackAndItsEvidenceCannotMakeAnInac
 	if err != nil {
 		t.Fatal(err)
 	}
-	if report.Requirement.Satisfied || report.Entries[0].Readiness.Configured == ReadinessTrue {
+	if len(report.Entries) != 1 || report.Requirement.Satisfied || report.Entries[0].Readiness.Configured == ReadinessTrue {
 		t.Fatalf("current positive evidence made an inactive Pack usable: %#v %#v", report.Entries[0].Readiness, report.Requirement)
 	}
 }
