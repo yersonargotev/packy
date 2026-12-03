@@ -8,11 +8,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const (
@@ -207,20 +210,18 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	selection := request.Selection
-	var aliases []SurfaceAlias
-	if intent, ok := intentForPack(state, request.PackID, request.Surface); ok {
-		if request.Selection.Client != "" && request.Selection.Client != intent.Selection.Client {
-			return ControlledCheckIdentity{}, nil, errors.New("requested client does not match the installed native role selection")
-		}
-		selection = intent.Selection
-		aliases = intent.Aliases
-		pack, err = f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
-		if err != nil {
-			return ControlledCheckIdentity{}, nil, err
-		}
+	intent, ok := intentForPack(state, pack.ID, request.Surface)
+	if !ok {
+		return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not active on %s; run packy activate %s --surface %s first", pack.ID, request.Surface, pack.ID, request.Surface)}
 	}
-	selection, err = canonicalSelection(selection)
+	if request.Selection.Client != "" && request.Selection.Client != intent.Selection.Client {
+		return ControlledCheckIdentity{}, nil, errors.New("requested client does not match the installed native role selection")
+	}
+	pack, err = f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+	if err != nil {
+		return ControlledCheckIdentity{}, nil, err
+	}
+	selection, err := canonicalSelection(intent.Selection)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -238,7 +239,13 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err := validateSelectedClient(selectedPack, selection, request.Surface, "global"); err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	relevantPack, err := f.statusEvidencePack(selectedPack, request.Surface, aliases)
+	resources := controlledCheckResources(ResourceGraphForSurface(pack, selection, request.Surface, false))
+	for _, root := range request.Selection.Roots {
+		if !slices.Contains(resources, root) {
+			return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("resource %s is not in the active selection of capability pack %q on %s; check covers only the installed closure", root, pack.ID, request.Surface)}
+		}
+	}
+	relevantPack, err := f.statusEvidencePack(selectedPack, request.Surface, intent.Aliases)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -246,15 +253,17 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	resources := controlledCheckResources(ResourceGraphForSurface(pack, selection, request.Surface, false))
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
 	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation, descriptor), descriptor.Instructions, nil
 }
 
 func (f Facade) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
 	installation, err := LoadProjectInstallation(request.ProjectRoot)
-	if err != nil {
+	if err != nil && failurecode.Of(err) != failurecode.NotInstalled {
 		return ControlledCheckIdentity{}, nil, err
+	}
+	if err != nil || !hasProjectReceipt(installation.Lock, request.PackID, request.Surface) {
+		return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not installed for %s in this project; run packy install %s --surface %s first", request.PackID, request.Surface, request.PackID, request.Surface)}
 	}
 	projectPack, found := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
 	if !found || !containsSurface(projectPack.Surfaces, request.Surface) {

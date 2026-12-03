@@ -156,9 +156,13 @@ func ProjectHasReceipt(projectRoot, packID string, surface Surface) (bool, error
 	if err != nil || !found {
 		return false, err
 	}
+	return hasProjectReceipt(lock, packID, surface), nil
+}
+
+func hasProjectReceipt(lock ProjectLockProposal, packID string, surface Surface) bool {
 	return slices.ContainsFunc(lock.Receipts, func(receipt installedPackReceipt) bool {
 		return receipt.Pack.ID == packID && receipt.Surface == surface
-	}), nil
+	})
 }
 
 func projectLockForPack(lock ProjectLockProposal, packID string) ProjectLockProposal {

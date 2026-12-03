@@ -136,7 +136,11 @@ packy check thermos --surface agents --client codex --dry-run --json
 
 The installed activation intent retains the selected roots, client, Pack
 version, and Catalog Snapshot. The check uses that installed closure even
-without repeating `--resource`; status inspects the same installation. Keep it
+without repeating `--resource`; status inspects the same installation. A
+`--resource` outside the active selection fails with `not_installed`. For a
+Pack that is not active on the surface, `check` fails with `not_installed`
+before the preview, records nothing, and names
+`packy activate PACK --surface HOST`. Keep it
 installed and unchanged throughout preview, runtime exercise, recording, and
 status. Catalog discovery alone does not establish this installed identity.
 

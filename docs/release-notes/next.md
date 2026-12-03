@@ -73,6 +73,13 @@ The previous stable release is `v0.2.40`.
   only when every projection is configured and a person has recorded a
   current positive `packy check` interactively. See
   [controlled runtime checks](https://github.com/yersonargotev/packy/blob/main/docs/capability-packs.md#controlled-runtime-checks).
+- `packy check` now refuses a Pack that is not active on the surface, or
+  with `--project` has no Installed Pack receipt for it in the current
+  project. Both `--dry-run` and `--result` fail with `not_installed` before
+  the preview or approval prompt, record nothing, and name
+  `packy activate PACK --surface HOST` or `packy install PACK --surface HOST`.
+  A `--resource` outside the active selection is rejected as well. Previously
+  check previewed and recorded evidence for a closure with no projections.
 - `packy status PACK --surface agents|claude --require usable` now passes
   after a person records a current positive `packy check`, globally and with
   `--project`. Neither host exposes authorization to Packy, so `authorized`

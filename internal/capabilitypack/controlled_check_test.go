@@ -2,12 +2,15 @@ package capabilitypack
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 func TestProjectControlledCheckResourcesAreScopedToTheReceiptSurface(t *testing.T) {
@@ -316,5 +319,33 @@ func TestFacadeControlledCheckRecordsAtTheFacadeClock(t *testing.T) {
 	}
 	if recorded.ObservedAt != "2026-12-01T00:00:00Z" {
 		t.Fatalf("controlled check observed_at = %q, want the facade clock", recorded.ObservedAt)
+	}
+}
+
+type alwaysCurrentPositiveEvidence struct{}
+
+func (alwaysCurrentPositiveEvidence) Status(_ context.Context, identity ControlledCheckIdentity) (ControlledCheckStatus, error) {
+	return ControlledCheckStatus{State: ControlledCheckCurrent, Result: ReadinessTrue, ObservedAt: "2026-01-01T00:00:00Z", ValidityIdentity: controlledCheckValidity(identity)}, nil
+}
+
+func (alwaysCurrentPositiveEvidence) Record(context.Context, ControlledCheckIdentity, ReadinessValue, time.Time) (ControlledCheckStatus, error) {
+	return ControlledCheckStatus{}, errors.New("unexpected record")
+}
+
+func TestFacadeControlledCheckRequiresAnActivePackAndItsEvidenceCannotMakeAnInactivePackUsable(t *testing.T) {
+	pack := controlledCheckTestPack("app")
+	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: false, Revision: 2, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}}
+	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{controlledCheckTestObservation("agents-v1", "1.2.3")}}
+	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(alwaysCurrentPositiveEvidence{}))
+	_, err := facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: t.TempDir()})
+	if failurecode.Of(err) != failurecode.NotInstalled || !strings.Contains(err.Error(), "packy activate app --surface agents") {
+		t.Fatalf("inactive Pack preview error = %v", err)
+	}
+	report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(report.Entries) != 1 || report.Requirement.Satisfied || report.Entries[0].Readiness.Configured == ReadinessTrue {
+		t.Fatalf("current positive evidence made an inactive Pack usable: %#v %#v", report.Entries[0].Readiness, report.Requirement)
 	}
 }

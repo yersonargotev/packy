@@ -1563,6 +1563,11 @@ func newControlledCheckCommand(opts Options, workstationResolver *workstation.Re
 		Long: `Preview the exact controlled runtime check of an installed Pack closure, or
 record the result a person observed after performing its instructions.
 
+The Pack must be active on the surface, or installed on it in the current
+project with --project. Otherwise check fails with not_installed before the
+preview and names the activate or install command. A --resource must belong
+to the active selection; the check always covers the whole active closure.
+
 Recording with --result needs an interactive terminal and explicit approval.
 Without one, check fails before the preview; --dry-run shows it. --yes is
 not accepted: the evidence is a human observation, kept only in this
@@ -1660,7 +1665,7 @@ approval prompt then go to stderr.`,
 	cmd.Flags().BoolVar(&project, "project", false, "Check the current project's installed Pack closure")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the exact controlled check without recording evidence")
 	cmd.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned JSON: a controlled-check-preview with --dry-run, or a controlled-check-record after recording")
-	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Select one Pack resource root (<kind>:<id>); repeatable")
+	cmd.Flags().StringArrayVar(&resourceValues, "resource", nil, "Require a resource of the active selection (<kind>:<id>); repeatable")
 	_ = cmd.MarkFlagRequired("surface")
 	return cmd
 }
