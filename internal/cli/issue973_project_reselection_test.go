@@ -299,6 +299,18 @@ func TestIssue973InstallRemediationKeepsTheInstalledResources(t *testing.T) {
 	p.verify(t)
 }
 
+func TestIssue973InstallOfInstalledResourcesNamesNoCommand(t *testing.T) {
+	p := newIssue973Project(t, testsupport.CapabilityRich("reselect-covered"), "--surface", "claude", "--resource", "skill:helper", "--resource", "instruction:guidance")
+	before := snapshotTree(t, p.project)
+	blockers := issue973InstallBlockers(t, p, "--surface", "claude", "--resource", "skill:helper")
+	if len(blockers) != 1 || blockers[0].Code != "installed_selection_differs" || blockers[0].RemediationCommand != "" || blockers[0].Remediation != "no change is needed: the installed selection already includes the requested resources" {
+		t.Fatalf("install blockers = %#v", blockers)
+	}
+	if snapshotTree(t, p.project) != before {
+		t.Fatal("blocked install mutated the project")
+	}
+}
+
 func TestIssue973TamperedContractStillReportsOwnedDrift(t *testing.T) {
 	for _, test := range []struct {
 		name   string

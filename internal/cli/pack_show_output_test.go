@@ -44,7 +44,7 @@ func TestPackShowRejectsVerboseWithJSON(t *testing.T) {
 	options := func(*testing.T) Options { return fixture.options }
 	report := assertFailureReport(t, failureTrigger{options: options, args: []string{"show", pack.ID(), "--verbose"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "show")
 	var failure commandFailureReport
-	if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != "--verbose is not accepted with --json; JSON already carries the complete evidence" {
+	if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != verboseWithJSON {
 		t.Fatalf("show --verbose --json failure: %v\n%s", err, report)
 	}
 }
