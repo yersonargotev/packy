@@ -33,10 +33,11 @@ var structuredOutputFixtures = []struct {
 	{"v8", "pack-show.json", "pack-show.schema.json"},
 	{"v15", "pack-status.json", "pack-status.schema.json"},
 	{"v15", "pack-status-overview.json", "pack-status.schema.json"},
-	{"v16", "pack-lifecycle-apply.json", "pack-lifecycle.schema.json"},
-	{"v16", "pack-lifecycle-failure.json", "pack-lifecycle.schema.json"},
-	{"v16", "pack-lifecycle-preview.json", "pack-lifecycle.schema.json"},
-	{"v16", "pack-lifecycle-unavailable-preview.json", "pack-lifecycle.schema.json"},
+	{"v17", "pack-lifecycle-apply.json", "pack-lifecycle.schema.json"},
+	{"v17", "pack-lifecycle-failure.json", "pack-lifecycle.schema.json"},
+	{"v17", "pack-lifecycle-no-op.json", "pack-lifecycle.schema.json"},
+	{"v17", "pack-lifecycle-preview.json", "pack-lifecycle.schema.json"},
+	{"v17", "pack-lifecycle-unavailable-preview.json", "pack-lifecycle.schema.json"},
 }
 
 func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
@@ -182,7 +183,7 @@ func TestStructuredOutputSchemasValidateFixturesAndProducers(t *testing.T) {
 
 func TestLifecycleSchemaRejectsInvalidContractDiffBaseline(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v16", "pack-lifecycle-preview.json"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v17", "pack-lifecycle-preview.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -345,7 +346,7 @@ func TestPackStatusV15SchemaSeparatesOverviewFromTargetedDetail(t *testing.T) {
 
 func TestPackLifecycleSchemaRejectsIncompleteReadinessCondition(t *testing.T) {
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v16", "pack-lifecycle-preview.json"))
+	fixture, err := os.ReadFile(filepath.Join("testdata", "structured-output", "v17", "pack-lifecycle-preview.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

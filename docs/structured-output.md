@@ -28,7 +28,7 @@ persists the resulting installed Pack receipt, not the preview.
 | `packy doctor --json` | `schemas/cli/v3/doctor.schema.json` |
 | `packy show PACK --json` | `schemas/cli/v8/pack-show.schema.json` |
 | global Pack status | `schemas/cli/v15/pack-status.schema.json` |
-| global Pack lifecycle | `schemas/cli/v16/pack-lifecycle.schema.json` |
+| global Pack lifecycle | `schemas/cli/v17/pack-lifecycle.schema.json` |
 | any other failing command | `schemas/cli/v1/command-failure.schema.json` |
 | project installation/update preview | `schemas/project/v6/project-preview.schema.json` |
 | project lock `packy.lock.json` | `schemas/project/v2/project-lock.schema.json` |
@@ -75,7 +75,11 @@ Every lifecycle command, `install`, `uninstall`, `activate`, `update`, and
 stdout under `--json`:
 
 - A dry run, or an operation that changes nothing and needs no result, writes
-  its preview: `pack-lifecycle-preview` or the project preview report.
+  its preview: `pack-lifecycle-preview` or the project preview report. Since
+  global lifecycle v17, a converged global `deactivate` without `--dry-run`
+  instead writes a `pack-lifecycle-apply` report with `status` `no-op`. It
+  names the `operation`, `pack`, `pack_version`, `surface`, and
+  `plan_id` and embeds no plan.
 - An applied change writes its apply report. `pack-lifecycle-apply` embeds the
   plan it applied; a project apply report names its preview by `observation`
   or `digest`. A project `uninstall` that also removes personal project
@@ -205,7 +209,7 @@ without parsing the message:
 | `publication_failed` | An unexpected publication error. |
 | `unclassified` | A failure no code describes yet; report it as a defect. |
 
-Global lifecycle v16, project lifecycle v2, pack status v15, project status
+Global lifecycle v17, project lifecycle v2, pack status v15, project status
 v6, project verification v2, and each failed entry of catalog refresh v3 carry
 this error object. The earlier generations
 `project/v1.0.0` and `cli/v1` and `cli/v2` catalog refresh stay immutable.
@@ -248,7 +252,7 @@ secret material are never recorded or emitted.
 Arrays representing sets use their schema-defined deterministic order. Arrays
 representing work preserve execution order.
 
-Global lifecycle v16 serializes each `blockers` entry as `kind`, `subject`,
+Global lifecycle v17 serializes each `blockers` entry as `kind`, `subject`,
 `detail`, and `remediation`. `detail` states why the plan is blocked;
 `remediation` is a non-empty action that resolves it, such as
 ``run `packy deactivate pstack --surface agents --force` to remove it``. The
@@ -295,7 +299,8 @@ v14 its entries omit `contract`, `resource_selections`, and
 `conditions`, on the entry and on each of its `resources`, omit every
 `projection-integrity` condition; conditions of other types remain.
 `projection_summary`, `readiness`, and `blockers` still summarize projection
-health.
+health. An inactive Pack expects no projections, so its `projection_summary`
+and `projection_details` count only projections present on the surface.
 Read a Pack's surface contracts with `packy show PACK --json`, and the
 contract, resource selections, projection detail, evidence, and complete
 conditions of one installation with `packy status PACK --surface HOST --json`
@@ -312,7 +317,7 @@ longer supports them. A newer catalog version is distinct from an applicable
 update: human output, Doctor, and the TUI do not recommend an update on a
 surface the current catalog has retired.
 
-Global lifecycle v16 exposes `contract_diff.baseline_available`. When the applied
+Global lifecycle v17 exposes `contract_diff.baseline_available`. When the applied
 Pack version's contract cannot be reconstructed, it is false and
 `unavailable_reason` is `historical_contract_unavailable`. All four classification
 arrays are empty because added, changed, removed, and retained classifications
@@ -328,7 +333,7 @@ ones.
 
 ## Selected resource definitions
 
-Show v8, targeted global status v15, and global lifecycle v16 expose `resource_definitions` in the
+Show v8, targeted global status v15, and global lifecycle v17 expose `resource_definitions` in the
 surface lifecycle contract. Project installation/update preview v6 exposes the
 same domain facts at the top level. Each entry preserves the logical resource
 identity and identifies its `surface`, `definition` (`common` or
@@ -389,7 +394,7 @@ list v1 remains historical documentation.
 
 ## Catalog disclosure
 
-Global lifecycle v16 previews, project installation/update preview v6, and
+Global lifecycle v17 previews, project installation/update preview v6, and
 Pack show v8 carry `catalog`: the `repository` of the catalog that provides
 the Pack and the `trust` policy of its registration, `attested` or
 `access-controlled`. The official catalog is `attested`. `catalog` is

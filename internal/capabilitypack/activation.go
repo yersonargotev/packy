@@ -1442,9 +1442,12 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		Projections: observedReadinessProjections(verified.Projections), Resolutions: request.Plan.resolutions,
 		Observation: fresh, Revision: verified.Revision, ObservedAt: f.observationTime(),
 	})
-	pendingHumanActions := append([]string(nil), fresh.PendingHumanActions...)
-	if len(pendingHumanActions) == 0 {
-		pendingHumanActions = append(pendingHumanActions, verified.PendingHumanActions...)
+	var pendingHumanActions []string
+	if slices.ContainsFunc(verified.Projections, func(projection ObservedProjection) bool { return projection.Goal == ProjectionPresent }) {
+		pendingHumanActions = append(pendingHumanActions, fresh.PendingHumanActions...)
+		if len(pendingHumanActions) == 0 {
+			pendingHumanActions = append(pendingHumanActions, verified.PendingHumanActions...)
+		}
 	}
 	return ApplyResult{Verified: true, PlanID: request.Plan.id, Projections: packOwnershipCount(state.Ownership, request.Plan.pack.ID, request.Plan.surface), RemovedProjections: removedPackOwnershipCount(previousOwnership, state.Ownership, request.Plan.pack.ID, request.Plan.surface), Readiness: readiness, Conditions: conditions, PendingHumanActions: pendingHumanActions}, nil
 }

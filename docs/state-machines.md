@@ -155,7 +155,9 @@ names the path to remove.
 ### Projection health
 
 Persisted: none. Status derives health from receipt ownership and the adapter
-observation (`capabilitypack/status.go:758-804`).
+observation (`capabilitypack/status.go:758-804`). An inactive Pack expects no
+projections, so status derives health only for projections present on the
+surface and never reports `missing` for it.
 
 | Exists | Externally managed | Observed equals desired | Owned | Owner matches Pack, surface, and fingerprint | Health |
 |---|---|---|---|---|---|

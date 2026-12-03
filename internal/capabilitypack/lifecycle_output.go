@@ -11,7 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/reportredaction"
 )
 
-const LifecycleJSONSchemaVersion = 16
+const LifecycleJSONSchemaVersion = 17
 
 type ResourceRole string
 
@@ -776,6 +776,28 @@ type JSONApplyResult struct {
 	Readiness           JSONReadiness        `json:"readiness"`
 	Conditions          []ReadinessCondition `json:"conditions"`
 	PendingHumanActions []string             `json:"pending_human_actions"`
+}
+
+// JSONLifecycleNoOp reports a converged deactivation. It changed nothing, so
+// it names the plan instead of embedding it.
+type JSONLifecycleNoOp struct {
+	SchemaVersion int       `json:"schema_version"`
+	Report        string    `json:"report"`
+	Status        string    `json:"status"`
+	Operation     Operation `json:"operation"`
+	Pack          string    `json:"pack"`
+	PackVersion   string    `json:"pack_version"`
+	Surface       Surface   `json:"surface"`
+	PlanID        string    `json:"plan_id"`
+}
+
+// JSONNoOpReport reports only a converged deactivation; any other no-op
+// writes its preview.
+func (p ReconciliationPlan) JSONNoOpReport() (JSONLifecycleNoOp, bool) {
+	if !p.noOp || p.operation != OperationDeactivate {
+		return JSONLifecycleNoOp{}, false
+	}
+	return JSONLifecycleNoOp{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-apply", Status: "no-op", Operation: p.operation, Pack: p.pack.ID, PackVersion: p.oldVersion, Surface: p.surface, PlanID: p.id}, true
 }
 
 func JSONApplyResultFor(plan ReconciliationPlan, applied ApplyResult) JSONApplyResult {

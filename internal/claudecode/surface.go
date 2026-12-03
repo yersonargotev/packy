@@ -560,6 +560,7 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 			return &capabilitypack.ProjectionActionError{ID: action.ID, Err: err}
 		}
 	}
+	capabilitypack.RemoveEmptyParents(a.layout.ConfigDir, actions)
 	return nil
 }
 

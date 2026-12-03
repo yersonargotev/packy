@@ -128,3 +128,14 @@ followed by `project-lifecycle-failure`. A requested resource that the Pack
 does not declare reports `unknown_resource`, and its message names
 `packy show <pack>`. Doctor, audit, and catalog refresh keep their reports
 without a top-level `error`.
+
+## Amendment: a converged global deactivation
+
+Amended 2026-12-03 for
+[issue #1082](https://github.com/yersonargotev/packy/issues/1082). A
+converged global `deactivate` without `--dry-run` writes a short
+`pack-lifecycle-apply` report with `status` `no-op` instead of its
+preview. It names the `operation`, `pack`, `pack_version`, `surface`, and
+`plan_id` and embeds no plan. The report is new in global lifecycle
+`cli/v17`; `cli/v16` stays immutable. Every other no-op still writes its
+preview.

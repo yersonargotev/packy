@@ -674,17 +674,21 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		entry.Blockers = append(entry.Blockers, blocker.detailWithRemediation())
 	}
 	entry.LifecycleState = lifecycleStateForStatus(entry)
-	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(pack.ID, observation.Projections, state.Ownership, surfaceComposition)
+	projections := observation.Projections
+	if !entry.Intent.Active {
+		projections = existingProjections(projections)
+	}
+	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(pack.ID, projections, state.Ownership, surfaceComposition)
 	entry.UpdateActionAvailable = slices.Contains(entry.Pack.Surfaces, surface) && (entry.UpdateAvailable || entry.Intent.Active && entry.Projections.requiresReconciliation())
 	entry.RuntimeModes = cloneRuntimeModeResults(observation.RuntimeModeResults)
 	for _, detail := range entry.ProjectionDetails {
 		entry.Evidence = append(entry.Evidence, fmt.Sprintf("%s: %s observed=%s desired=%s target=%s", detail.ID, detail.Health, detail.ObservedFingerprint, detail.DesiredFingerprint, detail.Target))
-		if detail.Health != ProjectionVerified && (entry.Intent.Active || detail.Health != ProjectionMissing) {
+		if detail.Health != ProjectionVerified {
 			entry.Blockers = append(entry.Blockers, fmt.Sprintf("%s is %s", detail.ID, detail.Health))
 		}
 	}
 	fresh := observation.Readiness
-	if entry.Projections.Verified == len(observation.Projections) && len(observation.Projections) > 0 {
+	if entry.Projections.Verified == len(projections) && len(projections) > 0 {
 		entry.PendingHumanActions = append(entry.PendingHumanActions, fresh.PendingHumanActions...)
 	}
 	entry.Evidence = append(entry.Evidence, fresh.Evidence...)
@@ -843,6 +847,16 @@ func deriveProjectionStatus(packID string, observed []ObservedProjection, owners
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
 	return result, summary
+}
+
+func existingProjections(observed []ObservedProjection) []ObservedProjection {
+	result := make([]ObservedProjection, 0, len(observed))
+	for _, projection := range observed {
+		if projection.Exists {
+			result = append(result, projection)
+		}
+	}
+	return result
 }
 
 func portableProjectionTarget(target string) string {

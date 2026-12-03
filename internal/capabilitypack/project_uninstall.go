@@ -595,15 +595,15 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	if err := removeProjectApplyJournal(rollback.journal); err != nil {
 		return ProjectUninstallApplyResult{}, err
 	}
-	removeEmptyProjectionParents(fresh.projectRoot, fresh.actions)
+	RemoveEmptyParents(fresh.projectRoot, fresh.actions)
 	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
 }
 
-// removeEmptyProjectionParents removes each real directory between a deleted
-// target and the project root that the deletion left empty. os.Remove refuses
-// a non-empty directory, so other content and its parents stay.
-func removeEmptyProjectionParents(projectRoot string, actions []ProjectionAction) {
-	root := filepath.Clean(projectRoot)
+// RemoveEmptyParents removes each real directory between a deleted target and
+// boundary that the deletion left empty; boundary itself stays. os.Remove
+// refuses a non-empty directory, so other content and its parents stay.
+func RemoveEmptyParents(boundary string, actions []ProjectionAction) {
+	root := filepath.Clean(boundary)
 	for _, action := range actions {
 		if action.Mode != ProjectionDeleteTarget {
 			continue
