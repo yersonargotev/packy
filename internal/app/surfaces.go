@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
@@ -20,12 +21,33 @@ import (
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
-// ActivationFacade is the facade for global activation, update, deactivation,
-// status, and controlled checks, with the global Agents and Claude surfaces.
+// PackActivation is the dependencies of global Pack activation, update, and
+// deactivation with the global Agents and Claude surfaces.
+func (a App) PackActivation(ctx context.Context) (packactivation.Deps, error) {
+	deps, _, err := a.globalActivation(ctx)
+	return deps, err
+}
+
+// ActivationFacade is the facade for global status and controlled checks,
+// with the global Agents and Claude surfaces.
 func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error) {
-	composition, err := a.Compose(ctx)
+	deps, packyHome, err := a.globalActivation(ctx)
 	if err != nil {
 		return capabilitypack.Facade{}, err
+	}
+	return capabilitypack.NewFacade(deps.Catalog,
+		capabilitypack.WithClock(deps.Clock),
+		capabilitypack.WithProjectContract(a.options.ProjectContract),
+		capabilitypack.WithActivation(deps.Receipts, deps.Adapters),
+		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(packyHome)),
+		capabilitypack.WithExternalEffects(deps.Tools, deps.Acquirers, deps.Executor),
+	), nil
+}
+
+func (a App) globalActivation(ctx context.Context) (packactivation.Deps, string, error) {
+	composition, err := a.Compose(ctx)
+	if err != nil {
+		return packactivation.Deps{}, "", err
 	}
 	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), composition.packyHome)
 
@@ -44,7 +66,7 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 	}
 	cwd, err := a.options.Getwd()
 	if err != nil {
-		return capabilitypack.Facade{}, err
+		return packactivation.Deps{}, "", err
 	}
 	adapters := a.options.SurfaceAdapters
 	if adapters == nil {
@@ -60,17 +82,10 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 		acquirers = nil
 		executor = nil
 	}
-	return capabilitypack.NewFacade(composition.Catalog,
-		capabilitypack.WithClock(a.options.Clock),
-		capabilitypack.WithProjectContract(a.options.ProjectContract),
-		capabilitypack.WithActivation(store, adapters),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(composition.packyHome)),
-		capabilitypack.WithExternalEffects(
-			composition.tools,
-			acquirers,
-			executor,
-		),
-	), nil
+	return packactivation.Deps{
+		Catalog: composition.Catalog, Receipts: store, Adapters: adapters,
+		Tools: composition.tools, Acquirers: acquirers, Executor: executor, Clock: a.options.Clock,
+	}, composition.packyHome, nil
 }
 
 // ProjectFacade is the facade for project installation, update, and the

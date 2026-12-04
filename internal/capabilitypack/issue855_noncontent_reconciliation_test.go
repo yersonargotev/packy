@@ -42,7 +42,7 @@ func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *te
 		t.Fatalf("non-content reconciliation was not actionable: disposition=%s phases=%+v", plan.Disposition(), plan.Phases())
 	}
 	result, err := facade.Apply(context.Background(), ApplyRequest{
-		Plan: plan, Approvals: []ApprovalReceipt{facade.Approve(plan, ConsentReversibleLocal)},
+		Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)},
 	})
 	if err != nil || !result.Verified {
 		t.Fatalf("Apply = %#v, %v", result, err)
@@ -77,7 +77,7 @@ func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.
 		t.Fatal(err)
 	}
 	_, err = facade.Apply(context.Background(), ApplyRequest{
-		Plan: plan, Approvals: []ApprovalReceipt{facade.Approve(plan, ConsentReversibleLocal)},
+		Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)},
 	})
 	if !errors.Is(err, ErrVerificationFailed) || !strings.Contains(err.Error(), "adapter reconciliation still pending") {
 		t.Fatalf("uncleared reconciliation fact passed verification: %v", err)

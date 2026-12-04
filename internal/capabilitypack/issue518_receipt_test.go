@@ -44,7 +44,7 @@ func TestIssue518FailedApplicationDoesNotReplaceInstalledReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = facade.Apply(ctx, ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{facade.Approve(plan, ConsentReversibleLocal)}})
+	_, err = facade.Apply(ctx, ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)}})
 	if err == nil {
 		t.Fatal("failed application unexpectedly succeeded")
 	}

@@ -76,7 +76,7 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := snapshotTree(t, fixture.home)
-	_, err = facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: plan, Approvals: []capabilitypack.ApprovalReceipt{facade.Approve(plan, capabilitypack.ConsentReversibleLocal)}})
+	_, err = facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: plan, Approvals: []capabilitypack.ApprovalReceipt{plan.Approve(capabilitypack.ConsentReversibleLocal)}})
 	if !errors.Is(err, capabilitypack.ErrStalePlan) {
 		t.Fatalf("new discovery did not invalidate plan: %v", err)
 	}

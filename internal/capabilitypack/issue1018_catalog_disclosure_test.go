@@ -33,7 +33,7 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 	if attestedPlan.Digest() == accessControlledPlan.Digest() {
 		t.Fatal("the plan digest does not change with the catalog trust policy")
 	}
-	_, err = accessControlled.Apply(ctx, ApplyRequest{Plan: attestedPlan, Approvals: []ApprovalReceipt{accessControlled.Approve(attestedPlan, ConsentReversibleLocal)}})
+	_, err = accessControlled.Apply(ctx, ApplyRequest{Plan: attestedPlan, Approvals: []ApprovalReceipt{attestedPlan.Approve(ConsentReversibleLocal)}})
 	if !errors.As(err, new(StalePlanError)) || !strings.Contains(err.Error(), "catalog trust policy changed after Preview") {
 		t.Fatalf("Apply after the catalog trust policy changed = %v, want a stale plan", err)
 	}

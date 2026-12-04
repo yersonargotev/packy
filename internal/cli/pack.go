@@ -15,6 +15,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/reportredaction"
@@ -535,18 +536,18 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			}
 			resources = append(resources, resource)
 		}
-		facade, err := a.ActivationFacade(cmd.Context())
+		deps, err := a.PackActivation(cmd.Context())
 		if err != nil {
 			return err
 		}
-		plan, err := facade.PreviewDeactivate(cmd.Context(), capabilitypack.DeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Resources: resources, Force: force})
+		plan, err := packactivation.PreviewDeactivate(cmd.Context(), deps, capabilitypack.DeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Resources: resources, Force: force})
 		if err != nil {
 			return err
 		}
 		if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput, verbose); err != nil {
 			return err
 		}
-		return applyPackPlan(cmd, a, facade, plan, dryRun, jsonOutput, verbose)
+		return applyPackPlan(cmd, a, deps, plan, dryRun, jsonOutput, verbose)
 	}}
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
 	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "Preview the immutable plan without approval or mutation")
@@ -657,18 +658,18 @@ func newPackUpdateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			facade, err := a.ActivationFacade(cmd.Context())
+			deps, err := a.PackActivation(cmd.Context())
 			if err != nil {
 				return err
 			}
-			plan, err := facade.PreviewUpdate(cmd.Context(), capabilitypack.UpdateRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Force: force})
+			plan, err := packactivation.PreviewUpdate(cmd.Context(), deps, capabilitypack.UpdateRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Force: force})
 			if err != nil {
 				return err
 			}
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput, verbose); err != nil {
 				return err
 			}
-			return applyPackPlan(cmd, a, facade, plan, dryRun, jsonOutput, verbose)
+			return applyPackPlan(cmd, a, deps, plan, dryRun, jsonOutput, verbose)
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "CLI surface (claude or agents)")
@@ -788,7 +789,7 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 	return offerProjectActivation(cmd, a, a.ProjectFacade(composition), report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), surface, snapshot), verbose)
 }
 
-func applyPackPlan(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
+func applyPackPlan(cmd *cobra.Command, a app.App, deps packactivation.Deps, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
 	if !plan.Applicable() {
 		return lifecycleFailure(cmd, jsonOutput, "blocked", capabilitypack.PlanNotActionableError{Disposition: plan.Disposition()}, &plan)
 	}
@@ -802,7 +803,7 @@ func applyPackPlan(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, 
 	if err := approver.ready(); err != nil {
 		return lifecycleFailure(cmd, jsonOutput, "apply-noninteractive", err, &plan)
 	}
-	var receipts []capabilitypack.ApprovalReceipt
+	consented := []capabilitypack.ConsentKind{}
 	for _, phase := range plan.Phases() {
 		if !phase.ApprovalRequired {
 			continue
@@ -818,9 +819,13 @@ func applyPackPlan(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, 
 			}
 			return lifecycleFailure(cmd, jsonOutput, "approval", approvalDeclined("%s cancelled; plan %s was not approved", operation, plan.ID()), &plan)
 		}
-		receipts = append(receipts, facade.Approve(plan, phase.Kind))
+		consented = append(consented, phase.Kind)
 	}
-	result, err := facade.Apply(cmd.Context(), capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts})
+	consent, err := packactivation.Approve(plan, consented)
+	if err != nil {
+		return lifecycleFailure(cmd, jsonOutput, "approval", err, &plan)
+	}
+	result, err := packactivation.Apply(cmd.Context(), deps, plan, consent)
 	if err != nil {
 		return lifecycleFailure(cmd, jsonOutput, "apply", err, &plan)
 	}
@@ -922,18 +927,18 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			facade, err := a.ActivationFacade(cmd.Context())
+			deps, err := a.PackActivation(cmd.Context())
 			if err != nil {
 				return err
 			}
-			plan, err := facade.Preview(cmd.Context(), capabilitypack.ActivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Selection: selection})
+			plan, err := packactivation.Preview(cmd.Context(), deps, capabilitypack.ActivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), Aliases: aliases, Selection: selection})
 			if err != nil {
 				return err
 			}
 			if err := renderActivationPlanOutput(cmd, plan, dryRun, jsonOutput, verbose); err != nil {
 				return err
 			}
-			return applyPackPlan(cmd, a, facade, plan, dryRun, jsonOutput, verbose)
+			return applyPackPlan(cmd, a, deps, plan, dryRun, jsonOutput, verbose)
 		},
 	}
 	cmd.Flags().StringVar(&client, "client", "", "Explicit custom-agent client (codex; global scope only)")

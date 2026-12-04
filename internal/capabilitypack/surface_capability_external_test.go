@@ -129,7 +129,7 @@ func approvalsFor(t *testing.T, facade capabilitypack.Facade, plan capabilitypac
 	var approvals []capabilitypack.ApprovalReceipt
 	for _, phase := range plan.Phases() {
 		if phase.ApprovalRequired {
-			approvals = append(approvals, facade.Approve(plan, phase.Kind))
+			approvals = append(approvals, plan.Approve(phase.Kind))
 		}
 	}
 	return approvals
