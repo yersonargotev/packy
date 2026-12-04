@@ -100,7 +100,7 @@ func TestCLISourceSelectionHasOneSharedProductionRoute(t *testing.T) {
 		catalogStoreResolutions += len(route.FindAllString(source.text, -1))
 	}
 	if catalogStoreResolutions != 4 {
-		t.Fatalf("CLI and its composition root have %d Catalog Store resolution routes, want constructor, init acquisition, one shared command route, and one catalog registry route", catalogStoreResolutions)
+		t.Fatalf("CLI and its composition root have %d Catalog Store resolution routes, want constructor, init acquisition, one shared command route, and one catalog registration route", catalogStoreResolutions)
 	}
 }
 

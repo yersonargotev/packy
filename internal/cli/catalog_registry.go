@@ -1,22 +1,18 @@
 package cli
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"slices"
-	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/projectcontract"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 type catalogListReport struct {
@@ -86,11 +82,11 @@ func addCatalog(cmd *cobra.Command, a app.App, name, trust, workflow string, jso
 		return classify(err, failurecode.InvalidArguments)
 	}
 	registration := catalogstore.Registration{Repository: repository, Trust: policy}
-	store, _, err := registryStore(a)
+	deps, err := a.CatalogRegistration()
 	if err != nil {
 		return err
 	}
-	snapshot, err := store.Register(cmd.Context(), registration)
+	snapshot, err := catalogregistration.Add(cmd.Context(), deps, registration)
 	var rejected *catalogstore.AttestationRejectedError
 	if errors.As(err, &rejected) && rejected.Repository == repository.String() {
 		_, publication := catalogstore.TrustPolicyName(policy)
@@ -107,11 +103,11 @@ func addCatalog(cmd *cobra.Command, a app.App, name, trust, workflow string, jso
 		return classify(err, failurecode.CatalogRegistrationFailed)
 	}
 	if jsonOutput {
-		entry, err := catalogEntry(store, registration)
+		catalog, err := catalogregistration.Describe(deps, registration)
 		if err != nil {
 			return err
 		}
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(catalogAddReport{SchemaVersion: 1, Report: "catalog-add", Catalog: entry})
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(catalogAddReport{SchemaVersion: 1, Report: "catalog-add", Catalog: catalogEntry(catalog)})
 	}
 	var evidence string
 	switch policy := policy.(type) {
@@ -133,44 +129,11 @@ func newCatalogRemoveCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return classify(err, failurecode.InvalidArguments)
 			}
-			store, station, err := registryStore(a)
+			deps, err := a.CatalogRegistration()
 			if err != nil {
 				return err
 			}
-			receipts := a.Receipts(station.PackyHome())
-			inUse := func(ctx context.Context, repository catalogstore.Repository) error {
-				installed, err := capabilitypack.InstalledFromCatalog(ctx, receipts, repository.String())
-				if err != nil {
-					return fmt.Errorf("check installed Pack receipts before removing catalog %s: %w", repository, err)
-				}
-				activated, err := capabilitypack.ProjectActivationsFromCatalog(station.PackyHome(), repository.String())
-				if err != nil {
-					return fmt.Errorf("check personal project activations before removing catalog %s: %w", repository, err)
-				}
-				locked, err := currentProjectLockFromCatalog(a, station, repository.String())
-				if err != nil {
-					return fmt.Errorf("check the current project lock before removing catalog %s: %w", repository, err)
-				}
-				if len(installed) == 0 && len(activated) == 0 && len(locked) == 0 {
-					return nil
-				}
-				names := make([]string, 0, len(installed)+len(activated)+len(locked))
-				for _, intent := range installed {
-					names = append(names, fmt.Sprintf("%s on %s", intent.PackID, intent.Surface))
-				}
-				for _, intent := range activated {
-					names = append(names, fmt.Sprintf("%s on %s in a project", intent.PackID, intent.Surface))
-				}
-				for _, intent := range locked {
-					names = append(names, fmt.Sprintf("%s on %s in this project's lock", intent.PackID, intent.Surface))
-				}
-				packs, them := "Packs", "them"
-				if len(names) == 1 {
-					packs, them = "Pack", "it"
-				}
-				return failurecode.Error{Code: failurecode.CatalogInUse, Message: fmt.Sprintf("catalog %s is in use by installed %s %s; deactivate or uninstall %s, then remove the catalog", repository, packs, strings.Join(names, ", "), them)}
-			}
-			if err := store.Unregister(cmd.Context(), repository, inUse); err != nil {
+			if err := catalogregistration.Remove(cmd.Context(), deps, repository); err != nil {
 				return err
 			}
 			if jsonOutput {
@@ -189,21 +152,17 @@ func newCatalogListCommand(a app.App) *cobra.Command {
 	command := &cobra.Command{
 		Use: "list", Short: "List registered catalogs with their trust policy and selected Catalog Snapshot", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			store, _, err := registryStore(a)
+			deps, err := a.CatalogRegistration()
 			if err != nil {
 				return err
 			}
-			registrations, err := store.Registrations()
+			catalogs, err := catalogregistration.List(deps)
 			if err != nil {
 				return err
 			}
 			report := catalogListReport{SchemaVersion: 1, Report: "catalog-list", Catalogs: []catalogListEntry{}}
-			for _, registration := range registrations {
-				entry, err := catalogEntry(store, registration)
-				if err != nil {
-					return err
-				}
-				report.Catalogs = append(report.Catalogs, entry)
+			for _, catalog := range catalogs {
+				report.Catalogs = append(report.Catalogs, catalogEntry(catalog))
 			}
 			if jsonOutput {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(report)
@@ -220,11 +179,11 @@ func newCatalogRefreshCommand(a app.App) *cobra.Command {
 	command := &cobra.Command{
 		Use: "refresh [<owner/repo>]", Short: "Acquire and select the latest Catalog Snapshot of every registered catalog, or of one", Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			store, _, err := registryStore(a)
+			deps, err := a.CatalogRegistration()
 			if err != nil {
 				return err
 			}
-			registrations, err := store.Registrations()
+			registrations, err := catalogregistration.Registrations(deps)
 			if err != nil {
 				return err
 			}
@@ -233,7 +192,7 @@ func newCatalogRefreshCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return classify(err, failurecode.InvalidArguments)
 				}
-				index, err := registeredIndex(registrations, repository)
+				registration, err := catalogregistration.Registered(registrations, repository)
 				if err != nil {
 					if jsonOutput {
 						failure := failurecode.For(err)
@@ -244,11 +203,11 @@ func newCatalogRefreshCommand(a app.App) *cobra.Command {
 					}
 					return reportedWhen(jsonOutput, err)
 				}
-				registrations = registrations[index : index+1]
+				registrations = []catalogstore.Registration{registration}
 			}
 			report := catalogRefreshReport{SchemaVersion: 3, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
 			failed := 0
-			err = store.RefreshCatalogs(cmd.Context(), registrations, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
+			err = catalogregistration.Refresh(cmd.Context(), deps, registrations, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
 				entry := catalogRefreshEntry{Repository: refresh.Repository.String(), Result: "selected"}
 				if !refresh.Changed {
 					entry.Result = "unchanged"
@@ -293,18 +252,11 @@ func newCatalogRestoreCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return classify(err, failurecode.InvalidArguments)
 			}
-			store, _, err := registryStore(a)
+			deps, err := a.CatalogRegistration()
 			if err != nil {
 				return err
 			}
-			registrations, err := store.Registrations()
-			if err != nil {
-				return err
-			}
-			if _, err := registeredIndex(registrations, repository); err != nil {
-				return err
-			}
-			snapshot, restored, err := store.Restore(cmd.Context(), repository, args[1])
+			snapshot, restored, err := catalogregistration.Restore(cmd.Context(), deps, repository, args[1])
 			if err != nil {
 				return err
 			}
@@ -318,44 +270,14 @@ func newCatalogRestoreCommand(a app.App) *cobra.Command {
 	}
 }
 
-func catalogEntry(store *catalogstore.Store, registration catalogstore.Registration) (catalogListEntry, error) {
+func catalogEntry(catalog catalogregistration.Catalog) catalogListEntry {
+	registration := catalog.Registration
 	entry := catalogListEntry{Repository: registration.Repository.String(), Official: registration.Repository == catalogstore.Official().Repository}
 	entry.Trust, entry.Workflow = catalogstore.TrustPolicyName(registration.Trust)
-	id, err := store.SelectedID(registration.Repository)
-	if err != nil {
-		return catalogListEntry{}, err
+	if catalog.SnapshotID != "" {
+		entry.SnapshotID = &catalog.SnapshotID
 	}
-	if id != "" {
-		entry.SnapshotID = &id
-	}
-	return entry, nil
-}
-
-func registeredIndex(registrations []catalogstore.Registration, repository catalogstore.Repository) (int, error) {
-	index := slices.IndexFunc(registrations, func(registration catalogstore.Registration) bool { return registration.Repository == repository })
-	if index < 0 {
-		return -1, failurecode.Error{Code: failurecode.UnknownCatalog, Message: fmt.Sprintf("catalog %s is not registered; run `packy catalog list` to see registered catalogs, or `packy catalog add %s` to register it", repository, repository)}
-	}
-	return index, nil
-}
-
-func currentProjectLockFromCatalog(a app.App, station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
-	projectRoot, err := currentProjectRoot(a, station)
-	if errors.As(err, new(projectcontract.ProjectNotFoundError)) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return capabilitypack.ProjectLockFromCatalog(a.ProjectContract(), projectRoot, repository)
-}
-
-func registryStore(a app.App) (*catalogstore.Store, workstation.Snapshot, error) {
-	station, err := a.Workstation().Resolve(workstation.Options{})
-	if err != nil {
-		return nil, workstation.Snapshot{}, err
-	}
-	return a.CatalogStore(station), station, nil
+	return entry
 }
 
 const accessControlledNote = "trusts GitHub access to a private repository in place of build provenance, a weaker trust level"

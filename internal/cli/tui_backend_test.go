@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/tui"
@@ -108,7 +109,7 @@ func registeredCatalogsBackend(t *testing.T, source catalogstore.Source, officia
 	if err := backend.Initialize(ctx, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
-	store, _, err := registryStore(application)
+	deps, err := application.CatalogRegistration()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +121,7 @@ func registeredCatalogsBackend(t *testing.T, source catalogstore.Source, officia
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := store.Register(ctx, catalogstore.Registration{Repository: parsed, Trust: registration.trust}); err != nil {
+		if _, err := catalogregistration.Add(ctx, deps, catalogstore.Registration{Repository: parsed, Trust: registration.trust}); err != nil {
 			t.Fatal(err)
 		}
 	}

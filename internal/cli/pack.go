@@ -47,7 +47,7 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRoot, err := currentProjectRoot(a, snapshot)
+			projectRoot, err := a.ProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -266,7 +266,7 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRoot, err := currentProjectRoot(a, snapshot)
+			projectRoot, err := a.ProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -501,7 +501,7 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRoot, err := currentProjectRoot(a, snapshot)
+			projectRoot, err := a.ProjectRoot(snapshot)
 			if err != nil {
 				return err
 			}
@@ -717,7 +717,7 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 	if err != nil {
 		return err
 	}
-	projectRoot, err := currentProjectRoot(a, snapshot)
+	projectRoot, err := a.ProjectRoot(snapshot)
 	if err != nil {
 		return err
 	}
@@ -871,7 +871,7 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				projectRoot, err := currentProjectRoot(a, snapshot)
+				projectRoot, err := a.ProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -938,20 +938,12 @@ func hasProjectReceipt(a app.App, entry capabilitypack.StatusEntry) bool {
 	if err != nil {
 		return false
 	}
-	projectRoot, err := currentProjectRoot(a, snapshot)
+	projectRoot, err := a.ProjectRoot(snapshot)
 	if err != nil {
 		return false
 	}
 	installed, err := capabilitypack.ProjectHasReceipt(a.ProjectContract(), projectRoot, entry.Pack.ID, entry.Surface)
 	return err == nil && installed
-}
-
-func currentProjectRoot(a app.App, snapshot workstation.Snapshot) (string, error) {
-	cwd, err := snapshot.CurrentDirectory()
-	if err != nil {
-		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
-	}
-	return a.ProjectContract().Root(cwd)
 }
 
 func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.ProjectActivationPlan, jsonOutput, verbose bool, cancellation string) error {
@@ -1385,7 +1377,7 @@ approval prompt then go to stderr.`,
 			}
 			projectRoot := ""
 			if project {
-				projectRoot, err = currentProjectRoot(a, snapshot)
+				projectRoot, err = a.ProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1506,7 +1498,7 @@ host reports still fails the gate.`,
 				if err != nil {
 					return err
 				}
-				projectRoot, err := currentProjectRoot(a, snapshot)
+				projectRoot, err := a.ProjectRoot(snapshot)
 				if err != nil {
 					return err
 				}
@@ -1786,7 +1778,7 @@ func currentProjectStatuses(cmd *cobra.Command, a app.App, deps packstatus.Deps,
 	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err == nil {
 		var projectRoot string
-		projectRoot, err = currentProjectRoot(a, snapshot)
+		projectRoot, err = a.ProjectRoot(snapshot)
 		var absent projectcontract.ProjectNotFoundError
 		if errors.As(err, &absent) {
 			return nil
