@@ -15,6 +15,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/packactivation"
@@ -246,16 +247,16 @@ func catalogsForTUI(sources app.Sources) ([]tui.Catalog, error) {
 }
 
 func (b *tuiBackend) RefreshCatalogs(ctx context.Context, progress func(string)) ([]tui.CatalogRefresh, error) {
-	store, _, err := registryStore(b.app)
+	deps, err := b.app.CatalogRegistration()
 	if err != nil {
 		return nil, err
 	}
-	registrations, err := store.Registrations()
+	registrations, err := catalogregistration.Registrations(deps)
 	if err != nil {
 		return nil, err
 	}
 	refreshes := make([]tui.CatalogRefresh, 0, len(registrations))
-	err = store.RefreshCatalogs(ctx, registrations, func(repository catalogstore.Repository) {
+	err = catalogregistration.Refresh(ctx, deps, registrations, func(repository catalogstore.Repository) {
 		progress("Acquiring the latest Catalog Snapshot of " + repository.String())
 	}, func(refresh catalogstore.Refresh) error {
 		refreshes = append(refreshes, tui.CatalogRefresh{Repository: refresh.Repository.String(), SnapshotID: refresh.SnapshotID, Changed: refresh.Changed, Err: refresh.Err})

@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogcandidate"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
@@ -46,6 +47,19 @@ func (a App) CatalogStore(snapshot workstation.Snapshot) *catalogstore.Store {
 		store.ObserveIntegrityChecks(a.options.ObserveIntegrityCheck)
 	}
 	return store
+}
+
+// CatalogRegistration is the dependencies of catalog registration in the
+// resolved workstation.
+func (a App) CatalogRegistration() (catalogregistration.Deps, error) {
+	station, err := a.workstation.Resolve(workstation.Options{})
+	if err != nil {
+		return catalogregistration.Deps{}, err
+	}
+	return catalogregistration.Deps{
+		Store: a.CatalogStore(station), Receipts: a.Receipts(station.PackyHome()), Contract: a.options.ProjectContract,
+		PackyHome: station.PackyHome(), ProjectRoot: func() (string, error) { return a.ProjectRoot(station) },
+	}, nil
 }
 
 // CatalogOrigins resolves upstream origins for Catalog Project authoring. The

@@ -605,7 +605,8 @@ Invariants:
   (`cli/root.go:524-545`). One D catalog blocks all Pack commands, as ADR 0046
   requires.
 - A catalog named by an installed receipt, a personal project activation, or
-  the current project lock is not removed (`cli/catalog_registry.go:108-141`).
+  the current project lock is not removed
+  (`catalogregistration/catalogregistration.go:113-161`).
   Violated by CAT-1.
 - The trust policy of a registration changes only by remove and add. A
   non-official snapshot serves only the registration in its trust record. A
