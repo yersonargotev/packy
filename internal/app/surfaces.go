@@ -62,7 +62,7 @@ func (a App) PackStatus(ctx context.Context) (packstatus.Deps, error) {
 	return packstatus.Deps{
 		Catalog: deps.Catalog, Contract: a.options.ProjectContract, Receipts: deps.Receipts,
 		ControlledChecks: capabilitypack.NewFileControlledCheckStore(packyHome), Tools: deps.Tools, Clock: deps.Clock,
-		Adapters: deps.Adapters, ProjectAdapters: a.ProjectStatusAdapters(ctx, snapshot), PackyHome: packyHome,
+		Adapters: deps.Adapters, ProjectAdapters: a.projectStatusAdapters(ctx, snapshot), PackyHome: packyHome,
 	}, nil
 }
 
@@ -152,7 +152,7 @@ func (a App) ProjectUninstall(snapshot workstation.Snapshot) projectinstall.Deps
 func (a App) ProjectActivation(ctx context.Context, composition Composition, snapshot workstation.Snapshot) projectactivation.Deps {
 	return projectactivation.Deps{
 		Catalog: composition.Catalog, Contract: a.options.ProjectContract, Receipts: a.Receipts(composition.packyHome),
-		Tools: composition.tools, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.ProjectStatusAdapters(ctx, snapshot),
+		Tools: composition.tools, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.projectStatusAdapters(ctx, snapshot),
 	}
 }
 
@@ -179,8 +179,8 @@ func (a App) ProjectActivationOf(ctx context.Context, snapshot workstation.Snaps
 		return a.ProjectActivation(ctx, composition, snapshot), nil
 	}
 	return projectactivation.Deps{
-		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Tools: a.ExecutableResolver(),
-		Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.ProjectStatusAdapters(ctx, snapshot),
+		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Tools: a.executableResolver(),
+		Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.projectStatusAdapters(ctx, snapshot),
 	}, nil
 }
 
@@ -201,8 +201,8 @@ func (a App) ProjectPackStatus(ctx context.Context, snapshot workstation.Snapsho
 	}
 	return packstatus.Deps{
 		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Receipts: a.Receipts(snapshot.PackyHome()),
-		ControlledChecks: capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome()), Tools: a.ExecutableResolver(), Clock: a.options.Clock,
-		ProjectAdapters: a.ProjectStatusAdapters(ctx, snapshot), PackyHome: snapshot.PackyHome(),
+		ControlledChecks: capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome()), Tools: a.executableResolver(), Clock: a.options.Clock,
+		ProjectAdapters: a.projectStatusAdapters(ctx, snapshot), PackyHome: snapshot.PackyHome(),
 	}, nil
 }
 
@@ -221,8 +221,8 @@ func (a App) PackList(ctx context.Context) (packstatus.Deps, error) {
 	return packstatus.Deps{Catalog: composition.Catalog}, nil
 }
 
-// ExecutableResolver finds host executables on the injected runner's PATH.
-func (a App) ExecutableResolver() capabilitypack.ExecutableResolver {
+// executableResolver finds host executables on the injected runner's PATH.
+func (a App) executableResolver() capabilitypack.ExecutableResolver {
 	return toolbin.NewPATHResolver(a.options.Runner.LookPath)
 }
 
@@ -261,8 +261,8 @@ func (a App) nativeProjectRuntimeAdapter(ctx context.Context, surface capability
 	return a.withControlledCheckFacts(ctx, surface, nativeProjectOfflineAdapter(surface))
 }
 
-// ProjectStatusAdapters are the personal runtime adapters of every surface.
-func (a App) ProjectStatusAdapters(ctx context.Context, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+// projectStatusAdapters are the personal runtime adapters of every surface.
+func (a App) projectStatusAdapters(ctx context.Context, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
 	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceClaude: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceClaude, snapshot),
 		capabilitypack.SurfaceAgents: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceAgents, snapshot),
