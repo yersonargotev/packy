@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
@@ -59,10 +60,12 @@ type UninstallRequest struct {
 }
 
 // Consent approves one exact plan. Retirements of a project update also need
-// approval of the destructive cleanup.
+// approval of the destructive cleanup, and a surface uninstall approves the
+// exact personal deactivation it requires.
 type Consent struct {
 	observation        string
 	destructiveCleanup bool
+	deactivation       string
 }
 
 // Status is how an Apply ended.
@@ -147,6 +150,15 @@ func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPla
 	return Result{Status: Verified, Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: verified.Conditions, Projections: len(verified.Projections)}, nil
 }
 
+// Recover rolls back the interrupted project Apply of the project at
+// projectRoot from its undo journal, and names it. It is zero when no Apply
+// was pending.
+func Recover(ctx context.Context, deps Deps, projectRoot string) (capabilitypack.ProjectRecovery, error) {
+	return capabilitypack.RecoverProjectApply(ctx, capabilitypack.ProjectRecoveryRequest{
+		ProjectRoot: projectRoot, PackyHome: deps.PackyHome, Adapter: capabilitypack.NewProjectSurfaceAdapterSet(deps.Adapters), Contract: deps.Contract,
+	})
+}
+
 // PreviewUninstall plans the uninstall of request.
 func PreviewUninstall(ctx context.Context, deps Deps, request UninstallRequest) (capabilitypack.ProjectUninstallPlan, error) {
 	return capabilitypack.PreviewProjectUninstall(ctx, capabilitypack.ProjectUninstallRequest{
@@ -188,6 +200,103 @@ func ApplyUninstall(ctx context.Context, deps Deps, plan capabilitypack.ProjectU
 	}
 	fresh.RemoveEmptyParents()
 	return Result{Status: Verified, Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
+}
+
+// SurfaceUninstall is the uninstall of one Pack surface from a project
+// together with the personal deactivation of that surface it requires.
+type SurfaceUninstall struct {
+	Pack capabilitypack.ProjectManifestPack
+	// Disposition is the disposition of Uninstall, or blocked when
+	// Deactivation is blocked.
+	Disposition  capabilitypack.ProjectInstallDisposition
+	Uninstall    capabilitypack.ProjectUninstallPlan
+	Deactivation capabilitypack.ProjectDeactivationPlan
+	// Effects are the project files Uninstall changes or removes, and Retained
+	// the targets of the projections it keeps.
+	Effects  []capabilitypack.ProjectUninstallEffect
+	Retained []string
+}
+
+// DeactivationPendingError reports a verified uninstall whose personal
+// deactivation on Surface did not finish.
+type DeactivationPendingError struct {
+	Surface capabilitypack.Surface
+	Err     error
+}
+
+func (e DeactivationPendingError) Error() string { return e.Err.Error() }
+func (e DeactivationPendingError) Unwrap() error { return e.Err }
+
+// PreviewSurfaceUninstall plans the uninstall of request.Surface from the
+// project and the personal deactivation of that surface.
+func PreviewSurfaceUninstall(ctx context.Context, deps Deps, request UninstallRequest) (SurfaceUninstall, error) {
+	var plan SurfaceUninstall
+	if request.PackID == "" || request.Surface == "" {
+		return plan, errors.New("project Pack uninstall preview requires the Pack, surface, project root, contract store, Packy Home, and lifecycle adapters")
+	}
+	installation, err := capabilitypack.LoadProjectInstallation(deps.Contract, request.ProjectRoot)
+	if err != nil {
+		return plan, err
+	}
+	index := slices.IndexFunc(installation.Manifest.Packs, func(pack capabilitypack.ProjectManifestPack) bool { return pack.ID == request.PackID })
+	if index < 0 {
+		return plan, fmt.Errorf("capability pack %q is not declared by this project installation", request.PackID)
+	}
+	plan.Pack = installation.Manifest.Packs[index]
+	plan.Deactivation, err = capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
+		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: deps.Contract, PackyHome: deps.PackyHome,
+	})
+	if err != nil {
+		return plan, err
+	}
+	plan.Uninstall, err = PreviewUninstall(ctx, deps, request)
+	if err != nil {
+		return plan, err
+	}
+	if plan.Effects, err = plan.Uninstall.Effects(); err != nil {
+		return plan, err
+	}
+	planned := make(map[string]bool, len(plan.Effects))
+	for _, effect := range plan.Effects {
+		planned[effect.Target] = true
+	}
+	for _, projection := range plan.Uninstall.Projections {
+		if !planned[projection.Target] {
+			plan.Retained = append(plan.Retained, projection.Target)
+		}
+	}
+	plan.Disposition = plan.Uninstall.Disposition
+	if plan.Deactivation.Disposition == capabilitypack.ProjectDeactivationBlocked {
+		plan.Disposition = capabilitypack.ProjectInstallBlocked
+	}
+	return plan, nil
+}
+
+// ApproveSurfaceUninstall records consent to uninstall exactly plan and to its
+// personal deactivation.
+func ApproveSurfaceUninstall(plan SurfaceUninstall) Consent {
+	return Consent{observation: plan.Uninstall.Observation, deactivation: plan.Deactivation.Digest}
+}
+
+// ApplySurfaceUninstall uninstalls what plan describes, with consent, and then
+// removes its personal activation. It returns a DeactivationPendingError when
+// the uninstall is verified but the personal deactivation did not finish.
+func ApplySurfaceUninstall(ctx context.Context, deps Deps, plan SurfaceUninstall, consent Consent) (Result, error) {
+	if plan.Disposition != capabilitypack.ProjectInstallPreviewable {
+		return Result{}, capabilitypack.ProjectUninstallNotActionableError{Disposition: plan.Disposition}
+	}
+	deactivate := plan.Deactivation.Disposition != capabilitypack.ProjectDeactivationConverged
+	if deactivate && (consent.deactivation == "" || consent.deactivation != plan.Deactivation.Digest) {
+		return Result{}, errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
+	}
+	result, err := ApplyUninstall(ctx, deps, plan.Uninstall, consent)
+	if err != nil || !deactivate {
+		return result, err
+	}
+	if err := capabilitypack.ApplyProjectDeactivationAfterUninstall(ctx, deps.Contract, plan.Deactivation); err != nil {
+		return result, DeactivationPendingError{Surface: plan.Deactivation.Surface, Err: err}
+	}
+	return result, nil
 }
 
 func confirmUninstallUnchanged(ctx context.Context, deps Deps, plan capabilitypack.ProjectUninstallPlan) (capabilitypack.ProjectUninstallPlan, error) {

@@ -222,7 +222,7 @@ States (`ProjectRuntimeState`, `capabilitypack/project_status.go:34-44`):
 | `active` or `orphaned` | `deactivate --project` | digest fresh | `pending`, document removed | `capabilitypack/project_deactivation.go:111-136` |
 | `active` | CLI `uninstall` | every preview unblocked, every approval given | uninstall first, then `orphaned` re-previewed and deactivated to `pending`; a decline or blocker changes nothing | `ApplyProjectDeactivationAfterUninstall` |
 | `active` | CLI `uninstall`, deactivation fails after the verified uninstall | - | `orphaned`, exit non-zero naming the pending deactivation; `deactivate --project` recovers | `cli/pack.go` `uninstallProjectPack`, `capabilitypack.ApplyProjectDeactivationAfterUninstall` |
-| `active` | TUI uninstall | - | uninstall first, then deactivate, `partial` on failure | `cli/tui_backend.go` `tuiBackend.applyProject`, `ApplyProjectDeactivationAfterUninstall` |
+| `active` | TUI uninstall | - | uninstall first, then deactivate, `partial` on failure | `projectinstall.ApplySurfaceUninstall`, `ApplyProjectDeactivationAfterUninstall` |
 
 `--require usable` should mean the same online and offline. ACT-6 violates
 this invariant. The package-level pass never yields `inherited-global`
@@ -324,7 +324,7 @@ Invariants, checked on read and never repaired:
 | Installed | uninstall one surface of P | no drift, or `--force` | Installed | `capabilitypack/project_uninstall.go:252-283` |
 | Installed | uninstall P, other Packs remain | no drift | Installed | `capabilitypack/project_uninstall.go:293-312` |
 | Installed | uninstall the last Pack | no drift | Absent | `capabilitypack/project_uninstall.go:313-318` |
-| Interrupted | install, update, or uninstall with project scope, CLI or TUI | journal parses and every target is safe | the state before the Apply, or the committed state when L matches its journaled fingerprint, then the command continues | `RecoverProjectApply` |
+| Interrupted | install, update, or uninstall with project scope, CLI or TUI | journal parses and every target is safe | the state before the Apply, or the committed state when L matches its journaled fingerprint, then the command continues | `projectinstall.Recover`, `RecoverProjectApply` |
 | Interrupted | the same command | a target matches neither its `before` nor its `written` fingerprint | unchanged, journal kept, `project_recovery_conflict` with the paths and the journal | `ProjectRecoveryConflictError` |
 | Interrupted | `status --project`, TUI dashboard, `--dry-run` | the project guard is free; while a live Apply holds it, they report as without a journal | unchanged, `project_apply_interrupted` | `CheckInterruptedProjectApply` |
 | Lockless residue | any command | - | unchanged, install blocked with `foreign_target`, uninstall fails with "project lock is missing" | PRJ-1, residue from before the journal |
