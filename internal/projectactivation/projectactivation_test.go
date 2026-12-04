@@ -59,7 +59,7 @@ func installed(t *testing.T, fixture testsupport.Fixture) (projectactivation.Dep
 	return deps, projectactivation.Request{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: root}
 }
 
-func categories(plan capabilitypack.JSONProjectActivationPreview) []capabilitypack.ProjectActivationCategory {
+func categories(plan capabilitypack.ProjectActivationPlan) []capabilitypack.ProjectActivationCategory {
 	kinds := []capabilitypack.ProjectActivationCategory{}
 	for _, category := range plan.Categories {
 		kinds = append(kinds, category.Kind)
@@ -67,7 +67,7 @@ func categories(plan capabilitypack.JSONProjectActivationPreview) []capabilitypa
 	return kinds
 }
 
-func preview(t *testing.T, deps projectactivation.Deps, request projectactivation.Request) capabilitypack.JSONProjectActivationPreview {
+func preview(t *testing.T, deps projectactivation.Deps, request projectactivation.Request) capabilitypack.ProjectActivationPlan {
 	t.Helper()
 	plan, err := projectactivation.Preview(context.Background(), deps, request)
 	if err != nil {
@@ -76,7 +76,7 @@ func preview(t *testing.T, deps projectactivation.Deps, request projectactivatio
 	return plan
 }
 
-func activate(t *testing.T, deps projectactivation.Deps, plan capabilitypack.JSONProjectActivationPreview) error {
+func activate(t *testing.T, deps projectactivation.Deps, plan capabilitypack.ProjectActivationPlan) error {
 	t.Helper()
 	consent, err := projectactivation.Approve(plan, categories(plan))
 	if err != nil {
@@ -158,7 +158,7 @@ func TestDeactivationRemovesTheApprovedActivation(t *testing.T) {
 	if plan.Disposition != capabilitypack.ProjectDeactivationPreviewable {
 		t.Fatalf("deactivation preview = %s; want previewable", plan.Disposition)
 	}
-	if _, err := projectactivation.ApplyDeactivate(context.Background(), deps, plan, projectactivation.ApproveDeactivate(plan)); err != nil {
+	if err := projectactivation.ApplyDeactivate(context.Background(), deps, plan, projectactivation.ApproveDeactivate(plan)); err != nil {
 		t.Fatal(err)
 	}
 	again, err := projectactivation.PreviewDeactivate(context.Background(), deps, request)
@@ -183,10 +183,10 @@ func TestDeactivationRefusesConsentToAnotherPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := projectactivation.ApplyDeactivate(context.Background(), deps, plan, projectactivation.ApproveDeactivate(unrelated)); err == nil {
+	if err := projectactivation.ApplyDeactivate(context.Background(), deps, plan, projectactivation.ApproveDeactivate(unrelated)); err == nil {
 		t.Fatal("deactivation with consent to another plan succeeded; want a refusal")
 	}
-	if _, err := projectactivation.ApplyDeactivateAfterUninstall(context.Background(), deps, plan, projectactivation.ApproveDeactivate(unrelated)); err == nil {
+	if err := projectactivation.ApplyDeactivateAfterUninstall(context.Background(), deps, plan, projectactivation.ApproveDeactivate(unrelated)); err == nil {
 		t.Fatal("deactivation after uninstall with consent to another plan succeeded; want a refusal")
 	}
 	if activation := preview(t, deps, request); activation.Disposition != capabilitypack.ProjectActivationConverged {

@@ -119,12 +119,11 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 				}
 			}
 			for i, plan := range deactivations {
-				deactivated, err := projectactivation.ApplyDeactivateAfterUninstall(cmd.Context(), personal, plan, consents[i])
-				if err != nil {
+				if err := projectactivation.ApplyDeactivateAfterUninstall(cmd.Context(), personal, plan, consents[i]); err != nil {
 					return fmt.Errorf("project uninstall verified, but personal project deactivation on %s is still pending: %w", plan.Surface, err)
 				}
 				if !jsonOutput {
-					if err := renderProjectDeactivationResult(cmd, plan, deactivated, false, verbose); err != nil {
+					if err := renderProjectDeactivationResult(cmd, plan, false, verbose); err != nil {
 						return err
 					}
 				}
@@ -153,8 +152,8 @@ func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.Projec
 	return err
 }
 
-func previewProjectUninstallDeactivations(cmd *cobra.Command, deps projectactivation.Deps, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
-	var deactivations []capabilitypack.JSONProjectDeactivationPreview
+func previewProjectUninstallDeactivations(cmd *cobra.Command, deps projectactivation.Deps, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.ProjectDeactivationPlan, error) {
+	var deactivations []capabilitypack.ProjectDeactivationPlan
 	for _, projectSurface := range surfaces {
 		preview, previewErr := projectactivation.PreviewDeactivate(cmd.Context(), deps, projectactivation.Request{PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot})
 		if previewErr != nil {
@@ -169,9 +168,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, deps projectactiva
 			}
 		}
 		if preview.Disposition == capabilitypack.ProjectDeactivationBlocked {
-			output := preview
-			output.DryRun = dryRun
-			return nil, withPreview(failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}, output)
+			return nil, withPreview(failurecode.Error{Code: failurecode.PlanBlocked, Message: "personal project deactivation is blocked"}, newProjectDeactivationPreviewReport(preview, dryRun))
 		}
 		deactivations = append(deactivations, preview)
 	}
@@ -511,8 +508,7 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			outputPreview := preview
-			outputPreview.DryRun = dryRun
+			outputPreview := newProjectDeactivationPreviewReport(preview, dryRun)
 			defer func() { runErr = withPreview(runErr, outputPreview) }()
 			if !jsonOutput {
 				if err := renderProjectDeactivationPreview(cmd, preview, dryRun, verbose); err != nil {
@@ -560,7 +556,7 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 	return cmd
 }
 
-func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack.JSONProjectDeactivationPreview, dryRun, verbose bool) error {
+func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack.ProjectDeactivationPlan, dryRun, verbose bool) error {
 	if !verbose && preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 		if preview.Runtime == capabilitypack.ProjectRuntimeNotRequired {
 			return renderProjectRuntimeNotRequired(cmd, preview.Pack, preview.Surface)
@@ -577,7 +573,7 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 	return nil
 }
 
-func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.JSONProjectDeactivationPreview, jsonOutput, verbose bool) error {
+func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.ProjectDeactivationPlan, jsonOutput, verbose bool) error {
 	approver := newApprover(cmd, a.Terminal())
 	if err := approver.ready(); err != nil {
 		return err
@@ -585,14 +581,13 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, deps proj
 	if err := approveProjectDeactivation(approver, preview); err != nil {
 		return err
 	}
-	result, err := projectactivation.ApplyDeactivate(cmd.Context(), deps, preview, projectactivation.ApproveDeactivate(preview))
-	if err != nil {
+	if err := projectactivation.ApplyDeactivate(cmd.Context(), deps, preview, projectactivation.ApproveDeactivate(preview)); err != nil {
 		return err
 	}
-	return renderProjectDeactivationResult(cmd, preview, result, jsonOutput, verbose)
+	return renderProjectDeactivationResult(cmd, preview, jsonOutput, verbose)
 }
 
-func approveProjectDeactivation(approver approver, preview capabilitypack.JSONProjectDeactivationPreview) error {
+func approveProjectDeactivation(approver approver, preview capabilitypack.ProjectDeactivationPlan) error {
 	approved, err := approver.approve(fmt.Sprintf("Approve personal project deactivation for exact preview %s?", preview.Digest))
 	if err != nil {
 		return err
@@ -603,9 +598,9 @@ func approveProjectDeactivation(approver approver, preview capabilitypack.JSONPr
 	return nil
 }
 
-func renderProjectDeactivationResult(cmd *cobra.Command, preview capabilitypack.JSONProjectDeactivationPreview, result capabilitypack.ProjectDeactivationApplyResult, jsonOutput, verbose bool) error {
+func renderProjectDeactivationResult(cmd *cobra.Command, preview capabilitypack.ProjectDeactivationPlan, jsonOutput, verbose bool) error {
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectDeactivationApplyReport(preview))
 	}
 	if !verbose {
 		_, err := fmt.Fprintf(cmd.OutOrStdout(), "Deactivated %s %s on %s in project: personal runtime deactivation verified\n", preview.Pack.ID, preview.Pack.Version, preview.Surface)
@@ -886,8 +881,7 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				outputPreview := preview
-				outputPreview.DryRun = dryRun
+				outputPreview := newProjectActivationPreviewReport(preview, dryRun)
 				defer func() { runErr = withPreview(runErr, outputPreview) }()
 				if !jsonOutput {
 					if err := renderProjectActivationPreview(cmd, preview, verbose); err != nil {
@@ -958,7 +952,7 @@ func currentProjectRoot(a app.App, snapshot workstation.Snapshot) (string, error
 	return a.ProjectContract().Root(cwd)
 }
 
-func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.JSONProjectActivationPreview, jsonOutput, verbose bool, cancellation string) error {
+func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.ProjectActivationPlan, jsonOutput, verbose bool, cancellation string) error {
 	approver := newApprover(cmd, a.Terminal())
 	categories := make([]capabilitypack.ProjectActivationCategory, 0, len(preview.Categories))
 	for _, category := range preview.Categories {
@@ -980,7 +974,7 @@ func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, deps projec
 		return err
 	}
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectActivationApplyReport(result))
 	}
 	if !verbose {
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Readiness: configured=%s, authorized=%s, usable=%s\nActivated %s %s on %s in project: personal runtime activation verified\n", result.Readiness.Configured, result.Readiness.Authorized, result.Readiness.Usable, preview.Pack.ID, preview.Pack.Version, preview.Surface)
@@ -992,7 +986,7 @@ func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, deps projec
 	return renderReadinessConditions(cmd.OutOrStdout(), result.Conditions)
 }
 
-func renderProjectActivationPreview(cmd *cobra.Command, preview capabilitypack.JSONProjectActivationPreview, verbose bool) error {
+func renderProjectActivationPreview(cmd *cobra.Command, preview capabilitypack.ProjectActivationPlan, verbose bool) error {
 	if !verbose {
 		return renderProjectActivationSummary(cmd, preview)
 	}

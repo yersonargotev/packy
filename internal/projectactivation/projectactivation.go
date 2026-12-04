@@ -50,7 +50,7 @@ type Consent struct {
 }
 
 // Preview plans the personal activation of request.
-func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.JSONProjectActivationPreview, error) {
+func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.ProjectActivationPlan, error) {
 	return deps.engine().PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: deps.PackyHome, Adapter: deps.Adapters[request.Surface],
 	})
@@ -58,7 +58,7 @@ func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.JS
 
 // Approve records consent to plan when approved names exactly its disclosed
 // categories, in plan order.
-func Approve(plan capabilitypack.JSONProjectActivationPreview, approved []capabilitypack.ProjectActivationCategory) (Consent, error) {
+func Approve(plan capabilitypack.ProjectActivationPlan, approved []capabilitypack.ProjectActivationCategory) (Consent, error) {
 	disclosed := make([]capabilitypack.ProjectActivationCategory, 0, len(plan.Categories))
 	consent := Consent{digest: plan.Digest, approvals: make([]capabilitypack.ProjectActivationApproval, 0, len(plan.Categories))}
 	for _, category := range plan.Categories {
@@ -72,12 +72,12 @@ func Approve(plan capabilitypack.JSONProjectActivationPreview, approved []capabi
 }
 
 // Apply records the personal activation plan describes, with consent.
-func Apply(ctx context.Context, deps Deps, plan capabilitypack.JSONProjectActivationPreview, consent Consent) (capabilitypack.ProjectActivationApplyResult, error) {
-	return deps.engine().ApplyProjectActivation(ctx, capabilitypack.ProjectActivationApplyRequest{Preview: plan, Approvals: consent.approvals, Adapter: deps.Adapters[plan.Surface]})
+func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectActivationPlan, consent Consent) (capabilitypack.ProjectActivationResult, error) {
+	return deps.engine().ApplyProjectActivation(ctx, capabilitypack.ProjectActivationApplyRequest{Plan: plan, Approvals: consent.approvals, Adapter: deps.Adapters[plan.Surface]})
 }
 
 // PreviewDeactivate plans the personal deactivation of request.
-func PreviewDeactivate(ctx context.Context, deps Deps, request Request) (capabilitypack.JSONProjectDeactivationPreview, error) {
+func PreviewDeactivate(ctx context.Context, deps Deps, request Request) (capabilitypack.ProjectDeactivationPlan, error) {
 	return capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: deps.Contract, PackyHome: deps.PackyHome,
 	})
@@ -85,27 +85,27 @@ func PreviewDeactivate(ctx context.Context, deps Deps, request Request) (capabil
 
 // ApproveDeactivate records consent to the destructive cleanup of exactly
 // plan.
-func ApproveDeactivate(plan capabilitypack.JSONProjectDeactivationPreview) Consent {
+func ApproveDeactivate(plan capabilitypack.ProjectDeactivationPlan) Consent {
 	return Consent{digest: plan.Digest}
 }
 
 // ApplyDeactivate removes the personal activation plan describes, with
 // consent.
-func ApplyDeactivate(ctx context.Context, deps Deps, plan capabilitypack.JSONProjectDeactivationPreview, consent Consent) (capabilitypack.ProjectDeactivationApplyResult, error) {
-	return capabilitypack.ApplyProjectDeactivation(ctx, capabilitypack.ProjectDeactivationApplyRequest{Preview: plan, DestructiveCleanupApproved: consent.approves(plan)})
+func ApplyDeactivate(ctx context.Context, deps Deps, plan capabilitypack.ProjectDeactivationPlan, consent Consent) error {
+	return capabilitypack.ApplyProjectDeactivation(ctx, capabilitypack.ProjectDeactivationApplyRequest{Plan: plan, Contract: deps.Contract, DestructiveCleanupApproved: consent.approves(plan)})
 }
 
 // ApplyDeactivateAfterUninstall removes the personal activation plan
 // describes once a project uninstall has removed the Pack, provided the
 // consented personal effects did not change.
-func ApplyDeactivateAfterUninstall(ctx context.Context, deps Deps, plan capabilitypack.JSONProjectDeactivationPreview, consent Consent) (capabilitypack.ProjectDeactivationApplyResult, error) {
+func ApplyDeactivateAfterUninstall(ctx context.Context, deps Deps, plan capabilitypack.ProjectDeactivationPlan, consent Consent) error {
 	if !consent.approves(plan) {
-		return capabilitypack.ProjectDeactivationApplyResult{}, errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
+		return errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
 	}
-	return capabilitypack.ApplyProjectDeactivationAfterUninstall(ctx, plan)
+	return capabilitypack.ApplyProjectDeactivationAfterUninstall(ctx, deps.Contract, plan)
 }
 
-func (c Consent) approves(plan capabilitypack.JSONProjectDeactivationPreview) bool {
+func (c Consent) approves(plan capabilitypack.ProjectDeactivationPlan) bool {
 	return c.digest != "" && c.digest == plan.Digest
 }
 

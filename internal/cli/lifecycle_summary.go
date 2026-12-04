@@ -284,7 +284,7 @@ func projectRecoverySummary(recovery capabilitypack.ProjectRecovery) string {
 	return fmt.Sprintf("Restored an interrupted %s of %s in project", recovery.Operation, recovery.PackID)
 }
 
-func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.JSONProjectActivationPreview) error {
+func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.ProjectActivationPlan) error {
 	switch preview.Disposition {
 	case capabilitypack.ProjectActivationConverged:
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "active")

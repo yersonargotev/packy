@@ -90,8 +90,8 @@ func (a App) globalActivation(ctx context.Context) (packactivation.Deps, string,
 	}, composition.packyHome, nil
 }
 
-// ProjectFacade is the facade for project installation, update, and the
-// project lifecycle of the TUI over composition's catalog.
+// ProjectFacade is the facade for the project controlled checks of the TUI
+// over composition's catalog.
 func (a App) ProjectFacade(composition Composition) capabilitypack.Facade {
 	return capabilitypack.NewFacade(composition.Catalog,
 		capabilitypack.WithClock(a.options.Clock),

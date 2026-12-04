@@ -197,7 +197,7 @@ func TestIssue1021ProjectDeactivationOfANotRequiredPackNamesItsVersion(t *testin
 		}
 	}
 	out, err := executeCommand(t, NewRootCommand(opts), "deactivate", "issue1021-deactivate", "--surface", "agents", "--project", "--json")
-	var preview capabilitypack.JSONProjectDeactivationPreview
+	var preview projectDeactivationPreviewReport
 	if err != nil || json.Unmarshal([]byte(out), &preview) != nil || preview.Runtime != capabilitypack.ProjectRuntimeNotRequired || preview.Pack.Version == "" || preview.Disposition != capabilitypack.ProjectDeactivationConverged {
 		t.Fatalf("deactivate --json: err=%v\n%s", err, out)
 	}
