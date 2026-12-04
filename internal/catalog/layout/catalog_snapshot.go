@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 const (
@@ -77,18 +77,18 @@ func BuildCatalogSnapshot(ctx context.Context, projectRoot string, validation Ca
 		return CatalogSnapshotResult{}, err
 	}
 
-	packs := make([]capabilitypack.Pack, 0, len(validation.Packs))
+	packs := make([]pack.Pack, 0, len(validation.Packs))
 	for _, validated := range validation.Packs {
-		p, err := capabilitypack.ValidatePackContent(projectRoot, validated.Manifest.ID)
+		p, err := pack.ValidatePackContent(projectRoot, validated.Manifest.ID)
 		if err != nil {
 			return CatalogSnapshotResult{}, err
 		}
-		if err := capabilitypack.ValidateClaudeSkillAssetClosures(p, filepath.Join(projectRoot, "packs", p.ID)); err != nil {
+		if err := pack.ValidateClaudeSkillAssetClosures(p, filepath.Join(projectRoot, "packs", p.ID)); err != nil {
 			return CatalogSnapshotResult{}, err
 		}
 		packs = append(packs, p)
 	}
-	if err := capabilitypack.ValidateOnDemandCatalog(packs); err != nil {
+	if err := pack.ValidateOnDemandCatalog(packs); err != nil {
 		return CatalogSnapshotResult{}, fmt.Errorf("build Catalog Snapshot on-demand contracts: %w", err)
 	}
 

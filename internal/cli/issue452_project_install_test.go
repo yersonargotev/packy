@@ -7,9 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func issue452InstallArgs(packID string) []string {
@@ -64,14 +65,14 @@ func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp
 		SchemaVersion          int    `json:"schema_version"`
 		MinimumPackyCapability string `json:"minimum_packy_capability"`
 		Packs                  []struct {
-			ID             string                                `json:"id"`
-			SurfaceIntents []capabilitypack.ProjectSurfaceIntent `json:"surface_intents"`
+			ID             string                           `json:"id"`
+			SurfaceIntents []lifecycle.ProjectSurfaceIntent `json:"surface_intents"`
 		} `json:"packs"`
 	}
 	if err := json.Unmarshal(manifestData, &manifest); err != nil {
 		t.Fatalf("decode manifest: %v\n%s", err, manifestData)
 	}
-	if manifest.SchemaVersion != 1 || manifest.MinimumPackyCapability != "" || len(manifest.Packs) != 1 || manifest.Packs[0].ID != manifestPack.ID || len(manifest.Packs[0].SurfaceIntents) != 1 || manifest.Packs[0].SurfaceIntents[0].Version != synthetic.CurrentVersion() || manifest.Packs[0].SurfaceIntents[0].Surface != capabilitypack.SurfaceAgents {
+	if manifest.SchemaVersion != 1 || manifest.MinimumPackyCapability != "" || len(manifest.Packs) != 1 || manifest.Packs[0].ID != manifestPack.ID || len(manifest.Packs[0].SurfaceIntents) != 1 || manifest.Packs[0].SurfaceIntents[0].Version != synthetic.CurrentVersion() || manifest.Packs[0].SurfaceIntents[0].Surface != pack.SurfaceAgents {
 		t.Fatalf("manifest = %#v", manifest)
 	}
 
@@ -79,7 +80,7 @@ func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lock capabilitypack.ProjectLockProposal
+	var lock lifecycle.ProjectLockProposal
 	if err := json.Unmarshal(lockData, &lock); err != nil {
 		t.Fatalf("decode lock: %v\n%s", err, lockData)
 	}

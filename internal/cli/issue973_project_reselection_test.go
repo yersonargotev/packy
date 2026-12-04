@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
@@ -44,9 +45,9 @@ func (p issue973Project) update(t *testing.T, surface string, args ...string) (s
 	return p.run(t, append([]string{"update", p.packID, "--surface", surface, "--project"}, args...)...)
 }
 
-func (p issue973Project) selection(t *testing.T, surface capabilitypack.Surface) capabilitypack.ResourceSelection {
+func (p issue973Project) selection(t *testing.T, surface pack.Surface) pack.ResourceSelection {
 	t.Helper()
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, p.project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, p.project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func (p issue973Project) selection(t *testing.T, surface capabilitypack.Surface)
 		}
 	}
 	t.Fatalf("project does not install %s on %s", p.packID, surface)
-	return capabilitypack.ResourceSelection{}
+	return pack.ResourceSelection{}
 }
 
 func (p issue973Project) verify(t *testing.T) {
@@ -68,7 +69,7 @@ func (p issue973Project) verify(t *testing.T) {
 	}
 }
 
-func issue973Roots(selection capabilitypack.ResourceSelection) string {
+func issue973Roots(selection pack.ResourceSelection) string {
 	roots := make([]string, 0, len(selection.Roots))
 	for _, root := range selection.Roots {
 		roots = append(roots, root.String())
@@ -94,7 +95,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Updated ") {
 		t.Fatalf("add a root: %v\n%s", err, out)
 	}
-	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[instruction:guidance,skill:helper]" {
+	if got := issue973Roots(p.selection(t, pack.SurfaceClaude)); got != "custom[instruction:guidance,skill:helper]" {
 		t.Fatalf("selection after adding a root = %s", got)
 	}
 	if !issue973Exists(t, helper) || !issue973Exists(t, instructions) {
@@ -106,7 +107,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Retirement: skill:helper -> .claude/skills/helper") {
 		t.Fatalf("retire a root: %v\n%s", err, out)
 	}
-	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[instruction:guidance]" {
+	if got := issue973Roots(p.selection(t, pack.SurfaceClaude)); got != "custom[instruction:guidance]" {
 		t.Fatalf("selection after retiring a root = %s", got)
 	}
 	if issue973Exists(t, helper) {
@@ -127,7 +128,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(statusJSON), &status) != nil || len(status.Packs) != 1 {
 		t.Fatalf("status: %v\n%s", err, statusJSON)
 	}
-	if status.Packs[0].Pack.Selection.Mode != capabilitypack.SelectionAll {
+	if status.Packs[0].Pack.Selection.Mode != pack.SelectionAll {
 		t.Fatalf("status selection = %#v", status.Packs[0].Pack.Selection)
 	}
 	for _, target := range []string{".claude/skills/helper", ".claude/skills/workflow", ".claude/agents/reviewer.md"} {
@@ -161,7 +162,7 @@ func TestIssue973ProjectUpdateWithoutSelectionFlagsKeepsTheSelection(t *testing.
 	if err != nil || !strings.Contains(out, "; no changes") {
 		t.Fatalf("update without selection flags: %v\n%s", err, out)
 	}
-	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[skill:helper]" {
+	if got := issue973Roots(p.selection(t, pack.SurfaceClaude)); got != "custom[skill:helper]" {
 		t.Fatalf("selection = %s", got)
 	}
 	out, err = p.update(t, "claude", "--resource", "skill:helper", "--yes")
@@ -225,7 +226,7 @@ func TestIssue973SelectionFlagsAreValidatedBeforePreview(t *testing.T) {
 	}
 }
 
-func issue973InstallBlockers(t *testing.T, p issue973Project, args ...string) []capabilitypack.ProjectInstallBlocker {
+func issue973InstallBlockers(t *testing.T, p issue973Project, args ...string) []lifecycle.ProjectInstallBlocker {
 	t.Helper()
 	out, err := p.run(t, append(append([]string{"install", p.packID}, args...), "--dry-run", "--json")...)
 	if err == nil {
@@ -238,7 +239,7 @@ func issue973InstallBlockers(t *testing.T, p issue973Project, args ...string) []
 		t.Fatalf("decode install failure report: %v\n%s", decodeErr, out)
 	}
 	report := failure.Preview
-	if report.Disposition != capabilitypack.ProjectInstallBlocked {
+	if report.Disposition != lifecycle.ProjectInstallBlocked {
 		t.Fatalf("install disposition = %s", report.Disposition)
 	}
 	return report.Blockers
@@ -286,7 +287,7 @@ func TestIssue973InstallRemediationKeepsTheInstalledResources(t *testing.T) {
 	if out, err := p.run(t, append(strings.Fields(command), "--yes")...); err != nil {
 		t.Fatalf("%s: %v\n%s", command, err, out)
 	}
-	if got := issue973Roots(p.selection(t, capabilitypack.SurfaceClaude)); got != "custom[instruction:guidance,skill:helper]" {
+	if got := issue973Roots(p.selection(t, pack.SurfaceClaude)); got != "custom[instruction:guidance,skill:helper]" {
 		t.Fatalf("selection after the remediation = %s", got)
 	}
 	for _, target := range []string{".claude/skills/helper", "CLAUDE.md"} {

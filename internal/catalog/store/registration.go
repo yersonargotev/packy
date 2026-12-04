@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 // DefaultWorkflow is the publication workflow an attested registration names
@@ -24,7 +24,7 @@ type Repository struct{ owner, name string }
 // ParseRepository lowercases an ASCII GitHub owner/name to its canonical form
 // and rejects any other value.
 func ParseRepository(value string) (Repository, error) {
-	canonical, err := capabilitypack.CanonicalCatalogRepository(value)
+	canonical, err := pack.CanonicalCatalogRepository(value)
 	if err != nil {
 		return Repository{}, err
 	}

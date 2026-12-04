@@ -14,34 +14,37 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
-type alwaysUsableAdapter struct{ delegate capabilitypack.SurfaceAdapter }
+type alwaysUsableAdapter struct{ delegate lifecycle.SurfaceAdapter }
 
 type controlledCheckHostAdapter struct {
-	delegate    capabilitypack.SurfaceAdapter
+	delegate    lifecycle.SurfaceAdapter
 	hostVersion string
 }
 
-func (a *controlledCheckHostAdapter) InspectSurface(ctx context.Context, transition capabilitypack.SurfaceTransition) (capabilitypack.SurfaceInspection, error) {
+func (a *controlledCheckHostAdapter) InspectSurface(ctx context.Context, transition lifecycle.SurfaceTransition) (lifecycle.SurfaceInspection, error) {
 	inspection, err := a.delegate.InspectSurface(ctx, transition)
 	inspection.ControlledCheck.HostVersion = a.hostVersion
 	return inspection, err
 }
 
-func (a *controlledCheckHostAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+func (a *controlledCheckHostAdapter) ApplyProjections(ctx context.Context, actions []lifecycle.ProjectionAction) *lifecycle.ProjectionActionError {
 	return a.delegate.ApplyProjections(ctx, actions)
 }
 
-func (a alwaysUsableAdapter) InspectSurface(ctx context.Context, transition capabilitypack.SurfaceTransition) (capabilitypack.SurfaceInspection, error) {
+func (a alwaysUsableAdapter) InspectSurface(ctx context.Context, transition lifecycle.SurfaceTransition) (lifecycle.SurfaceInspection, error) {
 	inspection, err := a.delegate.InspectSurface(ctx, transition)
-	inspection.Readiness = capabilitypack.ReadinessObservation{AuthorizationObserved: true, Authorized: true, UsabilityObserved: true, Usable: true, Evidence: []string{"fake runtime loaded capability"}}
+	inspection.Readiness = readiness.ReadinessObservation{AuthorizationObserved: true, Authorized: true, UsabilityObserved: true, Usable: true, Evidence: []string{"fake runtime loaded capability"}}
 	return inspection, err
 }
 
@@ -53,7 +56,7 @@ func TestParseSurfaceAliasesAcceptsRepeatableQualifiedAliases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []capabilitypack.SurfaceAlias{{Kind: "skill", ID: "build", Name: "synthetic-build"}, {Kind: "agent", ID: "reviewer", Name: "synthetic-reviewer"}}
+	want := []receipt.SurfaceAlias{{Kind: "skill", ID: "build", Name: "synthetic-build"}, {Kind: "agent", ID: "reviewer", Name: "synthetic-reviewer"}}
 	if !reflect.DeepEqual(aliases, want) {
 		t.Fatalf("aliases = %+v, want %+v", aliases, want)
 	}
@@ -70,7 +73,7 @@ func TestParseSurfaceAliasesRejectsMalformedInput(t *testing.T) {
 }
 
 func TestReadinessValuePreservesUnknown(t *testing.T) {
-	for _, value := range []capabilitypack.ReadinessValue{capabilitypack.ReadinessTrue, capabilitypack.ReadinessFalse, capabilitypack.ReadinessUnknown} {
+	for _, value := range []readiness.ReadinessValue{readiness.ReadinessTrue, readiness.ReadinessFalse, readiness.ReadinessUnknown} {
 		if got := readinessValue(value); got != string(value) {
 			t.Fatalf("readinessValue(%q) = %q, want %q", value, got, value)
 		}
@@ -90,7 +93,7 @@ func TestPackLifecycleJSONPreviewUsesCanonicalStructuredContract(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("invalid lifecycle JSON: %v\n%s", err, out)
 	}
-	if report.SchemaVersion != lifecycleJSONSchemaVersion || report.Report != "pack-lifecycle-preview" || !report.DryRun || report.Operation != capabilitypack.OperationActivate || report.Contract.Bindings == nil || report.Contract.Exclusions == nil || report.Contract.OptionalModes == nil || report.Contract.PromptAuthorities == nil || report.Aliases == nil || report.Phases == nil || report.Blockers == nil || report.PendingHumanActions == nil || report.Evidence == nil || report.PendingEvidence == nil {
+	if report.SchemaVersion != lifecycleJSONSchemaVersion || report.Report != "pack-lifecycle-preview" || !report.DryRun || report.Operation != lifecycle.OperationActivate || report.Contract.Bindings == nil || report.Contract.Exclusions == nil || report.Contract.OptionalModes == nil || report.Contract.PromptAuthorities == nil || report.Aliases == nil || report.Phases == nil || report.Blockers == nil || report.PendingHumanActions == nil || report.Evidence == nil || report.PendingEvidence == nil {
 		t.Fatalf("incomplete lifecycle contract: %#v", report)
 	}
 	if terminal.calls != 0 || snapshotTree(t, fixture.home) != before {
@@ -134,22 +137,22 @@ func TestPackLifecycleJSONCancellationReportsRequestedApprovalAndZeroEffects(t *
 	}
 }
 
-func (a alwaysUsableAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+func (a alwaysUsableAdapter) ApplyProjections(ctx context.Context, actions []lifecycle.ProjectionAction) *lifecycle.ProjectionActionError {
 	return a.delegate.ApplyProjections(ctx, actions)
 }
 
-func alwaysUsableAdapters(t *testing.T, opts app.Options) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+func alwaysUsableAdapters(t *testing.T, opts app.Options) map[pack.Surface]lifecycle.SurfaceAdapter {
 	t.Helper()
 	layout := resolvePackTestLayout(t, opts.Env)
 	catalogRoot := opts.CatalogRoot
-	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: alwaysUsableAdapter{delegate: agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), "")},
+	return map[pack.Surface]lifecycle.SurfaceAdapter{
+		pack.SurfaceAgents: alwaysUsableAdapter{delegate: agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), "")},
 	}
 }
 
 type packTestLayout struct {
 	packyHome string
-	state     capabilitypack.StateLayout
+	state     lifecycle.StateLayout
 	skills    skilllayout.GlobalLayout
 	agents    agents.CanonicalLayout
 }
@@ -165,7 +168,7 @@ func resolvePackTestLayout(t *testing.T, env app.Env) packTestLayout {
 	}
 	return packTestLayout{
 		packyHome: snapshot.PackyHome(),
-		state:     capabilitypack.NewStateLayout(snapshot.PackyHome()),
+		state:     lifecycle.NewStateLayout(snapshot.PackyHome()),
 		skills:    skilllayout.NewGlobalLayout(snapshot.Home()),
 		agents:    agents.NewCanonicalLayout(snapshot.Home()),
 	}
@@ -202,7 +205,7 @@ func TestControlledRuntimeCheckIsExplicitPersonalEvidenceAndSatisfiesStrictStatu
 		delegate:    agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), ""),
 		hostVersion: "agents/v1",
 	}
-	opts.SurfaceAdapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: adapter}
+	opts.SurfaceAdapters = map[pack.Surface]lifecycle.SurfaceAdapter{pack.SurfaceAgents: adapter}
 	if _, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents", "--resource", resourceID); err != nil {
 		t.Fatalf("activate synthetic Pack: %v", err)
 	}
@@ -439,14 +442,14 @@ func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 	if err := json.Unmarshal([]byte(jsonStatus), &report); err != nil {
 		t.Fatalf("invalid selected JSON status: %v\n%s", err, jsonStatus)
 	}
-	if len(report.Entries) != 1 || report.Entries[0].Intent.Selection.Mode != capabilitypack.SelectionCustom {
+	if len(report.Entries) != 1 || report.Entries[0].Intent.Selection.Mode != pack.SelectionCustom {
 		t.Fatalf("selected JSON intent = %#v", report.Entries)
 	}
 	var selected, unselected bool
 	for _, resource := range report.Entries[0].ResourceSelections {
 		selected = selected || resource.Resource.String() == resourceID && resource.Selected &&
-			resource.Role == capabilitypack.ResourceRoleRoot && len(resource.DependencyChain) == 1
-		unselected = unselected || !resource.Selected && resource.Role == capabilitypack.ResourceRoleUnselected &&
+			resource.Role == pack.ResourceRoleRoot && len(resource.DependencyChain) == 1
+		unselected = unselected || !resource.Selected && resource.Role == pack.ResourceRoleUnselected &&
 			len(resource.DependencyChain) == 0
 	}
 	if !selected || !unselected {
@@ -780,7 +783,7 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 		}
 	}
 	entry := report.Entries[0]
-	if report.Report != "pack-status" || entry.Intent.State != "absent" || entry.Intent.Active != nil || entry.Readiness.Authorized != capabilitypack.ReadinessUnknown || entry.Readiness.Usable != capabilitypack.ReadinessUnknown || entry.Blockers == nil || entry.Evidence == nil || entry.PendingHumanActions == nil {
+	if report.Report != "pack-status" || entry.Intent.State != "absent" || entry.Intent.Active != nil || entry.Readiness.Authorized != readiness.ReadinessUnknown || entry.Readiness.Usable != readiness.ReadinessUnknown || entry.Blockers == nil || entry.Evidence == nil || entry.PendingHumanActions == nil {
 		t.Fatalf("absence contract: %#v", entry)
 	}
 	if !hasProjectionIntegrity(entry.Conditions) {
@@ -840,15 +843,15 @@ func TestPackStatusJSONOverviewOmitsActivePackEvidenceAndProjectionIntegrity(t *
 	}
 }
 
-func hasProjectionIntegrity(conditions []capabilitypack.ReadinessCondition) bool {
-	return slices.ContainsFunc(conditions, func(condition capabilitypack.ReadinessCondition) bool {
-		return condition.Type == capabilitypack.ConditionProjectionIntegrity
+func hasProjectionIntegrity(conditions []readiness.ReadinessCondition) bool {
+	return slices.ContainsFunc(conditions, func(condition readiness.ReadinessCondition) bool {
+		return condition.Type == readiness.ConditionProjectionIntegrity
 	})
 }
 
 func expectedPackSurfaceRows(t *testing.T, catalogRoot string) map[string]bool {
 	t.Helper()
-	catalog, err := capabilitypack.Discover(context.Background(), catalogRoot)
+	catalog, err := pack.Discover(context.Background(), catalogRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -886,7 +889,7 @@ func TestPackStatusJSONRequireEmitsDocumentBeforeGateError(t *testing.T) {
 	}
 	out, err = executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--require", "usable", "--json")
 	report = packStatusReport{}
-	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != capabilitypack.ReadinessTrue || report.Error != nil {
+	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != readiness.ReadinessTrue || report.Error != nil {
 		t.Fatalf("successful JSON gate: err=%v\n%s", err, out)
 	}
 }

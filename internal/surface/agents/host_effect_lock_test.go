@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
@@ -25,9 +25,9 @@ func TestApplyWaitsForTheHeldAgentsHostEffectLock(t *testing.T) {
 	defer guard.Release()
 	adapter := NewSurfaceAdapter(root, filepath.Join(root, "skills"), filepath.Join(root, "roles"), state)
 	target := filepath.Join(root, "roles", "first.toml")
-	done := make(chan *capabilitypack.ProjectionActionError, 1)
+	done := make(chan *lifecycle.ProjectionActionError, 1)
 	go func() {
-		done <- adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{{ID: "agent:first", Kind: capabilitypack.ActionCodexAgentFile, Target: target, Content: "first"}})
+		done <- adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{{ID: "agent:first", Kind: lifecycle.ActionCodexAgentFile, Target: target, Content: "first"}})
 	}()
 	select {
 	case err := <-done:

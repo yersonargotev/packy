@@ -10,8 +10,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
@@ -34,7 +35,7 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 			t.Fatalf("second Pack activation omitted Pack-scoped fact %q:\n%s", fact, output)
 		}
 	}
-	state, err := capabilitypack.NewFileActivationStore(layout.packState.File()).LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	state, err := receipt.NewFileActivationStore(layout.packState.File()).LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 		t.Fatalf("deactivated Pack projections = %d, want 0\n%s", applied.Projections, output)
 	}
 
-	state, err = capabilitypack.NewFileActivationStore(layout.packState.File()).LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	state, err = receipt.NewFileActivationStore(layout.packState.File()).LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}

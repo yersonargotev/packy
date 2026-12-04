@@ -12,14 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	catalogcandidate "github.com/yersonargotev/packy/internal/catalog/candidate"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/engrambin"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/surface/claude"
 )
@@ -37,7 +39,7 @@ type Options struct {
 	Runner                 Runner
 	Clock                  func() time.Time
 	Terminal               Terminal
-	SurfaceAdapters        map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
+	SurfaceAdapters        map[pack.Surface]lifecycle.SurfaceAdapter
 	EngramFormulaInspector func(context.Context, string) (engrambin.FormulaMetadata, error)
 	SetupHealthDiagnose    func() (setuphealth.Report, error)
 	ClaudeRunner           claude.Runner
@@ -58,7 +60,7 @@ type Options struct {
 	ProjectContract projectcontract.Store
 	// Receipts stores the installed Pack receipts of Packy Home. Nil keeps
 	// them in packs.json under the resolved Packy Home.
-	Receipts  capabilitypack.ActivationStore
+	Receipts  lifecycle.ActivationStore
 	candidate *catalogcandidate.Workspace
 }
 
@@ -144,11 +146,11 @@ func (a App) ProjectRoot(snapshot workstation.Snapshot) (string, error) {
 }
 
 // Receipts reads and writes the installed Pack receipts of packyHome.
-func (a App) Receipts(packyHome string) capabilitypack.ActivationStore {
+func (a App) Receipts(packyHome string) lifecycle.ActivationStore {
 	if a.options.Receipts != nil {
 		return a.options.Receipts
 	}
-	return capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(packyHome).File())
+	return receipt.NewFileActivationStore(lifecycle.NewStateLayout(packyHome).File())
 }
 
 // Terminal answers whether a person is present and asks for approval.

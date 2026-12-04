@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	cataloglayout "github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
@@ -50,7 +50,7 @@ var (
 
 // ErrEarlierLayout reports a Catalog Store that holds only the layout that
 // predates catalog registrations.
-var ErrEarlierLayout error = failurecode.Error{Code: failurecode.CatalogUnavailable, Message: "the Catalog Store holds only the layout that predates catalog registrations, which this Packy does not read; follow " + capabilitypack.CatalogAdoptionGuide}
+var ErrEarlierLayout error = failurecode.Error{Code: failurecode.CatalogUnavailable, Message: "the Catalog Store holds only the layout that predates catalog registrations, which this Packy does not read; follow " + pack.CatalogAdoptionGuide}
 
 // Source is the network boundary used only by explicit acquisition.
 type Source interface {
@@ -981,12 +981,12 @@ func validateSnapshot(root string, repository Repository, commit string) (catalo
 			return cataloglayout.CatalogSnapshotIndex{}, fmt.Errorf("Catalog Snapshot file %q does not match its indexed identity", name)
 		}
 	}
-	loadedPacks := make([]capabilitypack.Pack, len(index.Packs))
+	loadedPacks := make([]pack.Pack, len(index.Packs))
 	loadErrs := make([]error, len(index.Packs))
 	forEachConcurrently(len(index.Packs), func(i int) {
-		loadedPacks[i], loadErrs[i] = capabilitypack.ValidatePackContent(root, index.Packs[i].ID)
+		loadedPacks[i], loadErrs[i] = pack.ValidatePackContent(root, index.Packs[i].ID)
 	})
-	runtimePacks := []capabilitypack.Pack{}
+	runtimePacks := []pack.Pack{}
 	for i, pack := range index.Packs {
 		loaded, loadErr := loadedPacks[i], loadErrs[i]
 		if loadErr != nil {
@@ -1001,7 +1001,7 @@ func validateSnapshot(root string, repository Repository, commit string) (catalo
 			return cataloglayout.CatalogSnapshotIndex{}, fmt.Errorf("Catalog Snapshot Pack %q manifest identity does not match index", pack.ID)
 		}
 	}
-	if err := capabilitypack.ValidateOnDemandCatalog(runtimePacks); err != nil {
+	if err := pack.ValidateOnDemandCatalog(runtimePacks); err != nil {
 		return cataloglayout.CatalogSnapshotIndex{}, fmt.Errorf("validate Catalog Snapshot on-demand contracts: %w", err)
 	}
 	return index, nil

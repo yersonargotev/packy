@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 var updateLifecycleGoldens = flag.Bool("update-lifecycle-goldens", false, "rewrite internal/cli/testdata/lifecycle-text goldens")

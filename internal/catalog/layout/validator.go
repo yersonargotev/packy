@@ -18,7 +18,7 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing/filemode"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 const (
@@ -54,55 +54,55 @@ const (
 )
 
 // ResourceOrigin describes a whole-resource provenance relationship.
-type ResourceOrigin = capabilitypack.ResourceOrigin
+type ResourceOrigin = pack.ResourceOrigin
 
 // Resource is one Pack resource plus its declared provenance.
 type Resource struct {
-	PluginExports     capabilitypack.PluginExports      `json:"plugin_exports,omitempty"`
-	OnDemand          *capabilitypack.OnDemandSkill     `json:"on_demand,omitempty"`
-	Variants          capabilitypack.ResourceVariants   `json:"variants,omitempty"`
-	Kind              string                            `json:"kind"`
-	ID                string                            `json:"id"`
-	Source            string                            `json:"source,omitempty"`
-	Description       string                            `json:"description,omitempty"`
-	Mode              string                            `json:"mode,omitempty"`
-	Tools             []string                          `json:"tools,omitempty"`
-	Permissions       []string                          `json:"permissions,omitempty"`
-	License           string                            `json:"license,omitempty"`
-	Attribution       string                            `json:"attribution,omitempty"`
-	Requires          []string                          `json:"requires"`
-	Conflicts         []string                          `json:"conflicts"`
-	Notices           []string                          `json:"notices,omitempty"`
-	Origin            *ResourceOrigin                   `json:"origin,omitempty"`
-	Bindings          []capabilitypack.Binding          `json:"bindings"`
-	SurfaceExclusions []capabilitypack.SurfaceExclusion `json:"surface_exclusions"`
+	PluginExports     pack.PluginExports      `json:"plugin_exports,omitempty"`
+	OnDemand          *pack.OnDemandSkill     `json:"on_demand,omitempty"`
+	Variants          pack.ResourceVariants   `json:"variants,omitempty"`
+	Kind              string                  `json:"kind"`
+	ID                string                  `json:"id"`
+	Source            string                  `json:"source,omitempty"`
+	Description       string                  `json:"description,omitempty"`
+	Mode              string                  `json:"mode,omitempty"`
+	Tools             []string                `json:"tools,omitempty"`
+	Permissions       []string                `json:"permissions,omitempty"`
+	License           string                  `json:"license,omitempty"`
+	Attribution       string                  `json:"attribution,omitempty"`
+	Requires          []string                `json:"requires"`
+	Conflicts         []string                `json:"conflicts"`
+	Notices           []string                `json:"notices,omitempty"`
+	Origin            *ResourceOrigin         `json:"origin,omitempty"`
+	Bindings          []pack.Binding          `json:"bindings"`
+	SurfaceExclusions []pack.SurfaceExclusion `json:"surface_exclusions"`
 }
 
 // Manifest is the strict schema v3 root pack.json contract.
 type Manifest struct {
-	SchemaVersion        int                                  `json:"schema_version"`
-	ID                   string                               `json:"id"`
-	Version              string                               `json:"version"`
-	Description          string                               `json:"description"`
-	Selectable           bool                                 `json:"selectable"`
-	Surfaces             []capabilitypack.Surface             `json:"surfaces"`
-	ReadinessObligations []capabilitypack.ReadinessObligation `json:"readiness_obligations"`
-	ExternalRequirements []string                             `json:"external_requirements"`
-	Origins              []Origin                             `json:"origins"`
-	Resources            []Resource                           `json:"resources"`
+	SchemaVersion        int                        `json:"schema_version"`
+	ID                   string                     `json:"id"`
+	Version              string                     `json:"version"`
+	Description          string                     `json:"description"`
+	Selectable           bool                       `json:"selectable"`
+	Surfaces             []pack.Surface             `json:"surfaces"`
+	ReadinessObligations []pack.ReadinessObligation `json:"readiness_obligations"`
+	ExternalRequirements []string                   `json:"external_requirements"`
+	Origins              []Origin                   `json:"origins"`
+	Resources            []Resource                 `json:"resources"`
 }
 
 type manifestWire struct {
-	SchemaVersion        int                                  `json:"schema_version"`
-	ID                   string                               `json:"id"`
-	Version              string                               `json:"version"`
-	Description          string                               `json:"description"`
-	Selectable           *bool                                `json:"selectable"`
-	Surfaces             []capabilitypack.Surface             `json:"surfaces"`
-	ReadinessObligations []capabilitypack.ReadinessObligation `json:"readiness_obligations"`
-	ExternalRequirements []string                             `json:"external_requirements"`
-	Origins              []Origin                             `json:"origins"`
-	Resources            []Resource                           `json:"resources"`
+	SchemaVersion        int                        `json:"schema_version"`
+	ID                   string                     `json:"id"`
+	Version              string                     `json:"version"`
+	Description          string                     `json:"description"`
+	Selectable           *bool                      `json:"selectable"`
+	Surfaces             []pack.Surface             `json:"surfaces"`
+	ReadinessObligations []pack.ReadinessObligation `json:"readiness_obligations"`
+	ExternalRequirements []string                   `json:"external_requirements"`
+	Origins              []Origin                   `json:"origins"`
+	Resources            []Resource                 `json:"resources"`
 }
 
 // FileRecord is one deterministic member of the Declared Pack Closure.
@@ -398,15 +398,15 @@ func validateManifest(manifest Manifest, projectRoot string) error {
 	if err := validateOrigins(manifest.Origins); err != nil {
 		return fmt.Errorf("invalid Pack manifest: %w", err)
 	}
-	p := capabilitypack.Pack{
+	p := pack.Pack{
 		ID: manifest.ID, Version: manifest.Version, Description: manifest.Description,
 		Selectable: manifest.Selectable, Surfaces: manifest.Surfaces,
 		ReadinessObligations: manifest.ReadinessObligations,
-		Requires:             capabilitypack.Requirements{Tools: manifest.ExternalRequirements},
-		Resources:            make([]capabilitypack.Resource, 0, len(manifest.Resources)),
+		Requires:             pack.Requirements{Tools: manifest.ExternalRequirements},
+		Resources:            make([]pack.Resource, 0, len(manifest.Resources)),
 	}
 	for _, resource := range manifest.Resources {
-		p.Resources = append(p.Resources, capabilitypack.Resource{
+		p.Resources = append(p.Resources, pack.Resource{
 			PluginExports: resource.PluginExports,
 			OnDemand:      resource.OnDemand,
 			Kind:          resource.Kind, ID: resource.ID, Source: resource.Source,
@@ -419,7 +419,7 @@ func validateManifest(manifest Manifest, projectRoot string) error {
 			RequiresTools: []string{},
 		})
 	}
-	if err := capabilitypack.ValidateProjectPack(p, projectRoot); err != nil {
+	if err := pack.ValidateProjectPack(p, projectRoot); err != nil {
 		return fmt.Errorf("invalid Pack manifest: %w", err)
 	}
 	return validateManagedResources(manifest)

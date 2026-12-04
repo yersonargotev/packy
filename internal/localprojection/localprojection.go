@@ -11,16 +11,16 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/platform/durablefs"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 
 type Executor struct {
 	Host         string
-	SymlinkKinds map[capabilitypack.ProjectionActionKind]bool
-	FileKinds    map[capabilitypack.ProjectionActionKind]bool
-	TreeKinds    map[capabilitypack.ProjectionActionKind]bool
+	SymlinkKinds map[lifecycle.ProjectionActionKind]bool
+	FileKinds    map[lifecycle.ProjectionActionKind]bool
+	TreeKinds    map[lifecycle.ProjectionActionKind]bool
 }
 
 // TreeFile is one inert regular file in a staged local projection tree.
@@ -46,15 +46,15 @@ type ExactTreeSnapshot struct {
 
 // RenderSkillTemplate seals a rendered skill tree into the exact inert shape
 // consumed by ProjectionAction and the local tree executor.
-func RenderSkillTemplate(source, self string, names map[string]string, directoryMode fs.FileMode) ([]capabilitypack.ProjectionTreeFile, string, error) {
+func RenderSkillTemplate(source, self string, names map[string]string, directoryMode fs.FileMode) ([]lifecycle.ProjectionTreeFile, string, error) {
 	rendered, err := skilltemplate.RenderTree(source, self, names)
 	if err != nil {
 		return nil, "", err
 	}
-	actionFiles := make([]capabilitypack.ProjectionTreeFile, len(rendered))
+	actionFiles := make([]lifecycle.ProjectionTreeFile, len(rendered))
 	treeFiles := make([]TreeFile, len(rendered))
 	for i, file := range rendered {
-		actionFiles[i] = capabilitypack.ProjectionTreeFile{Path: file.Path, Content: append([]byte(nil), file.Content...), Mode: file.Mode}
+		actionFiles[i] = lifecycle.ProjectionTreeFile{Path: file.Path, Content: append([]byte(nil), file.Content...), Mode: file.Mode}
 		treeFiles[i] = TreeFile{Path: file.Path, Content: append([]byte(nil), file.Content...), Mode: fs.FileMode(file.Mode)}
 	}
 	fingerprint, err := FingerprintTreeFiles(treeFiles, directoryMode)
@@ -66,11 +66,11 @@ func RenderSkillTemplate(source, self string, names map[string]string, directory
 
 // Apply stages all supported local projections before committing them and
 // restores already-committed targets if a later commit fails.
-func (e Executor) Apply(actions []capabilitypack.ProjectionAction) error {
+func (e Executor) Apply(actions []lifecycle.ProjectionAction) error {
 	changes := make([]FilesystemChange, 0, len(actions))
 	targets := map[string]int{}
 	for _, action := range actions {
-		change := FilesystemChange{ID: action.ID, Target: action.Target, Delete: action.Mode == capabilitypack.ProjectionDeleteTarget, Settle: action.Mode == capabilitypack.ProjectionSettleTarget, errorVerb: "commit"}
+		change := FilesystemChange{ID: action.ID, Target: action.Target, Delete: action.Mode == lifecycle.ProjectionDeleteTarget, Settle: action.Mode == lifecycle.ProjectionSettleTarget, errorVerb: "commit"}
 		change.ExpectedTargetFingerprint = action.Precondition
 		change.ExactTreeTarget = e.TreeKinds[action.Kind]
 		if !change.Delete && !change.Settle {
@@ -89,7 +89,7 @@ func (e Executor) Apply(actions []capabilitypack.ProjectionAction) error {
 					var err error
 					files, err = exactTreeFiles(action.Source)
 					if err != nil {
-						return capabilitypack.ProjectionActionError{ID: action.ID, Err: fmt.Errorf("read copied tree: %w", err)}
+						return lifecycle.ProjectionActionError{ID: action.ID, Err: fmt.Errorf("read copied tree: %w", err)}
 					}
 				}
 				change.TreeFiles = files
@@ -102,7 +102,7 @@ func (e Executor) Apply(actions []capabilitypack.ProjectionAction) error {
 					change.FileMode = 0o600
 				}
 			default:
-				return capabilitypack.ProjectionActionError{ID: action.ID, Err: fmt.Errorf("unsupported %s projection action %q", e.Host, action.Kind)}
+				return lifecycle.ProjectionActionError{ID: action.ID, Err: fmt.Errorf("unsupported %s projection action %q", e.Host, action.Kind)}
 			}
 		}
 		target := filepath.Clean(action.Target)
@@ -402,7 +402,7 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 				_ = os.Remove(createdDirs[i])
 			}
 		}
-		var actionErr capabilitypack.ProjectionActionError
+		var actionErr lifecycle.ProjectionActionError
 		if errors.As(err, &actionErr) {
 			for _, item := range items {
 				if item.restored {
@@ -416,31 +416,31 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 	for _, change := range changes {
 		target := filepath.Clean(change.Target)
 		if change.ID == "" || target == "." || targets[target] {
-			return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem change requires unique identity and target")}
+			return lifecycle.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem change requires unique identity and target")}
 		}
 		targets[target] = true
 		tree := len(change.TreeFiles) > 0 || change.ExpectedTreeFingerprint != ""
 		file := change.RegularFile
 		if change.Settle {
 			if change.Delete || tree || file || change.SymlinkSource != "" {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem settle must not contain a payload")}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem settle must not contain a payload")}
 			}
 			stage, backup := StagePaths(target)
 			if _, err := recoverInterruptedBatch(target, stage, backup); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("recover interrupted batch: %w", err)}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("recover interrupted batch: %w", err)}
 			}
 			continue
 		}
 		if change.Delete {
 			if tree || file || change.SymlinkSource != "" {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem deletion must not contain replacement payload")}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem deletion must not contain replacement payload")}
 			}
 		} else if boolCount(tree, file, change.SymlinkSource != "") != 1 {
-			return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem change must contain exactly one symlink, regular-file, or tree payload")}
+			return lifecycle.ProjectionActionError{ID: change.ID, Err: errors.New("filesystem change must contain exactly one symlink, regular-file, or tree payload")}
 		}
 		dirs, err := durablefs.MkdirAll(filepath.Dir(target), 0o700)
 		if err != nil {
-			return capabilitypack.ProjectionActionError{ID: change.ID, Err: err}
+			return lifecycle.ProjectionActionError{ID: change.ID, Err: err}
 		}
 		for _, dir := range dirs {
 			if !createdSet[dir] {
@@ -452,24 +452,24 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 		item := stagedFilesystemChange{change: change, stage: stage, backup: backup}
 		restored, err := recoverInterruptedBatch(target, stage, backup)
 		if err != nil {
-			return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("recover interrupted batch: %w", err)}
+			return lifecycle.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("recover interrupted batch: %w", err)}
 		}
 		item.restored = restored
 		item.change.Target = target
 		if _, err := os.Lstat(target); err == nil {
 			item.hadTarget = true
 		} else if !os.IsNotExist(err) {
-			return capabilitypack.ProjectionActionError{ID: change.ID, Err: err}
+			return lifecycle.ProjectionActionError{ID: change.ID, Err: err}
 		}
 		items = append(items, item)
 		if change.Delete {
 			continue
 		} else if change.SymlinkSource != "" {
 			if err := os.Symlink(change.SymlinkSource, stage); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("stage symlink: %w", err)}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("stage symlink: %w", err)}
 			}
 			if _, err := filepath.EvalSymlinks(stage); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("validate staged symlink: %w", err)}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("validate staged symlink: %w", err)}
 			}
 		} else if file {
 			mode := change.FileMode
@@ -477,19 +477,19 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 				mode = 0o600
 			}
 			if err := os.WriteFile(stage, change.FileContent, mode); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("stage: %w", err)}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("stage: %w", err)}
 			}
 			staged, err := os.ReadFile(stage)
 			if err != nil || string(staged) != string(change.FileContent) {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("validate staged: content mismatch")}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: errors.New("validate staged: content mismatch")}
 			}
 			if err := durablefs.Sync(stage); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("sync staged: %w", err)}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: fmt.Errorf("sync staged: %w", err)}
 			}
 		} else {
 			normalized, err := normalizedTreeFiles(change.TreeFiles)
 			if err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: err}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: err}
 			}
 			directoryMode := change.FileMode
 			if directoryMode == 0 {
@@ -497,10 +497,10 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 			}
 			fingerprint, err := FingerprintTreeFiles(normalized, directoryMode)
 			if err != nil || fingerprint != change.ExpectedTreeFingerprint {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: errors.New("tree payload does not match sealed fingerprint")}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: errors.New("tree payload does not match sealed fingerprint")}
 			}
 			if err := stageTree(stage, normalized, fingerprint, directoryMode); err != nil {
-				return capabilitypack.ProjectionActionError{ID: change.ID, Err: err}
+				return lifecycle.ProjectionActionError{ID: change.ID, Err: err}
 			}
 		}
 	}
@@ -519,7 +519,7 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 				if rollbackErr := rollbackFilesystemChanges(items[:committed]); rollbackErr != nil {
 					err = fmt.Errorf("%w; rollback failed: %w", err, rollbackErr)
 				}
-				return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: err}
+				return lifecycle.ProjectionActionError{ID: item.change.ID, Err: err}
 			}
 		}
 		verb := item.change.errorVerb
@@ -529,9 +529,9 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 		if item.hadTarget {
 			if err := renameTreePath(item.change.Target, item.backup); err != nil {
 				if rollbackErr := rollbackFilesystemChanges(items[:committed]); rollbackErr != nil {
-					return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("%s: %v; rollback failed: %w", verb, err, rollbackErr)}
+					return lifecycle.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("%s: %v; rollback failed: %w", verb, err, rollbackErr)}
 				}
-				return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("%s: %w", verb, err)}
+				return lifecycle.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("%s: %w", verb, err)}
 			}
 		}
 		if item.change.Delete {
@@ -542,15 +542,15 @@ func ApplyFilesystemChanges(changes []FilesystemChange) (err error) {
 			if item.hadTarget {
 				if restoreErr := renameTreePath(item.backup, item.change.Target); restoreErr != nil {
 					if rollbackErr := rollbackFilesystemChanges(items[:committed]); rollbackErr != nil {
-						return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %v; restore current target failed: %v; rollback failed: %w", err, restoreErr, rollbackErr)}
+						return lifecycle.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %v; restore current target failed: %v; rollback failed: %w", err, restoreErr, rollbackErr)}
 					}
-					return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %v; restore current target failed: %w", err, restoreErr)}
+					return lifecycle.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %v; restore current target failed: %w", err, restoreErr)}
 				}
 			}
 			if rollbackErr := rollbackFilesystemChanges(items[:committed]); rollbackErr != nil {
-				return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %v; rollback failed: %w", err, rollbackErr)}
+				return lifecycle.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %v; rollback failed: %w", err, rollbackErr)}
 			}
-			return capabilitypack.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %w", err)}
+			return lifecycle.ProjectionActionError{ID: item.change.ID, Err: fmt.Errorf("publish: %w", err)}
 		}
 		committed++
 	}
@@ -605,12 +605,12 @@ func rollbackFilesystemChanges(items []stagedFilesystemChange) error {
 	for i := len(items) - 1; i >= 0; i-- {
 		item := items[i]
 		if err := moveAside(item.change.Target, item.stage); err != nil {
-			errs = append(errs, capabilitypack.ProjectionActionError{ID: item.change.ID, Err: err})
+			errs = append(errs, lifecycle.ProjectionActionError{ID: item.change.ID, Err: err})
 			continue
 		}
 		if item.hadTarget {
 			if err := renameTreePath(item.backup, item.change.Target); err != nil {
-				errs = append(errs, capabilitypack.ProjectionActionError{ID: item.change.ID, Err: err})
+				errs = append(errs, lifecycle.ProjectionActionError{ID: item.change.ID, Err: err})
 			}
 		}
 	}

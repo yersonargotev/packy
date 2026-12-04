@@ -7,13 +7,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
-	for _, surface := range []capabilitypack.Surface{capabilitypack.SurfaceClaude} {
+	for _, surface := range []pack.Surface{pack.SurfaceClaude} {
 		t.Run(string(surface), func(t *testing.T) {
 			terminal := &fakeTerminal{interactive: true, approve: true}
 			synthetic := testsupport.CapabilityRich("project-runtime-" + string(surface))
@@ -27,16 +30,16 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 			if out, err := executeCommand(t, NewRootCommand(opts), "install", packID, "--surface", string(surface), "--resource", "skill:helper"); err != nil {
 				t.Fatalf("install: %v\n%s", err, out)
 			}
-			installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+			installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if len(installation.Lock.ResourceGraph.Resources) == 0 {
 				t.Fatal("installed project lock has no selected resources")
 			}
-			resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}
-			installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{
-				{Category: capabilitypack.ProjectActivationTrust, Surface: surface, Resource: resource, Detail: "host-owned-runtime-consent"},
+			resource := pack.ResourceIdentity{Kind: "skill", ID: "helper"}
+			installation.Lock.Receipts[0].Sensitive = []receipt.ProjectSensitiveDisclosure{
+				{Category: receipt.ProjectActivationTrust, Surface: surface, Resource: resource, Detail: "host-owned-runtime-consent"},
 			}
 			lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 			if err != nil {
@@ -55,7 +58,7 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 				t.Fatalf("structured activation preview: %v\n%s", err, structured)
 			}
 			var preview projectActivationPreviewReport
-			if err := json.Unmarshal([]byte(structured), &preview); err != nil || preview.Surface != surface || preview.Disposition != capabilitypack.ProjectActivationPreviewable || len(preview.Categories) != 1 || preview.Categories[0].Kind != capabilitypack.ProjectActivationTrust || preview.ExpectedReadiness.Configured != capabilitypack.ReadinessTrue || len(preview.Conditions) == 0 {
+			if err := json.Unmarshal([]byte(structured), &preview); err != nil || preview.Surface != surface || preview.Disposition != lifecycle.ProjectActivationPreviewable || len(preview.Categories) != 1 || preview.Categories[0].Kind != receipt.ProjectActivationTrust || preview.ExpectedReadiness.Configured != readiness.ReadinessTrue || len(preview.Conditions) == 0 {
 				t.Fatalf("structured preview = %+v, %v", preview, err)
 			}
 
@@ -73,7 +76,7 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 			}
 			statusJSON, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", string(surface), "--project", "--json")
 			var report projectStatusReport
-			if err != nil || json.Unmarshal([]byte(statusJSON), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Readiness.Authorized != capabilitypack.ReadinessUnknown || report.Packs[0].Readiness.Usable != capabilitypack.ReadinessUnknown {
+			if err != nil || json.Unmarshal([]byte(statusJSON), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Readiness.Authorized != readiness.ReadinessUnknown || report.Packs[0].Readiness.Usable != readiness.ReadinessUnknown {
 				t.Fatalf("structured project status = %+v, err=%v, output=%s", report, err, statusJSON)
 			}
 		})

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 type PathKind string
@@ -44,7 +44,7 @@ type AgentObservation struct {
 type RuntimeEvidence struct{ Kind, ID, Signal, Revision string }
 type OptionalAuthorityAvailability struct {
 	ModeID, Authority string
-	State             capabilitypack.OptionalAuthorityState
+	State             readiness.OptionalAuthorityState
 }
 type AuthorizationObservation struct {
 	PolicyObserved, ToolPermissionObserved bool

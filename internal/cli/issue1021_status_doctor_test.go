@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue1021StatusSurfaceFiltersGlobalOverview(t *testing.T) {

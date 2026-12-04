@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/skillaccess"
 )
@@ -143,7 +143,7 @@ func testAccessProcedure(t *testing.T, executable, host, project, nextProject, a
 	for _, packID := range []string{"alpha", "beta", "zulu"} {
 		out := mustRun("show", packID, "--surface", host, "--json")
 		validateCatalogCLISchema(t, "skill-discovery", out)
-		var report capabilitypack.SkillDiscoveryReport
+		var report pack.SkillDiscoveryReport
 		if err := json.Unmarshal(out, &report); err != nil {
 			t.Fatal(err)
 		}
@@ -159,28 +159,28 @@ func testAccessProcedure(t *testing.T, executable, host, project, nextProject, a
 			t.Fatalf("discovery report: %s", out)
 		}
 		for i, id := range []string{"leaf", "left", "right", "root"} {
-			deps := []capabilitypack.ResourceIdentity{{Kind: "asset", ID: "data"}}
+			deps := []pack.ResourceIdentity{{Kind: "asset", ID: "data"}}
 			if id == "leaf" {
-				deps = []capabilitypack.ResourceIdentity{}
+				deps = []pack.ResourceIdentity{}
 			}
-			var foreign []capabilitypack.OnDemandDependency
+			var foreign []pack.OnDemandDependency
 			if id == "root" {
-				deps = append(deps, capabilitypack.ResourceIdentity{Kind: "skill", ID: "left"}, capabilitypack.ResourceIdentity{Kind: "skill", ID: "right"})
+				deps = append(deps, pack.ResourceIdentity{Kind: "skill", ID: "left"}, pack.ResourceIdentity{Kind: "skill", ID: "right"})
 			}
 			if id == "left" || id == "right" {
-				deps = append(deps, capabilitypack.ResourceIdentity{Kind: "skill", ID: "leaf"})
+				deps = append(deps, pack.ResourceIdentity{Kind: "skill", ID: "leaf"})
 				if packID == "alpha" {
-					foreign = append(foreign, capabilitypack.OnDemandDependency{Type: "skill", Target: "beta:leaf"})
+					foreign = append(foreign, pack.OnDemandDependency{Type: "skill", Target: "beta:leaf"})
 				}
 			}
-			notice := []capabilitypack.ResourceIdentity{{Kind: "notice", ID: "mit"}}
-			resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: id}
-			expected := capabilitypack.SkillDiscovery{
-				DescriptiveResource: capabilitypack.DescriptiveResource{Resource: resource, Description: host + " " + id + " procedure", Role: "operational", Dependencies: deps, Notices: notice},
+			notice := []pack.ResourceIdentity{{Kind: "notice", ID: "mit"}}
+			resource := pack.ResourceIdentity{Kind: "skill", ID: id}
+			expected := pack.SkillDiscovery{
+				DescriptiveResource: pack.DescriptiveResource{Resource: resource, Description: host + " " + id + " procedure", Role: "operational", Dependencies: deps, Notices: notice},
 				QualifiedSkill:      packID + ":" + id, PackID: packID, PackVersion: version,
-				Definition:        capabilitypack.ResourceDefinition{Resource: resource, Surface: capabilitypack.Surface(host), Definition: "surface_variant", Source: "skills/" + id + "-" + host, Origin: &capabilitypack.ResourceOrigin{ID: "upstream", Path: "skill", Relationship: "adapted"}, Notices: notice},
-				SupportedSurfaces: []capabilitypack.Surface{"agents", "claude"}, NativeName: id,
-				OnDemand: &capabilitypack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", ReferenceFiles: []string{"ACCESS.md"}, Prerequisites: []string{"missing-content-runtime"}, Dependencies: foreign}, Compatible: true, Prerequisites: prerequisites,
+				Definition:        pack.ResourceDefinition{Resource: resource, Surface: pack.Surface(host), Definition: "surface_variant", Source: "skills/" + id + "-" + host, Origin: &pack.ResourceOrigin{ID: "upstream", Path: "skill", Relationship: "adapted"}, Notices: notice},
+				SupportedSurfaces: []pack.Surface{"agents", "claude"}, NativeName: id,
+				OnDemand: &pack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", ReferenceFiles: []string{"ACCESS.md"}, Prerequisites: []string{"missing-content-runtime"}, Dependencies: foreign}, Compatible: true, Prerequisites: prerequisites,
 			}
 			if !reflect.DeepEqual(report.Skills[i], expected) {
 				gotJSON, _ := json.Marshal(report.Skills[i])

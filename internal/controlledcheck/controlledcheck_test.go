@@ -8,14 +8,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/platform/toolbin"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
@@ -32,22 +35,22 @@ func workstation(t *testing.T, fixture testsupport.Fixture, host *string) contro
 	if err := fixture.WriteCatalog(bundle); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := capabilitypack.DiscoverForDurableIntents(context.Background(), bundle)
+	catalog, err := pack.DiscoverForDurableIntents(context.Background(), bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapter := capabilitypack.WithControlledCheckDescriptor(
+	adapter := lifecycle.WithControlledCheckDescriptor(
 		agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), ""),
-		func() capabilitypack.ControlledCheckDescriptor {
-			return capabilitypack.ControlledCheckDescriptor{AdapterVersion: "agents-surface/v1", HostVersion: *host, Instructions: []string{"Exercise the Pack."}}
+		func() lifecycle.ControlledCheckDescriptor {
+			return lifecycle.ControlledCheckDescriptor{AdapterVersion: "agents-surface/v1", HostVersion: *host, Instructions: []string{"Exercise the Pack."}}
 		},
 	)
 	return controlledcheck.Deps{
-		Catalog: catalog, Receipts: capabilitypack.NewMemoryActivationStore(), Evidence: capabilitypack.NewMemoryControlledCheckStore(),
+		Catalog: catalog, Receipts: receipt.NewMemoryActivationStore(), Evidence: lifecycle.NewMemoryControlledCheckStore(),
 		Tools:     toolbin.NewPATHResolver(func(string) (string, error) { return "", errors.New("not found") }),
 		Clock:     func() time.Time { return observedAt },
 		PackyHome: filepath.Join(t.TempDir(), "packy-home"),
-		Adapters:  map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: adapter},
+		Adapters:  map[pack.Surface]lifecycle.SurfaceAdapter{pack.SurfaceAgents: adapter},
 	}
 }
 
@@ -55,11 +58,11 @@ func activate(t *testing.T, deps controlledcheck.Deps) {
 	t.Helper()
 	ctx := context.Background()
 	activation := packactivation.Deps{Catalog: deps.Catalog, Receipts: deps.Receipts, Adapters: deps.Adapters, Clock: deps.Clock}
-	plan, err := packactivation.Preview(ctx, activation, capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.Preview(ctx, activation, lifecycle.ActivationRequest{PackID: packID, Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
-	required := []capabilitypack.ConsentKind{}
+	required := []lifecycle.ConsentKind{}
 	for _, phase := range plan.Phases() {
 		if phase.ApprovalRequired {
 			required = append(required, phase.Kind)
@@ -74,7 +77,7 @@ func activate(t *testing.T, deps controlledcheck.Deps) {
 	}
 }
 
-func record(t *testing.T, deps controlledcheck.Deps, preview capabilitypack.ControlledCheckPreview, result capabilitypack.ReadinessValue) capabilitypack.ControlledCheckStatus {
+func record(t *testing.T, deps controlledcheck.Deps, preview lifecycle.ControlledCheckPreview, result readiness.ReadinessValue) readiness.ControlledCheckStatus {
 	t.Helper()
 	consent, err := controlledcheck.Approve(preview, result)
 	if err != nil {
@@ -87,7 +90,7 @@ func record(t *testing.T, deps controlledcheck.Deps, preview capabilitypack.Cont
 	return recorded
 }
 
-var global = controlledcheck.Request{PackID: packID, Surface: capabilitypack.SurfaceAgents}
+var global = controlledcheck.Request{PackID: packID, Surface: pack.SurfaceAgents}
 
 func TestApplyRecordsTheConsentedResultOfTheActivePack(t *testing.T) {
 	ctx := context.Background()
@@ -103,11 +106,11 @@ func TestApplyRecordsTheConsentedResultOfTheActivePack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if preview.Pack != packID || preview.Scope != capabilitypack.ControlledCheckGlobal || preview.HostVersion != host || preview.CurrentEvidence.State != capabilitypack.ControlledCheckUnknown || len(preview.Resources) == 0 {
+	if preview.Pack != packID || preview.Scope != lifecycle.ControlledCheckGlobal || preview.HostVersion != host || preview.CurrentEvidence.State != readiness.ControlledCheckUnknown || len(preview.Resources) == 0 {
 		t.Fatalf("preview = %+v; want an unknown global check of the active closure", preview)
 	}
-	recorded := record(t, deps, preview, capabilitypack.ReadinessTrue)
-	want := capabilitypack.ControlledCheckStatus{State: capabilitypack.ControlledCheckCurrent, Result: capabilitypack.ReadinessTrue, ObservedAt: "2026-12-01T00:00:00Z", ValidityIdentity: preview.ValidityIdentity}
+	recorded := record(t, deps, preview, readiness.ReadinessTrue)
+	want := readiness.ControlledCheckStatus{State: readiness.ControlledCheckCurrent, Result: readiness.ReadinessTrue, ObservedAt: "2026-12-01T00:00:00Z", ValidityIdentity: preview.ValidityIdentity}
 	if recorded != want {
 		t.Fatalf("recorded = %+v; want %+v", recorded, want)
 	}
@@ -132,10 +135,10 @@ func TestApplyRejectsAPreviewWhoseHostChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record(t, deps, first, capabilitypack.ReadinessFalse)
+	record(t, deps, first, readiness.ReadinessFalse)
 
 	host = "agents/2.0.0"
-	consent, err := controlledcheck.Approve(first, capabilitypack.ReadinessTrue)
+	consent, err := controlledcheck.Approve(first, readiness.ReadinessTrue)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +149,7 @@ func TestApplyRejectsAPreviewWhoseHostChanged(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := capabilitypack.ControlledCheckStatus{State: capabilitypack.ControlledCheckStale, Result: capabilitypack.ReadinessFalse, ObservedAt: "2026-12-01T00:00:00Z", ValidityIdentity: first.ValidityIdentity}
+	want := readiness.ControlledCheckStatus{State: readiness.ControlledCheckStale, Result: readiness.ReadinessFalse, ObservedAt: "2026-12-01T00:00:00Z", ValidityIdentity: first.ValidityIdentity}
 	if changed.ValidityIdentity == first.ValidityIdentity || changed.CurrentEvidence != want {
 		t.Fatalf("preview after the host changed = %s %+v; want a new identity with the earlier result stale (%+v)", changed.ValidityIdentity, changed.CurrentEvidence, want)
 	}
@@ -161,13 +164,13 @@ func TestApplyRequiresConsentToTheExactPreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := controlledcheck.Approve(preview, capabilitypack.ReadinessUnknown); err == nil {
+	if _, err := controlledcheck.Approve(preview, readiness.ReadinessUnknown); err == nil {
 		t.Fatal("Approve accepted an unknown result")
 	}
 	if _, err := controlledcheck.Apply(ctx, deps, preview, controlledcheck.Consent{}); err == nil {
 		t.Fatal("Apply recorded evidence without consent")
 	}
-	if again, err := controlledcheck.Preview(ctx, deps, global); err != nil || again.CurrentEvidence.State != capabilitypack.ControlledCheckUnknown {
+	if again, err := controlledcheck.Preview(ctx, deps, global); err != nil || again.CurrentEvidence.State != readiness.ControlledCheckUnknown {
 		t.Fatalf("evidence after refused records = %+v, %v; want unknown", again.CurrentEvidence, err)
 	}
 }
@@ -178,13 +181,13 @@ func TestApplyRecordsTheResultOfTheProjectInstallation(t *testing.T) {
 	deps := workstation(t, testsupport.PortableAllSurfaces(packID), &host)
 	root := t.TempDir()
 	deps.Contract = projectcontract.NewMemory(root)
-	deps.ProjectAdapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter("", "", "", "")}
-	project := controlledcheck.Request{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: root}
+	deps.ProjectAdapters = map[pack.Surface]lifecycle.SurfaceAdapter{pack.SurfaceAgents: agents.NewSurfaceAdapter("", "", "", "")}
+	project := controlledcheck.Request{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: root}
 	if _, err := controlledcheck.Preview(ctx, deps, project); failurecode.Of(err) != failurecode.NotInstalled {
 		t.Fatalf("preview before installation: %v; want %s", err, failurecode.NotInstalled)
 	}
 	install := projectinstall.Deps{Catalog: deps.Catalog, Contract: deps.Contract, Clock: deps.Clock, PackyHome: deps.PackyHome, Adapters: deps.Adapters}
-	plan, err := projectinstall.Preview(ctx, install, projectinstall.InstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: root, Selection: capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll}})
+	plan, err := projectinstall.Preview(ctx, install, projectinstall.InstallRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: root, Selection: pack.ResourceSelection{Mode: pack.SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,11 +199,11 @@ func TestApplyRecordsTheResultOfTheProjectInstallation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if preview.Scope != capabilitypack.ControlledCheckProject || preview.ProjectDigest == "" || preview.CurrentEvidence.State != capabilitypack.ControlledCheckUnknown {
+	if preview.Scope != lifecycle.ControlledCheckProject || preview.ProjectDigest == "" || preview.CurrentEvidence.State != readiness.ControlledCheckUnknown {
 		t.Fatalf("project preview = %+v; want an unknown project check", preview)
 	}
-	recorded := record(t, deps, preview, capabilitypack.ReadinessTrue)
-	if recorded.State != capabilitypack.ControlledCheckCurrent || recorded.Result != capabilitypack.ReadinessTrue || recorded.ValidityIdentity != preview.ValidityIdentity {
+	recorded := record(t, deps, preview, readiness.ReadinessTrue)
+	if recorded.State != readiness.ControlledCheckCurrent || recorded.Result != readiness.ReadinessTrue || recorded.ValidityIdentity != preview.ValidityIdentity {
 		t.Fatalf("project record = %+v; want current positive evidence for %s", recorded, preview.ValidityIdentity)
 	}
 	if global, err := controlledcheck.Preview(ctx, deps, global); failurecode.Of(err) != failurecode.NotInstalled {

@@ -11,7 +11,10 @@ readonly packages=(
   ./cmd/packy
   ./internal/bootstrap
   ./internal/bundletransaction
-  ./internal/capabilitypack
+  ./internal/lifecycle
+  ./internal/pack
+  ./internal/readiness
+  ./internal/receipt
   ./internal/ci
   ./internal/cli
   ./internal/claudesmoke

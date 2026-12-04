@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 func TestDeclaredFilesMatchesTheCanonicalRepositoryOfTheIndex(t *testing.T) {
@@ -22,11 +22,11 @@ func TestDeclaredFilesMatchesTheCanonicalRepositoryOfTheIndex(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "catalog-index.json"), data, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	files, err := declaredFiles(root, capabilitypack.CatalogRef{Repository: "acme/packs", Commit: commit}, "fixture", nil)
+	files, err := declaredFiles(root, pack.CatalogRef{Repository: "acme/packs", Commit: commit}, "fixture", nil)
 	if err != nil || len(files) != 1 {
 		t.Fatalf("declaredFiles() = %v, %v; want the pack.json record of acme/packs", files, err)
 	}
-	if _, err := declaredFiles(root, capabilitypack.CatalogRef{Repository: "someone/packs", Commit: commit}, "fixture", nil); err == nil {
+	if _, err := declaredFiles(root, pack.CatalogRef{Repository: "someone/packs", Commit: commit}, "fixture", nil); err == nil {
 		t.Fatal("declaredFiles accepted an index of another catalog")
 	}
 }

@@ -19,8 +19,8 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/platform/githubfake"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -65,7 +65,7 @@ func TestProjectInstallRestoresAnApplyKilledBySIGKILL(t *testing.T) {
 	}
 
 	out, err := runIssue929At(t, transport, environment, project, "status", "--project")
-	if !issue929Exit(err, 1) || !strings.Contains(out, "Installation: interrupted") || !strings.Contains(out, "project_apply_interrupted") || !strings.Contains(out, capabilitypack.ProjectApplyInterruptedRemediation) {
+	if !issue929Exit(err, 1) || !strings.Contains(out, "Installation: interrupted") || !strings.Contains(out, "project_apply_interrupted") || !strings.Contains(out, lifecycle.ProjectApplyInterruptedRemediation) {
 		t.Fatalf("status --project after SIGKILL: %v\n%s", err, out)
 	}
 	out, err = runIssue929At(t, transport, environment, project, "status", "--project", "--json")
@@ -76,7 +76,7 @@ func TestProjectInstallRestoresAnApplyKilledBySIGKILL(t *testing.T) {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if !issue929Exit(err, 1) || json.Unmarshal([]byte(strings.SplitN(out, "\n", 2)[0]), &failure) != nil || failure.Report != "project-lifecycle-failure" || failure.Error.Code != "project_apply_interrupted" || !strings.Contains(failure.Error.Message, capabilitypack.ProjectApplyInterruptedRemediation) {
+	if !issue929Exit(err, 1) || json.Unmarshal([]byte(strings.SplitN(out, "\n", 2)[0]), &failure) != nil || failure.Report != "project-lifecycle-failure" || failure.Error.Code != "project_apply_interrupted" || !strings.Contains(failure.Error.Message, lifecycle.ProjectApplyInterruptedRemediation) {
 		t.Fatalf("status --project --json after SIGKILL: %v\n%s", err, out)
 	}
 	if out, err := runIssue929At(t, transport, environment, project, "install", "fixture", "--surface", "agents", "--dry-run"); err == nil || !strings.Contains(out, "interrupted") {
@@ -173,7 +173,7 @@ func TestTUIBackendShowsAnInterruptedProjectAndRecoversItOnAProjectAction(t *tes
 		t.Fatal(err)
 	}
 	interruption := dashboard.Project.Interruption
-	if !dashboard.Project.Available || dashboard.Project.Root != project || interruption.Code != "project_apply_interrupted" || interruption.Remediation != capabilitypack.ProjectApplyInterruptedRemediation || !strings.Contains(interruption.Cause, packID) || findTUIPack(dashboard.Project.Packs, packID).ID == "" || len(dashboard.Setup.Blockers) != 0 {
+	if !dashboard.Project.Available || dashboard.Project.Root != project || interruption.Code != "project_apply_interrupted" || interruption.Remediation != lifecycle.ProjectApplyInterruptedRemediation || !strings.Contains(interruption.Cause, packID) || findTUIPack(dashboard.Project.Packs, packID).ID == "" || len(dashboard.Setup.Blockers) != 0 {
 		t.Fatalf("dashboard does not show the interrupted project: %#v %#v", dashboard.Project, dashboard.Setup)
 	}
 

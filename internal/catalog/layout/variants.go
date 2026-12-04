@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 // ResourceBody identifies a reviewed common or surface-specific definition.
 // Surface is empty for the common definition; logical resource IDs stay intact.
 type ResourceBody struct {
 	Resource
-	Surface capabilitypack.Surface
+	Surface pack.Surface
 }
 
 // DeclaredResourceBodies enumerates the common definition and every declared
@@ -23,7 +23,7 @@ type ResourceBody struct {
 func DeclaredResourceBodies(resource Resource) []ResourceBody {
 	var result []ResourceBody
 	for i, body := range declaredBodies([]Resource{resource}) {
-		surface := capabilitypack.Surface("")
+		surface := pack.Surface("")
 		if i > 0 {
 			surface = resource.Variants[i-1].Surface
 		}
@@ -62,7 +62,7 @@ func validateNoticeVariants(root string, resources []Resource) error {
 func declaredBodies(resources []Resource) []Resource {
 	var bodies []Resource
 	for _, resource := range resources {
-		common := capabilitypack.Resource{
+		common := pack.Resource{
 			PluginExports: resource.PluginExports,
 			OnDemand:      resource.OnDemand,
 			Description:   resource.Description,
@@ -78,7 +78,7 @@ func declaredBodies(resources []Resource) []Resource {
 			Attribution:   resource.Attribution,
 			Kind:          resource.Kind, ID: resource.ID, Variants: resource.Variants,
 		}
-		for _, effective := range capabilitypack.DeclaredResourceBodies(common) {
+		for _, effective := range pack.DeclaredResourceBodies(common) {
 			body := resource
 			body.PluginExports = effective.PluginExports
 			body.OnDemand = effective.OnDemand
@@ -130,7 +130,7 @@ func (resource *Resource) UnmarshalJSON(data []byte) error {
 	if err := ensureJSONEOF(decoder); err != nil {
 		return err
 	}
-	contract, err := capabilitypack.DecodeOnDemandSkill(value.OnDemand)
+	contract, err := pack.DecodeOnDemandSkill(value.OnDemand)
 	if err != nil {
 		return err
 	}
@@ -143,8 +143,8 @@ func (resource *Resource) UnmarshalJSON(data []byte) error {
 func allDeclaredBodies(resources []Resource) []Resource {
 	bodies := declaredBodies(resources)
 	for _, resource := range resources {
-		common := capabilitypack.Resource{Kind: resource.Kind, ID: resource.ID, Source: resource.Source, Origin: resource.Origin, Notices: resource.Notices, PluginExports: resource.PluginExports, Variants: resource.Variants}
-		for _, adaptation := range capabilitypack.PluginExportBodies(common) {
+		common := pack.Resource{Kind: resource.Kind, ID: resource.ID, Source: resource.Source, Origin: resource.Origin, Notices: resource.Notices, PluginExports: resource.PluginExports, Variants: resource.Variants}
+		for _, adaptation := range pack.PluginExportBodies(common) {
 			body := resource
 			body.Source, body.Origin, body.Notices = adaptation.Source, adaptation.Origin, adaptation.Notices
 			body.PluginExports = nil

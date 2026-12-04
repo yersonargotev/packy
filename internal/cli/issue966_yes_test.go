@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue966YesAppliesGlobalLifecycleWithoutTerminal(t *testing.T) {
@@ -55,7 +55,7 @@ func TestIssue966YesKeepsJSONOutputParseable(t *testing.T) {
 		t.Fatalf("activate --yes --json: %v\n%s", err, out)
 	}
 	var report lifecycleApplyReport
-	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Report != "pack-lifecycle-apply" || report.Plan.Operation != capabilitypack.OperationActivate {
+	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Report != "pack-lifecycle-apply" || report.Plan.Operation != lifecycle.OperationActivate {
 		t.Fatalf("want one apply report embedding its plan: %v\n%s", err, out)
 	}
 }

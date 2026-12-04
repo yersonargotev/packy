@@ -7,14 +7,16 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 var receiptNamePattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
 
-func (a *SurfaceAdapter) inspectReceipt(ownership []capabilitypack.ProjectionOwnership) (capabilitypack.SurfaceInspection, error) {
-	result := capabilitypack.SurfaceInspection{}
+func (a *SurfaceAdapter) inspectReceipt(ownership []receipt.ProjectionOwnership) (lifecycle.SurfaceInspection, error) {
+	result := lifecycle.SurfaceInspection{}
 	seen := map[string]bool{}
 	var revision []string
 	for _, owner := range ownership {
@@ -22,7 +24,7 @@ func (a *SurfaceAdapter) inspectReceipt(ownership []capabilitypack.ProjectionOwn
 		if err != nil {
 			return result, err
 		}
-		if seen[owner.ID] || owner.Surface != capabilitypack.SurfaceAgents || owner.PackID == "" || owner.Fingerprint == "" || owner.Target != target {
+		if seen[owner.ID] || owner.Surface != pack.SurfaceAgents || owner.PackID == "" || owner.Fingerprint == "" || owner.Target != target {
 			return result, fmt.Errorf("invalid Agents receipt ownership for %q", owner.ID)
 		}
 		seen[owner.ID] = true
@@ -33,9 +35,9 @@ func (a *SurfaceAdapter) inspectReceipt(ownership []capabilitypack.ProjectionOwn
 		if err != nil {
 			return result, err
 		}
-		projection.Goal = capabilitypack.ProjectionPresent
+		projection.Goal = lifecycle.ProjectionPresent
 		projection.DesiredFingerprint = owner.Fingerprint
-		projection.Action = capabilitypack.ProjectionAction{ID: owner.ID, Kind: projection.Action.Kind, Target: target}
+		projection.Action = lifecycle.ProjectionAction{ID: owner.ID, Kind: projection.Action.Kind, Target: target}
 		result.Projections = append(result.Projections, projection)
 		revision = append(revision, owner.ID+"="+projection.ObservedFingerprint)
 	}

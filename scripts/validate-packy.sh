@@ -65,8 +65,10 @@ time ./scripts/validate-static-analysis.sh
 echo "==> tests"
 test_packages=()
 while IFS= read -r package; do
-  if [[ "$ci" == true && "$package" == github.com/yersonargotev/packy/internal/capabilitypack ]]; then
-    continue
+  if [[ "$ci" == true ]]; then
+    case "$package" in
+      github.com/yersonargotev/packy/internal/lifecycle | github.com/yersonargotev/packy/internal/pack | github.com/yersonargotev/packy/internal/readiness | github.com/yersonargotev/packy/internal/receipt) continue ;;
+    esac
   fi
   if [[ "$ci" == false ]]; then
     case "$package" in
@@ -82,7 +84,7 @@ if [[ "$ci" == true ]]; then
   tests_pid=$!
   echo "==> race"
   TIMEFORMAT="==> race elapsed %3R s"
-  time go test -race ./internal/capabilitypack &
+  time go test -race ./internal/lifecycle ./internal/pack ./internal/readiness ./internal/receipt &
   race_pid=$!
   tests_status=0
   race_status=0

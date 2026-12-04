@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 type claudeAgentSource struct {
@@ -72,8 +72,8 @@ func decodeClaudeAgentScalar(raw string) (string, error) {
 	return raw, nil
 }
 
-func renderClaudeAgentDocument(p capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, source []byte) ([]byte, error) {
-	capability, ok := resource.SurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilityClaudeAgentDocument)
+func renderClaudeAgentDocument(p pack.Pack, resource pack.Resource, binding pack.Binding, source []byte) ([]byte, error) {
+	capability, ok := resource.SurfaceCapability(pack.SurfaceClaude, pack.SurfaceCapabilityClaudeAgentDocument)
 	if !ok || capability.ClaudeAgentDocument == nil {
 		return nil, fmt.Errorf("Claude agent %s does not declare an agent document capability", resource.ID)
 	}
@@ -93,7 +93,7 @@ func renderClaudeAgentDocument(p capabilitypack.Pack, resource capabilitypack.Re
 		return nil, fmt.Errorf("Claude Claude agent %s requires permissionMode default", resource.ID)
 	}
 	toolSet := map[string]bool{}
-	records := append([]capabilitypack.AuthorityRecord(nil), authority.Authorities...)
+	records := append([]pack.AuthorityRecord(nil), authority.Authorities...)
 	sort.Slice(records, func(i, j int) bool { return records[i].Portable < records[j].Portable })
 	contract := make([]string, 0, len(records))
 	for _, record := range records {
@@ -124,7 +124,7 @@ func renderClaudeAgentDocument(p capabilitypack.Pack, resource capabilitypack.Re
 	return out.Bytes(), nil
 }
 
-func claudeAgentSkillDependencies(p capabilitypack.Pack, agent capabilitypack.Resource, requested []capabilitypack.ResourceIdentity) ([]string, error) {
+func claudeAgentSkillDependencies(p pack.Pack, agent pack.Resource, requested []pack.ResourceIdentity) ([]string, error) {
 	result := make([]string, 0, len(requested))
 	for _, dependency := range requested {
 		identity := dependency.Kind + ":" + dependency.ID
@@ -141,7 +141,7 @@ func claudeAgentSkillDependencies(p capabilitypack.Pack, agent capabilitypack.Re
 		}
 		matches := []string{}
 		for _, candidate := range resource.Bindings {
-			if candidate.Surface == capabilitypack.SurfaceClaude && candidate.Projection == "skill" && candidate.Name != "" {
+			if candidate.Surface == pack.SurfaceClaude && candidate.Projection == "skill" && candidate.Name != "" {
 				matches = append(matches, candidate.Name)
 			}
 		}

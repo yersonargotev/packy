@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
@@ -34,9 +35,9 @@ func installIssue453Project(t *testing.T) installedSyntheticProject {
 	return installedSyntheticProject{options: opts, project: project, pack: pack}
 }
 
-func syntheticProjectTarget(t *testing.T, installation installedSyntheticProject, resource capabilitypack.ResourceIdentity) string {
+func syntheticProjectTarget(t *testing.T, installation installedSyntheticProject, resource pack.ResourceIdentity) string {
 	t.Helper()
-	contract, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, installation.project)
+	contract, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, installation.project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,10 +72,10 @@ func TestIssue453ProjectStatusReportsIndependentAxesOffline(t *testing.T) {
 		t.Fatalf("project status report = %#v", report)
 	}
 	status := report.Packs[0]
-	if status.Pack.ID != packID || status.Surface != capabilitypack.SurfaceAgents || status.Installation != capabilitypack.ProjectInstallationInstalled || status.Runtime != capabilitypack.ProjectRuntimeNotRequired || !status.RequirementSatisfied {
+	if status.Pack.ID != packID || status.Surface != pack.SurfaceAgents || status.Installation != lifecycle.ProjectInstallationInstalled || status.Runtime != lifecycle.ProjectRuntimeNotRequired || !status.RequirementSatisfied {
 		t.Fatalf("project status axes = %#v", status)
 	}
-	contract, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	contract, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestIssue453ProjectStatusReportsAbsentInstallationSeparately(t *testing.T) 
 		t.Fatalf("absent project status: %v\n%s", err, out)
 	}
 	var report projectStatusReport
-	if json.Unmarshal([]byte(out), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationAbsent || report.Packs[0].Runtime != capabilitypack.ProjectRuntimePending {
+	if json.Unmarshal([]byte(out), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != lifecycle.ProjectInstallationAbsent || report.Packs[0].Runtime != lifecycle.ProjectRuntimePending {
 		t.Fatalf("absent project axes = %#v\n%s", report, out)
 	}
 	_, err = executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--project", "--require", "installed")
@@ -116,7 +117,7 @@ func TestIssue453InstalledEnforcementDetectsDriftWithoutMutation(t *testing.T) {
 	installation := installIssue453Project(t)
 	opts, project := installation.options, installation.project
 	packID := installation.pack.Manifest().ID
-	drift := syntheticProjectTarget(t, installation, capabilitypack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
+	drift := syntheticProjectTarget(t, installation, pack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
 	if err := os.WriteFile(drift, []byte("drift\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +127,7 @@ func TestIssue453InstalledEnforcementDetectsDriftWithoutMutation(t *testing.T) {
 		t.Fatalf("installed enforcement error = %v\n%s", err, out)
 	}
 	var report projectStatusReport
-	if json.Unmarshal(firstJSONDocument(t, out), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationDrifted || report.Packs[0].RequirementSatisfied {
+	if json.Unmarshal(firstJSONDocument(t, out), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != lifecycle.ProjectInstallationDrifted || report.Packs[0].RequirementSatisfied {
 		t.Fatalf("drift status = %#v\n%s", report, out)
 	}
 	if snapshotTree(t, project) != before {
@@ -138,7 +139,7 @@ func TestIssue453NamedInstallRestoresAuthorizedMissingBytes(t *testing.T) {
 	installation := installIssue453Project(t)
 	opts := installation.options
 	packID := installation.pack.Manifest().ID
-	missing := syntheticProjectTarget(t, installation, capabilitypack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
+	missing := syntheticProjectTarget(t, installation, pack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
 	if err := os.Remove(missing); err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +161,7 @@ func TestIssue453NamedInstallNeverInventsMissingBytesFromDigest(t *testing.T) {
 	installation := installIssue453Project(t)
 	opts, project := installation.options, installation.project
 	packID := installation.pack.Manifest().ID
-	missing := syntheticProjectTarget(t, installation, capabilitypack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
+	missing := syntheticProjectTarget(t, installation, pack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
 	if err := os.Remove(missing); err != nil {
 		t.Fatal(err)
 	}
@@ -205,11 +206,11 @@ func TestIssue453StatusFailsClosedOnUnsupportedContract(t *testing.T) {
 func TestIssue453InstalledEnforcementCoversThePortableContract(t *testing.T) {
 	for _, test := range []struct {
 		name   string
-		mutate func(*capabilitypack.ProjectLockProposal)
+		mutate func(*lifecycle.ProjectLockProposal)
 	}{
-		{name: "manifest-to-lock identity", mutate: func(lock *capabilitypack.ProjectLockProposal) { lock.Receipts[0].Pack.Version = "0.0.0" }},
-		{name: "closure", mutate: func(lock *capabilitypack.ProjectLockProposal) { lock.Receipts[0].Resources = nil }},
-		{name: "target", mutate: func(lock *capabilitypack.ProjectLockProposal) { lock.Receipts[0].Projections[0].Target = "../escape" }},
+		{name: "manifest-to-lock identity", mutate: func(lock *lifecycle.ProjectLockProposal) { lock.Receipts[0].Pack.Version = "0.0.0" }},
+		{name: "closure", mutate: func(lock *lifecycle.ProjectLockProposal) { lock.Receipts[0].Resources = nil }},
+		{name: "target", mutate: func(lock *lifecycle.ProjectLockProposal) { lock.Receipts[0].Projections[0].Target = "../escape" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			installation := installIssue453Project(t)
@@ -220,7 +221,7 @@ func TestIssue453InstalledEnforcementCoversThePortableContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var lock capabilitypack.ProjectLockProposal
+			var lock lifecycle.ProjectLockProposal
 			if err := json.Unmarshal(data, &lock); err != nil {
 				t.Fatal(err)
 			}

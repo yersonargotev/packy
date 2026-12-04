@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 )
 
 func TestStagingFailureRemovesOnlyTransactionCreatedDirectories(t *testing.T) {
 	root := t.TempDir()
 	targetDir := filepath.Join(root, "new", "nested")
-	executor := Executor{Host: "test", SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillLink: true}}
-	err := executor.Apply([]capabilitypack.ProjectionAction{{ID: "skill:missing", Kind: capabilitypack.ActionSkillLink, Source: filepath.Join(root, "missing"), Target: filepath.Join(targetDir, "skill")}})
+	executor := Executor{Host: "test", SymlinkKinds: map[lifecycle.ProjectionActionKind]bool{lifecycle.ActionSkillLink: true}}
+	err := executor.Apply([]lifecycle.ProjectionAction{{ID: "skill:missing", Kind: lifecycle.ActionSkillLink, Source: filepath.Join(root, "missing"), Target: filepath.Join(targetDir, "skill")}})
 	if err == nil {
 		t.Fatal("broken staged link was accepted")
 	}
@@ -36,8 +36,8 @@ func TestExecutorRejectsConcurrentTargetChangeBeforePublication(t *testing.T) {
 	if err := os.WriteFile(target, []byte("concurrent foreign change\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	executor := Executor{Host: "test", FileKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionInstructionFile: true}}
-	err := executor.Apply([]capabilitypack.ProjectionAction{{ID: "instruction:test", Kind: capabilitypack.ActionInstructionFile, Target: target, Content: "desired\n", Precondition: precondition}})
+	executor := Executor{Host: "test", FileKinds: map[lifecycle.ProjectionActionKind]bool{lifecycle.ActionInstructionFile: true}}
+	err := executor.Apply([]lifecycle.ProjectionAction{{ID: "instruction:test", Kind: lifecycle.ActionInstructionFile, Target: target, Content: "desired\n", Precondition: precondition}})
 	if err == nil || !strings.Contains(err.Error(), "target changed after preflight") {
 		t.Fatalf("Apply error = %v", err)
 	}
@@ -57,8 +57,8 @@ func TestExecutorDeletesOnlyExplicitTarget(t *testing.T) {
 	if err := os.WriteFile(keep, []byte("unmanaged"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	executor := Executor{Host: "test", FileKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionInstructionFile: true}}
-	if err := executor.Apply([]capabilitypack.ProjectionAction{{ID: "instruction:managed", Kind: capabilitypack.ActionInstructionFile, Target: target, Mode: capabilitypack.ProjectionDeleteTarget}}); err != nil {
+	executor := Executor{Host: "test", FileKinds: map[lifecycle.ProjectionActionKind]bool{lifecycle.ActionInstructionFile: true}}
+	if err := executor.Apply([]lifecycle.ProjectionAction{{ID: "instruction:managed", Kind: lifecycle.ActionInstructionFile, Target: target, Mode: lifecycle.ProjectionDeleteTarget}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
@@ -79,15 +79,15 @@ func TestExecutorKeepsStagesDistinctForOneLogicalIDAtDifferentTargets(t *testing
 	if err := os.WriteFile(filepath.Join(oldTarget, "SKILL.md"), []byte("old\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	files := []capabilitypack.ProjectionTreeFile{{Path: "SKILL.md", Content: []byte("new\n"), Mode: 0o644}}
+	files := []lifecycle.ProjectionTreeFile{{Path: "SKILL.md", Content: []byte("new\n"), Mode: 0o644}}
 	fingerprint, err := FingerprintTreeFiles([]TreeFile{{Path: "SKILL.md", Content: []byte("new\n"), Mode: 0o644}}, 0o755)
 	if err != nil {
 		t.Fatal(err)
 	}
-	executor := Executor{Host: "test", TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionAgentsProjectSkillTree: true}}
-	err = executor.Apply([]capabilitypack.ProjectionAction{
-		{ID: "skill:tdd", Kind: capabilitypack.ActionAgentsProjectSkillTree, Target: newTarget, TreeFiles: files, FileMode: 0o755, Version: fingerprint},
-		{ID: "skill:tdd", Kind: capabilitypack.ActionAgentsProjectSkillTree, Target: oldTarget, Mode: capabilitypack.ProjectionDeleteTarget},
+	executor := Executor{Host: "test", TreeKinds: map[lifecycle.ProjectionActionKind]bool{lifecycle.ActionAgentsProjectSkillTree: true}}
+	err = executor.Apply([]lifecycle.ProjectionAction{
+		{ID: "skill:tdd", Kind: lifecycle.ActionAgentsProjectSkillTree, Target: newTarget, TreeFiles: files, FileMode: 0o755, Version: fingerprint},
+		{ID: "skill:tdd", Kind: lifecycle.ActionAgentsProjectSkillTree, Target: oldTarget, Mode: lifecycle.ProjectionDeleteTarget},
 	})
 	if err != nil {
 		t.Fatal(err)

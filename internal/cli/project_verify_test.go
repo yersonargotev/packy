@@ -10,9 +10,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
@@ -31,7 +31,7 @@ func installSyntheticVerificationProject(t *testing.T, pack testsupport.Fixture)
 
 func syntheticProjectProjectionTarget(t *testing.T, project string) string {
 	t.Helper()
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestProjectVerifyPassesOfflineWithoutPersonalState(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("decode verification: %v\n%s", err, out)
 	}
-	if report.Report != "project-verification" || report.Result != capabilitypack.ProjectVerificationPassed || report.ProjectRoot != "<project-root>" || report.Summary.Packs != 1 || report.Summary.Surfaces != 1 || report.Summary.Verified != report.Summary.Projections {
+	if report.Report != "project-verification" || report.Result != lifecycle.ProjectVerificationPassed || report.ProjectRoot != "<project-root>" || report.Summary.Packs != 1 || report.Summary.Surfaces != 1 || report.Summary.Verified != report.Summary.Projections {
 		t.Fatalf("verification report = %#v", report)
 	}
 	if snapshotTree(t, project) != before {
@@ -80,7 +80,7 @@ func TestProjectVerifyDriftCarriesVerificationFailedCode(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatal(err)
 	}
-	if report.Result != capabilitypack.ProjectVerificationFailed || report.Error == nil || report.Error.Code != failurecode.VerificationFailed || report.Error.Message != err.Error() || len(report.Entries) != 1 {
+	if report.Result != lifecycle.ProjectVerificationFailed || report.Error == nil || report.Error.Code != failurecode.VerificationFailed || report.Error.Message != err.Error() || len(report.Entries) != 1 {
 		t.Fatalf("drifted verification = %s", out)
 	}
 }
@@ -143,7 +143,7 @@ func TestProjectVerifyRunsWithNoHomeOrPath(t *testing.T) {
 		t.Fatalf("verify under empty environment: %v\n%s", err, out)
 	}
 	var report projectVerificationReport
-	if json.Unmarshal(firstJSONDocument(t, string(out)), &report) != nil || report.Result != capabilitypack.ProjectVerificationPassed {
+	if json.Unmarshal(firstJSONDocument(t, string(out)), &report) != nil || report.Result != lifecycle.ProjectVerificationPassed {
 		t.Fatalf("empty-environment verification = %#v\n%s", report, out)
 	}
 }
@@ -174,7 +174,7 @@ func TestProjectVerifyFailsWithActionableDriftFinding(t *testing.T) {
 		t.Fatalf("verify error = %v\n%s", err, out)
 	}
 	var report projectVerificationReport
-	if json.Unmarshal([]byte(out), &report) != nil || report.Result != capabilitypack.ProjectVerificationFailed || report.Summary.Findings == 0 || len(report.Entries) != 1 || len(report.Entries[0].Findings) == 0 {
+	if json.Unmarshal([]byte(out), &report) != nil || report.Result != lifecycle.ProjectVerificationFailed || report.Summary.Findings == 0 || len(report.Entries) != 1 || len(report.Entries[0].Findings) == 0 {
 		t.Fatalf("verification report = %#v\n%s", report, out)
 	}
 	if snapshotTree(t, project) != before {
@@ -224,7 +224,7 @@ func TestProjectLockRequiresProjectionModeEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project); err == nil || !strings.Contains(err.Error(), "invalid projection evidence") {
+	if _, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project); err == nil || !strings.Contains(err.Error(), "invalid projection evidence") {
 		t.Fatalf("load project lock without projection mode = %v", err)
 	}
 }

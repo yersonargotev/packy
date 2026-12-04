@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func issue1082Fixture(t *testing.T) (syntheticCLIFixture, string) {
@@ -65,7 +65,7 @@ func TestIssue1082InactivePackStatusExpectsNoProjections(t *testing.T) {
 	issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
 
 	entry, text, projections := issue1082Status(t, opts, packID)
-	if entry.LifecycleState != capabilitypack.PackLifecycleInactiveClean || entry.Projections != (projectionSummaryReport{}) || len(entry.ProjectionDetails) != 0 || len(entry.Blockers) != 0 {
+	if entry.LifecycleState != lifecycle.PackLifecycleInactiveClean || entry.Projections != (projectionSummaryReport{}) || len(entry.ProjectionDetails) != 0 || len(entry.Blockers) != 0 {
 		t.Fatalf("inactive status = state %s summary %+v details %+v blockers %v", entry.LifecycleState, entry.Projections, entry.ProjectionDetails, entry.Blockers)
 	}
 	if len(projections) != 0 {

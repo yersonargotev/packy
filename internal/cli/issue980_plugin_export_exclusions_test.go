@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -60,12 +60,12 @@ func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {
 		}
 		return string(out), err
 	}
-	wantExcluded := []capabilitypack.ExcludedSkill{
-		{Skill: "blocked", Reason: capabilitypack.ExclusionBlockedDependency, BlockedBy: "skill:native-only"},
-		{Skill: "claude-only", Reason: capabilitypack.ExclusionNoSurfaceBinding},
-		{Skill: "deep", Reason: capabilitypack.ExclusionBlockedDependency, BlockedBy: "skill:role-bound"},
-		{Skill: "native-only", Reason: capabilitypack.ExclusionNotReviewedForFormat},
-		{Skill: "role-bound", Reason: capabilitypack.ExclusionBlockedDependency, BlockedBy: "agent:reviewer"},
+	wantExcluded := []pack.ExcludedSkill{
+		{Skill: "blocked", Reason: pack.ExclusionBlockedDependency, BlockedBy: "skill:native-only"},
+		{Skill: "claude-only", Reason: pack.ExclusionNoSurfaceBinding},
+		{Skill: "deep", Reason: pack.ExclusionBlockedDependency, BlockedBy: "skill:role-bound"},
+		{Skill: "native-only", Reason: pack.ExclusionNotReviewedForFormat},
+		{Skill: "role-bound", Reason: pack.ExclusionBlockedDependency, BlockedBy: "agent:reviewer"},
 	}
 
 	t.Run("default selection exports the exportable subset and reports exclusions in JSON", func(t *testing.T) {
@@ -75,7 +75,7 @@ func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {
 			t.Fatalf("default export: %v %s", err, out)
 		}
 		assertStructuredOutput(t, repository, "plugin-export.schema.json", out)
-		var report capabilitypack.PluginExportResult
+		var report pack.PluginExportResult
 		if err := json.Unmarshal([]byte(out), &report); err != nil {
 			t.Fatal(err)
 		}

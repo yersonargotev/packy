@@ -8,8 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestClaudeCompositeSkillPreservesTreeAndReferences(t *testing.T) {
@@ -52,15 +54,15 @@ func TestClaudeCompositeSkillPreservesTreeAndReferences(t *testing.T) {
 func TestClaudeCompositeSkillUsesDeclaredCapabilityForSyntheticPack(t *testing.T) {
 	root, p := claudeCompositeFixture(t)
 	p.ID = "synthetic-workflows"
-	references := make([]capabilitypack.ResourceIdentity, 0, len(claudeReferenceIDs))
+	references := make([]pack.ResourceIdentity, 0, len(claudeReferenceIDs))
 	for _, id := range claudeReferenceIDs {
-		references = append(references, capabilitypack.ResourceIdentity{Kind: "asset", ID: id})
+		references = append(references, pack.ResourceIdentity{Kind: "asset", ID: id})
 		p.Resources[0].Requires = append(p.Resources[0].Requires, "asset:"+id)
 	}
-	p.Resources[0].Bindings[0].Capabilities = []capabilitypack.SurfaceCapability{{
-		Type: capabilitypack.SurfaceCapabilityClaudeCompositeSkill,
-		ClaudeCompositeSkill: &capabilitypack.ClaudeCompositeSkillCapability{
-			Dependencies: []capabilitypack.ResourceIdentity{}, References: references,
+	p.Resources[0].Bindings[0].Capabilities = []pack.SurfaceCapability{{
+		Type: pack.SurfaceCapabilityClaudeCompositeSkill,
+		ClaudeCompositeSkill: &pack.ClaudeCompositeSkillCapability{
+			Dependencies: []pack.ResourceIdentity{}, References: references,
 		},
 	}}
 
@@ -120,7 +122,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	layout := NewCanonicalLayout(home)
 	empty := StaticOwnershipSnapshot(NewOwnershipSnapshot())
 	adapter := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-empty"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, empty)
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil || len(inspection.Projections) != 1 {
 		t.Fatalf("inspection=%+v err=%v", inspection, err)
 	}
@@ -128,7 +130,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	if projection.Action.Kind != ActionSkillTree || projection.Exists || projection.ObservedFingerprint != "missing" {
 		t.Fatalf("initial projection=%+v", projection)
 	}
-	if applyErr := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{projection.Action}); applyErr != nil {
+	if applyErr := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{projection.Action}); applyErr != nil {
 		t.Fatal(applyErr)
 	}
 	if _, err := os.Stat(sentinel); !os.IsNotExist(err) {
@@ -138,7 +140,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	if got, err := localprojection.FingerprintExactTree(target); err != nil || got != projection.DesiredFingerprint {
 		t.Fatalf("installed tree=%q want=%q err=%v", got, projection.DesiredFingerprint, err)
 	}
-	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
+	installed, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil || installed.Projections[0].ObservedFingerprint != installed.Projections[0].DesiredFingerprint {
 		t.Fatalf("identical inspection=%+v err=%v", installed, err)
 	}
@@ -146,17 +148,17 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	record := compositeOwnershipRecord(t, installed.Projections[0], "synthetic-composite")
 	writeClaudeFixtureFile(t, bundle, "skills/example/notes.md", []byte("replacement"), 0o644)
 	owned := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-owned"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(NewOwnershipSnapshot(record)))
-	replacement, err := owned.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
+	replacement, err := owned.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil || replacement.Projections[0].DesiredFingerprint == record.Fingerprint {
 		t.Fatalf("replacement inspection=%+v err=%v", replacement, err)
 	}
-	if applyErr := owned.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr != nil {
+	if applyErr := owned.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr != nil {
 		t.Fatalf("exact-owned replacement failed: %v", applyErr)
 	}
 	replacementRecord := compositeOwnershipRecord(t, replacement.Projections[0], "synthetic-composite")
 
 	foreign := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-foreign"), "claude", &recordingRunner{}, empty)
-	if applyErr := foreign.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "foreign") {
+	if applyErr := foreign.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "foreign") {
 		t.Fatalf("same-byte foreign target was accepted: %v", applyErr)
 	}
 	tamperedPath := filepath.Join(target, "notes.md")
@@ -165,7 +167,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	}
 	tamperedBefore, _ := os.ReadFile(tamperedPath)
 	tampered := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-tampered"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(replacementRecord)))
-	if applyErr := tampered.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "changed") {
+	if applyErr := tampered.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "changed") {
 		t.Fatalf("modified owned tree was accepted: %v", applyErr)
 	}
 	if after, _ := os.ReadFile(tamperedPath); !bytes.Equal(after, tamperedBefore) {
@@ -181,7 +183,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	if err := os.WriteFile(target, []byte("unexpected file"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if applyErr := tampered.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "unexpected path type") {
+	if applyErr := tampered.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "unexpected path type") {
 		t.Fatalf("unexpected path type was accepted: %v", applyErr)
 	}
 	if data, _ := os.ReadFile(target); string(data) != "unexpected file" {
@@ -191,36 +193,36 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	if err := os.Remove(target); err != nil {
 		t.Fatal(err)
 	}
-	if applyErr := tampered.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr != nil {
+	if applyErr := tampered.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr != nil {
 		t.Fatalf("owned missing target did not recover through fresh action: %v", applyErr)
 	}
 	ambiguous := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-ambiguous"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(replacementRecord, replacementRecord)))
-	if applyErr := ambiguous.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "ambiguous") {
+	if applyErr := ambiguous.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "ambiguous") {
 		t.Fatalf("ambiguous ownership was accepted: %v", applyErr)
 	}
 	staleSnapshot := NewOwnershipSnapshot(replacementRecord)
 	staleSnapshot.Revision = "stale"
 	stale := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-stale"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(staleSnapshot))
-	if applyErr := stale.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "stale") {
+	if applyErr := stale.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{replacement.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "stale") {
 		t.Fatalf("stale ownership was accepted: %v", applyErr)
 	}
 
-	removalInspection, err := owned.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: p, Desired: capabilitypack.Pack{}})
-	if err != nil || len(removalInspection.Projections) != 1 || removalInspection.Projections[0].Action.Mode != capabilitypack.ProjectionDeleteTarget {
+	removalInspection, err := owned.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Prior: p, Desired: pack.Pack{}})
+	if err != nil || len(removalInspection.Projections) != 1 || removalInspection.Projections[0].Action.Mode != lifecycle.ProjectionDeleteTarget {
 		t.Fatalf("removal inspection=%+v err=%v", removalInspection, err)
 	}
 	sharedRecord := replacementRecord
 	sharedRecord.Contributors = []string{"synthetic-composite", "other"}
 	sharedRecord.DeletionAuthorized = false
 	shared := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-shared"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(sharedRecord)))
-	if applyErr := shared.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{removalInspection.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "not authorized") {
+	if applyErr := shared.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{removalInspection.Projections[0].Action}); applyErr == nil || !strings.Contains(applyErr.Error(), "not authorized") {
 		t.Fatalf("shared composite deletion was accepted: %v", applyErr)
 	}
 	if _, err := os.Stat(target); err != nil {
 		t.Fatalf("shared target was removed: %v", err)
 	}
 	last := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-last"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(replacementRecord)))
-	if applyErr := last.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{removalInspection.Projections[0].Action}); applyErr != nil {
+	if applyErr := last.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{removalInspection.Projections[0].Action}); applyErr != nil {
 		t.Fatalf("last contributor removal failed: %v", applyErr)
 	}
 	if _, err := os.Stat(target); !os.IsNotExist(err) {
@@ -232,19 +234,19 @@ func TestClaudeCompositeOwnershipProviderReconstructsAlias(t *testing.T) {
 	bundle, p := claudeCompositeFixture(t)
 	home := t.TempDir()
 	layout := NewCanonicalLayout(home)
-	alias := capabilitypack.SurfaceAlias{Kind: "skill", ID: "example", Name: "synthetic-example"}
-	aliased := capabilitypack.ResourceWithSurfaceAlias(p.Resources[0], []capabilitypack.SurfaceAlias{alias}, capabilitypack.SurfaceClaude)
+	alias := receipt.SurfaceAlias{Kind: "skill", ID: "example", Name: "synthetic-example"}
+	aliased := lifecycle.ResourceWithSurfaceAlias(p.Resources[0], []receipt.SurfaceAlias{alias}, pack.SurfaceClaude)
 	composite, err := composeClaudeSkill(p, aliased, aliased.Bindings[0], bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	state := capabilitypack.ActivationState{
-		Intent: capabilitypack.ActivationIntent{PackID: "synthetic-composite", Version: "1.1.0", Surface: capabilitypack.SurfaceClaude, Active: true, Aliases: []capabilitypack.SurfaceAlias{alias}},
-		Ownership: []capabilitypack.ProjectionOwnership{{
-			ID: "skill:synthetic-example", PackID: "synthetic-composite", Surface: capabilitypack.SurfaceClaude, Fingerprint: composite.TreeFingerprint,
+	state := receipt.ActivationState{
+		Intent: receipt.ActivationIntent{PackID: "synthetic-composite", Version: "1.1.0", Surface: pack.SurfaceClaude, Active: true, Aliases: []receipt.SurfaceAlias{alias}},
+		Ownership: []receipt.ProjectionOwnership{{
+			ID: "skill:synthetic-example", PackID: "synthetic-composite", Surface: pack.SurfaceClaude, Fingerprint: composite.TreeFingerprint,
 		}},
 	}
-	provider := NewCapabilityPackOwnershipProvider(ownershipStore{state}, ownershipPackResolver(map[string]capabilitypack.Pack{"synthetic-composite": p}), layout, bundle)
+	provider := NewCapabilityPackOwnershipProvider(ownershipStore{state}, ownershipPackResolver(map[string]pack.Pack{"synthetic-composite": p}), layout, bundle)
 	snapshot, err := provider.ObserveOwnership(context.Background())
 	if err != nil || len(snapshot.Records) != 1 {
 		t.Fatalf("snapshot=%+v err=%v", snapshot, err)
@@ -256,7 +258,7 @@ func TestClaudeCompositeOwnershipProviderReconstructsAlias(t *testing.T) {
 
 }
 
-func compositeOwnershipRecord(t *testing.T, projection capabilitypack.ObservedProjection, contributor string) OwnershipRecord {
+func compositeOwnershipRecord(t *testing.T, projection lifecycle.ObservedProjection, contributor string) OwnershipRecord {
 	t.Helper()
 	ownership, err := decodeCompositeOwnership(projection.Action.AdapterProvenance)
 	if err != nil {
@@ -269,39 +271,39 @@ func compositeOwnershipRecord(t *testing.T, projection capabilitypack.ObservedPr
 	}
 }
 
-func claudeCompositeFixture(t *testing.T) (string, capabilitypack.Pack) {
+func claudeCompositeFixture(t *testing.T) (string, pack.Pack) {
 	t.Helper()
 	root := t.TempDir()
 	requires := make([]string, 0, len(claudeReferenceIDs))
 	for _, id := range claudeReferenceIDs {
 		requires = append(requires, "asset:"+id)
 	}
-	skill := capabilitypack.Resource{
+	skill := pack.Resource{
 		Kind: "skill", ID: "example", Source: "skills/example", Requires: requires,
-		Bindings: []capabilitypack.Binding{{
-			Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "example",
-			Capabilities: []capabilitypack.SurfaceCapability{{
-				Type:                 capabilitypack.SurfaceCapabilityClaudeCompositeSkill,
-				ClaudeCompositeSkill: &capabilitypack.ClaudeCompositeSkillCapability{Dependencies: []capabilitypack.ResourceIdentity{}, References: claudeReferenceIdentities()},
+		Bindings: []pack.Binding{{
+			Surface: pack.SurfaceClaude, Projection: "skill", Name: "example",
+			Capabilities: []pack.SurfaceCapability{{
+				Type:                 pack.SurfaceCapabilityClaudeCompositeSkill,
+				ClaudeCompositeSkill: &pack.ClaudeCompositeSkillCapability{Dependencies: []pack.ResourceIdentity{}, References: claudeReferenceIdentities()},
 			}},
 		}},
 	}
-	resources := []capabilitypack.Resource{skill}
+	resources := []pack.Resource{skill}
 	writeClaudeFixtureFile(t, root, "skills/example/SKILL.md", []byte("skill bytes\n"), 0o644)
 	writeClaudeFixtureFile(t, root, "skills/example/notes.md", []byte{0, 1, 2}, 0o644)
 	writeClaudeFixtureFile(t, root, "skills/example/scripts/inert.sh", []byte("#!/bin/sh\nexit 97\n"), 0o755)
 	for _, id := range claudeReferenceIDs {
-		resource := capabilitypack.Resource{Kind: "asset", ID: id, Source: "references/" + id + ".md"}
+		resource := pack.Resource{Kind: "asset", ID: id, Source: "references/" + id + ".md"}
 		resources = append(resources, resource)
 		writeClaudeFixtureFile(t, root, resource.Source, []byte(id+"\n"), 0o644)
 	}
-	return root, capabilitypack.Pack{ID: "synthetic-composite", Version: "1.1.0", Resources: resources}
+	return root, pack.Pack{ID: "synthetic-composite", Version: "1.1.0", Resources: resources}
 }
 
-func claudeReferenceIdentities() []capabilitypack.ResourceIdentity {
-	result := make([]capabilitypack.ResourceIdentity, 0, len(claudeReferenceIDs))
+func claudeReferenceIdentities() []pack.ResourceIdentity {
+	result := make([]pack.ResourceIdentity, 0, len(claudeReferenceIDs))
 	for _, id := range claudeReferenceIDs {
-		result = append(result, capabilitypack.ResourceIdentity{Kind: "asset", ID: id})
+		result = append(result, pack.ResourceIdentity{Kind: "asset", ID: id})
 	}
 	return result
 }

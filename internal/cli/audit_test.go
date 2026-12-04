@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/audit"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 )
 
@@ -205,7 +205,7 @@ func TestAuditReportsAnInterruptedProjectApplyWithoutRepairingIt(t *testing.T) {
 				t.Fatalf("audit --json: %v\n%s", err, output)
 			}
 			want := audit.Check{Scope: audit.Project, Severity: audit.Fail, Code: "project_apply_interrupted",
-				Detail: "the install of fixture did not finish; run packy status --project to locate its journal", Remediation: capabilitypack.ProjectApplyInterruptedRemediation}
+				Detail: "the install of fixture did not finish; run packy status --project to locate its journal", Remediation: lifecycle.ProjectApplyInterruptedRemediation}
 			if report.Result != audit.Failures || report.Project.State != audit.ProjectFailed || report.Project.Findings != 1 || report.Summary.Failures != 1 || report.Checks[len(report.Checks)-1] != want {
 				t.Fatalf("audit --json = %#v", report)
 			}

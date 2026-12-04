@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 type catalogListReport struct {
@@ -315,7 +315,7 @@ func renderAccessControlledNote(w io.Writer, shown bool) error {
 
 // catalogColumn labels the catalog of ref in a Pack or skill table and marks
 // an access-controlled catalog. It reports whether it marked one.
-func catalogColumn(catalog capabilitypack.Catalog, ref capabilitypack.CatalogRef) (string, bool) {
+func catalogColumn(catalog pack.Catalog, ref pack.CatalogRef) (string, bool) {
 	label := packCatalog(ref)
 	if disclosure := catalog.Disclosure(ref); disclosure != nil && disclosure.Trust == accessControlledName {
 		return label + " (" + accessControlledName + ")", true
@@ -326,7 +326,7 @@ func catalogColumn(catalog capabilitypack.Catalog, ref capabilitypack.CatalogRef
 // writeCatalogDisclosure writes the catalog repository and trust policy of a
 // previewed or inspected Pack, and the weaker-trust note when the catalog is
 // access-controlled. A Pack read in place from a catalog root has neither.
-func writeCatalogDisclosure(w io.Writer, catalog *capabilitypack.CatalogDisclosure) error {
+func writeCatalogDisclosure(w io.Writer, catalog *pack.CatalogDisclosure) error {
 	if catalog == nil {
 		return nil
 	}

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func issue457RichInstallArgs(packID, surface string) []string {
@@ -99,7 +99,7 @@ func TestIssue457ClaudeProjectDryRunDoesNotChangeGlobalActivation(t *testing.T) 
 		t.Fatalf("preview Claude project install: %v\n%s", err, out)
 	}
 	var preview projectInstallPreviewReport
-	if err := json.Unmarshal([]byte(out), &preview); err != nil || preview.Surface != capabilitypack.SurfaceClaude {
+	if err := json.Unmarshal([]byte(out), &preview); err != nil || preview.Surface != pack.SurfaceClaude {
 		t.Fatalf("Claude preview = %#v, err=%v", preview, err)
 	}
 	if snapshotTree(t, home) != before || exists(filepath.Join(home, ".claude", "skills", "helper")) {

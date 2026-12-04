@@ -12,40 +12,43 @@ import (
 	"slices"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // Deps are what project installation reads and writes.
 type Deps struct {
 	// Catalog is the catalog to install from; uninstall does not read it.
-	Catalog   capabilitypack.Catalog
+	Catalog   pack.Catalog
 	Contract  projectcontract.Store
-	Tools     capabilitypack.ExecutableResolver
+	Tools     lifecycle.ExecutableResolver
 	Clock     func() time.Time
 	PackyHome string
 	// Adapters project the catalog into a project, one per surface.
-	Adapters map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
+	Adapters map[pack.Surface]lifecycle.SurfaceAdapter
 }
 
 // InstallRequest installs Pack PackID on one surface of the project at
 // ProjectRoot.
 type InstallRequest struct {
 	PackID      string
-	Surface     capabilitypack.Surface
+	Surface     pack.Surface
 	ProjectRoot string
-	Selection   capabilitypack.ResourceSelection
-	Aliases     []capabilitypack.SurfaceAlias
+	Selection   pack.ResourceSelection
+	Aliases     []receipt.SurfaceAlias
 }
 
 // UpdateRequest updates one installed project Pack surface to the current
 // catalog version.
 type UpdateRequest struct {
 	PackID      string
-	Surface     capabilitypack.Surface
+	Surface     pack.Surface
 	ProjectRoot string
 	// Selection replaces the installed resource selection; nil keeps it.
-	Selection *capabilitypack.ResourceSelection
+	Selection *pack.ResourceSelection
 	Force     bool
 }
 
@@ -53,7 +56,7 @@ type UpdateRequest struct {
 // one Surface or, when Surface is empty, from every surface.
 type UninstallRequest struct {
 	PackID      string
-	Surface     capabilitypack.Surface
+	Surface     pack.Surface
 	ProjectRoot string
 	// Force removes drifted projections that the lock proves the Pack owns.
 	Force bool
@@ -82,23 +85,23 @@ const (
 type Result struct {
 	Status      Status
 	Observation string
-	Readiness   capabilitypack.ReadinessStatus
-	Conditions  []capabilitypack.ReadinessCondition
+	Readiness   readiness.ReadinessStatus
+	Conditions  []readiness.ReadinessCondition
 	// Projections counts the projections the verifying Preview found.
 	Projections int
 }
 
 // Preview plans the installation of request.
-func Preview(ctx context.Context, deps Deps, request InstallRequest) (capabilitypack.ProjectInstallPlan, error) {
-	return capabilitypack.PreviewProjectInstall(ctx, deps.core(), capabilitypack.ProjectInstallRequest{
+func Preview(ctx context.Context, deps Deps, request InstallRequest) (lifecycle.ProjectInstallPlan, error) {
+	return lifecycle.PreviewProjectInstall(ctx, deps.core(), lifecycle.ProjectInstallRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: deps.PackyHome,
 		Selection: request.Selection, Aliases: request.Aliases,
 	}, deps.Adapters[request.Surface])
 }
 
 // PreviewUpdate plans the update of request.
-func PreviewUpdate(ctx context.Context, deps Deps, request UpdateRequest) (capabilitypack.ProjectInstallPlan, error) {
-	return capabilitypack.PreviewProjectUpdate(ctx, deps.core(), capabilitypack.ProjectUpdateRequest{
+func PreviewUpdate(ctx context.Context, deps Deps, request UpdateRequest) (lifecycle.ProjectInstallPlan, error) {
+	return lifecycle.PreviewProjectUpdate(ctx, deps.core(), lifecycle.ProjectUpdateRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: deps.PackyHome,
 		Selection: request.Selection, Force: request.Force,
 	}, deps.Adapters[request.Surface])
@@ -106,23 +109,23 @@ func PreviewUpdate(ctx context.Context, deps Deps, request UpdateRequest) (capab
 
 // Approve records consent to Apply exactly plan, and to its destructive
 // cleanup when destructiveCleanup is set.
-func Approve(plan capabilitypack.ProjectInstallPlan, destructiveCleanup bool) Consent {
+func Approve(plan lifecycle.ProjectInstallPlan, destructiveCleanup bool) Consent {
 	return Consent{observation: plan.Observation, destructiveCleanup: destructiveCleanup}
 }
 
 // Apply installs or updates the project as plan describes, with consent.
-func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPlan, consent Consent) (Result, error) {
+func Apply(ctx context.Context, deps Deps, plan lifecycle.ProjectInstallPlan, consent Consent) (Result, error) {
 	if consent.observation != plan.Observation {
 		return Result{}, errors.New("project installation consent approves a different preview")
 	}
-	if plan.Disposition == capabilitypack.ProjectInstallBlocked {
-		return Result{}, capabilitypack.ProjectInstallNotActionableError{Disposition: plan.Disposition}
+	if plan.Disposition == lifecycle.ProjectInstallBlocked {
+		return Result{}, lifecycle.ProjectInstallNotActionableError{Disposition: plan.Disposition}
 	}
 	if len(plan.Retirements) > 0 && !consent.destructiveCleanup {
 		return Result{}, errors.New("project update retirement requires approval of the exact destructive-cleanup phase")
 	}
 	adapter := deps.Adapters[plan.Surface]
-	apply, err := capabilitypack.BeginProjectApply(ctx, deps.PackyHome, plan, adapter)
+	apply, err := lifecycle.BeginProjectApply(ctx, deps.PackyHome, plan, adapter)
 	if err != nil {
 		return Result{}, err
 	}
@@ -131,11 +134,11 @@ func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPla
 	if err != nil {
 		return Result{}, err
 	}
-	if fresh.Disposition == capabilitypack.ProjectInstallConverged {
+	if fresh.Disposition == lifecycle.ProjectInstallConverged {
 		return Result{Status: NoOp, Observation: fresh.Observation, Readiness: fresh.ExpectedReadiness, Conditions: fresh.Conditions}, nil
 	}
-	if fresh.Disposition != capabilitypack.ProjectInstallPreviewable {
-		return Result{}, capabilitypack.ProjectInstallNotActionableError{Disposition: fresh.Disposition}
+	if fresh.Disposition != lifecycle.ProjectInstallPreviewable {
+		return Result{}, lifecycle.ProjectInstallNotActionableError{Disposition: fresh.Disposition}
 	}
 	if err := apply.WriteInstall(ctx, deps.Contract, fresh, deps.observedAt()); err != nil {
 		return Result{}, err
@@ -153,34 +156,34 @@ func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPla
 // Recover rolls back the interrupted project Apply of the project at
 // projectRoot from its undo journal, and names it. It is zero when no Apply
 // was pending.
-func Recover(ctx context.Context, deps Deps, projectRoot string) (capabilitypack.ProjectRecovery, error) {
-	return capabilitypack.RecoverProjectApply(ctx, capabilitypack.ProjectRecoveryRequest{
-		ProjectRoot: projectRoot, PackyHome: deps.PackyHome, Adapter: capabilitypack.NewProjectSurfaceAdapterSet(deps.Adapters), Contract: deps.Contract,
+func Recover(ctx context.Context, deps Deps, projectRoot string) (lifecycle.ProjectRecovery, error) {
+	return lifecycle.RecoverProjectApply(ctx, lifecycle.ProjectRecoveryRequest{
+		ProjectRoot: projectRoot, PackyHome: deps.PackyHome, Adapter: lifecycle.NewProjectSurfaceAdapterSet(deps.Adapters), Contract: deps.Contract,
 	})
 }
 
 // PreviewUninstall plans the uninstall of request.
-func PreviewUninstall(ctx context.Context, deps Deps, request UninstallRequest) (capabilitypack.ProjectUninstallPlan, error) {
-	return capabilitypack.PreviewProjectUninstall(ctx, capabilitypack.ProjectUninstallRequest{
+func PreviewUninstall(ctx context.Context, deps Deps, request UninstallRequest) (lifecycle.ProjectUninstallPlan, error) {
+	return lifecycle.PreviewProjectUninstall(ctx, lifecycle.ProjectUninstallRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: deps.Contract,
 		Force: request.Force, ObservedAt: deps.Clock(),
 	}, deps.Adapters)
 }
 
 // ApproveUninstall records consent to uninstall exactly plan.
-func ApproveUninstall(plan capabilitypack.ProjectUninstallPlan) Consent {
+func ApproveUninstall(plan lifecycle.ProjectUninstallPlan) Consent {
 	return Consent{observation: plan.Observation}
 }
 
 // ApplyUninstall removes from the project what plan describes, with consent.
-func ApplyUninstall(ctx context.Context, deps Deps, plan capabilitypack.ProjectUninstallPlan, consent Consent) (Result, error) {
+func ApplyUninstall(ctx context.Context, deps Deps, plan lifecycle.ProjectUninstallPlan, consent Consent) (Result, error) {
 	if consent.observation != plan.Observation {
 		return Result{}, errors.New("project uninstall consent approves a different preview")
 	}
-	if plan.Disposition != capabilitypack.ProjectInstallPreviewable {
-		return Result{}, capabilitypack.ProjectUninstallNotActionableError{Disposition: plan.Disposition}
+	if plan.Disposition != lifecycle.ProjectInstallPreviewable {
+		return Result{}, lifecycle.ProjectUninstallNotActionableError{Disposition: plan.Disposition}
 	}
-	apply, err := capabilitypack.BeginProjectUninstall(ctx, deps.PackyHome, plan, deps.Adapters)
+	apply, err := lifecycle.BeginProjectUninstall(ctx, deps.PackyHome, plan, deps.Adapters)
 	if err != nil {
 		return Result{}, err
 	}
@@ -192,7 +195,7 @@ func ApplyUninstall(ctx context.Context, deps Deps, plan capabilitypack.ProjectU
 	if err := apply.WriteUninstall(ctx, deps.Contract, fresh); err != nil {
 		return Result{}, err
 	}
-	if err := capabilitypack.VerifyProjectUninstall(deps.Contract, fresh); err != nil {
+	if err := lifecycle.VerifyProjectUninstall(deps.Contract, fresh); err != nil {
 		return Result{}, apply.Restore(ctx, err)
 	}
 	if err := apply.Commit(); err != nil {
@@ -205,22 +208,22 @@ func ApplyUninstall(ctx context.Context, deps Deps, plan capabilitypack.ProjectU
 // SurfaceUninstall is the uninstall of one Pack surface from a project
 // together with the personal deactivation of that surface it requires.
 type SurfaceUninstall struct {
-	Pack capabilitypack.ProjectManifestPack
+	Pack lifecycle.ProjectManifestPack
 	// Disposition is the disposition of Uninstall, or blocked when
 	// Deactivation is blocked.
-	Disposition  capabilitypack.ProjectInstallDisposition
-	Uninstall    capabilitypack.ProjectUninstallPlan
-	Deactivation capabilitypack.ProjectDeactivationPlan
+	Disposition  lifecycle.ProjectInstallDisposition
+	Uninstall    lifecycle.ProjectUninstallPlan
+	Deactivation lifecycle.ProjectDeactivationPlan
 	// Effects are the project files Uninstall changes or removes, and Retained
 	// the targets of the projections it keeps.
-	Effects  []capabilitypack.ProjectUninstallEffect
+	Effects  []lifecycle.ProjectUninstallEffect
 	Retained []string
 }
 
 // DeactivationPendingError reports a verified uninstall whose personal
 // deactivation on Surface did not finish.
 type DeactivationPendingError struct {
-	Surface capabilitypack.Surface
+	Surface pack.Surface
 	Err     error
 }
 
@@ -234,16 +237,16 @@ func PreviewSurfaceUninstall(ctx context.Context, deps Deps, request UninstallRe
 	if request.PackID == "" || request.Surface == "" {
 		return plan, errors.New("project Pack uninstall preview requires the Pack, surface, project root, contract store, Packy Home, and lifecycle adapters")
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(deps.Contract, request.ProjectRoot)
+	installation, err := lifecycle.LoadProjectInstallation(deps.Contract, request.ProjectRoot)
 	if err != nil {
 		return plan, err
 	}
-	index := slices.IndexFunc(installation.Manifest.Packs, func(pack capabilitypack.ProjectManifestPack) bool { return pack.ID == request.PackID })
+	index := slices.IndexFunc(installation.Manifest.Packs, func(pack lifecycle.ProjectManifestPack) bool { return pack.ID == request.PackID })
 	if index < 0 {
 		return plan, fmt.Errorf("capability pack %q is not declared by this project installation", request.PackID)
 	}
 	plan.Pack = installation.Manifest.Packs[index]
-	plan.Deactivation, err = capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
+	plan.Deactivation, err = lifecycle.PreviewProjectDeactivation(ctx, lifecycle.ProjectDeactivationRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: deps.Contract, PackyHome: deps.PackyHome,
 	})
 	if err != nil {
@@ -266,8 +269,8 @@ func PreviewSurfaceUninstall(ctx context.Context, deps Deps, request UninstallRe
 		}
 	}
 	plan.Disposition = plan.Uninstall.Disposition
-	if plan.Deactivation.Disposition == capabilitypack.ProjectDeactivationBlocked {
-		plan.Disposition = capabilitypack.ProjectInstallBlocked
+	if plan.Deactivation.Disposition == lifecycle.ProjectDeactivationBlocked {
+		plan.Disposition = lifecycle.ProjectInstallBlocked
 	}
 	return plan, nil
 }
@@ -282,10 +285,10 @@ func ApproveSurfaceUninstall(plan SurfaceUninstall) Consent {
 // removes its personal activation. It returns a DeactivationPendingError when
 // the uninstall is verified but the personal deactivation did not finish.
 func ApplySurfaceUninstall(ctx context.Context, deps Deps, plan SurfaceUninstall, consent Consent) (Result, error) {
-	if plan.Disposition != capabilitypack.ProjectInstallPreviewable {
-		return Result{}, capabilitypack.ProjectUninstallNotActionableError{Disposition: plan.Disposition}
+	if plan.Disposition != lifecycle.ProjectInstallPreviewable {
+		return Result{}, lifecycle.ProjectUninstallNotActionableError{Disposition: plan.Disposition}
 	}
-	deactivate := plan.Deactivation.Disposition != capabilitypack.ProjectDeactivationConverged
+	deactivate := plan.Deactivation.Disposition != lifecycle.ProjectDeactivationConverged
 	if deactivate && (consent.deactivation == "" || consent.deactivation != plan.Deactivation.Digest) {
 		return Result{}, errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
 	}
@@ -293,47 +296,47 @@ func ApplySurfaceUninstall(ctx context.Context, deps Deps, plan SurfaceUninstall
 	if err != nil || !deactivate {
 		return result, err
 	}
-	if err := capabilitypack.ApplyProjectDeactivationAfterUninstall(ctx, deps.Contract, plan.Deactivation); err != nil {
+	if err := lifecycle.ApplyProjectDeactivationAfterUninstall(ctx, deps.Contract, plan.Deactivation); err != nil {
 		return result, DeactivationPendingError{Surface: plan.Deactivation.Surface, Err: err}
 	}
 	return result, nil
 }
 
-func confirmUninstallUnchanged(ctx context.Context, deps Deps, plan capabilitypack.ProjectUninstallPlan) (capabilitypack.ProjectUninstallPlan, error) {
-	fresh, err := capabilitypack.RepreviewProjectUninstall(ctx, plan, deps.Adapters)
+func confirmUninstallUnchanged(ctx context.Context, deps Deps, plan lifecycle.ProjectUninstallPlan) (lifecycle.ProjectUninstallPlan, error) {
+	fresh, err := lifecycle.RepreviewProjectUninstall(ctx, plan, deps.Adapters)
 	if err != nil {
-		return capabilitypack.ProjectUninstallPlan{}, err
+		return lifecycle.ProjectUninstallPlan{}, err
 	}
 	if fresh.Observation != plan.Observation {
-		return capabilitypack.ProjectUninstallPlan{}, capabilitypack.StalePlanError{Precondition: "project targets changed after preview"}
+		return lifecycle.ProjectUninstallPlan{}, receipt.StalePlanError{Precondition: "project targets changed after preview"}
 	}
-	if fresh.Disposition != capabilitypack.ProjectInstallPreviewable {
-		return capabilitypack.ProjectUninstallPlan{}, capabilitypack.ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
+	if fresh.Disposition != lifecycle.ProjectInstallPreviewable {
+		return lifecycle.ProjectUninstallPlan{}, lifecycle.ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
 	}
 	return fresh, nil
 }
 
-func confirmUnchanged(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPlan, adapter capabilitypack.SurfaceAdapter) (capabilitypack.ProjectInstallPlan, error) {
-	fresh, err := capabilitypack.RepreviewProjectInstall(ctx, deps.core(), plan, adapter)
+func confirmUnchanged(ctx context.Context, deps Deps, plan lifecycle.ProjectInstallPlan, adapter lifecycle.SurfaceAdapter) (lifecycle.ProjectInstallPlan, error) {
+	fresh, err := lifecycle.RepreviewProjectInstall(ctx, deps.core(), plan, adapter)
 	if err != nil {
-		return capabilitypack.ProjectInstallPlan{}, err
+		return lifecycle.ProjectInstallPlan{}, err
 	}
 	if fresh.Observation != plan.Observation {
-		return capabilitypack.ProjectInstallPlan{}, capabilitypack.StalePlanError{Precondition: "project targets changed after preview"}
+		return lifecycle.ProjectInstallPlan{}, receipt.StalePlanError{Precondition: "project targets changed after preview"}
 	}
 	return fresh, nil
 }
 
-func verify(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPlan, adapter capabilitypack.SurfaceAdapter) (capabilitypack.ProjectInstallPlan, error) {
-	verified, err := capabilitypack.RepreviewProjectInstall(ctx, deps.core(), plan, adapter)
-	if err == nil && verified.Disposition != capabilitypack.ProjectInstallConverged {
-		err = fmt.Errorf("%w: disposition=%s blockers=%v", capabilitypack.ErrVerificationFailed, verified.Disposition, verified.Blockers)
+func verify(ctx context.Context, deps Deps, plan lifecycle.ProjectInstallPlan, adapter lifecycle.SurfaceAdapter) (lifecycle.ProjectInstallPlan, error) {
+	verified, err := lifecycle.RepreviewProjectInstall(ctx, deps.core(), plan, adapter)
+	if err == nil && verified.Disposition != lifecycle.ProjectInstallConverged {
+		err = fmt.Errorf("%w: disposition=%s blockers=%v", lifecycle.ErrVerificationFailed, verified.Disposition, verified.Blockers)
 	}
 	return verified, err
 }
 
-func (d Deps) core() capabilitypack.Deps {
-	return capabilitypack.Deps{Catalog: d.Catalog, Contract: d.Contract, Tools: d.Tools, Clock: d.Clock}
+func (d Deps) core() lifecycle.Deps {
+	return lifecycle.Deps{Catalog: d.Catalog, Contract: d.Contract, Tools: d.Tools, Clock: d.Clock}
 }
 
 func (d Deps) observedAt() time.Time { return d.Clock().UTC().Truncate(time.Second) }

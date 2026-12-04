@@ -63,7 +63,7 @@ const (
 )
 
 // VerificationSummary intentionally mirrors the portable counts emitted by
-// capabilitypack's project verifier without making audit depend on that
+// the lifecycle project verifier without making audit depend on that
 // package's report shape.
 type VerificationSummary struct {
 	Packs       int `json:"packs"`

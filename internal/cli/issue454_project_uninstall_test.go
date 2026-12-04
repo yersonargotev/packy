@@ -6,15 +6,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue454PackWideUninstallPreviewsEveryRemovalWithoutMutation(t *testing.T) {
 	installation := installIssue453Project(t)
 	opts, project := installation.options, installation.project
 	manifest := installation.pack.Manifest()
-	guidanceTarget := syntheticProjectTarget(t, installation, capabilitypack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
+	guidanceTarget := syntheticProjectTarget(t, installation, pack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
 	relativeGuidanceTarget, err := filepath.Rel(project, guidanceTarget)
 	if err != nil {
 		t.Fatal(err)
@@ -143,7 +143,7 @@ func TestIssue454UninstallPreservesDriftAndForeignMatchingContent(t *testing.T) 
 	installation := installIssue453Project(t)
 	opts, project := installation.options, installation.project
 	packID := installation.pack.Manifest().ID
-	drift := syntheticProjectTarget(t, installation, capabilitypack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
+	drift := syntheticProjectTarget(t, installation, pack.ResourceIdentity{Kind: "instruction", ID: "guidance"})
 	if err := os.WriteFile(drift, []byte("owned drift\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

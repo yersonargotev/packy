@@ -11,21 +11,23 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/readiness"
 	"go.yaml.in/yaml/v3"
 )
 
 // Observer supplies filesystem discovery facts to the domain inspection gateway.
 // GlobalRoots and WorkingDirectory are explicit composition-root inputs.
 type Observer struct {
-	Surface          capabilitypack.Surface
-	GlobalRoots      map[capabilitypack.Surface]string
+	Surface          pack.Surface
+	GlobalRoots      map[pack.Surface]string
 	WorkingDirectory string
 }
 
 type tree struct {
-	surface                 capabilitypack.Surface
+	surface                 pack.Surface
 	path, name, fingerprint string
 	resolved                string
 }
@@ -41,10 +43,10 @@ func (t tree) contentFingerprint() string {
 	return fp
 }
 
-func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTransition, result capabilitypack.SurfaceInspection) ([]capabilitypack.SkillDiscoveryFact, error) {
+func (a Observer) Observe(_ context.Context, transition lifecycle.SurfaceTransition, result lifecycle.SurfaceInspection) ([]readiness.SkillDiscoveryFact, error) {
 	var desired []tree
 	for _, p := range result.Projections {
-		if p.Goal == capabilitypack.ProjectionAbsent || (!strings.HasPrefix(p.ID, "skill:") && filepath.Base(filepath.Dir(p.Action.Target)) != "skills") {
+		if p.Goal == lifecycle.ProjectionAbsent || (!strings.HasPrefix(p.ID, "skill:") && filepath.Base(filepath.Dir(p.Action.Target)) != "skills") {
 			continue
 		}
 		root := p.Action.Source
@@ -88,7 +90,7 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 		cwd = a.WorkingDirectory
 	}
 	for cwd != "" && cwd != "." {
-		for surface, dir := range map[capabilitypack.Surface]string{capabilitypack.SurfaceAgents: ".agents", capabilitypack.SurfaceClaude: ".claude"} {
+		for surface, dir := range map[pack.Surface]string{pack.SurfaceAgents: ".agents", pack.SurfaceClaude: ".claude"} {
 			roots = append(roots, tree{surface: surface, path: filepath.Join(cwd, dir, "skills")})
 		}
 		if _, err := os.Stat(filepath.Join(cwd, ".git")); err == nil {
@@ -108,11 +110,11 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 			excluded[targetKey(path)] = true
 		}
 	}
-	var facts []capabilitypack.SkillDiscoveryFact
+	var facts []readiness.SkillDiscoveryFact
 	for i, left := range desired {
 		for _, right := range desired[i+1:] {
 			if left.name == right.name && targetKey(left.path) != targetKey(right.path) {
-				facts = append(facts, capabilitypack.SkillDiscoveryFact{Host: a.Surface, Name: left.name, Target: left.path, OtherTarget: right.path, Fingerprint: left.contentFingerprint(), OtherFingerprint: right.contentFingerprint()})
+				facts = append(facts, readiness.SkillDiscoveryFact{Host: a.Surface, Name: left.name, Target: left.path, OtherTarget: right.path, Fingerprint: left.contentFingerprint(), OtherFingerprint: right.contentFingerprint()})
 			}
 		}
 	}
@@ -130,7 +132,7 @@ func (a Observer) Observe(_ context.Context, transition capabilitypack.SurfaceTr
 				if filepath.Clean(candidate.path) == filepath.Clean(d.path) || candidate.name != d.name {
 					continue
 				}
-				facts = append(facts, capabilitypack.SkillDiscoveryFact{Host: a.Surface, Name: d.name, Target: d.path, OtherTarget: candidate.path, Fingerprint: d.contentFingerprint(), OtherFingerprint: candidate.contentFingerprint()})
+				facts = append(facts, readiness.SkillDiscoveryFact{Host: a.Surface, Name: d.name, Target: d.path, OtherTarget: candidate.path, Fingerprint: d.contentFingerprint(), OtherFingerprint: candidate.contentFingerprint()})
 			}
 		}
 	}

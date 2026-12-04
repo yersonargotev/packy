@@ -217,13 +217,13 @@ func cliGoSources(t *testing.T) []cliSource {
 	return sources
 }
 
-func TestCapabilityPackIsTheOnlySemanticCallerOfSurfaceProjectionApplication(t *testing.T) {
+func TestLifecycleIsTheOnlySemanticCallerOfSurfaceProjectionApplication(t *testing.T) {
 	for _, source := range productionGoSourcesBelow(t, "..") {
 		rel, err := filepath.Rel("..", source.name)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if rel == "capabilitypack" || strings.HasPrefix(rel, "capabilitypack"+string(filepath.Separator)) {
+		if rel == "lifecycle" || strings.HasPrefix(rel, "lifecycle"+string(filepath.Separator)) {
 			continue
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), source.name, source.text, 0)
@@ -233,7 +233,7 @@ func TestCapabilityPackIsTheOnlySemanticCallerOfSurfaceProjectionApplication(t *
 		ast.Inspect(file, func(node ast.Node) bool {
 			selector, ok := node.(*ast.SelectorExpr)
 			if ok && selector.Sel.Name == "ApplyProjections" {
-				t.Errorf("%s references ApplyProjections outside internal/capabilitypack; adapters may implement projection application, but only capability-pack lifecycle may call it", source.name)
+				t.Errorf("%s references ApplyProjections outside internal/lifecycle; adapters may implement projection application, but only capability-pack lifecycle may call it", source.name)
 			}
 			return true
 		})

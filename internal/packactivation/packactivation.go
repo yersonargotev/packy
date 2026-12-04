@@ -11,46 +11,47 @@ import (
 	"slices"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 // Deps are what global Pack activation reads and writes.
 type Deps struct {
-	Catalog capabilitypack.Catalog
+	Catalog pack.Catalog
 	// Receipts stores the installed Pack receipts of Packy Home.
-	Receipts capabilitypack.ActivationStore
+	Receipts lifecycle.ActivationStore
 	// Adapters project the catalog onto the workstation, one per surface.
-	Adapters  map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
-	Tools     capabilitypack.ExecutableResolver
-	Acquirers map[capabilitypack.SurfaceCapabilityType]capabilitypack.ExecutableAcquirer
-	Executor  capabilitypack.ExternalExecutor
+	Adapters  map[pack.Surface]lifecycle.SurfaceAdapter
+	Tools     lifecycle.ExecutableResolver
+	Acquirers map[pack.SurfaceCapabilityType]lifecycle.ExecutableAcquirer
+	Executor  lifecycle.ExternalExecutor
 	Clock     func() time.Time
 }
 
 // Consent approves the approval-required phases of one exact plan.
 type Consent struct {
-	approvals []capabilitypack.Consent
+	approvals []lifecycle.Consent
 }
 
 // Preview plans the activation of request.
-func Preview(ctx context.Context, deps Deps, request capabilitypack.ActivationRequest) (capabilitypack.ReconciliationPlan, error) {
-	return capabilitypack.Preview(ctx, deps.core(), request)
+func Preview(ctx context.Context, deps Deps, request lifecycle.ActivationRequest) (lifecycle.ReconciliationPlan, error) {
+	return lifecycle.Preview(ctx, deps.core(), request)
 }
 
 // PreviewUpdate plans the update of request to the catalog-current version.
-func PreviewUpdate(ctx context.Context, deps Deps, request capabilitypack.UpdateRequest) (capabilitypack.ReconciliationPlan, error) {
-	return capabilitypack.PreviewUpdate(ctx, deps.core(), request)
+func PreviewUpdate(ctx context.Context, deps Deps, request lifecycle.UpdateRequest) (lifecycle.ReconciliationPlan, error) {
+	return lifecycle.PreviewUpdate(ctx, deps.core(), request)
 }
 
 // PreviewDeactivate plans the deactivation of request.
-func PreviewDeactivate(ctx context.Context, deps Deps, request capabilitypack.DeactivationRequest) (capabilitypack.ReconciliationPlan, error) {
-	return capabilitypack.PreviewDeactivate(ctx, deps.core(), request)
+func PreviewDeactivate(ctx context.Context, deps Deps, request lifecycle.DeactivationRequest) (lifecycle.ReconciliationPlan, error) {
+	return lifecycle.PreviewDeactivate(ctx, deps.core(), request)
 }
 
 // Approve records consent to plan when approved names exactly its
 // approval-required phases, in plan order.
-func Approve(plan capabilitypack.ReconciliationPlan, approved []capabilitypack.ConsentKind) (Consent, error) {
-	required := []capabilitypack.ConsentKind{}
+func Approve(plan lifecycle.ReconciliationPlan, approved []lifecycle.ConsentKind) (Consent, error) {
+	required := []lifecycle.ConsentKind{}
 	consent := Consent{}
 	for _, phase := range plan.Phases() {
 		if phase.ApprovalRequired {
@@ -65,10 +66,10 @@ func Approve(plan capabilitypack.ReconciliationPlan, approved []capabilitypack.C
 }
 
 // Apply runs plan with consent and verifies the surface converged.
-func Apply(ctx context.Context, deps Deps, plan capabilitypack.ReconciliationPlan, consent Consent) (capabilitypack.ApplyResult, error) {
-	return capabilitypack.Apply(ctx, deps.core(), capabilitypack.ApplyRequest{Plan: plan, Approvals: consent.approvals})
+func Apply(ctx context.Context, deps Deps, plan lifecycle.ReconciliationPlan, consent Consent) (lifecycle.ApplyResult, error) {
+	return lifecycle.Apply(ctx, deps.core(), lifecycle.ApplyRequest{Plan: plan, Approvals: consent.approvals})
 }
 
-func (d Deps) core() capabilitypack.Deps {
-	return capabilitypack.Deps{Catalog: d.Catalog, Receipts: d.Receipts, Adapters: d.Adapters, Tools: d.Tools, Acquirers: d.Acquirers, Executor: d.Executor, Clock: d.Clock}
+func (d Deps) core() lifecycle.Deps {
+	return lifecycle.Deps{Catalog: d.Catalog, Receipts: d.Receipts, Adapters: d.Adapters, Tools: d.Tools, Acquirers: d.Acquirers, Executor: d.Executor, Clock: d.Clock}
 }

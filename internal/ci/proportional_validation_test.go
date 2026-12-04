@@ -76,10 +76,10 @@ func TestOrdinaryPullRequestCIKeepsValidationAndControlledReleaseContracts(t *te
 		}
 	}
 	script := readFile(t, filepath.Join(repositoryRoot(t), "scripts", "validate-packy.sh"))
-	if strings.Count(script, "go test -race") != 1 || !strings.Contains(script, "go test -race ./internal/capabilitypack") {
-		t.Fatal("CI validation must race-test only the concurrent capability state store package")
+	if strings.Count(script, "go test -race") != 1 || !strings.Contains(script, "go test -race ./internal/lifecycle ./internal/pack ./internal/readiness ./internal/receipt") {
+		t.Fatal("CI validation must race-test only the Pack lifecycle, Pack, readiness, and receipt packages")
 	}
-	for _, concurrent := range []string{`"$ci" == true && "$package" == github.com/yersonargotev/packy/internal/capabilitypack`, `go test "${test_packages[@]}" &`, "go test -race ./internal/capabilitypack &", `wait "$tests_pid"`, `wait "$race_pid"`} {
+	for _, concurrent := range []string{`github.com/yersonargotev/packy/internal/lifecycle | github.com/yersonargotev/packy/internal/pack | github.com/yersonargotev/packy/internal/readiness | github.com/yersonargotev/packy/internal/receipt) continue ;;`, `go test "${test_packages[@]}" &`, "go test -race ./internal/lifecycle ./internal/pack ./internal/readiness ./internal/receipt &", `wait "$tests_pid"`, `wait "$race_pid"`} {
 		if !strings.Contains(script, concurrent) {
 			t.Errorf("CI validation does not cover each package once while running regular and race tests concurrently: missing %q", concurrent)
 		}

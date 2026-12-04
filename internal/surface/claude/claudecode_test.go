@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 )
 
 type recordingRunner struct {
@@ -77,12 +77,12 @@ func TestApplyRejectsUnsealedAndStaleActions(t *testing.T) {
 	home := t.TempDir()
 	layout := NewCanonicalLayout(home)
 	a := NewSurfaceAdapter("", layout, filepath.Join(home, "state"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{{ID: "x", Kind: "foreign", Target: layout.InstructionsFile}}); err == nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{{ID: "x", Kind: "foreign", Target: layout.InstructionsFile}}); err == nil {
 		t.Fatal("unsealed action accepted")
 	}
 	os.MkdirAll(layout.ConfigDir, 0700)
 	os.WriteFile(layout.InstructionsFile, []byte("old"), 0600)
-	err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{{ID: "instruction:x", Kind: ActionInstructionContribution, Target: layout.InstructionsFile, Content: "new", Command: Fingerprint([]byte("prior"))}})
+	err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{{ID: "instruction:x", Kind: ActionInstructionContribution, Target: layout.InstructionsFile, Content: "new", Command: Fingerprint([]byte("prior"))}})
 	if err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale action error = %v", err)
 	}

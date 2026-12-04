@@ -11,11 +11,13 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
@@ -226,24 +228,24 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 }
 
 func TestTUICatalogAdapterPreservesSearchableSurfaceCapabilities(t *testing.T) {
-	details := []capabilitypack.CatalogDetail{{
-		Pack: capabilitypack.Pack{
-			ID: "synthetic", Surfaces: []capabilitypack.Surface{capabilitypack.SurfaceClaude},
-			Requires: capabilitypack.Requirements{Tools: []string{"pack-tool"}},
-			Resources: []capabilitypack.Resource{{
+	details := []pack.CatalogDetail{{
+		Pack: pack.Pack{
+			ID: "synthetic", Surfaces: []pack.Surface{pack.SurfaceClaude},
+			Requires: pack.Requirements{Tools: []string{"pack-tool"}},
+			Resources: []pack.Resource{{
 				Kind: "skill", ID: "coordinate", Description: "Coordinate workers", RequiresTools: []string{"resource-tool"},
-				Bindings: []capabilitypack.Binding{{
-					Surface: capabilitypack.SurfaceClaude,
-					Capabilities: []capabilitypack.SurfaceCapability{{
-						Type:                          capabilitypack.SurfaceCapabilityExternalExecutableAcquisition,
-						ExternalExecutableAcquisition: &capabilitypack.ExternalExecutableAcquisitionCapability{Tool: "capability-tool"},
+				Bindings: []pack.Binding{{
+					Surface: pack.SurfaceClaude,
+					Capabilities: []pack.SurfaceCapability{{
+						Type:                          pack.SurfaceCapabilityExternalExecutableAcquisition,
+						ExternalExecutableAcquisition: &pack.ExternalExecutableAcquisitionCapability{Tool: "capability-tool"},
 					}},
 				}},
 			}},
 		},
-		ResourceInventory: []capabilitypack.DescriptiveResource{{
-			Resource:    capabilitypack.ResourceIdentity{Kind: "skill", ID: "coordinate"},
-			Description: "Coordinate workers", Role: capabilitypack.ResourceInventoryRoleOperational,
+		ResourceInventory: []pack.DescriptiveResource{{
+			Resource:    pack.ResourceIdentity{Kind: "skill", ID: "coordinate"},
+			Description: "Coordinate workers", Role: pack.ResourceInventoryRoleOperational,
 		}},
 	}}
 
@@ -731,31 +733,31 @@ func TestTUIBackendUninstallSelectedSurfaceRetainsOtherSurface(t *testing.T) {
 		}
 	}
 	backend := newTUIBackend(app.New(opts))
-	before, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	before, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	type projectionKey struct {
-		resource capabilitypack.ResourceIdentity
+		resource pack.ResourceIdentity
 		target   string
 	}
-	projectionSurfaces := map[projectionKey]map[capabilitypack.Surface]bool{}
+	projectionSurfaces := map[projectionKey]map[pack.Surface]bool{}
 	for _, projection := range before.Lock.Projections {
 		if projection.OwnerPack != packID || projection.Target == "PACKY-NOTICES.md" {
 			continue
 		}
 		key := projectionKey{resource: projection.Resource, target: projection.Target}
 		if projectionSurfaces[key] == nil {
-			projectionSurfaces[key] = map[capabilitypack.Surface]bool{}
+			projectionSurfaces[key] = map[pack.Surface]bool{}
 		}
 		projectionSurfaces[key][projection.Surface] = true
 	}
 	var removedTarget, retainedTarget string
 	for key, surfaces := range projectionSurfaces {
 		switch {
-		case surfaces[capabilitypack.SurfaceClaude]:
+		case surfaces[pack.SurfaceClaude]:
 			retainedTarget = key.target
-		case surfaces[capabilitypack.SurfaceAgents] && !surfaces[capabilitypack.SurfaceClaude]:
+		case surfaces[pack.SurfaceAgents] && !surfaces[pack.SurfaceClaude]:
 			removedTarget = key.target
 		}
 	}
@@ -773,14 +775,14 @@ func TestTUIBackendUninstallSelectedSurfaceRetainsOtherSurface(t *testing.T) {
 	if err != nil || !result.Verified || !strings.Contains(result.Summary, "from agents") || !slices.Contains(result.Details, "Other installed surfaces remain independently installed") {
 		t.Fatalf("selected-surface uninstall result = %#v, %v", result, err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(installation.Manifest.Packs) != 1 || !slices.Equal(installation.Manifest.Packs[0].Surfaces, []capabilitypack.Surface{capabilitypack.SurfaceClaude}) {
+	if len(installation.Manifest.Packs) != 1 || !slices.Equal(installation.Manifest.Packs[0].Surfaces, []pack.Surface{pack.SurfaceClaude}) {
 		t.Fatalf("selected-surface uninstall changed retained intent: %#v", installation.Manifest.Packs)
 	}
-	if len(installation.Lock.Receipts) != 1 || installation.Lock.Receipts[0].Surface != capabilitypack.SurfaceClaude {
+	if len(installation.Lock.Receipts) != 1 || installation.Lock.Receipts[0].Surface != pack.SurfaceClaude {
 		t.Fatalf("selected-surface uninstall retained wrong receipts: %#v", installation.Lock.Receipts)
 	}
 	if _, err := os.Stat(filepath.Join(project, filepath.FromSlash(removedTarget))); !os.IsNotExist(err) {
@@ -915,7 +917,7 @@ func TestTUIProductionBackendUpdatesAnInstalledProjectPack(t *testing.T) {
 	if _, err := backend.Apply(context.Background(), tui.ApplyRequest{Preview: update, ApprovedPhases: requiredTUIPhases(update)}, func(tui.ApplyProgress) {}); err != nil {
 		t.Fatal(err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -963,7 +965,7 @@ func TestTUIProductionBackendPreviewsNoOpUpdateAndAppliesPartialThenCompleteDeac
 		t.Fatal(err)
 	}
 
-	retained, err := capabilitypack.NewFileActivationStore(filepath.Join(fixture.home, ".packy", "packs.json")).LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	retained, err := receipt.NewFileActivationStore(filepath.Join(fixture.home, ".packy", "packs.json")).LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -971,10 +973,10 @@ func TestTUIProductionBackendPreviewsNoOpUpdateAndAppliesPartialThenCompleteDeac
 		if intent.PackID != manifest.ID {
 			continue
 		}
-		if intent.Selection.Client != "" || !slices.Equal(intent.Selection.Roots, []capabilitypack.ResourceIdentity{{Kind: "skill", ID: "helper"}}) {
+		if intent.Selection.Client != "" || !slices.Equal(intent.Selection.Roots, []pack.ResourceIdentity{{Kind: "skill", ID: "helper"}}) {
 			t.Fatalf("partial removal changed retained selection: %#v", intent)
 		}
-		if slices.ContainsFunc(intent.Resources, func(resource capabilitypack.ResourceIdentity) bool {
+		if slices.ContainsFunc(intent.Resources, func(resource pack.ResourceIdentity) bool {
 			return resource.Kind == "instruction" || resource.Kind == "agent"
 		}) {
 			t.Fatalf("partial removal broadened retained resources: %#v", intent.Resources)
@@ -1010,13 +1012,13 @@ func TestTUIProductionBackendPreviewsNoOpUpdateAndAppliesPartialThenCompleteDeac
 	if err != nil || !result.Verified || !strings.Contains(result.Summary, "Deactivated") {
 		t.Fatalf("complete deactivation = %#v, %v", result, err)
 	}
-	state, err := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(fixture.home).File()).LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	state, err := receipt.NewFileActivationStore(lifecycle.NewStateLayout(fixture.home).File()).LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.Intent.Active || slices.ContainsFunc(state.Intents, func(intent capabilitypack.ActivationIntent) bool {
+	if state.Intent.Active || slices.ContainsFunc(state.Intents, func(intent receipt.ActivationIntent) bool {
 		return intent.PackID == manifest.ID && intent.Active
-	}) || slices.ContainsFunc(state.Ownership, func(ownership capabilitypack.ProjectionOwnership) bool { return ownership.PackID == manifest.ID }) {
+	}) || slices.ContainsFunc(state.Ownership, func(ownership receipt.ProjectionOwnership) bool { return ownership.PackID == manifest.ID }) {
 		t.Fatalf("fresh activation state retained deactivated Pack: %#v", state)
 	}
 }

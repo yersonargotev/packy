@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/catalog/store"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue851ReviewedSkillTemplatesCoexistThroughCompleteLifecycle(t *testing.T) {

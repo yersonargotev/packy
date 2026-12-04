@@ -5,15 +5,15 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
-func renderSkillDiscovery(w io.Writer, report capabilitypack.SkillDiscoveryReport, structured bool) error {
+func renderSkillDiscovery(w io.Writer, report pack.SkillDiscoveryReport, structured bool) error {
 	if structured {
 		return json.NewEncoder(w).Encode(struct {
 			SchemaVersion int    `json:"schema_version"`
 			Report        string `json:"report"`
-			capabilitypack.SkillDiscoveryReport
+			pack.SkillDiscoveryReport
 		}{1, "skill-discovery", report})
 	}
 	if _, err := fmt.Fprintf(w, "%s %s — skill discovery on %s\n%s\n", report.PackID, report.PackVersion, report.Surface, report.Limitation); err != nil {

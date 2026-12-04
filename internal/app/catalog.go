@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	catalogcandidate "github.com/yersonargotev/packy/internal/catalog/candidate"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	catalogstore "github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/engrambin"
 	"github.com/yersonargotev/packy/internal/platform/githubauth"
 	"github.com/yersonargotev/packy/internal/platform/toolbin"
@@ -78,7 +78,7 @@ func (a App) CatalogOrigins() (layout.OriginResolver, func() error, error) {
 // PackSnapshot returns the root and identity of the retained Catalog Snapshot
 // that provides packID, read offline. In a candidate workspace it is the
 // workspace's own snapshot. A non-empty snapshotID pins the revision.
-func (a App) PackSnapshot(ctx context.Context, station workstation.Snapshot, packID, snapshotID string) (string, capabilitypack.CatalogRef, error) {
+func (a App) PackSnapshot(ctx context.Context, station workstation.Snapshot, packID, snapshotID string) (string, pack.CatalogRef, error) {
 	if candidate := a.options.candidate; candidate != nil {
 		identity, err := SnapshotCatalogRef(candidate.Snapshot)
 		if snapshotID != "" {
@@ -92,7 +92,7 @@ func (a App) PackSnapshot(ctx context.Context, station workstation.Snapshot, pac
 	}
 	snapshot, err := a.retainedCatalogStore(station).Providing(packID, snapshotID)
 	if err != nil {
-		return "", capabilitypack.CatalogRef{}, err
+		return "", pack.CatalogRef{}, err
 	}
 	ref, err := SnapshotCatalogRef(snapshot)
 	return snapshot.Root, ref, err
@@ -184,42 +184,42 @@ func (a App) Sources(ctx context.Context, snapshot workstation.Snapshot) (Source
 
 // LoadCatalog preserves source selection intent while the catalog owns
 // the transaction spanning validation, discovery, and later resource reads.
-func (s Sources) LoadCatalog(ctx context.Context) (capabilitypack.Catalog, error) {
+func (s Sources) LoadCatalog(ctx context.Context) (pack.Catalog, error) {
 	catalogRoot := s.catalogRoot
 	if !s.Default && s.candidate == nil {
-		return capabilitypack.DiscoverForDurableIntents(ctx, catalogRoot)
+		return pack.DiscoverForDurableIntents(ctx, catalogRoot)
 	}
-	var selected []capabilitypack.SelectedSnapshot
+	var selected []pack.SelectedSnapshot
 	for _, snapshot := range append([]catalogstore.Snapshot{s.Snapshot}, s.Others...) {
 		ref, err := SnapshotCatalogRef(snapshot)
 		if err != nil {
-			return capabilitypack.Catalog{}, err
+			return pack.Catalog{}, err
 		}
-		selected = append(selected, capabilitypack.SelectedSnapshot{Root: snapshot.Root, Ref: ref, Trust: s.trust[ref.Repository]})
+		selected = append(selected, pack.SelectedSnapshot{Root: snapshot.Root, Ref: ref, Trust: s.trust[ref.Repository]})
 	}
 	if s.candidate != nil {
-		return capabilitypack.DiscoverRetainedForDurableIntents(ctx, selected, func(ctx context.Context, ref capabilitypack.CatalogRef) (string, error) {
+		return pack.DiscoverRetainedForDurableIntents(ctx, selected, func(ctx context.Context, ref pack.CatalogRef) (string, error) {
 			if ref.Repository != selected[0].Ref.Repository {
 				return "", fmt.Errorf("catalog %s is outside this candidate workspace", ref.Repository)
 			}
 			return s.candidate.Resolve(ctx, ref.Commit)
 		})
 	}
-	return capabilitypack.DiscoverRetainedForDurableIntents(ctx, selected, func(_ context.Context, ref capabilitypack.CatalogRef) (string, error) {
+	return pack.DiscoverRetainedForDurableIntents(ctx, selected, func(_ context.Context, ref pack.CatalogRef) (string, error) {
 		return resolveRetainedSnapshot(s.Store, ref)
 	})
 }
 
 // SnapshotCatalogRef is the catalog identity of a Catalog Snapshot.
-func SnapshotCatalogRef(snapshot catalogstore.Snapshot) (capabilitypack.CatalogRef, error) {
+func SnapshotCatalogRef(snapshot catalogstore.Snapshot) (pack.CatalogRef, error) {
 	repository, err := catalogstore.ParseRepository(snapshot.Index.Source.Repository)
 	if err != nil {
-		return capabilitypack.CatalogRef{}, err
+		return pack.CatalogRef{}, err
 	}
-	return capabilitypack.CatalogRef{Repository: repository.String(), Commit: snapshot.Commit}, nil
+	return pack.CatalogRef{Repository: repository.String(), Commit: snapshot.Commit}, nil
 }
 
-func resolveRetainedSnapshot(store *catalogstore.Store, ref capabilitypack.CatalogRef) (string, error) {
+func resolveRetainedSnapshot(store *catalogstore.Store, ref pack.CatalogRef) (string, error) {
 	repository, err := catalogstore.ParseRepository(ref.Repository)
 	if err != nil {
 		return "", err
@@ -230,7 +230,7 @@ func resolveRetainedSnapshot(store *catalogstore.Store, ref capabilitypack.Catal
 // Composition is the catalog, Packy Home state, global layouts, and tools
 // that one lifecycle command works on.
 type Composition struct {
-	Catalog     capabilitypack.Catalog
+	Catalog     pack.Catalog
 	catalogRoot string
 	packyHome   string
 	skills      skilllayout.GlobalLayout

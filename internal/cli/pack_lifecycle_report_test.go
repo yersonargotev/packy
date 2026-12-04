@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestStaleGlobalActivationReportsBlockedCompatibilityInItsJSONFailure(t *testing.T) {
@@ -32,7 +32,7 @@ func TestStaleGlobalActivationReportsBlockedCompatibilityInItsJSONFailure(t *tes
 	if failure.Report != "pack-lifecycle-failure" || failure.Stage != "apply" || failure.Error.Code != failurecode.PlanStale || failure.Plan == nil {
 		t.Fatalf("failure = %#v", failure)
 	}
-	if failure.Plan.Contract.Compatibility != capabilitypack.CompatibilityBlocked {
+	if failure.Plan.Contract.Compatibility != lifecycle.CompatibilityBlocked {
 		t.Fatalf("stale plan compatibility = %q, want blocked", failure.Plan.Contract.Compatibility)
 	}
 }

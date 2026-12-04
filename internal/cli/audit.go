@@ -11,7 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/audit"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
@@ -81,14 +81,14 @@ func observeAuditProject(ctx context.Context, a app.App) audit.ProjectObservatio
 		}
 		return failedAuditProject("project-discovery-failed", "the current Git worktree could not be inspected", "repair the Git worktree, then rerun packy audit")
 	}
-	if err := capabilitypack.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot); err != nil {
-		var interrupted capabilitypack.ProjectApplyInterruptedError
+	if err := lifecycle.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot); err != nil {
+		var interrupted lifecycle.ProjectApplyInterruptedError
 		if errors.As(err, &interrupted) {
-			return failedAuditProject(string(interrupted.FailureCode()), fmt.Sprintf("the %s of %s did not finish; run packy status --project to locate its journal", interrupted.Operation, interrupted.PackID), capabilitypack.ProjectApplyInterruptedRemediation)
+			return failedAuditProject(string(interrupted.FailureCode()), fmt.Sprintf("the %s of %s did not finish; run packy status --project to locate its journal", interrupted.Operation, interrupted.PackID), lifecycle.ProjectApplyInterruptedRemediation)
 		}
 		return failedAuditProject("project-apply-journal-inspection-failed", "the current project's Apply journal could not be inspected", "run packy status --project for the cause, then rerun packy audit")
 	}
-	present, err := capabilitypack.HasProjectContract(a.ProjectContract(), projectRoot)
+	present, err := lifecycle.HasProjectContract(a.ProjectContract(), projectRoot)
 	if err != nil {
 		return failedAuditProject("project-contract-inspection-failed", "the current project's Pack contract could not be inspected", "restore access to the project root, then rerun packy audit")
 	}
@@ -100,7 +100,7 @@ func observeAuditProject(ctx context.Context, a app.App) audit.ProjectObservatio
 		Packs: verification.Summary.Packs, Surfaces: verification.Summary.Surfaces,
 		Projections: verification.Summary.Projections, Verified: verification.Summary.Verified, Findings: verification.Summary.Findings,
 	}}
-	if verification.Result == capabilitypack.ProjectVerificationPassed {
+	if verification.Result == lifecycle.ProjectVerificationPassed {
 		observation.State = audit.ProjectVerified
 		observation.Detail = fmt.Sprintf("the current project Pack contract is verified (%d/%d projections)", verification.Summary.Verified, verification.Summary.Projections)
 		return observation
@@ -124,7 +124,7 @@ func failedAuditProject(code, detail, remediation string) audit.ProjectObservati
 	return audit.ProjectObservation{State: audit.ProjectFailed, Detail: detail, Summary: audit.VerificationSummary{Findings: 1}, Findings: []audit.ProjectFinding{{Code: code, Detail: detail, Remediation: remediation}}}
 }
 
-func auditProjectFinding(finding capabilitypack.ProjectVerificationFinding) audit.ProjectFinding {
+func auditProjectFinding(finding lifecycle.ProjectVerificationFinding) audit.ProjectFinding {
 	context := make([]string, 0, 2)
 	if finding.Resource != nil {
 		context = append(context, finding.Resource.String())

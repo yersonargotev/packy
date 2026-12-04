@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 )
 
 const (
@@ -36,7 +36,7 @@ func (a Acquirer) WithFormulaInspector(inspector func(context.Context, string) (
 	return a
 }
 
-func (a Acquirer) ResolveAcquisition(ctx context.Context) (capabilitypack.ExecutableAcquisition, error) {
+func (a Acquirer) ResolveAcquisition(ctx context.Context) (lifecycle.ExecutableAcquisition, error) {
 	acquisitionSupported := strings.TrimSpace(a.HomebrewPrefixEnv) != ""
 	acquisitionCommand := ""
 	var acquisitionArgs []string
@@ -49,12 +49,12 @@ func (a Acquirer) ResolveAcquisition(ctx context.Context) (capabilitypack.Execut
 	if acquisitionSupported && a.FormulaInspector != nil {
 		metadata, err := a.FormulaInspector(ctx, Formula)
 		if err != nil {
-			return capabilitypack.ExecutableAcquisition{}, fmt.Errorf("inspect Homebrew formula %s: %w", Formula, err)
+			return lifecycle.ExecutableAcquisition{}, fmt.Errorf("inspect Homebrew formula %s: %w", Formula, err)
 		}
 		acquisitionSource = strings.TrimSpace(metadata.Source)
 		acquisitionVersion = strings.TrimSpace(metadata.Version)
 	}
-	return capabilitypack.ExecutableAcquisition{
+	return lifecycle.ExecutableAcquisition{
 		Path:    filepath.Join(a.HomebrewPrefixEnv, "bin", "engram"),
 		Command: acquisitionCommand,
 		Args:    acquisitionArgs,

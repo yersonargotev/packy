@@ -10,8 +10,10 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
+	"github.com/yersonargotev/packy/internal/readiness"
 	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
@@ -31,7 +33,7 @@ func newIssue977Check(t *testing.T) issue977Check {
 	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 	opts := fixture.options
 	layout := resolvePackTestLayout(t, opts.Env)
-	opts.SurfaceAdapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: &controlledCheckHostAdapter{
+	opts.SurfaceAdapters = map[pack.Surface]lifecycle.SurfaceAdapter{pack.SurfaceAgents: &controlledCheckHostAdapter{
 		delegate:    agents.NewSurfaceAdapter(opts.CatalogRoot, layout.skills.Root(), layout.agents.RolesDir(), ""),
 		hostVersion: "agents/v1",
 	}}
@@ -124,7 +126,7 @@ func TestIssue1015ProjectCheckResultJSONRecordsOneProjectReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	recorded := record.RecordedEvidence
-	if record.Report != "controlled-check-record" || record.Scope != capabilitypack.ControlledCheckProject || record.ProjectDigest == "" || recorded.State != capabilitypack.ControlledCheckCurrent || recorded.Result != capabilitypack.ReadinessTrue || recorded.ValidityIdentity != record.ValidityIdentity {
+	if record.Report != "controlled-check-record" || record.Scope != lifecycle.ControlledCheckProject || record.ProjectDigest == "" || recorded.State != readiness.ControlledCheckCurrent || recorded.Result != readiness.ReadinessTrue || recorded.ValidityIdentity != record.ValidityIdentity {
 		t.Fatalf("record report = %s", stdout)
 	}
 	stdout, stderr, status = runIssue985(t, opts, "check", "issue1015", "--surface", "agents", "--project", "--dry-run", "--json")
@@ -136,7 +138,7 @@ func TestIssue1015ProjectCheckResultJSONRecordsOneProjectReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	current := preview.CurrentEvidence
-	if current.State != capabilitypack.ControlledCheckCurrent || current.Result != capabilitypack.ReadinessTrue || current.ValidityIdentity != record.ValidityIdentity || preview.ProjectDigest != record.ProjectDigest {
+	if current.State != readiness.ControlledCheckCurrent || current.Result != readiness.ReadinessTrue || current.ValidityIdentity != record.ValidityIdentity || preview.ProjectDigest != record.ProjectDigest {
 		t.Fatalf("dry run after recording = %s", stdout)
 	}
 }

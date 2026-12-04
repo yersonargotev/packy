@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestClaudeProjectUsesDeclaredCompositeSkillCapability(t *testing.T) {
@@ -17,7 +19,7 @@ func TestClaudeProjectUsesDeclaredCompositeSkillCapability(t *testing.T) {
 	project := t.TempDir()
 	adapter := NewSurfaceAdapter(bundle, NewCanonicalLayout(""), "", "", nil, nil)
 
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +31,7 @@ func TestClaudeProjectUsesDeclaredCompositeSkillCapability(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var action capabilitypack.ProjectionAction
+	var action lifecycle.ProjectionAction
 	for _, projection := range inspection.Projections {
 		if projection.ID == "skill:example" {
 			if projection.DesiredFingerprint != projectFingerprint || projection.Action.FileMode != 0o755 {
@@ -42,7 +44,7 @@ func TestClaudeProjectUsesDeclaredCompositeSkillCapability(t *testing.T) {
 		t.Fatal("composite skill projection missing")
 	}
 	action.PreviewOnly = false
-	if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err != nil {
+	if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err != nil {
 		t.Fatal(err)
 	}
 	for _, file := range composite.Files {
@@ -78,16 +80,16 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 	if err := os.WriteFile(filepath.Join(project, ".mcp.json"), []byte("{\n  \"foreign\": true\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	p := capabilitypack.Pack{ID: "portable", Resources: []capabilitypack.Resource{
-		{Kind: "instruction", ID: "memory", Source: "instructions/memory.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: "memory"}}},
+	p := pack.Pack{ID: "portable", Resources: []pack.Resource{
+		{Kind: "instruction", ID: "memory", Source: "instructions/memory.md", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "instruction", Name: "memory"}}},
 		{Kind: "asset", ID: "checklist", Source: "assets/checklist.md"},
 	}}
 	adapter := NewSurfaceAdapter(bundle, NewCanonicalLayout(""), "", "", nil, nil)
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
-	actions := make([]capabilitypack.ProjectionAction, len(inspection.Projections))
+	actions := make([]lifecycle.ProjectionAction, len(inspection.Projections))
 	for i := range inspection.Projections {
 		actions[i] = inspection.Projections[i].Action
 		actions[i].PreviewOnly = false
@@ -106,7 +108,7 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 	if string(mcpBytes) != "{\n  \"foreign\": true\n}\n" {
 		t.Fatalf("foreign config changed: %q", mcpBytes)
 	}
-	lock := capabilitypack.ProjectLockProposal{Bindings: []capabilitypack.LifecycleBinding{
+	lock := lifecycle.ProjectLockProposal{Bindings: []receipt.LifecycleBinding{
 		{Kind: "instruction", ID: "memory", Projection: "instruction", Name: "memory"},
 	}}
 	for _, projection := range inspection.Projections {
@@ -114,28 +116,28 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 		if relErr != nil {
 			t.Fatal(relErr)
 		}
-		lock.Projections = append(lock.Projections, capabilitypack.ProjectProjectionPlan{
-			Resource: capabilitypack.ResourceIdentity{Kind: strings.SplitN(projection.ID, ":", 2)[0], ID: strings.SplitN(projection.ID, ":", 2)[1]},
+		lock.Projections = append(lock.Projections, lifecycle.ProjectProjectionPlan{
+			Resource: pack.ResourceIdentity{Kind: strings.SplitN(projection.ID, ":", 2)[0], ID: strings.SplitN(projection.ID, ":", 2)[1]},
 			Target:   filepath.ToSlash(relative), DesiredFingerprint: projection.DesiredFingerprint, Command: projection.Action.Command, Args: projection.Action.Args,
-			OwnerPack: "portable", Surface: capabilitypack.SurfaceClaude,
+			OwnerPack: "portable", Surface: pack.SurfaceClaude,
 		})
 	}
-	installation := capabilitypack.ProjectInstallation{Manifest: capabilitypack.ProjectContractProposal{Packs: []capabilitypack.ProjectManifestPack{{ID: "portable", Surfaces: []capabilitypack.Surface{capabilitypack.SurfaceClaude}}}}, Lock: lock}
+	installation := lifecycle.ProjectInstallation{Manifest: lifecycle.ProjectContractProposal{Packs: []lifecycle.ProjectManifestPack{{ID: "portable", Surfaces: []pack.Surface{pack.SurfaceClaude}}}}, Lock: lock}
 	tampered := installation
-	tampered.Lock.Projections = append([]capabilitypack.ProjectProjectionPlan(nil), lock.Projections...)
+	tampered.Lock.Projections = append([]lifecycle.ProjectProjectionPlan(nil), lock.Projections...)
 	for i := range tampered.Lock.Projections {
 		if tampered.Lock.Projections[i].Resource.Kind == "asset" {
 			tampered.Lock.Projections[i].Target = ".claude/other/checklist.md"
 		}
 	}
-	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ProjectRoot: project, ProjectInstallation: &tampered}); err == nil {
+	if _, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, ProjectRoot: project, ProjectInstallation: &tampered}); err == nil {
 		t.Fatal("Claude locked inspection trusted a tampered asset target")
 	}
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ProjectRoot: project, ProjectInstallation: &installation, ProjectGoal: capabilitypack.ProjectionAbsent})
+	removal, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, ProjectRoot: project, ProjectInstallation: &installation, ProjectGoal: lifecycle.ProjectionAbsent})
 	if err != nil {
 		t.Fatal(err)
 	}
-	removeActions := make([]capabilitypack.ProjectionAction, len(removal.Projections))
+	removeActions := make([]lifecycle.ProjectionAction, len(removal.Projections))
 	for i := range removal.Projections {
 		removeActions[i] = removal.Projections[i].Action
 	}
@@ -156,14 +158,14 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 func TestClaudeSurfaceRefusesToWriteTheProjectPackContract(t *testing.T) {
 	project := t.TempDir()
 	adapter := NewSurfaceAdapter("", NewCanonicalLayout(""), "", "", nil, nil)
-	for kind, name := range map[capabilitypack.ProjectionActionKind]string{
-		capabilitypack.ActionProjectManifestFile: "packy.json",
-		capabilitypack.ActionProjectLockFile:     "packy.lock.json",
-		capabilitypack.ActionProjectNoticesFile:  "PACKY-NOTICES.md",
+	for kind, name := range map[lifecycle.ProjectionActionKind]string{
+		lifecycle.ActionProjectManifestFile: "packy.json",
+		lifecycle.ActionProjectLockFile:     "packy.lock.json",
+		lifecycle.ActionProjectNoticesFile:  "PACKY-NOTICES.md",
 	} {
 		target := filepath.Join(project, name)
-		action := capabilitypack.ProjectionAction{ID: "project-contract:" + name, Kind: kind, Target: target, Content: "{}\n", FileMode: 0o644, Precondition: "missing"}
-		if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+		action := lifecycle.ProjectionAction{ID: "project-contract:" + name, Kind: kind, Target: target, Content: "{}\n", FileMode: 0o644, Precondition: "missing"}
+		if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 			t.Fatalf("Claude surface applied %s", kind)
 		}
 		if _, err := os.Lstat(target); !os.IsNotExist(err) {

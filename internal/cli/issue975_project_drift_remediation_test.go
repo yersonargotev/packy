@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 type issue975Project struct {
@@ -160,16 +160,16 @@ func TestIssue975ForcedUninstallRemovesReceiptOwnedDrift(t *testing.T) {
 		t.Fatalf("forced uninstall dry-run JSON: %v\n%s", err, out)
 	}
 	var preview struct {
-		DryRun         bool                                     `json:"dry_run"`
-		Force          bool                                     `json:"force"`
-		Disposition    capabilitypack.ProjectInstallDisposition `json:"disposition"`
-		Blockers       []capabilitypack.ProjectInstallBlocker   `json:"blockers"`
-		ForcedRemovals []capabilitypack.ProjectProjectionStatus `json:"forced_removals"`
+		DryRun         bool                                `json:"dry_run"`
+		Force          bool                                `json:"force"`
+		Disposition    lifecycle.ProjectInstallDisposition `json:"disposition"`
+		Blockers       []lifecycle.ProjectInstallBlocker   `json:"blockers"`
+		ForcedRemovals []lifecycle.ProjectProjectionStatus `json:"forced_removals"`
 	}
 	if err := json.Unmarshal([]byte(out), &preview); err != nil {
 		t.Fatalf("decode forced uninstall preview: %v\n%s", err, out)
 	}
-	if !preview.DryRun || !preview.Force || preview.Disposition != capabilitypack.ProjectInstallPreviewable || len(preview.Blockers) != 0 {
+	if !preview.DryRun || !preview.Force || preview.Disposition != lifecycle.ProjectInstallPreviewable || len(preview.Blockers) != 0 {
 		t.Fatalf("forced uninstall preview = %#v", preview)
 	}
 	if len(preview.ForcedRemovals) != 1 || preview.ForcedRemovals[0].Target != ".agents/skills/guide" || preview.ForcedRemovals[0].Health != "drifted" {

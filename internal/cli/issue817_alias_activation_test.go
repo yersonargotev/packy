@@ -9,8 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestIssue817EmilAliasPreservesMattyThroughLifecycle(t *testing.T) {
@@ -28,7 +29,7 @@ func TestIssue817EmilAliasPreservesMattyThroughLifecycle(t *testing.T) {
 		}
 	}
 	layout := newCLITestFixture(t, fixture.options)
-	store := capabilitypack.NewFileActivationStore(layout.packState.File())
+	store := receipt.NewFileActivationStore(layout.packState.File())
 	run := func(args ...string) string {
 		t.Helper()
 		output, err := executeCommand(t, NewRootCommand(fixture.options), args...)
@@ -38,7 +39,7 @@ func TestIssue817EmilAliasPreservesMattyThroughLifecycle(t *testing.T) {
 		return output
 	}
 	run("activate", "matty", "--surface", "agents", "--resource", "skill:prototype")
-	before, err := store.LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	before, err := store.LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +69,7 @@ func TestIssue817EmilAliasPreservesMattyThroughLifecycle(t *testing.T) {
 	if _, err := os.Lstat(updated); !os.IsNotExist(err) {
 		t.Fatalf("deactivated alias remains: %v", err)
 	}
-	after, err := store.LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	after, err := store.LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}

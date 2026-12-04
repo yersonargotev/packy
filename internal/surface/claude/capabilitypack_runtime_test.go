@@ -9,14 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // testObservedAt is the fixed injected-clock instant of test inspections.
 var testObservedAt = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 func TestBindAdapterProvenancePreservesDetailedIdentityAndKeepsDeletePayloadClean(t *testing.T) {
-	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{Goal: capabilitypack.ProjectionAbsent, AdapterProvenance: "sealed-composite-identity", Action: capabilitypack.ProjectionAction{Kind: ActionSkillTree, Mode: capabilitypack.ProjectionDeleteTarget}}}}
+	inspection := lifecycle.SurfaceInspection{Projections: []lifecycle.ObservedProjection{{Goal: lifecycle.ProjectionAbsent, AdapterProvenance: "sealed-composite-identity", Action: lifecycle.ProjectionAction{Kind: ActionSkillTree, Mode: lifecycle.ProjectionDeleteTarget}}}}
 	bindAdapterProvenance(&inspection)
 	projection := inspection.Projections[0]
 	if projection.AdapterProvenance != "sealed-composite-identity" || projection.Action.AdapterProvenance != "" {
@@ -26,8 +28,8 @@ func TestBindAdapterProvenancePreservesDetailedIdentityAndKeepsDeletePayloadClea
 
 func TestClaudePersonalSkillTopologyDoesNotClaimSharedAgentsTarget(t *testing.T) {
 	target := filepath.Join(t.TempDir(), ".claude", "skills", "ask-matt")
-	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{
-		ID: "skill:ask-matt", Action: capabilitypack.ProjectionAction{Kind: ActionSkillLink, Target: target},
+	inspection := lifecycle.SurfaceInspection{Projections: []lifecycle.ObservedProjection{{
+		ID: "skill:ask-matt", Action: lifecycle.ProjectionAction{Kind: ActionSkillLink, Target: target},
 	}}}
 	bindAdapterProvenance(&inspection)
 	projection := inspection.Projections[0]
@@ -37,26 +39,26 @@ func TestClaudePersonalSkillTopologyDoesNotClaimSharedAgentsTarget(t *testing.T)
 }
 
 type ownershipStore struct {
-	state capabilitypack.ActivationState
+	state receipt.ActivationState
 }
 
-func ownershipPackResolver(packs map[string]capabilitypack.Pack) capabilitypack.IntentPackResolver {
-	return func(_ context.Context, id, version string, _ capabilitypack.CatalogRef) (capabilitypack.Pack, error) {
+func ownershipPackResolver(packs map[string]pack.Pack) pack.IntentPackResolver {
+	return func(_ context.Context, id, version string, _ pack.CatalogRef) (pack.Pack, error) {
 		p, ok := packs[id+"@"+version]
 		if !ok {
 			p, ok = packs[id]
 		}
 		if !ok || p.Version != version {
-			return capabilitypack.Pack{}, fmt.Errorf("Pack %s@%s is unavailable", id, version)
+			return pack.Pack{}, fmt.Errorf("Pack %s@%s is unavailable", id, version)
 		}
 		return p, nil
 	}
 }
 
-func (s ownershipStore) LoadSnapshot(context.Context, capabilitypack.Surface) (capabilitypack.ActivationState, error) {
+func (s ownershipStore) LoadSnapshot(context.Context, pack.Surface) (receipt.ActivationState, error) {
 	return s.state, nil
 }
-func (s ownershipStore) SaveSnapshot(context.Context, capabilitypack.Surface, int, capabilitypack.ActivationState) (int, error) {
+func (s ownershipStore) SaveSnapshot(context.Context, pack.Surface, int, receipt.ActivationState) (int, error) {
 	return 1, nil
 }
 
@@ -67,11 +69,11 @@ func (s staticRuntimeEvidence) ObserveRuntimeEvidence(context.Context) []Runtime
 }
 
 func TestRuntimeEvidenceIsBoundToEveryCurrentProjectionFact(t *testing.T) {
-	pack := capabilitypack.Pack{ID: "pack", Version: "3.0.0"}
+	pack := pack.Pack{ID: "pack", Version: "3.0.0"}
 	auth := AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
-	projections := []capabilitypack.ObservedProjection{
-		{ID: "skill:one", Goal: capabilitypack.ProjectionPresent, ObservedFingerprint: "one", DesiredFingerprint: "one", Action: capabilitypack.ProjectionAction{Kind: ActionSkillLink}},
-		{ID: "agent:reviewer", Goal: capabilitypack.ProjectionPresent, ObservedFingerprint: "agent", DesiredFingerprint: "agent", Action: capabilitypack.ProjectionAction{Kind: ActionAgentFile}},
+	projections := []lifecycle.ObservedProjection{
+		{ID: "skill:one", Goal: lifecycle.ProjectionPresent, ObservedFingerprint: "one", DesiredFingerprint: "one", Action: lifecycle.ProjectionAction{Kind: ActionSkillLink}},
+		{ID: "agent:reviewer", Goal: lifecycle.ProjectionPresent, ObservedFingerprint: "agent", DesiredFingerprint: "agent", Action: lifecycle.ProjectionAction{Kind: ActionAgentFile}},
 	}
 	evidence := []RuntimeEvidence{NewRuntimeEvidence(pack, projections[0], "2.1.203", auth, "loading"), NewRuntimeEvidence(pack, projections[1], "2.1.203", auth, "loading")}
 	a := (&SurfaceAdapter{}).WithRuntimeEvidence(staticRuntimeEvidence(evidence))
@@ -93,12 +95,12 @@ func TestRuntimeEvidenceIsBoundToEveryCurrentProjectionFact(t *testing.T) {
 func TestCapabilityPackOwnershipProviderUsesAllActiveIntentsAndPersistedAliases(t *testing.T) {
 	home := t.TempDir()
 	layout := NewCanonicalLayout(home)
-	agent := func(id, name string) capabilitypack.Resource {
-		return capabilitypack.Resource{Kind: "agent", ID: id, Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: name}}}
+	agent := func(id, name string) pack.Resource {
+		return pack.Resource{Kind: "agent", ID: id, Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "agent", Name: name}}}
 	}
-	packs := map[string]capabilitypack.Pack{
-		"one": {ID: "one", Version: "1", Resources: []capabilitypack.Resource{agent("run", "run")}},
-		"two": {ID: "two", Version: "2", Resources: []capabilitypack.Resource{agent("check", "check")}},
+	packs := map[string]pack.Pack{
+		"one": {ID: "one", Version: "1", Resources: []pack.Resource{agent("run", "run")}},
+		"two": {ID: "two", Version: "2", Resources: []pack.Resource{agent("check", "check")}},
 	}
 	for _, name := range []string{"one-run", "two-check"} {
 		target := filepath.Join(layout.AgentsDir, name)
@@ -109,14 +111,14 @@ func TestCapabilityPackOwnershipProviderUsesAllActiveIntentsAndPersistedAliases(
 			t.Fatal(err)
 		}
 	}
-	state := capabilitypack.ActivationState{
-		Intent: capabilitypack.ActivationIntent{PackID: "retired", Version: "9", Surface: capabilitypack.SurfaceClaude, Active: false},
-		Intents: []capabilitypack.ActivationIntent{
-			{PackID: "retired", Version: "9", Surface: capabilitypack.SurfaceClaude, Active: false},
-			{PackID: "one", Version: "1", Surface: capabilitypack.SurfaceClaude, Active: true, Aliases: []capabilitypack.SurfaceAlias{{Kind: "agent", ID: "run", Name: "one-run"}}},
-			{PackID: "two", Version: "2", Surface: capabilitypack.SurfaceClaude, Active: true, Aliases: []capabilitypack.SurfaceAlias{{Kind: "agent", ID: "check", Name: "two-check"}}},
+	state := receipt.ActivationState{
+		Intent: receipt.ActivationIntent{PackID: "retired", Version: "9", Surface: pack.SurfaceClaude, Active: false},
+		Intents: []receipt.ActivationIntent{
+			{PackID: "retired", Version: "9", Surface: pack.SurfaceClaude, Active: false},
+			{PackID: "one", Version: "1", Surface: pack.SurfaceClaude, Active: true, Aliases: []receipt.SurfaceAlias{{Kind: "agent", ID: "run", Name: "one-run"}}},
+			{PackID: "two", Version: "2", Surface: pack.SurfaceClaude, Active: true, Aliases: []receipt.SurfaceAlias{{Kind: "agent", ID: "check", Name: "two-check"}}},
 		},
-		Ownership: []capabilitypack.ProjectionOwnership{{ID: "agent:one-run", PackID: "one", Surface: capabilitypack.SurfaceClaude}, {ID: "agent:two-check", PackID: "two", Surface: capabilitypack.SurfaceClaude}},
+		Ownership: []receipt.ProjectionOwnership{{ID: "agent:one-run", PackID: "one", Surface: pack.SurfaceClaude}, {ID: "agent:two-check", PackID: "two", Surface: pack.SurfaceClaude}},
 	}
 	snapshot, err := NewCapabilityPackOwnershipProvider(ownershipStore{state}, ownershipPackResolver(packs), layout, t.TempDir()).ObserveOwnership(context.Background())
 	if err != nil {
@@ -130,7 +132,7 @@ func TestCapabilityPackOwnershipProviderUsesAllActiveIntentsAndPersistedAliases(
 func TestCompleteRuntimeEvidenceDoesNotRequestMoreRuntimeEvidence(t *testing.T) {
 	home := t.TempDir()
 	layout := NewCanonicalLayout(home)
-	pack := capabilitypack.Pack{ID: "p", Version: "1", Resources: []capabilitypack.Resource{{Kind: "agent", ID: "reviewer", Source: "reviewer.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "reviewer"}}}}}
+	pack := pack.Pack{ID: "p", Version: "1", Resources: []pack.Resource{{Kind: "agent", ID: "reviewer", Source: "reviewer.md", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "agent", Name: "reviewer"}}}}}
 	if err := os.MkdirAll(layout.AgentsDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -141,12 +143,12 @@ func TestCompleteRuntimeEvidenceDoesNotRequestMoreRuntimeEvidence(t *testing.T) 
 	}
 	auth := AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
 	base := NewSurfaceAdapterWithAuthorization(home, layout, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return auth }))
-	first, err := base.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	first, err := base.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
 	evidence := []RuntimeEvidence{NewRuntimeEvidence(pack, first.Projections[0], "2.1.203", auth, "loading")}
-	complete, err := base.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	complete, err := base.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,14 +164,14 @@ func TestCompleteRuntimeEvidenceDoesNotRequestMoreRuntimeEvidence(t *testing.T) 
 
 func TestInspectionStampsRuntimeModeEvidenceAtTheTransitionObservationTime(t *testing.T) {
 	observedAt := time.Date(2026, time.December, 1, 9, 30, 15, 0, time.FixedZone("test", -5*60*60))
-	mode := capabilitypack.RuntimeMode{
-		ID: "primary", Role: capabilitypack.RuntimeModePrimary,
-		Requirements: []capabilitypack.RuntimeRequirement{{Kind: capabilitypack.RuntimeRequirementAuthentication, ID: "service"}},
-		Authorities:  []capabilitypack.RuntimeAuthority{{Kind: capabilitypack.RuntimeAuthoritySecretUse, Scope: capabilitypack.RuntimeScopeVercelAccount}},
-		Effects:      []capabilitypack.RuntimeEffect{}, Fallback: capabilitypack.RuntimeFallback{Kind: capabilitypack.RuntimeFallbackNone}, OnUnavailable: capabilitypack.RuntimeFailBeforeEffects,
+	mode := pack.RuntimeMode{
+		ID: "primary", Role: pack.RuntimeModePrimary,
+		Requirements: []pack.RuntimeRequirement{{Kind: pack.RuntimeRequirementAuthentication, ID: "service"}},
+		Authorities:  []pack.RuntimeAuthority{{Kind: pack.RuntimeAuthoritySecretUse, Scope: pack.RuntimeScopeVercelAccount}},
+		Effects:      []pack.RuntimeEffect{}, Fallback: pack.RuntimeFallback{Kind: pack.RuntimeFallbackNone}, OnUnavailable: pack.RuntimeFailBeforeEffects,
 	}
-	pack := capabilitypack.Pack{ID: "p", Version: "1", Resources: []capabilitypack.Resource{{ID: "guide", RuntimeModes: []capabilitypack.RuntimeMode{mode}}}}
-	inspection, err := NewSurfaceAdapter("", NewCanonicalLayout(t.TempDir()), "", "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(OwnershipSnapshot{})).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: observedAt, Desired: pack})
+	pack := pack.Pack{ID: "p", Version: "1", Resources: []pack.Resource{{ID: "guide", RuntimeModes: []pack.RuntimeMode{mode}}}}
+	inspection, err := NewSurfaceAdapter("", NewCanonicalLayout(t.TempDir()), "", "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(OwnershipSnapshot{})).InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: observedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}

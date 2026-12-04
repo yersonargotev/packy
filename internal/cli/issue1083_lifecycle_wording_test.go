@@ -10,8 +10,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func issue1083LastLine(t *testing.T, out string) string {
@@ -101,8 +101,8 @@ func TestIssue1083ForcedProjectUpdateReportsHandEditedProjectionAsDrifted(t *tes
 
 	var report struct {
 		Projections []struct {
-			Resource      capabilitypack.ResourceIdentity `json:"resource"`
-			ObservedState string                          `json:"observed_state"`
+			Resource      pack.ResourceIdentity `json:"resource"`
+			ObservedState string                `json:"observed_state"`
 		} `json:"projections"`
 	}
 	if err := json.Unmarshal([]byte(issue990Run(t, p.options, append(update, "--dry-run", "--json")...)), &report); err != nil {
