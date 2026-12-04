@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func issue1021Project(t *testing.T, pack testsupport.Fixture) (app.Options, string) {
@@ -40,8 +42,8 @@ func assertApprovalsPrintedOnce(t *testing.T, out string) {
 }
 
 func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
-	pack := testsupport.CapabilityRich("issue1021-approvals")
-	opts, project := issue1021Project(t, pack)
+	fixture := testsupport.CapabilityRich("issue1021-approvals")
+	opts, project := issue1021Project(t, fixture)
 	run := func(args ...string) string {
 		t.Helper()
 		out, err := executeCommand(t, NewRootCommand(opts), args...)
@@ -50,14 +52,14 @@ func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
 		}
 		return out
 	}
-	assertApprovalsPrintedOnce(t, run("install", pack.ID(), "--surface", "claude", "--resource", "skill:helper", "--yes"))
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	assertApprovalsPrintedOnce(t, run("install", fixture.ID(), "--surface", "claude", "--resource", "skill:helper", "--yes"))
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{{
-		Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceClaude,
-		Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent",
+	installation.Lock.Receipts[0].Sensitive = []receipt.ProjectSensitiveDisclosure{{
+		Category: receipt.ProjectActivationTrust, Surface: pack.SurfaceClaude,
+		Resource: pack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent",
 	}}
 	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 	if err != nil {
@@ -66,12 +68,12 @@ func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	assertApprovalsPrintedOnce(t, run("activate", pack.ID(), "--surface", "claude", "--project", "--yes"))
-	deactivation := run("deactivate", pack.ID(), "--surface", "claude", "--project", "--yes")
+	assertApprovalsPrintedOnce(t, run("activate", fixture.ID(), "--surface", "claude", "--project", "--yes"))
+	deactivation := run("deactivate", fixture.ID(), "--surface", "claude", "--project", "--yes")
 	assertApprovalsPrintedOnce(t, deactivation)
 	issue1082RequireLine(t, deactivation, "Personal project deactivation preview")
-	run("activate", pack.ID(), "--surface", "claude", "--project", "--yes")
-	assertApprovalsPrintedOnce(t, run("uninstall", pack.ID(), "--yes"))
+	run("activate", fixture.ID(), "--surface", "claude", "--project", "--yes")
+	assertApprovalsPrintedOnce(t, run("uninstall", fixture.ID(), "--yes"))
 }
 
 func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
@@ -198,7 +200,7 @@ func TestIssue1021ProjectDeactivationOfANotRequiredPackNamesItsVersion(t *testin
 	}
 	out, err := executeCommand(t, NewRootCommand(opts), "deactivate", "issue1021-deactivate", "--surface", "agents", "--project", "--json")
 	var preview projectDeactivationPreviewReport
-	if err != nil || json.Unmarshal([]byte(out), &preview) != nil || preview.Runtime != capabilitypack.ProjectRuntimeNotRequired || preview.Pack.Version == "" || preview.Disposition != capabilitypack.ProjectDeactivationConverged {
+	if err != nil || json.Unmarshal([]byte(out), &preview) != nil || preview.Runtime != lifecycle.ProjectRuntimeNotRequired || preview.Pack.Version == "" || preview.Disposition != lifecycle.ProjectDeactivationConverged {
 		t.Fatalf("deactivate --json: err=%v\n%s", err, out)
 	}
 }

@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestClaudeContractSchemaPreservesRolesAndRejectsRetiredProjections(t *testing.T) {

@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 type issue1053Row struct {
@@ -102,18 +104,18 @@ func TestIssue1053StatusTableShowsProjectInstallations(t *testing.T) {
 }
 
 func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
-	pack := testsupport.CapabilityRich("scope-runtime")
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	synthetic := testsupport.CapabilityRich("scope-runtime")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic)
 	project, _ := fixture.options.Getwd()
-	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", synthetic.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{
-		{Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceClaude, Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent"},
+	installation.Lock.Receipts[0].Sensitive = []receipt.ProjectSensitiveDisclosure{
+		{Category: receipt.ProjectActivationTrust, Surface: pack.SurfaceClaude, Resource: pack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent"},
 	}
 	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 	if err != nil {
@@ -122,7 +124,7 @@ func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "claude", "--project"); err != nil {
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", synthetic.ID(), "--surface", "claude", "--project"); err != nil {
 		t.Fatalf("activate --project: %v\n%s", err, out)
 	}
 	for _, name := range []string{"packy.json", "packy.lock.json"} {
@@ -132,7 +134,7 @@ func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
 	}
 	encoded, err := executeCommand(t, NewRootCommand(fixture.options), "status", "--project", "--json")
 	var report projectStatusReport
-	if err != nil || json.Unmarshal([]byte(encoded), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationAbsent {
+	if err != nil || json.Unmarshal([]byte(encoded), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != lifecycle.ProjectInstallationAbsent {
 		t.Fatalf("fixture lost its orphaned project activation: %v\n%s", err, encoded)
 	}
 	issue1053AssertOnlyGlobalRows(t, issue1053StatusRows(t, fixture.options), expectedPackSurfaceRows(t, fixture.catalogRoot))

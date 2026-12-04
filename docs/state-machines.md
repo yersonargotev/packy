@@ -9,7 +9,7 @@ kinds are listed.
 
 Code references were checked at commit `53c41862` on `main`, and the `cli/pack.go` references again at `10f50c0c`. The repros ran
 at `825e38b0`. Between the two commits, only project reselection changed
-lifecycle code, in `capabilitypack/project_install.go` and `cli/pack.go`. Fix
+lifecycle code, in `lifecycle/project_install.go` and `cli/pack.go`. Fix
 PRs #997 to #1002 merged later, at `23a8e28b`. The text describes `main` with
 those fixes, and names functions for the code they changed, because line numbers
 move. Other line references can be a few lines off. Paths are relative to
@@ -57,56 +57,56 @@ records an installed receipt in `$PACKY_HOME/packs.json`.
 ### Global activation plan
 
 Persisted: in memory. A `ReconciliationPlan` is sealed by a digest
-(`capabilitypack/activation.go:1706-1767`).
+(`lifecycle/activation.go:1648-1709`).
 
-States (`Disposition()`, `capabilitypack/activation.go:494-515`):
+States (`Disposition()`, `lifecycle/activation.go:436-457`):
 `blocked`, `mixed` (blockers and actions), `applicable`, `pending-human`,
 and `converged`. A separate flag, `noOp`, says whether Apply has anything to
-do (`capabilitypack/activation.go:1019`).
+do (`lifecycle/activation.go:961`).
 
 Invariants:
 
 - A plan is applied only if it is sealed and every approval-required phase has
-  a matching approval receipt (`capabilitypack/activation.go:1161-1185`).
+  a matching consent (`lifecycle/activation.go:1103-1127`).
 - `converged` never adopts a file. `adoptionBlocker` blocks a byte-identical
   projection that no receipt owns, or that another Pack's receipt owns, so that
   plan is `blocked`.
 - Preflight re-observes every sealed fact: document revision, Pack digest,
   aliases, selection, composition, ownership, executable resolutions, intent
-  revision, and surface observation (`capabilitypack/activation.go:1522-1651`).
+  revision, and surface observation (`lifecycle/activation.go:1464-1593`).
   The observation digest excludes runtime-evidence timestamps
-  (`capabilitypack/activation.go:1946-1959`).
+  (`lifecycle/activation.go:1882-1895`).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| none | `packactivation.Preview`, `PreviewUpdate`, `PreviewDeactivate` | inputs valid | one of the five dispositions | `capabilitypack/activation.go:662-1095` |
-| any | projection exists, differs from desired, not owned, no `--force` | - | `blocked` or `mixed` | `capabilitypack/activation.go:991-993` |
-| any | projection exists and equals desired, this Pack's receipt owns it | - | no action, no blocker | `capabilitypack/activation.go:977-978` |
+| none | `packactivation.Preview`, `PreviewUpdate`, `PreviewDeactivate` | inputs valid | one of the five dispositions | `lifecycle/activation.go:604-1037` |
+| any | projection exists, differs from desired, not owned, no `--force` | - | `blocked` or `mixed` | `lifecycle/activation.go:933-935` |
+| any | projection exists and equals desired, this Pack's receipt owns it | - | no action, no blocker | `lifecycle/activation.go:919-920` |
 | any | projection equals desired, no receipt or another Pack's receipt owns it | - | `blocked` with an `ownership` blocker that names the path to remove | `adoptionBlocker` |
 | `converged`, `noOp` | CLI apply | - | exit, no Apply | `cli/pack.go:777-779`, `cli/pack.go:1401-1403` |
 | `converged`, not `noOp` | CLI apply | no approval-required phase, so no prompt | Apply runs and saves the receipt, with no projection write | `cli/pack.go:785-802` |
-| `applicable` | approve each phase | `packactivation.Approve` names exactly the approval-required phases, and receipts match phase digests | Global Apply | `packactivation.Apply`, `capabilitypack/activation.go:1157-1394` |
-| any | Apply after a concurrent change | preflight mismatch | `StalePlanError`, nothing written | `capabilitypack/activation.go:1522-1651` |
+| `applicable` | approve each phase | `packactivation.Approve` names exactly the approval-required phases, and consents match phase digests | Global Apply | `packactivation.Apply`, `lifecycle/activation.go:1099-1336` |
+| any | Apply after a concurrent change | preflight mismatch | `StalePlanError`, nothing written | `lifecycle/activation.go:1464-1593` |
 
 ### Global Apply phases
 
 Persisted: projections under the global surface directories, and
 `$PACKY_HOME/packs.json`. No transaction spans both stores. The whole Apply
-runs inside `withCatalogObservation` (`capabilitypack/observation.go:7-19`),
+runs inside `withCatalogObservation` (`lifecycle/observation.go:10-22`),
 which holds an exclusive flock on every selected catalog snapshot root
-(`capabilitypack/catalog.go:661-692`).
+(`pack/catalog.go:663-694`).
 
 | Step | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|---|
-| P0 | planned | preflight | sealed facts unchanged | preflighted | `capabilitypack/activation.go:1186-1189` |
+| P0 | planned | preflight | sealed facts unchanged | preflighted | `lifecycle/activation.go:1128-1131` |
 | P0a | preflighted | read every local, external, and destructive target into memory | - | captured | `captureMutationRollback` |
-| P1 | preflighted | local actions, one projection batch | batch succeeds | local-written | `capabilitypack/activation.go:1255-1259` |
-| P2 | local-written | verify | observed equals desired | verified | `capabilitypack/activation.go:1262-1288` |
-| P3 | verified | external commands, such as `brew install`, one at a time | each succeeds | external-done | `capabilitypack/activation.go:1289-1300` |
-| P4 | external-done | destructive cleanup, one at a time | each succeeds | cleaned | `capabilitypack/activation.go:1301-1305` |
-| P5 | cleaned | re-verify | matches | reverified | `capabilitypack/activation.go:1306-1334` |
-| P6 | reverified | rebuild ownership from every observed projection | - | ownership-built | `capabilitypack/activation.go:1335-1379` |
-| P7 | ownership-built | `SaveSnapshot` under `packs.json.lock` | document revision unchanged | committed | `capabilitypack/activation.go:1380`, `capabilitypack/state_store.go:85-147` |
+| P1 | preflighted | local actions, one projection batch | batch succeeds | local-written | `lifecycle/activation.go:1197-1201` |
+| P2 | local-written | verify | observed equals desired | verified | `lifecycle/activation.go:1204-1230` |
+| P3 | verified | external commands, such as `brew install`, one at a time | each succeeds | external-done | `lifecycle/activation.go:1231-1242` |
+| P4 | external-done | destructive cleanup, one at a time | each succeeds | cleaned | `lifecycle/activation.go:1243-1247` |
+| P5 | cleaned | re-verify | matches | reverified | `lifecycle/activation.go:1248-1276` |
+| P6 | reverified | rebuild ownership from every observed projection | - | ownership-built | `lifecycle/activation.go:1277-1321` |
+| P7 | ownership-built | `SaveSnapshot` under `packs.json.lock` | document revision unchanged | committed | `lifecycle/activation.go:1322`, `receipt/state_store.go:90-152` |
 | P1-P7 | any step | error, Ctrl-C, SIGTERM, or SIGHUP | - | each target restored through the adapter if it still holds what Packy wrote, error ends "local changes were rolled back" | `mutationRollback.restore` |
 | P1-P7 | any step | SIGKILL or power loss | - | files without a receipt, next activation blocked as unmanaged (ACT-8) | no rollback |
 
@@ -122,27 +122,27 @@ Invariants:
   that another Pack's receipt owns.
 - Two invocations cannot both commit from the same base. This holds for one
   catalog. The snapshot-root flock serializes Apply, and P7 compares the
-  revision under its own flock (`capabilitypack/state_store.go:107`). ACT-7
+  revision under its own flock (`receipt/state_store.go:112`). ACT-7
   covers disjoint snapshot roots.
 
 ### Installed receipt per Pack and surface
 
 Persisted: `$PACKY_HOME/packs.json`, `{schema_version: 2, revision, receipts[]}`
-(`capabilitypack/state_store.go:58-62`). Only active intents are written
-(`capabilitypack/state_store.go:199-203`), so "inactive" is the absence of a
+(`receipt/state_store.go:63-67`). Only active intents are written
+(`receipt/state_store.go:204-208`), so "inactive" is the absence of a
 receipt. Ownership is serialized only inside an active receipt. Writes use a
-temp file, fsync, and rename (`capabilitypack/state_store.go:358-384`).
+temp file, fsync, and rename (`receipt/state_store.go:363-389`).
 
-States (`lifecycleStateForStatus`, `capabilitypack/status.go:683-688`):
+States (`lifecycleStateForStatus`, `lifecycle/status.go:632-637`):
 `active` and `inactive-clean`, decided only by whether a receipt exists. A
 Pack without a receipt owns nothing on that surface. A deactivation that would
 preserve a Packy-owned projection is blocked, so the receipt keeps it.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| `inactive-clean` | activate commits | plan applicable, approvals match | `active` | `capabilitypack/activation.go:1209`, `:1380` |
-| `active` at v | update commits | destructive approval if resources retire | `active` at v' | `capabilitypack/activation.go:1203-1209` |
-| `active` | deactivate commits | ownership matches observation | `inactive-clean` | `capabilitypack/activation.go:1203`, `:1231-1240` |
+| `inactive-clean` | activate commits | plan applicable, approvals match | `active` | `lifecycle/activation.go:1151`, `:1322` |
+| `active` at v | update commits | destructive approval if resources retire | `active` at v' | `lifecycle/activation.go:1145-1151` |
+| `active` | deactivate commits | ownership matches observation | `inactive-clean` | `lifecycle/activation.go:1145`, `:1173-1182` |
 | A `active`, owns path X | activate B with byte-identical X | - | blocked, A keeps X | `adoptionBlocker` |
 | `inactive-clean` | activate fails after P1 | - | `inactive-clean`, files rolled back | `mutationRollback.restore` |
 | `active` at v | update fails after P1 | - | `active` at v, v bytes restored | same |
@@ -155,7 +155,7 @@ names the path to remove.
 ### Projection health
 
 Persisted: none. Status derives health from receipt ownership and the adapter
-observation (`capabilitypack/status.go:758-804`). An inactive Pack expects no
+observation (`lifecycle/status.go:707-753`). An inactive Pack expects no
 projections, so status derives health only for projections present on the
 surface and never reports `missing` for it.
 
@@ -173,61 +173,61 @@ surface and never reports `missing` for it.
 
 Readiness is three dimensions, `configured`, `authorized`, and `usable`,
 each `true`, `false`, or `unknown`. Any `false` makes the dimension false,
-and otherwise any `unknown` makes it unknown (`capabilitypack/readiness.go:237-255`).
+and otherwise any `unknown` makes it unknown (`readiness/readiness.go:241-259`).
 It is not persisted. Current positive controlled-check evidence sets an
 unobserved `authorized` to `true` with reason `authorization-inferred`; an
 observed denial stays `false`.
 
 Controlled-check evidence is persisted in `$PACKY_HOME/controlled-checks.json`
 (mode 0600), one entry per slot of scope, project digest, Pack, and surface
-(`capabilitypack/controlled_check.go:405-407`). Writes take a flock and use an
-atomic rename (`capabilitypack/controlled_check.go:409-454`).
+(`lifecycle/controlled_check.go:384-386`). Writes take a flock and use an
+atomic rename (`lifecycle/controlled_check.go:388-433`).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `capabilitypack/controlled_check.go:154-169` |
-| `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `capabilitypack/controlled_check.go:379-403` |
-| `stale` | record again | - | `current` | `capabilitypack/controlled_check.go:432-442` |
-| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections and same-name skill discovery are unchanged | `current` | `capabilitypack/controlled_check.go:298-347` |
+| `unknown` | `packy check --result positive` or `negative` | fresh preview identity equals the previewed one | `current` | `lifecycle/controlled_check.go:142-157` |
+| `current` | Pack version, selection, projection revision, adapter, host, or project digest changes | - | `stale` | `lifecycle/controlled_check.go:358-382` |
+| `stale` | record again | - | `current` | `lifecycle/controlled_check.go:411-421` |
+| `current` | another Pack or an unrelated user entry changes the same surface | the checked Pack's own projections and same-name skill discovery are unchanged | `current` | `lifecycle/controlled_check.go:282-326` |
 
 One Pack, surface, and state should give the same readiness in every report.
 ACT-4 violates this invariant. Preview and Apply call `evaluateReadiness` with no
-controlled check (`capabilitypack/activation.go:1031-1035`, `:1384-1388`),
-while status passes it (`capabilitypack/status.go:648-662`).
+controlled check (`lifecycle/activation.go:973-977`, `:1326-1330`),
+while status passes it (`lifecycle/status.go:597-611`).
 
 ### Personal project activation
 
 Persisted: `$PACKY_HOME/projects/<sha256(realpath(root))>/state-<pack>-<surface>.json`,
 written with a temp file and rename. The writer refuses a symlink or a file
-that is not regular (`capabilitypack/project_activation.go:595-602`). No lock
+that is not regular (`lifecycle/project_activation.go:578-585`). No lock
 guards it, and activation does not take the project guard. A concurrent project
 update can leave a stale lock identity (ACT-5), and a concurrent uninstall can
 leave an orphaned activation (PRJ-6).
 
-States (`ProjectRuntimeState`, `capabilitypack/project_status.go:34-44`):
+States (`ProjectRuntimeState`, `lifecycle/project_status.go:38-48`):
 `not-required`, `pending`, `active`, `inherited-global`, `stale`,
 `orphaned`, and `blocked`. The activation preview has its own disposition:
 `previewable`, `not-required`, `converged`, `inherited-global`, or
-`blocked` (`capabilitypack/project_activation.go:31-35`).
+`blocked` (`lifecycle/project_activation.go:24-28`).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| `pending` | `activate --project` | fresh preview digest equals previewed digest, one approval per sensitive category | `active` | `capabilitypack/project_activation.go:230-288` |
-| `active` | project update changes the lock's sensitive identity or version | - | `stale` | `capabilitypack/project_status.go:849-851` |
-| `active` | approved receipts differ from current effects | - | `stale` | `capabilitypack/project_status.go:866-868` |
-| `pending` or `active` | a global activation covers every effect | catalog available | `inherited-global` | `capabilitypack/project_status.go:701-726` |
-| any | personal document unreadable or invalid | - | `blocked` | `capabilitypack/project_status.go:841-844` |
-| `active` | project uninstall removes the contract | - | `orphaned` | `capabilitypack/project_status.go:279-323` |
-| `orphaned` | install the same Pack | - | install blocked with `orphaned_personal_activation` | `capabilitypack/project_install.go:904`, `:952` |
-| `active` or `orphaned` | `deactivate --project` | digest fresh | `pending`, document removed | `capabilitypack/project_deactivation.go:111-136` |
+| `pending` | `activate --project` | fresh preview digest equals previewed digest, one approval per sensitive category | `active` | `lifecycle/project_activation.go:213-271` |
+| `active` | project update changes the lock's sensitive identity or version | - | `stale` | `lifecycle/project_status.go:852-854` |
+| `active` | approved receipts differ from current effects | - | `stale` | `lifecycle/project_status.go:869-871` |
+| `pending` or `active` | a global activation covers every effect | catalog available | `inherited-global` | `lifecycle/project_status.go:704-729` |
+| any | personal document unreadable or invalid | - | `blocked` | `lifecycle/project_status.go:844-847` |
+| `active` | project uninstall removes the contract | - | `orphaned` | `lifecycle/project_status.go:282-326` |
+| `orphaned` | install the same Pack | - | install blocked with `orphaned_personal_activation` | `lifecycle/project_install.go:907`, `:955` |
+| `active` or `orphaned` | `deactivate --project` | digest fresh | `pending`, document removed | `lifecycle/project_deactivation.go:113-138` |
 | `active` | CLI `uninstall` | every preview unblocked, every approval given | uninstall first, then `orphaned` re-previewed and deactivated to `pending`; a decline or blocker changes nothing | `ApplyProjectDeactivationAfterUninstall` |
-| `active` | CLI `uninstall`, deactivation fails after the verified uninstall | - | `orphaned`, exit non-zero naming the pending deactivation; `deactivate --project` recovers | `cli/pack.go` `uninstallProjectPack`, `capabilitypack.ApplyProjectDeactivationAfterUninstall` |
+| `active` | CLI `uninstall`, deactivation fails after the verified uninstall | - | `orphaned`, exit non-zero naming the pending deactivation; `deactivate --project` recovers | `cli/pack.go` `uninstallProjectPack`, `lifecycle.ApplyProjectDeactivationAfterUninstall` |
 | `active` | TUI uninstall | - | uninstall first, then deactivate, `partial` on failure | `projectinstall.ApplySurfaceUninstall`, `ApplyProjectDeactivationAfterUninstall` |
 
 `--require usable` should mean the same online and offline. ACT-6 violates
 this invariant. The package-level pass never yields `inherited-global`
-(`capabilitypack/project_status.go:463`), and `capabilitypack.ProjectStatus` skips its second pass
-when the catalog cannot resolve the Pack (`capabilitypack/project_status.go:638-643`).
+(`lifecycle/project_status.go:466`), and `lifecycle.ProjectStatus` skips its second pass
+when the catalog cannot resolve the Pack (`lifecycle/project_status.go:641-646`).
 
 ### Checked and safe
 
@@ -238,7 +238,7 @@ when the catalog cannot resolve the Pack (`capabilitypack/project_status.go:638-
 - A slow approval prompt does not stale a plan, because runtime timestamps are
   excluded from the observation digest.
 - `packy check` re-derives the identity and refuses a stale preview
-  (`capabilitypack/controlled_check.go:161-167`).
+  (`lifecycle/controlled_check.go:149-155`).
 - Runtime modes and runtime fitness are pure derivations with no reachable
   invalid transition.
 
@@ -253,7 +253,7 @@ Persisted in the project root:
 
 - `packy.json` (M), the direct Packs and their surface intents. Each surface
   intent records the version, selection, and aliases
-  (`capabilitypack/project_install.go:69-81`).
+  (`lifecycle/project_install.go:72-84`).
 - `packy.lock.json` (L), one receipt per Pack and surface, with projections
   and digests.
 - `PACKY-NOTICES.md` (N), one marked block per Pack and surface.
@@ -262,7 +262,7 @@ Persisted in the project root:
 
 Persisted beneath Packy Home: the undo journal (J) of an unfinished project
 Apply, `<PackyHome>/projects/<digest>/apply-journal/journal.json`
-(`capabilitypack/project_apply_journal.go`, ADR 0051). M and L are the durable
+(`lifecycle/project_apply_journal.go`, ADR 0051). M and L are the durable
 intent; J is the durable rollback of one Apply.
 
 | State | M | L | N and P | J | Reachable by |
@@ -276,7 +276,7 @@ intent; J is the durable rollback of one Apply.
 | Manifestless lock (invalid) | no | yes | removed | no | crash in the last-Pack uninstall before this journal existed (PRJ-3) |
 
 Status reports `absent`, `installed`, `drifted`, or `blocked`
-(`capabilitypack/project_status.go:21-24`). With a pending journal it reports
+(`lifecycle/project_status.go:25-28`). With a pending journal it reports
 `interrupted` as a `project_apply_interrupted` failure whose remediation is
 "run a project install, update, or uninstall to restore it", and changes
 nothing. While a live Apply holds the project guard, its journal is not
@@ -300,30 +300,30 @@ stateDiagram-v2
 Invariants, checked on read and never repaired:
 
 - M and L both exist or are both absent. `InspectProjectStatus` errors
-  otherwise (`capabilitypack/project_status.go:333-335`).
+  otherwise (`lifecycle/project_status.go:336-338`).
 - L receipts cover M intents exactly: Pack, surface, version, selection, and
-  aliases (`validateProjectInstallation`, `capabilitypack/project_status.go:959-1010`).
+  aliases (`validateProjectInstallation`, `lifecycle/project_status.go:962-1013`).
 - Every Packy-owned P and N block has a receipt with a matching digest. A
-  target with no receipt is foreign (`capabilitypack/project_install.go:648-669`,
+  target with no receipt is foreign (`lifecycle/project_install.go:651-672`,
   `inspectProjectContract`).
 - M and L are canonical encodings at mode 0644
   (`inspectProjectContract`).
 - The selection copies in M, in L, and in the `packs.json` intent stay
-  digest-equal after `canonicalSelection` (`capabilitypack/selection.go:49`).
+  digest-equal after `canonicalSelection` (`pack/selection.go:49`).
   Only PRJ-2 breaks this.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| Absent | `packy install P --surface S` | no blockers, no foreign target | Installed | `capabilitypack/project_install.go:512-838`, `projectinstall.Apply` |
-| Installed | install another Pack | no collision, contract intact | Installed, M and L extended | `capabilitypack/project_install.go:592-601`, `:754-761` |
-| Installed | install P on a new surface | `allowRefresh` | Installed | `capabilitypack/project_install.go:815` |
+| Absent | `packy install P --surface S` | no blockers, no foreign target | Installed | `lifecycle/project_install.go:515-841`, `projectinstall.Apply` |
+| Installed | install another Pack | no collision, contract intact | Installed, M and L extended | `lifecycle/project_install.go:595-604`, `:757-764` |
+| Installed | install P on a new surface | `allowRefresh` | Installed | `lifecycle/project_install.go:818` |
 | Installed | install P with the same intent | contract and projections intact | Installed, no-op with no approval | `inspectProjectContract`, `renderProjectNoOp` |
-| Installed | install P with another selection | surface intact | blocked with `installed_selection_differs` | `installedSelectionBlocker`, `capabilitypack/project_install.go:843` |
-| Installed | `packy update P --surface S --project` | destructive approval if resources retire | Installed at the new version | `capabilitypack/project_install.go:226-363` |
-| Drifted | `update --project --force` | drift is on owned targets | Installed | `capabilitypack/project_install.go:657-663` |
-| Installed | uninstall one surface of P | no drift, or `--force` | Installed | `capabilitypack/project_uninstall.go:252-283` |
-| Installed | uninstall P, other Packs remain | no drift | Installed | `capabilitypack/project_uninstall.go:293-312` |
-| Installed | uninstall the last Pack | no drift | Absent | `capabilitypack/project_uninstall.go:313-318` |
+| Installed | install P with another selection | surface intact | blocked with `installed_selection_differs` | `installedSelectionBlocker`, `lifecycle/project_install.go:846` |
+| Installed | `packy update P --surface S --project` | destructive approval if resources retire | Installed at the new version | `lifecycle/project_install.go:229-366` |
+| Drifted | `update --project --force` | drift is on owned targets | Installed | `lifecycle/project_install.go:660-666` |
+| Installed | uninstall one surface of P | no drift, or `--force` | Installed | `lifecycle/project_uninstall.go:254-285` |
+| Installed | uninstall P, other Packs remain | no drift | Installed | `lifecycle/project_uninstall.go:295-314` |
+| Installed | uninstall the last Pack | no drift | Absent | `lifecycle/project_uninstall.go:315-320` |
 | Interrupted | install, update, or uninstall with project scope, CLI or TUI | journal parses and every target is safe | the state before the Apply, or the committed state when L matches its journaled fingerprint, then the command continues | `projectinstall.Recover`, `RecoverProjectApply` |
 | Interrupted | the same command | a target matches neither its `before` nor its `written` fingerprint | unchanged, journal kept, `project_recovery_conflict` with the paths and the journal | `ProjectRecoveryConflictError` |
 | Interrupted | `status --project`, TUI dashboard, `--dry-run` | the project guard is free; while a live Apply holds it, they report as without a journal | unchanged, `project_apply_interrupted` | `CheckInterruptedProjectApply` |
@@ -343,7 +343,7 @@ target's `written` fingerprint and writes the rollback to the journal before
 its first project write.
 `projectinstall.Apply` handles install and update, and
 `projectinstall.ApplyUninstall` handles uninstall, through the
-`capabilitypack.ProjectApply` transaction. Uninstall takes the guard with
+`lifecycle.ProjectApply` transaction. Uninstall takes the guard with
 `BeginProjectUninstall` and revalidates with `confirmUninstallUnchanged`.
 `ProjectApply.WriteUninstall` verifies the non-lock removals before it writes
 or removes the lock, and `VerifyProjectUninstall` checks the lock in place of
@@ -443,7 +443,7 @@ stateDiagram-v2
 | P1 | precondition re-check | observed fingerprint differs from expected | roll back earlier items, fail | `localprojection/localprojection.go:546-557` |
 | P1 | rename T to B | `hadTarget` | P2 | `localprojection/localprojection.go:562-569` |
 | P1 or P2 | rename S to T | - | P3 | `localprojection/localprojection.go:574-588` |
-| all P3 | loop ends | - | P4, deferred removal of S and B | `localprojection/localprojection.go:446-452`, `:590` |
+| all P3 | loop ends | - | P4, deferred removal of S and B | `localprojection/localprojection.go:446-452`, `:592` |
 | fail | roll back items in reverse: rename T to S, then B to T | - | P2 for a moment, then P5, every item is tried and errors are joined | `rollbackFilesystemChanges`, `moveAside` |
 | any | a settle change for T | - | `recoverInterruptedBatch` only, nothing else changes | `ApplyFilesystemChanges`, `Settle` |
 | fail | deferred cleanup | not succeeded | S removed, B kept | `localprojection/localprojection.go:446-452` |
@@ -600,7 +600,7 @@ Invariants:
   (`catalog/store/store.go:193-199`).
 - Pack IDs are unique across the selected snapshots of registered catalogs
   (`catalog/store/store.go:564-600`, re-checked on read at
-  `capabilitypack/catalog.go:597-600`).
+  `pack/catalog.go:599-602`).
 - Every Pack command needs every registered catalog in state A
   (`cli/root.go:524-545`). One D catalog blocks all Pack commands, as ADR 0046
   requires.
@@ -622,7 +622,7 @@ Invariants:
 | A, D | `catalog remove` | `inUse` refuses | unchanged | `catalog/store/store.go:260-262` |
 | A | `catalog remove`, then removing R fails | - | N, command exits non-zero and the catalog is still registered | `Unregister` |
 | A, D | `catalog refresh` | latest valid, Pack IDs free | A | `catalog/store/store.go:109-131` |
-| D | `catalog refresh` or `catalog restore <commit>` | release valid | A | `catalog/store/store.go:228-243`, `:522-538` |
+| D | `catalog refresh` or `catalog restore <commit>` | release valid | A | `catalog/store/store.go:228-243`, `:524-540` |
 | official, unselected | `packy init`, `catalog refresh`, first `catalog add` | official release valid | official, selected | `cli/root.go:initializeCatalog`, `catalog/store/store.go:193-196` |
 | official, selected | `packy init` | selection passes its integrity check | unchanged, no network | `cli/root.go:initializeCatalog` |
 
@@ -640,9 +640,9 @@ Swapping, and Leaked (invalid). Packy never deletes a retained snapshot
 | Absent | retain | release valid | Staging | `catalog/store/store.go:501-512` |
 | Staging | validated, destination absent | - | Retained-valid | `catalog/store/store.go:535-538` |
 | Staging | validated, destination valid | - | Retained-valid, stage removed | `catalog/store/store.go:523-525` |
-| Staging | validated, destination invalid | - | Swapping, then Retained-valid | `catalog/store/store.go:526-531`, `:550-560` |
+| Staging | validated, destination invalid | - | Swapping, then Retained-valid | `catalog/store/store.go:526-531`, `:552-562` |
 | Staging | error or Ctrl-C | - | Absent | `catalog/store/store.go:509` |
-| Staging or Swapping | SIGKILL, power loss | - | Leaked, and the destination is absent if Swapping | `catalog/store/store.go:509`, `:555` |
+| Staging or Swapping | SIGKILL, power loss | - | Leaked, and the destination is absent if Swapping | `catalog/store/store.go:509`, `:557` |
 | Leaked | any store mutation takes the lock | - | residue removed | `removeResidue` |
 | Retained-tampered | refresh or restore of that commit | release valid | Swapping, then Retained-valid | `catalog/store/store.go:526-531` |
 | Retained-valid | retain, catalog SHA-256 differs from the release just verified | - | Swapping, then Retained-valid | `place` |
@@ -674,7 +674,7 @@ The store lock (`filelock.Guard`) polls `flock(LOCK_NB)` every 5 ms and dies
 with the process, so no stale state exists (`platform/filelock/filelock.go:19-47`).
 Mutations take the store lock on
 `catalog/v2`. Pack lifecycle commands take the observation locks on each
-snapshot root (`capabilitypack/catalog.go:661-692`). Neither takes the other
+snapshot root (`pack/catalog.go:663-694`). Neither takes the other
 domain's lock. CAT-1 follows from this.
 
 `RefreshCatalogs` refreshes each catalog in its own locked transaction, and
@@ -704,7 +704,7 @@ older than 7 days or past the 8 most recent
   unlocked reader can see two catalogs mid-refresh and fail with "Pack is in
   both catalogs". The error is transient and persists nothing.
 - Redirects that carry the token must stay on `https://api.github.com`
-  (`catalog/store/github_source.go:71-79`, `:248-305`).
+  (`catalog/store/github_source.go:71-79`, `:250-307`).
 
 ## TUI
 
@@ -763,7 +763,7 @@ Invariants:
 - The post-apply reload is the load that finished after Apply. Violated,
   because `loadResult` carries no generation token (TUI-6).
 - Apply cannot be interrupted, and quit waits for Apply and its reload. Holds
-  (`tui/model.go:423-428`, `:490-501`, `:2153`).
+  (`tui/model.go:423-428`, `:492-503`, `:2155`).
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
@@ -811,11 +811,11 @@ approvals tied to their preview: a result for another request is dropped, and
 - Apply survives request cancellation through `context.WithoutCancel`
   (`tui/model.go:2153`).
 - Each apply or catalog operation gets its own channel, and its wait command
-  re-arms on that channel (`tui/model.go:836-884`, `:2148-2181`). Events never
+  re-arms on that channel (`tui/model.go:836-884`, `:2150-2183`). Events never
   cross operations.
 - A preview made stale by a concurrent CLI change is rejected by the backend.
 - The hard-coded `DestructiveCleanupApproved: true` for project deactivate and
-  uninstall (`cli/tui_backend.go:610`, `:628`) runs only after
+  uninstall (`cli/tui_backend.go:610`, `:630`) runs only after
   `validateTUIApprovals` passes.
 
 ## Known invalid states

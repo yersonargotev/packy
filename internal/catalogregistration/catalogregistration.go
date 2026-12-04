@@ -12,17 +12,18 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // Deps are what catalog registration reads and writes.
 type Deps struct {
 	Store *store.Store
 	// Receipts are the installed Pack receipts of Packy Home.
-	Receipts capabilitypack.ActivationStore
+	Receipts lifecycle.ActivationStore
 	Contract projectcontract.Store
 	// PackyHome holds the personal project activations.
 	PackyHome string
@@ -115,11 +116,11 @@ func Remove(ctx context.Context, deps Deps, repository store.Repository) error {
 }
 
 func (d Deps) refuseInUse(ctx context.Context, repository store.Repository) error {
-	installed, err := capabilitypack.InstalledFromCatalog(ctx, d.Receipts, repository.String())
+	installed, err := lifecycle.InstalledFromCatalog(ctx, d.Receipts, repository.String())
 	if err != nil {
 		return fmt.Errorf("check installed Pack receipts before removing catalog %s: %w", repository, err)
 	}
-	activated, err := capabilitypack.ProjectActivationsFromCatalog(d.PackyHome, repository.String())
+	activated, err := lifecycle.ProjectActivationsFromCatalog(d.PackyHome, repository.String())
 	if err != nil {
 		return fmt.Errorf("check personal project activations before removing catalog %s: %w", repository, err)
 	}
@@ -147,7 +148,7 @@ func (d Deps) refuseInUse(ctx context.Context, repository store.Repository) erro
 	return failurecode.Error{Code: failurecode.CatalogInUse, Message: fmt.Sprintf("catalog %s is in use by installed %s %s; deactivate or uninstall %s, then remove the catalog", repository, packs, strings.Join(names, ", "), them)}
 }
 
-func (d Deps) currentProjectLock(repository store.Repository) ([]capabilitypack.ActivationIntent, error) {
+func (d Deps) currentProjectLock(repository store.Repository) ([]receipt.ActivationIntent, error) {
 	projectRoot, err := d.ProjectRoot()
 	if errors.As(err, new(projectcontract.ProjectNotFoundError)) {
 		return nil, nil
@@ -155,5 +156,5 @@ func (d Deps) currentProjectLock(repository store.Repository) ([]capabilitypack.
 	if err != nil {
 		return nil, err
 	}
-	return capabilitypack.ProjectLockFromCatalog(d.Contract, projectRoot, repository.String())
+	return lifecycle.ProjectLockFromCatalog(d.Contract, projectRoot, repository.String())
 }

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 

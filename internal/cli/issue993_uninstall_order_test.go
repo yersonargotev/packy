@@ -8,9 +8,11 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 type issue993Project struct {
@@ -24,21 +26,21 @@ type issue993Project struct {
 func activateIssue993Project(t *testing.T) issue993Project {
 	t.Helper()
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	pack := testsupport.CapabilityRich("uninstall-order")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
-	p := issue993Project{options: fixture.options, terminal: terminal, home: fixture.home, project: t.TempDir(), packID: pack.Manifest().ID}
+	synthetic := testsupport.CapabilityRich("uninstall-order")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
+	p := issue993Project{options: fixture.options, terminal: terminal, home: fixture.home, project: t.TempDir(), packID: synthetic.Manifest().ID}
 	writeTestGitWorktree(t, p.project)
 	p.options.Getwd = func() (string, error) { return p.project, nil }
 	if out, err := p.run(t, "install", p.packID, "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, p.project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, p.project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{{
-		Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceClaude,
-		Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent",
+	installation.Lock.Receipts[0].Sensitive = []receipt.ProjectSensitiveDisclosure{{
+		Category: receipt.ProjectActivationTrust, Surface: pack.SurfaceClaude,
+		Resource: pack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent",
 	}}
 	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 	if err != nil {

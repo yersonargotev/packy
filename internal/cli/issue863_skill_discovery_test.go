@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -133,9 +133,9 @@ func checkIssue863Discovery(t *testing.T, binary string) {
 		t.Fatal(err)
 	}
 	wantPacks := []packListEntryJSON{
-		{ID: "other", Version: "2.0.0", Description: "Synthetic reviewed Pack fixture", Surfaces: []capabilitypack.Surface{"agents", "claude"}, Catalog: "yersonargotev/packy-catalog"},
-		{ID: "reviewed", Version: "1.0.0", Description: "Synthetic reviewed Pack fixture", Surfaces: []capabilitypack.Surface{"agents", "claude"}, Catalog: "yersonargotev/packy-catalog"},
-		{ID: "third", Version: "2.0.0", Description: "Synthetic reviewed Pack fixture", Surfaces: []capabilitypack.Surface{"agents", "claude"}, Catalog: "yersonargotev/packy-catalog"},
+		{ID: "other", Version: "2.0.0", Description: "Synthetic reviewed Pack fixture", Surfaces: []pack.Surface{"agents", "claude"}, Catalog: "yersonargotev/packy-catalog"},
+		{ID: "reviewed", Version: "1.0.0", Description: "Synthetic reviewed Pack fixture", Surfaces: []pack.Surface{"agents", "claude"}, Catalog: "yersonargotev/packy-catalog"},
+		{ID: "third", Version: "2.0.0", Description: "Synthetic reviewed Pack fixture", Surfaces: []pack.Surface{"agents", "claude"}, Catalog: "yersonargotev/packy-catalog"},
 	}
 	if !reflect.DeepEqual(listed.Packs, wantPacks) {
 		t.Fatalf("current Packs: %s", list)
@@ -148,7 +148,7 @@ func checkIssue863Discovery(t *testing.T, binary string) {
 				t.Fatalf("show: %v %s %s", err, out, stderr)
 			}
 			assertStructuredOutput(t, repository, "skill-discovery.schema.json", string(out))
-			var report capabilitypack.SkillDiscoveryReport
+			var report pack.SkillDiscoveryReport
 			if err := json.Unmarshal(out, &report); err != nil {
 				t.Fatal(err)
 			}
@@ -167,13 +167,13 @@ func checkIssue863Discovery(t *testing.T, binary string) {
 			if owner != "other" {
 				prereqs = append(prereqs, "missing-pack-runtime")
 			}
-			notice := []capabilitypack.ResourceIdentity{{Kind: "notice", ID: "mit"}}
-			resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: "guide"}
-			expected := capabilitypack.SkillDiscovery{
-				DescriptiveResource: capabilitypack.DescriptiveResource{Resource: resource, Description: host + " discovery procedure", Role: "operational", Dependencies: []capabilitypack.ResourceIdentity{{Kind: "asset", ID: "guide-data"}, {Kind: "skill", ID: dependency}}, Notices: notice},
+			notice := []pack.ResourceIdentity{{Kind: "notice", ID: "mit"}}
+			resource := pack.ResourceIdentity{Kind: "skill", ID: "guide"}
+			expected := pack.SkillDiscovery{
+				DescriptiveResource: pack.DescriptiveResource{Resource: resource, Description: host + " discovery procedure", Role: "operational", Dependencies: []pack.ResourceIdentity{{Kind: "asset", ID: "guide-data"}, {Kind: "skill", ID: dependency}}, Notices: notice},
 				QualifiedSkill:      owner + ":guide", PackID: owner, PackVersion: version,
-				Definition:        capabilitypack.ResourceDefinition{Resource: resource, Surface: capabilitypack.Surface(host), Definition: "surface_variant", Source: "skills/" + host, Notices: notice},
-				SupportedSurfaces: []capabilitypack.Surface{"agents", "claude"}, NativeName: "guide", OnDemand: &capabilitypack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", Prerequisites: []string{host + "-runtime"}, Dependencies: []capabilitypack.OnDemandDependency{{Type: "skill", Target: foreign}}}, Compatible: true, Prerequisites: prereqs,
+				Definition:        pack.ResourceDefinition{Resource: resource, Surface: pack.Surface(host), Definition: "surface_variant", Source: "skills/" + host, Notices: notice},
+				SupportedSurfaces: []pack.Surface{"agents", "claude"}, NativeName: "guide", OnDemand: &pack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", Prerequisites: []string{host + "-runtime"}, Dependencies: []pack.OnDemandDependency{{Type: "skill", Target: foreign}}}, Compatible: true, Prerequisites: prereqs,
 			}
 			if !reflect.DeepEqual(report.Skills[2], expected) {
 				t.Fatalf("complete effective guide metadata mismatch\ngot: %+v\nwant: %+v\n%s", report.Skills[2], expected, out)
@@ -185,11 +185,11 @@ func checkIssue863Discovery(t *testing.T, binary string) {
 			if owner != "other" {
 				commonPrereqs = []string{"missing-pack-runtime"}
 			}
-			expectedCommon := capabilitypack.SkillDiscovery{
-				DescriptiveResource: capabilitypack.DescriptiveResource{Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "shared"}, Description: "Reviewed variant guide", Role: "operational", Dependencies: []capabilitypack.ResourceIdentity{}, Notices: notice},
+			expectedCommon := pack.SkillDiscovery{
+				DescriptiveResource: pack.DescriptiveResource{Resource: pack.ResourceIdentity{Kind: "skill", ID: "shared"}, Description: "Reviewed variant guide", Role: "operational", Dependencies: []pack.ResourceIdentity{}, Notices: notice},
 				QualifiedSkill:      owner + ":shared", PackID: owner, PackVersion: version,
-				Definition:        capabilitypack.ResourceDefinition{Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "shared"}, Surface: capabilitypack.Surface(host), Definition: "common", Source: "skills/shared", Notices: notice},
-				SupportedSurfaces: []capabilitypack.Surface{"agents", "claude"}, NativeName: "shared", OnDemand: &capabilitypack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", ReferenceFiles: []string{"ACCESS.md", "references/nested.md"}, Prerequisites: []string{}}, Compatible: true, Prerequisites: commonPrereqs,
+				Definition:        pack.ResourceDefinition{Resource: pack.ResourceIdentity{Kind: "skill", ID: "shared"}, Surface: pack.Surface(host), Definition: "common", Source: "skills/shared", Notices: notice},
+				SupportedSurfaces: []pack.Surface{"agents", "claude"}, NativeName: "shared", OnDemand: &pack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", ReferenceFiles: []string{"ACCESS.md", "references/nested.md"}, Prerequisites: []string{}}, Compatible: true, Prerequisites: commonPrereqs,
 			}
 			if !reflect.DeepEqual(common, expectedCommon) {
 				t.Fatalf("complete common candidate: %+v, want %+v", common, expectedCommon)
@@ -261,7 +261,7 @@ func checkIssue863Failures(t *testing.T, binary string) {
 				t.Fatalf("inspect incompatible: %v %s %s", err, out, stderr)
 			}
 			assertStructuredOutput(t, repository, "skill-discovery.schema.json", string(out))
-			var report capabilitypack.SkillDiscoveryReport
+			var report pack.SkillDiscoveryReport
 			if err := json.Unmarshal(out, &report); err != nil {
 				t.Fatal(err)
 			}

@@ -4,26 +4,28 @@ import (
 	"slices"
 	"sort"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 const statusSchemaVersion = 15
 
 type statusIntentReport struct {
-	State     string                            `json:"state"`
-	Active    *bool                             `json:"active"`
-	Revision  *int                              `json:"revision"`
-	Version   string                            `json:"version,omitempty"`
-	Selection capabilitypack.ResourceSelection  `json:"selection"`
-	Resources []capabilitypack.ResourceIdentity `json:"resources"`
+	State     string                  `json:"state"`
+	Active    *bool                   `json:"active"`
+	Revision  *int                    `json:"revision"`
+	Version   string                  `json:"version,omitempty"`
+	Selection pack.ResourceSelection  `json:"selection"`
+	Resources []pack.ResourceIdentity `json:"resources"`
 }
 
 type optionalAuthorityReport struct {
-	ModeID    string                                `json:"mode_id"`
-	Authority string                                `json:"authority"`
-	State     capabilitypack.OptionalAuthorityState `json:"state"`
-	Fallback  string                                `json:"fallback"`
+	ModeID    string                           `json:"mode_id"`
+	Authority string                           `json:"authority"`
+	State     readiness.OptionalAuthorityState `json:"state"`
+	Fallback  string                           `json:"fallback"`
 }
 
 type projectionSummaryReport struct {
@@ -35,35 +37,35 @@ type projectionSummaryReport struct {
 }
 
 type projectionStatusReport struct {
-	ID                  string                          `json:"id"`
-	Target              string                          `json:"target"`
-	Owner               string                          `json:"owner"`
-	Health              capabilitypack.ProjectionHealth `json:"health"`
-	ObservedFingerprint string                          `json:"observed_fingerprint"`
-	DesiredFingerprint  string                          `json:"desired_fingerprint"`
+	ID                  string                     `json:"id"`
+	Target              string                     `json:"target"`
+	Owner               string                     `json:"owner"`
+	Health              readiness.ProjectionHealth `json:"health"`
+	ObservedFingerprint string                     `json:"observed_fingerprint"`
+	DesiredFingerprint  string                     `json:"desired_fingerprint"`
 }
 
 type resourceSelectionStatusReport struct {
-	Resource        capabilitypack.ResourceIdentity   `json:"resource"`
-	Selected        bool                              `json:"selected"`
-	Role            capabilitypack.ResourceRole       `json:"role"`
-	DependencyChain []capabilitypack.ResourceIdentity `json:"dependency_chain"`
+	Resource        pack.ResourceIdentity   `json:"resource"`
+	Selected        bool                    `json:"selected"`
+	Role            pack.ResourceRole       `json:"role"`
+	DependencyChain []pack.ResourceIdentity `json:"dependency_chain"`
 }
 
 type resourceStatusReport struct {
-	Resource        capabilitypack.ResourceIdentity     `json:"resource"`
-	Role            capabilitypack.ResourceRole         `json:"role"`
-	DependencyChain []capabilitypack.ResourceIdentity   `json:"dependency_chain"`
-	Readiness       capabilitypack.ReadinessStatus      `json:"readiness"`
-	Conditions      []capabilitypack.ReadinessCondition `json:"conditions"`
-	Projections     projectionSummaryReport             `json:"projection_summary"`
-	Blockers        []string                            `json:"blockers"`
+	Resource        pack.ResourceIdentity          `json:"resource"`
+	Role            pack.ResourceRole              `json:"role"`
+	DependencyChain []pack.ResourceIdentity        `json:"dependency_chain"`
+	Readiness       readiness.ReadinessStatus      `json:"readiness"`
+	Conditions      []readiness.ReadinessCondition `json:"conditions"`
+	Projections     projectionSummaryReport        `json:"projection_summary"`
+	Blockers        []string                       `json:"blockers"`
 }
 
 type statusRequirementReport struct {
-	Resource  *capabilitypack.ResourceIdentity `json:"resource,omitempty"`
-	Readiness string                           `json:"readiness"`
-	Satisfied bool                             `json:"satisfied"`
+	Resource  *pack.ResourceIdentity `json:"resource,omitempty"`
+	Readiness string                 `json:"readiness"`
+	Satisfied bool                   `json:"satisfied"`
 }
 
 // packStatusOverviewEntry is one Pack/surface row of the global status
@@ -71,31 +73,31 @@ type statusRequirementReport struct {
 // evidence, or projection-integrity condition; those belong to the targeted
 // report.
 type packStatusOverviewEntry struct {
-	Pack                string                                  `json:"pack"`
-	PackVersion         string                                  `json:"pack_version"`
-	Surface             capabilitypack.Surface                  `json:"surface"`
-	Intent              statusIntentReport                      `json:"intent"`
-	HistoricalEvidence  capabilitypack.HistoricalEvidenceStatus `json:"historical_evidence"`
-	UpdateAvailable     bool                                    `json:"update_available"`
-	Projections         projectionSummaryReport                 `json:"projection_summary"`
-	Resources           []resourceStatusReport                  `json:"resources"`
-	Readiness           capabilitypack.ReadinessStatus          `json:"readiness"`
-	Conditions          []capabilitypack.ReadinessCondition     `json:"conditions"`
-	OptionalAuthorities []optionalAuthorityReport               `json:"optional_authorities"`
-	RuntimeModes        []capabilitypack.RuntimeModeResult      `json:"runtime_modes,omitempty"`
-	ControlledCheck     capabilitypack.ControlledCheckStatus    `json:"controlled_check"`
-	Blockers            []string                                `json:"blockers"`
-	PendingHumanActions []string                                `json:"pending_human_actions"`
-	ActivationRole      capabilitypack.ActivationRole           `json:"activation_role"`
-	LifecycleState      capabilitypack.PackLifecycleState       `json:"lifecycle_state"`
+	Pack                string                             `json:"pack"`
+	PackVersion         string                             `json:"pack_version"`
+	Surface             pack.Surface                       `json:"surface"`
+	Intent              statusIntentReport                 `json:"intent"`
+	HistoricalEvidence  lifecycle.HistoricalEvidenceStatus `json:"historical_evidence"`
+	UpdateAvailable     bool                               `json:"update_available"`
+	Projections         projectionSummaryReport            `json:"projection_summary"`
+	Resources           []resourceStatusReport             `json:"resources"`
+	Readiness           readiness.ReadinessStatus          `json:"readiness"`
+	Conditions          []readiness.ReadinessCondition     `json:"conditions"`
+	OptionalAuthorities []optionalAuthorityReport          `json:"optional_authorities"`
+	RuntimeModes        []pack.RuntimeModeResult           `json:"runtime_modes,omitempty"`
+	ControlledCheck     readiness.ControlledCheckStatus    `json:"controlled_check"`
+	Blockers            []string                           `json:"blockers"`
+	PendingHumanActions []string                           `json:"pending_human_actions"`
+	ActivationRole      lifecycle.ActivationRole           `json:"activation_role"`
+	LifecycleState      lifecycle.PackLifecycleState       `json:"lifecycle_state"`
 }
 
 type packStatusEntry struct {
 	packStatusOverviewEntry
-	Evidence           []string                          `json:"evidence"`
-	ProjectionDetails  []projectionStatusReport          `json:"projection_details"`
-	ResourceSelections []resourceSelectionStatusReport   `json:"resource_selections"`
-	Contract           *capabilitypack.LifecycleContract `json:"contract"`
+	Evidence           []string                        `json:"evidence"`
+	ProjectionDetails  []projectionStatusReport        `json:"projection_details"`
+	ResourceSelections []resourceSelectionStatusReport `json:"resource_selections"`
+	Contract           *lifecycle.LifecycleContract    `json:"contract"`
 }
 
 type packStatusOverviewReport struct {
@@ -116,7 +118,7 @@ type packStatusReport struct {
 
 // newPackStatusOverviewReport is the `pack-status-overview` document of
 // `packy status --json`.
-func newPackStatusOverviewReport(report capabilitypack.StatusReport) packStatusOverviewReport {
+func newPackStatusOverviewReport(report lifecycle.StatusReport) packStatusOverviewReport {
 	entries := make([]packStatusOverviewEntry, 0, len(report.Entries))
 	for _, entry := range sortedStatusEntries(report.Entries) {
 		overview := jsonStatusOverviewEntry(entry)
@@ -131,10 +133,10 @@ func newPackStatusOverviewReport(report capabilitypack.StatusReport) packStatusO
 
 // newPackStatusReport is the `pack-status` document of
 // `packy status PACK --surface HOST --json`.
-func newPackStatusReport(report capabilitypack.StatusReport) packStatusReport {
+func newPackStatusReport(report lifecycle.StatusReport) packStatusReport {
 	entries := make([]packStatusEntry, 0, len(report.Entries))
 	for _, entry := range sortedStatusEntries(report.Entries) {
-		var contract *capabilitypack.LifecycleContract
+		var contract *lifecycle.LifecycleContract
 		if entry.HistoricalEvidence.Available {
 			value := entry.Contract
 			contract = &value
@@ -163,8 +165,8 @@ func newPackStatusReport(report capabilitypack.StatusReport) packStatusReport {
 	return result
 }
 
-func sortedStatusEntries(values []capabilitypack.StatusEntry) []capabilitypack.StatusEntry {
-	result := append([]capabilitypack.StatusEntry{}, values...)
+func sortedStatusEntries(values []lifecycle.StatusEntry) []lifecycle.StatusEntry {
+	result := append([]lifecycle.StatusEntry{}, values...)
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Pack.ID != result[j].Pack.ID {
 			return result[i].Pack.ID < result[j].Pack.ID
@@ -174,17 +176,17 @@ func sortedStatusEntries(values []capabilitypack.StatusEntry) []capabilitypack.S
 	return result
 }
 
-func jsonStatusOverviewEntry(entry capabilitypack.StatusEntry) packStatusOverviewEntry {
-	intent := statusIntentReport{State: "absent", Resources: []capabilitypack.ResourceIdentity{}, Selection: capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll, Roots: []capabilitypack.ResourceIdentity{}}}
+func jsonStatusOverviewEntry(entry lifecycle.StatusEntry) packStatusOverviewEntry {
+	intent := statusIntentReport{State: "absent", Resources: []pack.ResourceIdentity{}, Selection: pack.ResourceSelection{Mode: pack.SelectionAll, Roots: []pack.ResourceIdentity{}}}
 	if entry.IntentPresent {
 		active, revision := entry.Intent.Active, entry.Intent.Revision
-		intent = statusIntentReport{State: "known", Active: &active, Revision: &revision, Version: entry.Intent.Version, Selection: entry.Intent.CanonicalSelection(), Resources: append([]capabilitypack.ResourceIdentity{}, entry.Intent.Resources...)}
+		intent = statusIntentReport{State: "known", Active: &active, Revision: &revision, Version: entry.Intent.Version, Selection: entry.Intent.CanonicalSelection(), Resources: append([]pack.ResourceIdentity{}, entry.Intent.Resources...)}
 	}
 	return packStatusOverviewEntry{
 		Pack: entry.Pack.ID, PackVersion: entry.Pack.Version, Surface: entry.Surface,
 		HistoricalEvidence: entry.HistoricalEvidence, Intent: intent, UpdateAvailable: entry.UpdateAvailable, Projections: projectionSummaryReport{Verified: entry.Projections.Verified, Missing: entry.Projections.Missing, Drifted: entry.Projections.Drifted, Ambiguous: entry.Projections.Ambiguous, Unmanaged: entry.Projections.Unmanaged},
 		Readiness:           entry.Readiness,
-		Conditions:          append([]capabilitypack.ReadinessCondition{}, entry.Conditions...),
+		Conditions:          append([]readiness.ReadinessCondition{}, entry.Conditions...),
 		OptionalAuthorities: jsonOptionalAuthorities(entry.OptionalAuthorities),
 		RuntimeModes:        sortedRuntimeModes(entry.RuntimeModes),
 		ControlledCheck:     entry.ControlledCheck,
@@ -194,28 +196,28 @@ func jsonStatusOverviewEntry(entry capabilitypack.StatusEntry) packStatusOvervie
 	}
 }
 
-func isProjectionIntegrity(condition capabilitypack.ReadinessCondition) bool {
-	return condition.Type == capabilitypack.ConditionProjectionIntegrity
+func isProjectionIntegrity(condition readiness.ReadinessCondition) bool {
+	return condition.Type == readiness.ConditionProjectionIntegrity
 }
 
-func normalizedLifecycleState(entry capabilitypack.StatusEntry) capabilitypack.PackLifecycleState {
+func normalizedLifecycleState(entry lifecycle.StatusEntry) lifecycle.PackLifecycleState {
 	if entry.LifecycleState != "" {
 		return entry.LifecycleState
 	}
 	if entry.IntentPresent && entry.Intent.Active {
-		return capabilitypack.PackLifecycleActive
+		return lifecycle.PackLifecycleActive
 	}
-	return capabilitypack.PackLifecycleInactiveClean
+	return lifecycle.PackLifecycleInactiveClean
 }
 
-func statusActivationRole(entry capabilitypack.StatusEntry) capabilitypack.ActivationRole {
+func statusActivationRole(entry lifecycle.StatusEntry) lifecycle.ActivationRole {
 	if !entry.IntentPresent || !entry.Intent.Active {
-		return capabilitypack.ActivationInactive
+		return lifecycle.ActivationInactive
 	}
 	return entry.ActivationRole
 }
 
-func jsonResourceStatuses(values []capabilitypack.ResourceStatus) []resourceStatusReport {
+func jsonResourceStatuses(values []lifecycle.ResourceStatus) []resourceStatusReport {
 	result := make([]resourceStatusReport, 0, len(values))
 	for _, value := range values {
 		result = append(result, jsonResourceStatus(value))
@@ -224,28 +226,28 @@ func jsonResourceStatuses(values []capabilitypack.ResourceStatus) []resourceStat
 	return result
 }
 
-func jsonResourceStatus(value capabilitypack.ResourceStatus) resourceStatusReport {
+func jsonResourceStatus(value lifecycle.ResourceStatus) resourceStatusReport {
 	return resourceStatusReport{
-		Resource: value.Resource, Role: value.Role, DependencyChain: append([]capabilitypack.ResourceIdentity{}, value.DependencyChain...),
-		Readiness: value.Readiness, Conditions: append([]capabilitypack.ReadinessCondition{}, value.Conditions...),
+		Resource: value.Resource, Role: value.Role, DependencyChain: append([]pack.ResourceIdentity{}, value.DependencyChain...),
+		Readiness: value.Readiness, Conditions: append([]readiness.ReadinessCondition{}, value.Conditions...),
 		Projections: projectionSummaryReport{Verified: value.Projections.Verified, Missing: value.Projections.Missing, Drifted: value.Projections.Drifted, Ambiguous: value.Projections.Ambiguous, Unmanaged: value.Projections.Unmanaged},
 		Blockers:    sortedCopy(value.Blockers),
 	}
 }
 
-func jsonResourceSelectionDetails(values []capabilitypack.ResourceSelectionStatus) []resourceSelectionStatusReport {
+func jsonResourceSelectionDetails(values []pack.ResourceSelectionStatus) []resourceSelectionStatusReport {
 	result := make([]resourceSelectionStatusReport, 0, len(values))
 	for _, value := range values {
 		result = append(result, resourceSelectionStatusReport{
 			Resource: value.Resource, Selected: value.Selected, Role: value.Role,
-			DependencyChain: append([]capabilitypack.ResourceIdentity{}, value.DependencyChain...),
+			DependencyChain: append([]pack.ResourceIdentity{}, value.DependencyChain...),
 		})
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Resource.String() < result[j].Resource.String() })
 	return result
 }
 
-func jsonOptionalAuthorities(values []capabilitypack.OptionalAuthorityObservation) []optionalAuthorityReport {
+func jsonOptionalAuthorities(values []readiness.OptionalAuthorityObservation) []optionalAuthorityReport {
 	result := make([]optionalAuthorityReport, 0, len(values))
 	for _, value := range values {
 		result = append(result, optionalAuthorityReport{
@@ -261,7 +263,7 @@ func jsonOptionalAuthorities(values []capabilitypack.OptionalAuthorityObservatio
 	return result
 }
 
-func jsonProjectionDetails(values []capabilitypack.ProjectionStatus) []projectionStatusReport {
+func jsonProjectionDetails(values []readiness.ProjectionStatus) []projectionStatusReport {
 	result := make([]projectionStatusReport, 0, len(values))
 	for _, value := range values {
 		result = append(result, projectionStatusReport{ID: value.ID, Target: value.Target, Owner: value.Owner, Health: value.Health,
@@ -271,7 +273,7 @@ func jsonProjectionDetails(values []capabilitypack.ProjectionStatus) []projectio
 	return result
 }
 
-func sortedRuntimeModes(values []capabilitypack.RuntimeModeResult) []capabilitypack.RuntimeModeResult {
+func sortedRuntimeModes(values []pack.RuntimeModeResult) []pack.RuntimeModeResult {
 	result := slices.Clone(values)
 	sort.Slice(result, func(i, j int) bool {
 		return result[i].ResourceID+"\x00"+result[i].ModeID < result[j].ResourceID+"\x00"+result[j].ModeID

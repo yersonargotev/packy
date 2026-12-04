@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func issue1021ContractDiff(t *testing.T, opts app.Options, args ...string) map[string][]string {

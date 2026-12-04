@@ -8,9 +8,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 
@@ -25,10 +28,10 @@ func NewSurfaceAdapter(catalogRoot, skillsDir, rolesDir, stateRoot string) *Surf
 	return &SurfaceAdapter{catalogRoot: catalogRoot, skillsDir: skillsDir, rolesDir: rolesDir, stateRoot: stateRoot}
 }
 
-func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabilitypack.SurfaceTransition) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition lifecycle.SurfaceTransition) (lifecycle.SurfaceInspection, error) {
 	if transition.ProjectInstallation != nil {
 		if transition.ProjectRoot == "" || len(transition.ProjectInstallation.Manifest.Packs) != 1 {
-			return capabilitypack.SurfaceInspection{}, fmt.Errorf("locked Agents project inspection requires one manifest pack and the project root")
+			return lifecycle.SurfaceInspection{}, fmt.Errorf("locked Agents project inspection requires one manifest pack and the project root")
 		}
 		return a.inspectLockedProject(transition.ProjectRoot, transition.ProjectInstallation.Manifest.Packs[0], transition.ProjectInstallation.Lock, transition.ProjectGoal, transition.ProjectInspectionScope)
 	}
@@ -36,7 +39,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 		return a.inspectProject(ctx, transition.Desired, transition.ProjectRoot)
 	}
 	originalDesired := transition.Desired
-	var unavailable []capabilitypack.UnrepresentableResource
+	var unavailable []lifecycle.UnrepresentableResource
 	if transition.ObservationOnly {
 		transition.Desired.Resources = nil
 	}
@@ -45,13 +48,13 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 			if transition.Client != "codex" || a.rolesDir == "" {
 				reason := fmt.Sprintf("agent %s requires explicit client codex at global scope", resource.ID)
 				if !transition.ObservationOnly {
-					return capabilitypack.SurfaceInspection{}, fmt.Errorf("%s", reason)
+					return lifecycle.SurfaceInspection{}, fmt.Errorf("%s", reason)
 				}
-				unavailable = append(unavailable, capabilitypack.UnrepresentableResource{Resource: capabilitypack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}, Reason: reason})
+				unavailable = append(unavailable, lifecycle.UnrepresentableResource{Resource: pack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}, Reason: reason})
 				continue
 			}
 			if err := validateCodexRole(resource); err != nil {
-				return capabilitypack.SurfaceInspection{}, err
+				return lifecycle.SurfaceInspection{}, err
 			}
 		}
 		if transition.ObservationOnly {
@@ -59,7 +62,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 		}
 	}
 	var (
-		observation capabilitypack.SurfaceInspection
+		observation lifecycle.SurfaceInspection
 		err         error
 	)
 	if transition.ReceiptOwnership != nil {
@@ -73,7 +76,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 		observation, err = a.inspectDesired(ctx, transition.Desired, transition.ResolvedExecutables)
 	}
 	if err != nil {
-		return capabilitypack.SurfaceInspection{}, err
+		return lifecycle.SurfaceInspection{}, err
 	}
 	observation.Unrepresentable = append(observation.Unrepresentable, unavailable...)
 	bindAdapterProvenance(&observation)
@@ -84,15 +87,15 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 	}
 	observation.Readiness, err = a.inspectReadiness(ctx, readinessPack, observation, transition.ResolvedExecutables)
 	if err != nil {
-		return capabilitypack.SurfaceInspection{}, err
+		return lifecycle.SurfaceInspection{}, err
 	}
-	observation.RuntimeModeEvidence, err = capabilitypack.UnverifiedRuntimeModeEvidence(
+	observation.RuntimeModeEvidence, err = pack.UnverifiedRuntimeModeEvidence(
 		readinessPack, transition.ObservedAt, observation.Revision,
 	)
 	return observation, err
 }
 
-func bindAdapterProvenance(observation *capabilitypack.SurfaceInspection) {
+func bindAdapterProvenance(observation *lifecycle.SurfaceInspection) {
 	for i := range observation.Projections {
 		projection := &observation.Projections[i]
 		provenance := projection.AdapterProvenance
@@ -103,7 +106,7 @@ func bindAdapterProvenance(observation *capabilitypack.SurfaceInspection) {
 			provenance = "agents-projection/v1/" + string(projection.Action.Kind)
 		}
 		projection.AdapterProvenance = provenance
-		if projection.Action.Kind == capabilitypack.ActionSkillTree && projection.Action.Target != "" {
+		if projection.Action.Kind == lifecycle.ActionSkillTree && projection.Action.Target != "" {
 			projection.ProjectionKey = "path:" + filepath.Clean(projection.Action.Target)
 			projection.Shared = true
 			projection.Action.ProjectionKey = projection.ProjectionKey
@@ -114,16 +117,16 @@ func bindAdapterProvenance(observation *capabilitypack.SurfaceInspection) {
 
 // inspectReadiness is filesystem-only. Shared discovery paths do not identify
 // a runtime client or establish its authorization and execution capabilities.
-func (a *SurfaceAdapter) inspectReadiness(_ context.Context, pack capabilitypack.Pack, observation capabilitypack.SurfaceInspection, _ []capabilitypack.ExecutableResolution) (capabilitypack.ReadinessObservation, error) {
-	return capabilitypack.ReadinessObservation{OptionalAuthorities: capabilitypack.UnknownOptionalAuthorities(pack), PendingHumanActions: observation.PendingHumanActions, Evidence: []string{"Agents filesystem projections inspected; client authorization and runtime loading are not observed"}}, nil
+func (a *SurfaceAdapter) inspectReadiness(_ context.Context, pack pack.Pack, observation lifecycle.SurfaceInspection, _ []readiness.ExecutableResolution) (readiness.ReadinessObservation, error) {
+	return readiness.ReadinessObservation{OptionalAuthorities: lifecycle.UnknownOptionalAuthorities(pack), PendingHumanActions: observation.PendingHumanActions, Evidence: []string{"Agents filesystem projections inspected; client authorization and runtime loading are not observed"}}, nil
 }
 
-func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.Pack, resolutions []capabilitypack.ExecutableResolution) (capabilitypack.SurfaceInspection, error) {
-	var projections []capabilitypack.ObservedProjection
-	var unrepresentable []capabilitypack.UnrepresentableResource
+func (a *SurfaceAdapter) inspectDesired(_ context.Context, p pack.Pack, resolutions []readiness.ExecutableResolution) (lifecycle.SurfaceInspection, error) {
+	var projections []lifecycle.ObservedProjection
+	var unrepresentable []lifecycle.UnrepresentableResource
 	var revisionParts []string
-	templateNames := capabilitypack.SkillTemplateNames(pack, capabilitypack.SurfaceAgents)
-	for _, resource := range pack.Resources {
+	templateNames := pack.SkillTemplateNames(p, pack.SurfaceAgents)
+	for _, resource := range p.Resources {
 		switch resource.Kind {
 		case "skill":
 			source := filepath.Join(resource.CatalogRootOr(a.catalogRoot), filepath.Clean(resource.Source))
@@ -133,35 +136,35 @@ func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.P
 			}
 			target := filepath.Join(a.skillsDir, name)
 			id := "skill:" + name
-			if resource.RendersSkillTree(capabilitypack.SurfaceAgents) {
+			if resource.RendersSkillTree(pack.SurfaceAgents) {
 				files, desired, err := localprojection.RenderSkillTemplate(source, resource.ID, templateNames, 0o700)
 				if err != nil {
-					return capabilitypack.SurfaceInspection{}, fmt.Errorf("render skill template %q: %w", resource.ID, err)
+					return lifecycle.SurfaceInspection{}, fmt.Errorf("render skill template %q: %w", resource.ID, err)
 				}
 				observed, exists, err := localprojection.ObserveSkillTarget(target)
 				if err != nil {
-					return capabilitypack.SurfaceInspection{}, err
+					return lifecycle.SurfaceInspection{}, err
 				}
 				provenance := skilltemplate.RendererVersion + "/agents/global"
-				action := capabilitypack.ProjectionAction{ID: id, Kind: capabilitypack.ActionSkillTree, Target: target, TreeFiles: files, FileMode: 0o700, Version: desired, Precondition: observed, AdapterProvenance: provenance, Description: fmt.Sprintf("render skill template %s at %s", resource.ID, target)}
-				projections = append(projections, capabilitypack.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: desired, AdapterProvenance: provenance, Action: action})
+				action := lifecycle.ProjectionAction{ID: id, Kind: lifecycle.ActionSkillTree, Target: target, TreeFiles: files, FileMode: 0o700, Version: desired, Precondition: observed, AdapterProvenance: provenance, Description: fmt.Sprintf("render skill template %s at %s", resource.ID, target)}
+				projections = append(projections, lifecycle.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: desired, AdapterProvenance: provenance, Action: action})
 				revisionParts = append(revisionParts, id+"="+observed)
 				continue
 			}
 			desired, err := localprojection.FingerprintCopiedTree(source, 0o700)
 			if err != nil {
-				return capabilitypack.SurfaceInspection{}, fmt.Errorf("fingerprint skill %q: %w", resource.ID, err)
+				return lifecycle.SurfaceInspection{}, fmt.Errorf("fingerprint skill %q: %w", resource.ID, err)
 			}
 			observed, exists, err := localprojection.ObserveSkillTarget(target)
 			if err != nil {
-				return capabilitypack.SurfaceInspection{}, err
+				return lifecycle.SurfaceInspection{}, err
 			}
-			projections = append(projections, capabilitypack.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: desired, Action: capabilitypack.ProjectionAction{ID: id, Kind: capabilitypack.ActionSkillTree, Source: source, Target: target, FileMode: 0o700, Version: desired, Precondition: observed, Description: fmt.Sprintf("copy complete skill %s at %s", resource.ID, target)}})
+			projections = append(projections, lifecycle.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: desired, Action: lifecycle.ProjectionAction{ID: id, Kind: lifecycle.ActionSkillTree, Source: source, Target: target, FileMode: 0o700, Version: desired, Precondition: observed, Description: fmt.Sprintf("copy complete skill %s at %s", resource.ID, target)}})
 			revisionParts = append(revisionParts, id+"="+observed)
 		case "instruction":
-			unrepresentable = append(unrepresentable, capabilitypack.UnrepresentableResource{Resource: capabilitypack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}, Reason: "Agents instructions are supported only at project scope"})
+			unrepresentable = append(unrepresentable, lifecycle.UnrepresentableResource{Resource: pack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}, Reason: "Agents instructions are supported only at project scope"})
 		case "mcp_server", "command", "hook":
-			return capabilitypack.SurfaceInspection{}, fmt.Errorf("Agents does not support %s projections", resource.Kind)
+			return lifecycle.SurfaceInspection{}, fmt.Errorf("Agents does not support %s projections", resource.Kind)
 		case "agent":
 			name, ok := agentsBindingName(resource, "agent")
 			if !ok {
@@ -170,13 +173,13 @@ func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.P
 			source := filepath.Join(resource.CatalogRootOr(a.catalogRoot), filepath.Clean(resource.Source))
 			prompt, err := os.ReadFile(source)
 			if err != nil {
-				return capabilitypack.SurfaceInspection{}, fmt.Errorf("read agent %q: %w", resource.ID, err)
+				return lifecycle.SurfaceInspection{}, fmt.Errorf("read agent %q: %w", resource.ID, err)
 			}
 			content := renderCodexRole(resource, name, prompt)
 			target := filepath.Join(a.rolesDir, name+".toml")
-			projection, revision, err := fileProjection("agent:"+name, capabilitypack.ActionCodexAgentFile, target, content, fmt.Sprintf("write Codex agent %s at global scope in %s", name, target))
+			projection, revision, err := fileProjection("agent:"+name, lifecycle.ActionCodexAgentFile, target, content, fmt.Sprintf("write Codex agent %s at global scope in %s", name, target))
 			if err != nil {
-				return capabilitypack.SurfaceInspection{}, err
+				return lifecycle.SurfaceInspection{}, err
 			}
 			projections = append(projections, projection)
 			revisionParts = append(revisionParts, revision)
@@ -184,7 +187,7 @@ func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.P
 		}
 	}
 	for i := range projections {
-		projections[i].Goal = capabilitypack.ProjectionPresent
+		projections[i].Goal = lifecycle.ProjectionPresent
 	}
 	for i, projection := range projections {
 		for _, prior := range projections[:i] {
@@ -192,7 +195,7 @@ func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.P
 				continue
 			}
 			if projection.Action.Target != "" && prior.Action.Target != "" && pathsOverlap(prior.Action.Target, projection.Action.Target) && prior.ID != projection.ID {
-				return capabilitypack.SurfaceInspection{}, fmt.Errorf("Agents projections %s and %s have overlapping targets %s and %s", prior.ID, projection.ID, prior.Action.Target, projection.Action.Target)
+				return lifecycle.SurfaceInspection{}, fmt.Errorf("Agents projections %s and %s have overlapping targets %s and %s", prior.ID, projection.ID, prior.Action.Target, projection.Action.Target)
 			}
 		}
 	}
@@ -200,17 +203,17 @@ func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.P
 	sort.Slice(projections, func(i, j int) bool { return projections[i].ID < projections[j].ID })
 	occupied, err := a.inspectOccupiedNames()
 	if err != nil {
-		return capabilitypack.SurfaceInspection{}, err
+		return lifecycle.SurfaceInspection{}, err
 	}
 	for _, name := range occupied {
 		revisionParts = append(revisionParts, "occupied:"+name.Namespace+":"+name.Name+"="+name.OwnerType+":"+name.OwnerID+":"+name.Fingerprint)
 	}
 	sort.Strings(revisionParts)
-	return capabilitypack.SurfaceInspection{Revision: localprojection.FingerprintBytes([]byte(strings.Join(revisionParts, "\n"))), Projections: projections, OccupiedNames: occupied, Unrepresentable: unrepresentable}, nil
+	return lifecycle.SurfaceInspection{Revision: localprojection.FingerprintBytes([]byte(strings.Join(revisionParts, "\n"))), Projections: projections, OccupiedNames: occupied, Unrepresentable: unrepresentable}, nil
 }
 
-func (a *SurfaceAdapter) inspectOccupiedNames() ([]capabilitypack.OccupiedName, error) {
-	var result []capabilitypack.OccupiedName
+func (a *SurfaceAdapter) inspectOccupiedNames() ([]lifecycle.OccupiedName, error) {
+	var result []lifecycle.OccupiedName
 	for _, namespace := range []struct{ name, dir, suffix string }{{"skill", a.skillsDir, ""}, {"agent", a.rolesDir, ".toml"}} {
 		if namespace.dir == "" {
 			continue
@@ -238,7 +241,7 @@ func (a *SurfaceAdapter) inspectOccupiedNames() ([]capabilitypack.OccupiedName, 
 				continue
 			}
 			name := strings.TrimSuffix(entry.Name(), namespace.suffix)
-			occupied := capabilitypack.OccupiedName{Namespace: namespace.name, Name: name, OwnerType: "unmanaged", Fingerprint: fingerprint}
+			occupied := lifecycle.OccupiedName{Namespace: namespace.name, Name: name, OwnerType: "unmanaged", Fingerprint: fingerprint}
 			result = append(result, occupied)
 		}
 	}
@@ -251,8 +254,8 @@ func (a *SurfaceAdapter) inspectOccupiedNames() ([]capabilitypack.OccupiedName, 
 	return result, nil
 }
 
-func applyRecordedOccupancyOwnership(observation *capabilitypack.SurfaceInspection, ownership []capabilitypack.ProjectionOwnership) {
-	byID := make(map[string]capabilitypack.ProjectionOwnership, len(ownership))
+func applyRecordedOccupancyOwnership(observation *lifecycle.SurfaceInspection, ownership []receipt.ProjectionOwnership) {
+	byID := make(map[string]receipt.ProjectionOwnership, len(ownership))
 	for _, owner := range ownership {
 		byID[owner.ID] = owner
 	}
@@ -274,14 +277,14 @@ func applyRecordedOccupancyOwnership(observation *capabilitypack.SurfaceInspecti
 	}
 }
 
-func (a *SurfaceAdapter) inspectPriorTransition(ctx context.Context, active, desired capabilitypack.Pack, resolutions []capabilitypack.ExecutableResolution) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) inspectPriorTransition(ctx context.Context, active, desired pack.Pack, resolutions []readiness.ExecutableResolution) (lifecycle.SurfaceInspection, error) {
 	current, err := a.inspectDesired(ctx, active, resolutions)
 	if err != nil {
-		return capabilitypack.SurfaceInspection{}, err
+		return lifecycle.SurfaceInspection{}, err
 	}
 	result, err := a.inspectDesired(ctx, desired, resolutions)
 	if err != nil {
-		return capabilitypack.SurfaceInspection{}, err
+		return lifecycle.SurfaceInspection{}, err
 	}
 	retained := map[string]bool{}
 	for _, projection := range result.Projections {
@@ -289,7 +292,7 @@ func (a *SurfaceAdapter) inspectPriorTransition(ctx context.Context, active, des
 	}
 	for _, projection := range current.Projections {
 		if !retained[projection.ID] {
-			result.Projections = append(result.Projections, capabilitypack.RemovalCandidate(projection, capabilitypack.ProjectionDeleteTarget, "", "remove Agents projection "+projection.ID))
+			result.Projections = append(result.Projections, lifecycle.RemovalCandidate(projection, lifecycle.ProjectionDeleteTarget, "", "remove Agents projection "+projection.ID))
 		}
 	}
 	sort.Slice(result.Projections, func(i, j int) bool { return result.Projections[i].ID < result.Projections[j].ID })
@@ -297,10 +300,10 @@ func (a *SurfaceAdapter) inspectPriorTransition(ctx context.Context, active, des
 	return result, nil
 }
 
-func (a *SurfaceAdapter) inspectOwnershipResidual(ctx context.Context, desired capabilitypack.Pack, ownership []capabilitypack.ProjectionOwnership, resolutions []capabilitypack.ExecutableResolution) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) inspectOwnershipResidual(ctx context.Context, desired pack.Pack, ownership []receipt.ProjectionOwnership, resolutions []readiness.ExecutableResolution) (lifecycle.SurfaceInspection, error) {
 	result, err := a.inspectDesired(ctx, desired, resolutions)
 	if err != nil {
-		return capabilitypack.SurfaceInspection{}, err
+		return lifecycle.SurfaceInspection{}, err
 	}
 	retained := map[string]bool{}
 	for _, projection := range result.Projections {
@@ -312,7 +315,7 @@ func (a *SurfaceAdapter) inspectOwnershipResidual(ctx context.Context, desired c
 		}
 		projection, err := a.inspectOwnedProjection(owner.ID)
 		if err != nil {
-			return capabilitypack.SurfaceInspection{}, err
+			return lifecycle.SurfaceInspection{}, err
 		}
 		result.Projections = append(result.Projections, projection)
 	}
@@ -320,55 +323,55 @@ func (a *SurfaceAdapter) inspectOwnershipResidual(ctx context.Context, desired c
 	return result, nil
 }
 
-func (a *SurfaceAdapter) inspectOwnedProjection(id string) (capabilitypack.ObservedProjection, error) {
+func (a *SurfaceAdapter) inspectOwnedProjection(id string) (lifecycle.ObservedProjection, error) {
 	root, target, skill, err := a.receiptTarget(id)
 	if err != nil {
-		return capabilitypack.ObservedProjection{}, err
+		return lifecycle.ObservedProjection{}, err
 	}
 	if err := localprojection.ValidateReceiptTarget(root, target, skill); err != nil {
-		return capabilitypack.ObservedProjection{}, err
+		return lifecycle.ObservedProjection{}, err
 	}
-	kind := capabilitypack.ActionCodexAgentFile
+	kind := lifecycle.ActionCodexAgentFile
 	observed, exists, err := localprojection.FingerprintPath(target)
 	if skill {
-		kind = capabilitypack.ActionSkillTree
+		kind = lifecycle.ActionSkillTree
 		observed, exists, err = localprojection.ObserveSkillTarget(target)
 	}
-	projection := capabilitypack.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, Action: capabilitypack.ProjectionAction{ID: id, Kind: kind, Target: target}}
-	return capabilitypack.RemovalCandidate(projection, capabilitypack.ProjectionDeleteTarget, "", "remove Agents projection "+id), err
+	projection := lifecycle.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, Action: lifecycle.ProjectionAction{ID: id, Kind: kind, Target: target}}
+	return lifecycle.RemovalCandidate(projection, lifecycle.ProjectionDeleteTarget, "", "remove Agents projection "+id), err
 }
 
-func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
+func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []lifecycle.ProjectionAction) *lifecycle.ProjectionActionError {
 	if len(actions) == 0 {
 		return nil
 	}
 	unlock, err := a.lock(ctx)
 	if err != nil {
-		return &capabilitypack.ProjectionActionError{ID: actions[0].ID, Err: err}
+		return &lifecycle.ProjectionActionError{ID: actions[0].ID, Err: err}
 	}
 	defer unlock()
 	executor := localprojection.Executor{
 		Host:         "Agents",
-		SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true},
-		TreeKinds:    map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true, capabilitypack.ActionRestoreTree: true},
-		FileKinds: map[capabilitypack.ProjectionActionKind]bool{
-			capabilitypack.ActionRestoreFile:     true,
-			capabilitypack.ActionInstructionFile: true,
-			capabilitypack.ActionCodexAgentFile:  true,
+		SymlinkKinds: map[lifecycle.ProjectionActionKind]bool{lifecycle.ActionRestoreLink: true},
+		TreeKinds:    map[lifecycle.ProjectionActionKind]bool{lifecycle.ActionSkillTree: true, lifecycle.ActionAgentsProjectSkillTree: true, lifecycle.ActionRestoreTree: true},
+		FileKinds: map[lifecycle.ProjectionActionKind]bool{
+			lifecycle.ActionRestoreFile:     true,
+			lifecycle.ActionInstructionFile: true,
+			lifecycle.ActionCodexAgentFile:  true,
 		},
 	}
 	err = executor.Apply(actions)
 	if err == nil {
-		capabilitypack.RemoveEmptyParents(filepath.Dir(a.skillsDir), actions)
+		lifecycle.RemoveEmptyParents(filepath.Dir(a.skillsDir), actions)
 		if a.rolesDir != "" {
-			capabilitypack.RemoveEmptyParents(filepath.Dir(a.rolesDir), actions)
+			lifecycle.RemoveEmptyParents(filepath.Dir(a.rolesDir), actions)
 		}
 		return nil
 	}
-	if actionErr, ok := err.(capabilitypack.ProjectionActionError); ok {
+	if actionErr, ok := err.(lifecycle.ProjectionActionError); ok {
 		return &actionErr
 	}
-	return &capabilitypack.ProjectionActionError{ID: actions[0].ID, Err: err}
+	return &lifecycle.ProjectionActionError{ID: actions[0].ID, Err: err}
 }
 
 func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
@@ -382,22 +385,22 @@ func (a *SurfaceAdapter) lock(ctx context.Context) (func(), error) {
 	return unlock, nil
 }
 
-func agentsBindingName(resource capabilitypack.Resource, projection string) (string, bool) {
+func agentsBindingName(resource pack.Resource, projection string) (string, bool) {
 	for _, binding := range resource.Bindings {
-		if binding.Surface == capabilitypack.SurfaceAgents && binding.Projection == projection {
+		if binding.Surface == pack.SurfaceAgents && binding.Projection == projection {
 			return binding.Name, true
 		}
 	}
 	return "", false
 }
 
-func fileProjection(id string, kind capabilitypack.ProjectionActionKind, target, content, description string) (capabilitypack.ObservedProjection, string, error) {
+func fileProjection(id string, kind lifecycle.ProjectionActionKind, target, content, description string) (lifecycle.ObservedProjection, string, error) {
 	observed, exists, err := localprojection.FingerprintPath(target)
 	if err != nil {
-		return capabilitypack.ObservedProjection{}, "", err
+		return lifecycle.ObservedProjection{}, "", err
 	}
 	desired := localprojection.FingerprintBytes([]byte(content))
-	return capabilitypack.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: desired, Action: capabilitypack.ProjectionAction{ID: id, Kind: kind, Target: target, Content: content, Description: description}}, id + "=" + observed, nil
+	return lifecycle.ObservedProjection{ID: id, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: desired, Action: lifecycle.ProjectionAction{ID: id, Kind: kind, Target: target, Content: content, Description: description}}, id + "=" + observed, nil
 }
 
 func pathsOverlap(left, right string) bool {
@@ -410,8 +413,8 @@ func pathsOverlap(left, right string) bool {
 	return false
 }
 
-func exclusivePathKind(kind capabilitypack.ProjectionActionKind) bool {
-	return kind == capabilitypack.ActionSkillTree || kind == capabilitypack.ActionCodexAgentFile
+func exclusivePathKind(kind lifecycle.ProjectionActionKind) bool {
+	return kind == lifecycle.ActionSkillTree || kind == lifecycle.ActionCodexAgentFile
 }
 
 func extractBlock(content, startMarker, endMarker string) (string, bool) {

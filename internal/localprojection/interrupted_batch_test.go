@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 )
 
 func skillTree(t *testing.T, content string) ([]TreeFile, string) {
@@ -99,7 +99,7 @@ func TestBatchRestoresTheOnlyCopyAnInterruptedBatchLeftInItsBackup(t *testing.T)
 	files, fingerprint = skillTree(t, "v3")
 	change := FilesystemChange{ID: "skill:helper", Target: target, TreeFiles: files, ExpectedTreeFingerprint: fingerprint, ExpectedTargetFingerprint: "missing"}
 	err = ApplyFilesystemChanges([]FilesystemChange{change})
-	var actionErr capabilitypack.ProjectionActionError
+	var actionErr lifecycle.ProjectionActionError
 	if !errors.As(err, &actionErr) || !strings.Contains(err.Error(), "interrupted batch") || !slices.Equal(actionErr.RestoredFromInterruptedBatch, []string{target}) {
 		t.Fatalf("error = %#v, want a refusal that reports %s as recovered", err, target)
 	}

@@ -9,7 +9,7 @@ import (
 	"slices"
 
 	"github.com/Masterminds/semver/v3"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 // CatalogValidation is the deterministic result of validating one complete
@@ -81,7 +81,7 @@ func validateCatalog(ctx context.Context, projectRoot, overrideID, overrideRoot 
 		return CatalogValidation{}, fmt.Errorf("Catalog Project must contain at least one Pack")
 	}
 
-	runtimePacks := []capabilitypack.Pack{}
+	runtimePacks := []pack.Pack{}
 	result := CatalogValidation{Packs: make([]Validation, 0, len(names))}
 	for _, name := range names {
 		if err := ctx.Err(); err != nil {
@@ -99,22 +99,22 @@ func validateCatalog(ctx context.Context, projectRoot, overrideID, overrideRoot 
 			return CatalogValidation{}, fmt.Errorf("validate Pack %q: %w", name, err)
 		}
 		manifestPath := filepath.Join(packRoot, "pack.json")
-		runtimePack, err := capabilitypack.LoadCurrentManifest(manifestPath, packRoot, true)
+		runtimePack, err := pack.LoadCurrentManifest(manifestPath, packRoot, true)
 		if err != nil {
 			return CatalogValidation{}, fmt.Errorf("load Pack %q through runtime manifest: %w", name, err)
 		}
-		fitness, err := capabilitypack.EvaluateRuntimeFitness(runtimePack)
+		fitness, err := pack.EvaluateRuntimeFitness(runtimePack)
 		if err != nil {
 			return CatalogValidation{}, fmt.Errorf("evaluate Pack %q runtime fitness: %w", name, err)
 		}
-		if err := capabilitypack.ValidatePluginExports(ctx, runtimePack); err != nil {
+		if err := pack.ValidatePluginExports(ctx, runtimePack); err != nil {
 			return CatalogValidation{}, fmt.Errorf("validate Pack %q plugin exports: %w", name, err)
 		}
 		runtimePacks = append(runtimePacks, runtimePack)
 		result.FitnessRows += len(fitness.Rows)
 		result.Packs = append(result.Packs, validation)
 	}
-	if err := capabilitypack.ValidateOnDemandCatalog(runtimePacks); err != nil {
+	if err := pack.ValidateOnDemandCatalog(runtimePacks); err != nil {
 		return CatalogValidation{}, fmt.Errorf("validate on-demand catalog: %w", err)
 	}
 	return result, nil

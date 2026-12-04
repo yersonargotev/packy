@@ -8,7 +8,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 const packShowJSONSchemaVersion = 8
@@ -27,11 +29,11 @@ type packShowCatalogIdentityJSON struct {
 }
 
 type packShowIntentJSON struct {
-	State    string                        `json:"state"`
-	Active   *bool                         `json:"active"`
-	Version  string                        `json:"version,omitempty"`
-	Revision *int                          `json:"revision"`
-	Aliases  []capabilitypack.SurfaceAlias `json:"aliases"`
+	State    string                 `json:"state"`
+	Active   *bool                  `json:"active"`
+	Version  string                 `json:"version,omitempty"`
+	Revision *int                   `json:"revision"`
+	Aliases  []receipt.SurfaceAlias `json:"aliases"`
 }
 
 type packShowLifecycleAvailabilityJSON struct {
@@ -42,10 +44,10 @@ type packShowLifecycleAvailabilityJSON struct {
 }
 
 type packShowSurfaceJSON struct {
-	Surface         capabilitypack.Surface           `json:"surface"`
-	CatalogIdentity packShowCatalogIdentityJSON      `json:"catalog_identity"`
-	Contract        capabilitypack.LifecycleContract `json:"contract"`
-	Intent          packShowIntentJSON               `json:"intent"`
+	Surface         pack.Surface                `json:"surface"`
+	CatalogIdentity packShowCatalogIdentityJSON `json:"catalog_identity"`
+	Contract        lifecycle.LifecycleContract `json:"contract"`
+	Intent          packShowIntentJSON          `json:"intent"`
 }
 
 type packShowRequirementsJSON struct {
@@ -53,26 +55,26 @@ type packShowRequirementsJSON struct {
 }
 
 type packShowJSON struct {
-	SchemaVersion         int                                  `json:"schema_version"`
-	Report                string                               `json:"report"`
-	CatalogState          string                               `json:"catalog_state"`
-	Catalog               *capabilitypack.CatalogDisclosure    `json:"catalog,omitempty"`
-	ID                    string                               `json:"id"`
-	Version               string                               `json:"version"`
-	Description           string                               `json:"description"`
-	CatalogIdentity       packShowCatalogIdentityJSON          `json:"catalog_identity"`
-	Surfaces              []capabilitypack.Surface             `json:"surfaces"`
-	Requires              packShowRequirementsJSON             `json:"requires"`
-	ResourceCounts        capabilitypack.ResourceCounts        `json:"resource_counts"`
-	ResourceInventory     []capabilitypack.DescriptiveResource `json:"resource_inventory"`
-	LifecycleAvailability packShowLifecycleAvailabilityJSON    `json:"lifecycle_availability"`
-	SurfaceContracts      []packShowSurfaceJSON                `json:"surface_contracts"`
-	ResourceGraph         capabilitypack.ResourceGraph         `json:"resource_graph"`
+	SchemaVersion         int                               `json:"schema_version"`
+	Report                string                            `json:"report"`
+	CatalogState          string                            `json:"catalog_state"`
+	Catalog               *pack.CatalogDisclosure           `json:"catalog,omitempty"`
+	ID                    string                            `json:"id"`
+	Version               string                            `json:"version"`
+	Description           string                            `json:"description"`
+	CatalogIdentity       packShowCatalogIdentityJSON       `json:"catalog_identity"`
+	Surfaces              []pack.Surface                    `json:"surfaces"`
+	Requires              packShowRequirementsJSON          `json:"requires"`
+	ResourceCounts        pack.ResourceCounts               `json:"resource_counts"`
+	ResourceInventory     []pack.DescriptiveResource        `json:"resource_inventory"`
+	LifecycleAvailability packShowLifecycleAvailabilityJSON `json:"lifecycle_availability"`
+	SurfaceContracts      []packShowSurfaceJSON             `json:"surface_contracts"`
+	ResourceGraph         pack.ResourceGraph                `json:"resource_graph"`
 }
 
-func packShowDocument(report capabilitypack.ShowReport) packShowJSON {
-	pack := report.Detail.Pack
-	surfaces := append([]capabilitypack.Surface(nil), report.Detail.Pack.Surfaces...)
+func packShowDocument(report lifecycle.ShowReport) packShowJSON {
+	p := report.Detail.Pack
+	surfaces := append([]pack.Surface(nil), report.Detail.Pack.Surfaces...)
 	contracts := make([]packShowSurfaceJSON, 0, len(report.Surfaces))
 	for _, surface := range report.Surfaces {
 		contracts = append(contracts, packShowSurfaceJSON{
@@ -86,14 +88,14 @@ func packShowDocument(report capabilitypack.ShowReport) packShowJSON {
 	}
 	return packShowJSON{
 		SchemaVersion: packShowJSONSchemaVersion, Report: "pack-show", CatalogState: report.CatalogState, Catalog: report.Catalog,
-		ID: pack.ID, Version: pack.Version, Description: pack.Description,
+		ID: p.ID, Version: p.Version, Description: p.Description,
 		CatalogIdentity: packShowCatalogIdentityJSON{
 			PackID: report.CatalogIdentity.PackID, Version: report.CatalogIdentity.Version,
 			SchemaVersion: report.CatalogIdentity.SchemaVersion, Limitation: report.CatalogIdentity.Limitation,
 		},
 		Surfaces: surfaces,
 		Requires: packShowRequirementsJSON{
-			Tools: sortedStrings(pack.Requires.Tools),
+			Tools: sortedStrings(p.Requires.Tools),
 		},
 		ResourceCounts:    report.ResourceCounts,
 		ResourceInventory: report.ResourceInventory,
@@ -108,8 +110,8 @@ func packShowDocument(report capabilitypack.ShowReport) packShowJSON {
 	}
 }
 
-func packShowIntentDocument(intent capabilitypack.ShowIntent) packShowIntentJSON {
-	result := packShowIntentJSON{State: "absent", Aliases: append([]capabilitypack.SurfaceAlias{}, intent.Aliases...)}
+func packShowIntentDocument(intent lifecycle.ShowIntent) packShowIntentJSON {
+	result := packShowIntentJSON{State: "absent", Aliases: append([]receipt.SurfaceAlias{}, intent.Aliases...)}
 	if intent.Present {
 		active, revision := intent.Active, intent.Revision
 		result.State, result.Active, result.Version, result.Revision = "known", &active, intent.Version, &revision
@@ -117,11 +119,11 @@ func packShowIntentDocument(intent capabilitypack.ShowIntent) packShowIntentJSON
 	return result
 }
 
-func renderPackShowJSON(w io.Writer, report capabilitypack.ShowReport) error {
+func renderPackShowJSON(w io.Writer, report lifecycle.ShowReport) error {
 	return json.NewEncoder(w).Encode(packShowDocument(report))
 }
 
-func renderPackShowHuman(w io.Writer, report capabilitypack.ShowReport, verbose bool) error {
+func renderPackShowHuman(w io.Writer, report lifecycle.ShowReport, verbose bool) error {
 	if verbose {
 		return renderPackShowVerbose(w, report)
 	}
@@ -129,16 +131,16 @@ func renderPackShowHuman(w io.Writer, report capabilitypack.ShowReport, verbose 
 }
 
 type packShowRoot struct {
-	resource    capabilitypack.ResourceIdentity
+	resource    pack.ResourceIdentity
 	description string
-	surfaces    []capabilitypack.Surface
+	surfaces    []pack.Surface
 }
 
 // packShowRoots returns the resources that --resource can select on at least
 // one current surface, in inventory order, with the surfaces that accept each.
-func packShowRoots(report capabilitypack.ShowReport) []packShowRoot {
+func packShowRoots(report lifecycle.ShowReport) []packShowRoot {
 	supported := report.Detail.Pack.Surfaces
-	surfaces := make(map[string][]capabilitypack.Surface)
+	surfaces := make(map[string][]pack.Surface)
 	for _, surface := range report.Surfaces {
 		if !slices.Contains(supported, surface.Surface) {
 			continue
@@ -159,7 +161,7 @@ func packShowRoots(report capabilitypack.ShowReport) []packShowRoot {
 	return roots
 }
 
-func renderPackShowSummary(w io.Writer, report capabilitypack.ShowReport) error {
+func renderPackShowSummary(w io.Writer, report lifecycle.ShowReport) error {
 	pack := report.Detail.Pack
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s %s\n", pack.ID, pack.Version)
@@ -207,7 +209,7 @@ func packShowExampleRoot(roots []packShowRoot) (packShowRoot, bool) {
 	return roots[0], true
 }
 
-func renderPackShowVerbose(w io.Writer, report capabilitypack.ShowReport) error {
+func renderPackShowVerbose(w io.Writer, report lifecycle.ShowReport) error {
 	document := packShowDocument(report)
 	decision := report.DecisionSummary()
 	if _, err := fmt.Fprintf(w,
@@ -263,7 +265,7 @@ func joinOrNoneReported(values []string) string {
 	return strings.Join(values, "; ")
 }
 
-func renderPackShowContract(w io.Writer, contract capabilitypack.LifecycleContract) error {
+func renderPackShowContract(w io.Writer, contract lifecycle.LifecycleContract) error {
 	if err := renderResourceDefinitions(w, contract.ResourceDefinitions); err != nil {
 		return err
 	}
@@ -339,7 +341,7 @@ func renderPackShowContract(w io.Writer, contract capabilitypack.LifecycleContra
 	return nil
 }
 
-func renderSelectionValidityReason(w io.Writer, label string, reason capabilitypack.SelectionValidityReason) error {
+func renderSelectionValidityReason(w io.Writer, label string, reason pack.SelectionValidityReason) error {
 	conflict := ""
 	if reason.ConflictingResource != "" {
 		conflict = fmt.Sprintf(" conflicts_with=%s conflicting_role=%s conflicting_chain=%s",
@@ -353,14 +355,14 @@ func renderSelectionValidityReason(w io.Writer, label string, reason capabilityp
 	return err
 }
 
-func renderPackShowIntent(intent capabilitypack.ShowIntent) string {
+func renderPackShowIntent(intent lifecycle.ShowIntent) string {
 	if !intent.Present {
 		return "absent"
 	}
 	return fmt.Sprintf("known active=%s version=%s revision=%d", yesNo(intent.Active), intent.Version, intent.Revision)
 }
 
-func renderShowAliases(aliases []capabilitypack.SurfaceAlias) string {
+func renderShowAliases(aliases []receipt.SurfaceAlias) string {
 	if len(aliases) == 0 {
 		return "none"
 	}
@@ -371,7 +373,7 @@ func renderShowAliases(aliases []capabilitypack.SurfaceAlias) string {
 	return strings.Join(result, ", ")
 }
 
-func renderResourceDefinitions(w io.Writer, definitions []capabilitypack.ResourceDefinition) error {
+func renderResourceDefinitions(w io.Writer, definitions []pack.ResourceDefinition) error {
 	for _, definition := range definitions {
 		if _, err := fmt.Fprintf(w, "Definition: %s\n", definition.Summary()); err != nil {
 			return err

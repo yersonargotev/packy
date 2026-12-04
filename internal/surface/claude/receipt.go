@@ -7,14 +7,15 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // inspectReceipt observes only persisted projection identities and exact digests.
 // It does not reconstruct a historical Pack or invoke Claude.
-func (a *SurfaceAdapter) inspectReceipt(owners []capabilitypack.ProjectionOwnership) (capabilitypack.SurfaceInspection, error) {
-	result := capabilitypack.SurfaceInspection{}
+func (a *SurfaceAdapter) inspectReceipt(owners []receipt.ProjectionOwnership) (lifecycle.SurfaceInspection, error) {
+	result := lifecycle.SurfaceInspection{}
 	revision := []string{}
 	for _, owner := range owners {
 		parts := strings.Split(owner.ID, ":")
@@ -26,7 +27,7 @@ func (a *SurfaceAdapter) inspectReceipt(owners []capabilitypack.ProjectionOwners
 				return result, fmt.Errorf("unsafe Claude receipt projection %q", owner.ID)
 			}
 		}
-		p := capabilitypack.ObservedProjection{ID: owner.ID, Goal: capabilitypack.ProjectionPresent, DesiredFingerprint: owner.Fingerprint, ObservedFingerprint: "missing", Action: capabilitypack.ProjectionAction{ID: owner.ID, Target: owner.Target}}
+		p := lifecycle.ObservedProjection{ID: owner.ID, Goal: lifecycle.ProjectionPresent, DesiredFingerprint: owner.Fingerprint, ObservedFingerprint: "missing", Action: lifecycle.ProjectionAction{ID: owner.ID, Target: owner.Target}}
 		var err error
 		switch parts[0] {
 		case "instruction":

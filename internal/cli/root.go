@@ -10,13 +10,15 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/author"
 	catalogstore "github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/packstatus"
 	packyversion "github.com/yersonargotev/packy/internal/platform/version"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 )
 
@@ -363,7 +365,7 @@ func diagnoseSetupHealth(ctx context.Context, a app.App) (setuphealth.Report, er
 		return setuphealth.Report{}, err
 	}
 	store := a.Receipts(snapshot.PackyHome())
-	intentObservation := capabilitypack.ObserveActiveIntents(ctx, store)
+	intentObservation := lifecycle.ObserveActiveIntents(ctx, store)
 	observation := setuphealth.Observation{}
 	for _, surface := range intentObservation.FailedSurfaces {
 		observation.FailedStateSurfaces = append(observation.FailedStateSurfaces, string(surface))
@@ -420,7 +422,7 @@ func diagnoseSetupHealth(ctx context.Context, a app.App) (setuphealth.Report, er
 	return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
 }
 
-func setupHealthConditions(conditions []capabilitypack.ReadinessCondition) []setuphealth.ReadinessCondition {
+func setupHealthConditions(conditions []readiness.ReadinessCondition) []setuphealth.ReadinessCondition {
 	result := make([]setuphealth.ReadinessCondition, 0, len(conditions))
 	for _, condition := range conditions {
 		result = append(result, setuphealth.ReadinessCondition{
@@ -434,7 +436,7 @@ func setupHealthConditions(conditions []capabilitypack.ReadinessCondition) []set
 	return result
 }
 
-func failedActivePackObservations(intents []capabilitypack.ActivationIntent) []setuphealth.ActivePack {
+func failedActivePackObservations(intents []receipt.ActivationIntent) []setuphealth.ActivePack {
 	result := make([]setuphealth.ActivePack, 0, len(intents))
 	for _, intent := range intents {
 		result = append(result, setuphealth.ActivePack{ID: intent.PackID, Surface: string(intent.Surface), InspectionFailed: true})

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func newIssue1054Fixture(t *testing.T) (syntheticCLIFixture, string, string) {

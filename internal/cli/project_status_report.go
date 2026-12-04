@@ -1,8 +1,10 @@
 package cli
 
 import (
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 const projectStatusSchemaVersion = 6
@@ -19,24 +21,24 @@ type projectStatusReport struct {
 }
 
 type projectPackStatusReport struct {
-	Pack                 capabilitypack.ProjectManifestPack          `json:"pack"`
-	Surface              capabilitypack.Surface                      `json:"surface"`
-	Installation         capabilitypack.ProjectInstallationState     `json:"installation"`
-	Runtime              capabilitypack.ProjectRuntimeState          `json:"runtime"`
-	RuntimeRequired      bool                                        `json:"runtime_required"`
-	RuntimeEffects       []capabilitypack.ProjectRuntimeEffectStatus `json:"runtime_effects"`
-	Readiness            capabilitypack.ReadinessStatus              `json:"readiness"`
-	Conditions           []capabilitypack.ReadinessCondition         `json:"conditions"`
-	Projections          []capabilitypack.ProjectProjectionStatus    `json:"projections"`
-	Blockers             []capabilitypack.ProjectInstallBlocker      `json:"blockers"`
-	PendingHumanActions  []string                                    `json:"pending_human_actions"`
-	Evidence             []string                                    `json:"evidence"`
-	ControlledCheck      capabilitypack.ControlledCheckStatus        `json:"controlled_check"`
-	Requirement          string                                      `json:"requirement,omitempty"`
-	RequirementSatisfied bool                                        `json:"requirement_satisfied"`
+	Pack                 lifecycle.ProjectManifestPack          `json:"pack"`
+	Surface              pack.Surface                           `json:"surface"`
+	Installation         lifecycle.ProjectInstallationState     `json:"installation"`
+	Runtime              lifecycle.ProjectRuntimeState          `json:"runtime"`
+	RuntimeRequired      bool                                   `json:"runtime_required"`
+	RuntimeEffects       []lifecycle.ProjectRuntimeEffectStatus `json:"runtime_effects"`
+	Readiness            readiness.ReadinessStatus              `json:"readiness"`
+	Conditions           []readiness.ReadinessCondition         `json:"conditions"`
+	Projections          []lifecycle.ProjectProjectionStatus    `json:"projections"`
+	Blockers             []lifecycle.ProjectInstallBlocker      `json:"blockers"`
+	PendingHumanActions  []string                               `json:"pending_human_actions"`
+	Evidence             []string                               `json:"evidence"`
+	ControlledCheck      readiness.ControlledCheckStatus        `json:"controlled_check"`
+	Requirement          string                                 `json:"requirement,omitempty"`
+	RequirementSatisfied bool                                   `json:"requirement_satisfied"`
 }
 
-func newProjectStatusReport(report capabilitypack.ProjectStatusReport) projectStatusReport {
+func newProjectStatusReport(report lifecycle.ProjectStatusReport) projectStatusReport {
 	packs := make([]projectPackStatusReport, 0, len(report.Packs))
 	for _, status := range report.Packs {
 		packs = append(packs, projectPackStatusReport{

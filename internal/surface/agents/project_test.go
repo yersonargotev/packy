@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 func TestProjectInstructionCapabilityBuildsCopiedTreeAndComposableInstructions(t *testing.T) {
@@ -35,12 +36,12 @@ func TestProjectInstructionCapabilityBuildsCopiedTreeAndComposableInstructions(t
 	if err := os.WriteFile(filepath.Join(project, "AGENTS.md"), []byte("# Team guidance\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pack := capabilitypack.Pack{ID: "synthetic-one", Resources: []capabilitypack.Resource{{
+	pack := pack.Pack{ID: "synthetic-one", Resources: []pack.Resource{{
 		Kind: "skill", ID: "ask-matt", Source: "skills/ask-matt",
-		Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Name: "ask-matt", Capabilities: []capabilitypack.SurfaceCapability{{Type: capabilitypack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &capabilitypack.ProjectInstructionCapability{ID: "project-guidance", Source: "instructions/project.md"}}}}},
+		Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Name: "ask-matt", Capabilities: []pack.SurfaceCapability{{Type: pack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &pack.ProjectInstructionCapability{ID: "project-guidance", Source: "instructions/project.md"}}}}},
 	}}}
 	adapter := NewSurfaceAdapter(bundle, "", "", "")
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,14 +49,14 @@ func TestProjectInstructionCapabilityBuildsCopiedTreeAndComposableInstructions(t
 		t.Fatalf("projections = %#v", inspection.Projections)
 	}
 	skill := findProjectProjection(t, inspection.Projections, "skill:ask-matt")
-	if skill.ID != "skill:ask-matt" || skill.Action.Kind != capabilitypack.ActionAgentsProjectSkillTree || skill.Action.Source != source || skill.Action.Version != skill.DesiredFingerprint || skill.Action.Target != filepath.Join(project, ".agents", "skills", "ask-matt") {
+	if skill.ID != "skill:ask-matt" || skill.Action.Kind != lifecycle.ActionAgentsProjectSkillTree || skill.Action.Source != source || skill.Action.Version != skill.DesiredFingerprint || skill.Action.Target != filepath.Join(project, ".agents", "skills", "ask-matt") {
 		t.Fatalf("copied skill projection = %#v", skill)
 	}
 	instruction := findProjectProjection(t, inspection.Projections, "instruction:project-guidance")
 	if instruction.ID != "instruction:project-guidance" || instruction.Exists || instruction.AdapterProvenance != "agents-project/v1/shared-composable-instruction/missing" || !strings.Contains(instruction.Action.Content, "# Team guidance") || !strings.Contains(instruction.Action.Content, "<!-- packy:project:instruction:project-guidance:start -->") {
 		t.Fatalf("composable instruction projection = %#v", instruction)
 	}
-	if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{skill.Action, instruction.Action}); err != nil {
+	if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{skill.Action, instruction.Action}); err != nil {
 		t.Fatal(err)
 	}
 	if fingerprint, err := localprojection.FingerprintExactTree(skill.Action.Target); err != nil || fingerprint != skill.DesiredFingerprint {
@@ -67,7 +68,7 @@ func TestProjectInstructionCapabilityBuildsCopiedTreeAndComposableInstructions(t
 	}
 }
 
-func findProjectProjection(t *testing.T, projections []capabilitypack.ObservedProjection, id string) capabilitypack.ObservedProjection {
+func findProjectProjection(t *testing.T, projections []lifecycle.ObservedProjection, id string) lifecycle.ObservedProjection {
 	t.Helper()
 	for _, projection := range projections {
 		if projection.ID == id {
@@ -75,7 +76,7 @@ func findProjectProjection(t *testing.T, projections []capabilitypack.ObservedPr
 		}
 	}
 	t.Fatalf("projection %q not found in %#v", id, projections)
-	return capabilitypack.ObservedProjection{}
+	return lifecycle.ObservedProjection{}
 }
 
 func TestProjectInstructionCapabilityPreservesOnlyIntactContribution(t *testing.T) {
@@ -101,7 +102,7 @@ func TestProjectInstructionCapabilityPreservesOnlyIntactContribution(t *testing.
 			if err != nil {
 				t.Fatal(err)
 			}
-			projection := agentsProjectInstructionProjection(capabilitypack.ResourceIdentity{Kind: "instruction", ID: "project-guidance"}, filepath.Join(project, "AGENTS.md"), "Packy manages the selected Agents skill trees in .agents/skills.", string(current), localprojection.FingerprintBytes(current))
+			projection := agentsProjectInstructionProjection(pack.ResourceIdentity{Kind: "instruction", ID: "project-guidance"}, filepath.Join(project, "AGENTS.md"), "Packy manages the selected Agents skill trees in .agents/skills.", string(current), localprojection.FingerprintBytes(current))
 			if projection.Exists != test.exists || projection.AdapterProvenance != "agents-project/v1/shared-composable-instruction/"+test.provenance {
 				t.Fatalf("projection = %#v", projection)
 			}
@@ -145,12 +146,12 @@ func TestAgentsProjectInspectionBuildsSharedComposableInstructions(t *testing.T)
 	if err := os.WriteFile(target, []byte("# Team guidance\n"), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	pack := capabilitypack.Pack{ID: "guide", Resources: []capabilitypack.Resource{
-		{Kind: "instruction", ID: "one", Source: "instructions/one.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "instruction", Name: "one", Capabilities: []capabilitypack.SurfaceCapability{{Type: capabilitypack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &capabilitypack.ProjectInstructionCapability{ID: "one", Source: "instructions/one.md"}}}}}},
-		{Kind: "instruction", ID: "two", Source: "instructions/two.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "instruction", Name: "two", Capabilities: []capabilitypack.SurfaceCapability{}}}},
+	pack := pack.Pack{ID: "guide", Resources: []pack.Resource{
+		{Kind: "instruction", ID: "one", Source: "instructions/one.md", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "instruction", Name: "one", Capabilities: []pack.SurfaceCapability{{Type: pack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &pack.ProjectInstructionCapability{ID: "one", Source: "instructions/one.md"}}}}}},
+		{Kind: "instruction", ID: "two", Source: "instructions/two.md", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "instruction", Name: "two", Capabilities: []pack.SurfaceCapability{}}}},
 	}}
 	adapter := NewSurfaceAdapter(bundle, "", "", "")
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,15 +159,15 @@ func TestAgentsProjectInspectionBuildsSharedComposableInstructions(t *testing.T)
 		t.Fatalf("instruction inspection = %#v", inspection)
 	}
 	one := findProjectProjection(t, inspection.Projections, "instruction:one")
-	for _, projection := range []capabilitypack.ObservedProjection{one} {
-		if projection.Action.Target != target || projection.Action.Kind != capabilitypack.ActionInstructionFile || !projection.Shared {
+	for _, projection := range []lifecycle.ObservedProjection{one} {
+		if projection.Action.Target != target || projection.Action.Kind != lifecycle.ActionInstructionFile || !projection.Shared {
 			t.Fatalf("shared instruction projection = %#v", projection)
 		}
 	}
 	if !strings.Contains(one.Action.Content, "# Team guidance") || !strings.Contains(one.Action.Content, "First guidance") || !strings.Contains(one.Action.Content, "Second guidance") {
 		t.Fatalf("composed AGENTS.md = %q", one.Action.Content)
 	}
-	if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{one.Action, findProjectProjection(t, inspection.Projections, "instruction:two").Action}); err != nil {
+	if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{one.Action, findProjectProjection(t, inspection.Projections, "instruction:two").Action}); err != nil {
 		t.Fatal(err)
 	}
 	content, err := os.ReadFile(target)
@@ -178,14 +179,14 @@ func TestAgentsProjectInspectionBuildsSharedComposableInstructions(t *testing.T)
 func TestAgentsSurfaceRefusesToWriteTheProjectPackContract(t *testing.T) {
 	project := t.TempDir()
 	adapter := NewSurfaceAdapter("", "", "", "")
-	for kind, name := range map[capabilitypack.ProjectionActionKind]string{
-		capabilitypack.ActionProjectManifestFile: "packy.json",
-		capabilitypack.ActionProjectLockFile:     "packy.lock.json",
-		capabilitypack.ActionProjectNoticesFile:  "PACKY-NOTICES.md",
+	for kind, name := range map[lifecycle.ProjectionActionKind]string{
+		lifecycle.ActionProjectManifestFile: "packy.json",
+		lifecycle.ActionProjectLockFile:     "packy.lock.json",
+		lifecycle.ActionProjectNoticesFile:  "PACKY-NOTICES.md",
 	} {
 		target := filepath.Join(project, name)
-		action := capabilitypack.ProjectionAction{ID: "project-contract:" + name, Kind: kind, Target: target, Content: "{}\n", FileMode: 0o644, Precondition: "missing"}
-		if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+		action := lifecycle.ProjectionAction{ID: "project-contract:" + name, Kind: kind, Target: target, Content: "{}\n", FileMode: 0o644, Precondition: "missing"}
+		if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 			t.Fatalf("Agents surface applied %s", kind)
 		}
 		if _, err := os.Lstat(target); !os.IsNotExist(err) {

@@ -14,16 +14,19 @@ import (
 	"strings"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -96,7 +99,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 			})
 		}
 	}
-	currentDetails := append([]capabilitypack.CatalogDetail(nil), details...)
+	currentDetails := append([]pack.CatalogDetail(nil), details...)
 	currentPackIDs := make(map[string]bool, len(details))
 	for _, detail := range details {
 		currentPackIDs[detail.Pack.ID] = true
@@ -109,7 +112,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 			AffectedActions: []string{"Global Pack status", "Pack lifecycle actions"},
 		})
 	} else {
-		globalStatus, statusErr := packstatus.Status(ctx, statusDeps, capabilitypack.StatusRequest{})
+		globalStatus, statusErr := packstatus.Status(ctx, statusDeps, lifecycle.StatusRequest{})
 		if statusErr != nil {
 			dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 				Cause:           fmt.Sprintf("inspect global Pack status: %v", statusErr),
@@ -159,14 +162,14 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	if lifecycleErr != nil {
 		statusDeps, err = b.app.ProjectPackStatus(ctx, snapshot)
 	}
-	var status capabilitypack.ProjectStatusReport
+	var status lifecycle.ProjectStatusReport
 	if err == nil {
 		status, err = packstatus.ProjectStatus(ctx, statusDeps, packstatus.ProjectRequest{ProjectRoot: projectRoot})
 	}
-	var interrupted capabilitypack.ProjectApplyInterruptedError
+	var interrupted lifecycle.ProjectApplyInterruptedError
 	if errors.As(err, &interrupted) {
 		dashboard.Project = tui.Scope{Available: true, Root: projectRoot, Packs: catalogPacksForTUI(currentDetails, nil, nil), Interruption: tui.Interruption{
-			Code: string(interrupted.FailureCode()), Cause: fmt.Sprintf("the %s of %s did not finish (journal %s)", interrupted.Operation, interrupted.PackID, interrupted.Journal), Remediation: capabilitypack.ProjectApplyInterruptedRemediation,
+			Code: string(interrupted.FailureCode()), Cause: fmt.Sprintf("the %s of %s did not finish (journal %s)", interrupted.Operation, interrupted.PackID, interrupted.Journal), Remediation: lifecycle.ProjectApplyInterruptedRemediation,
 		}}
 		return dashboard, nil
 	}
@@ -177,7 +180,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		})
 		return dashboard, nil
 	}
-	projectDetails := append([]capabilitypack.CatalogDetail(nil), currentDetails...)
+	projectDetails := append([]pack.CatalogDetail(nil), currentDetails...)
 	projectWithdrawn := make(map[string]bool)
 	for _, packStatus := range status.Packs {
 		packID := packStatus.Pack.ID
@@ -273,9 +276,9 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 			operation = "uninstall"
 		}
 	}
-	surface := capabilitypack.Surface(request.Surface)
+	surface := pack.Surface(request.Surface)
 	if surface != "" {
-		if err := capabilitypack.ValidateSurface(surface); err != nil {
+		if err := pack.ValidateSurface(surface); err != nil {
 			return tui.Preview{}, err
 		}
 	}
@@ -287,7 +290,7 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 		if err != nil {
 			return tui.Preview{}, err
 		}
-		var recovery capabilitypack.ProjectRecovery
+		var recovery lifecycle.ProjectRecovery
 		if slices.Contains([]string{"install", "update", "configure", "uninstall"}, operation) {
 			recovery, err = projectinstall.Recover(ctx, b.app.ProjectUninstall(snapshot), projectRoot)
 			if err != nil {
@@ -326,13 +329,13 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 	}
 	preview := globalPreviewForTUI(newLifecyclePreviewReport(plan, true))
 	preview.Operation = operation
-	if operation == string(capabilitypack.OperationDeactivate) || operation == "configure" {
+	if operation == string(lifecycle.OperationDeactivate) || operation == "configure" {
 		preview.Selection = tui.Selection{Client: request.Selection.Client, Mode: request.Selection.Mode, Roots: slices.Clone(request.Selection.Roots)}
 	}
 	return preview, nil
 }
 
-func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequest, operation string, surface capabilitypack.Surface, snapshot workstation.Snapshot, projectRoot string) (tui.Preview, error) {
+func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequest, operation string, surface pack.Surface, snapshot workstation.Snapshot, projectRoot string) (tui.Preview, error) {
 	composition, err := b.app.Compose(ctx)
 	if err != nil {
 		return tui.Preview{}, err
@@ -351,7 +354,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		}
 		return projectPreviewForTUI(preview, projectRoot, "install"), nil
 	case "update", "configure":
-		var selection *capabilitypack.ResourceSelection
+		var selection *pack.ResourceSelection
 		if operation == "configure" {
 			selected, selectionErr := selectionForTUI(request.Selection)
 			if selectionErr != nil {
@@ -414,13 +417,13 @@ func (b *tuiBackend) Apply(ctx context.Context, request tui.ApplyRequest, progre
 		if err != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, err
 		}
-		return applyControlledCheck(ctx, deps, controlledcheck.Request{PackID: request.Preview.PackID, Surface: capabilitypack.Surface(request.Preview.Surface), Selection: selection}, request, progress)
+		return applyControlledCheck(ctx, deps, controlledcheck.Request{PackID: request.Preview.PackID, Surface: pack.Surface(request.Preview.Surface), Selection: selection}, request, progress)
 	}
 	deps, err := b.app.PackActivation(ctx)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
-	surface := capabilitypack.Surface(request.Preview.Surface)
+	surface := pack.Surface(request.Preview.Surface)
 	plan, err := globalPlanForTUI(ctx, deps, request.Preview.Operation, request.Preview.PackID, surface, request.Preview.Selection)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
@@ -428,9 +431,9 @@ func (b *tuiBackend) Apply(ctx context.Context, request tui.ApplyRequest, progre
 	if plan.ID() != request.Preview.ID || plan.Digest() != request.Preview.Digest {
 		return tui.ApplyResult{Stage: "revalidation"}, errors.New("approved preview is stale; create a fresh preview before Apply")
 	}
-	approved := make([]capabilitypack.ConsentKind, 0, len(request.ApprovedPhases))
+	approved := make([]lifecycle.ConsentKind, 0, len(request.ApprovedPhases))
 	for _, phase := range request.ApprovedPhases {
-		approved = append(approved, capabilitypack.ConsentKind(phase))
+		approved = append(approved, lifecycle.ConsentKind(phase))
 	}
 	consent, err := packactivation.Approve(plan, approved)
 	if err != nil {
@@ -460,7 +463,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
-	surface := capabilitypack.Surface(request.Preview.Surface)
+	surface := pack.Surface(request.Preview.Surface)
 	switch request.Preview.Operation {
 	case "check":
 		return applyControlledCheck(ctx, b.app.ProjectControlledCheck(ctx, composition, snapshot), controlledcheck.Request{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot}, request, progress)
@@ -488,26 +491,26 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		}
 		progress(tui.ApplyProgress{Phase: "verification"})
 		result := tui.ApplyResult{Stage: "verification", Verified: applied.Status == projectinstall.Verified || applied.Status == projectinstall.NoOp, Summary: fmt.Sprintf("Installed %s in the current project", request.Preview.PackID), Details: []string{"Project installation verified separately from personal runtime activation"}, RuntimeActivation: "not required"}
-		if capabilitypack.ProjectPackRequiresActivation(fresh.Lock, request.Preview.PackID, surface) {
+		if lifecycle.ProjectPackRequiresActivation(fresh.Lock, request.Preview.PackID, surface) {
 			activation, activationErr := projectactivation.Preview(ctx, b.app.ProjectActivation(ctx, composition, snapshot), projectactivation.Request{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot})
 			if activationErr != nil {
 				result.RuntimeActivation = "unknown"
 				result.PendingActions = append(result.PendingActions, "Reload project status before personal activation: "+activationErr.Error())
-			} else if activation.Disposition == capabilitypack.ProjectActivationPreviewable {
+			} else if activation.Disposition == lifecycle.ProjectActivationPreviewable {
 				result.RuntimeActivation = "not yet activated"
 				result.FollowUpOperation = "activate"
-			} else if activation.Disposition == capabilitypack.ProjectActivationBlocked {
+			} else if activation.Disposition == lifecycle.ProjectActivationBlocked {
 				result.RuntimeActivation = "blocked"
 				result.PendingActions = append(result.PendingActions, "Personal project activation is blocked")
-			} else if activation.Disposition == capabilitypack.ProjectActivationInheritedGlobal {
+			} else if activation.Disposition == lifecycle.ProjectActivationInheritedGlobal {
 				result.RuntimeActivation = "inherited from global activation"
-			} else if activation.Disposition == capabilitypack.ProjectActivationConverged {
+			} else if activation.Disposition == lifecycle.ProjectActivationConverged {
 				result.RuntimeActivation = "active"
 			}
 		}
 		return result, nil
 	case "update", "configure":
-		var selection *capabilitypack.ResourceSelection
+		var selection *pack.ResourceSelection
 		if request.Preview.Operation == "configure" {
 			selected, selectionErr := selectionForTUI(request.Preview.Selection)
 			if selectionErr != nil {
@@ -547,9 +550,9 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		if err := validateTUIApprovals(request.ApprovedPhases, freshView); err != nil {
 			return tui.ApplyResult{Stage: "approval"}, err
 		}
-		approved := make([]capabilitypack.ProjectActivationCategory, 0, len(request.ApprovedPhases))
+		approved := make([]receipt.ProjectActivationCategory, 0, len(request.ApprovedPhases))
 		for _, phase := range request.ApprovedPhases {
-			approved = append(approved, capabilitypack.ProjectActivationCategory(phase))
+			approved = append(approved, receipt.ProjectActivationCategory(phase))
 		}
 		consent, consentErr := projectactivation.Approve(fresh, approved)
 		if consentErr != nil {
@@ -597,15 +600,15 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		}
 		progress(tui.ApplyProgress{Phase: "apply"})
 		stopped := tui.ApplyResult{Stage: "revalidation", Summary: "Project uninstall stopped before verification", PendingActions: []string{"Reload project status and create a fresh uninstall preview"}}
-		if fresh.Disposition != capabilitypack.ProjectInstallPreviewable {
-			return stopped, capabilitypack.ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
+		if fresh.Disposition != lifecycle.ProjectInstallPreviewable {
+			return stopped, lifecycle.ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
 		}
 		if _, applyErr := projectinstall.ApplySurfaceUninstall(ctx, deps, fresh, projectinstall.ApproveSurfaceUninstall(fresh)); applyErr != nil {
 			var pending projectinstall.DeactivationPendingError
 			if errors.As(applyErr, &pending) {
 				return tui.ApplyResult{Stage: "verification", Summary: "Project Pack uninstalled with pending personal effects", PendingActions: []string{"Personal runtime on " + string(pending.Surface) + " still requires deactivation"}}, pending.Err
 			}
-			var mutationErr capabilitypack.ProjectMutationError
+			var mutationErr lifecycle.ProjectMutationError
 			stopped.Stage, stopped.RollbackVerified = "apply", errors.As(applyErr, &mutationErr) && mutationErr.RollbackVerified
 			return stopped, applyErr
 		}
@@ -622,14 +625,14 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 // sealSurfaceUninstall is the digest that identifies plan to the TUI.
 func sealSurfaceUninstall(plan projectinstall.SurfaceUninstall) string {
 	data, _ := json.Marshal(struct {
-		ProjectRoot    string                                   `json:"project_root"`
-		Pack           capabilitypack.ProjectManifestPack       `json:"pack"`
-		Disposition    capabilitypack.ProjectInstallDisposition `json:"disposition"`
-		Uninstall      projectUninstallPreviewReport            `json:"uninstall"`
-		Deactivation   projectDeactivationPreviewReport         `json:"deactivation"`
-		ProjectEffects []capabilitypack.ProjectUninstallEffect  `json:"project_effects"`
-		Retained       []string                                 `json:"retained"`
-		Observation    string                                   `json:"observation"`
+		ProjectRoot    string                              `json:"project_root"`
+		Pack           lifecycle.ProjectManifestPack       `json:"pack"`
+		Disposition    lifecycle.ProjectInstallDisposition `json:"disposition"`
+		Uninstall      projectUninstallPreviewReport       `json:"uninstall"`
+		Deactivation   projectDeactivationPreviewReport    `json:"deactivation"`
+		ProjectEffects []lifecycle.ProjectUninstallEffect  `json:"project_effects"`
+		Retained       []string                            `json:"retained"`
+		Observation    string                              `json:"observation"`
 	}{
 		Pack: plan.Pack, Disposition: plan.Disposition, Uninstall: newProjectUninstallPreviewReport(plan.Uninstall, true),
 		Deactivation: newProjectDeactivationPreviewReport(plan.Deactivation, true), ProjectEffects: plan.Effects, Retained: plan.Retained,
@@ -659,30 +662,30 @@ func (b *tuiBackend) requireCurrentProject(expectedRoot string) (workstation.Sna
 	return snapshot, projectRoot, nil
 }
 
-func globalPlanForTUI(ctx context.Context, deps packactivation.Deps, operation, packID string, surface capabilitypack.Surface, selection tui.Selection) (capabilitypack.ReconciliationPlan, error) {
+func globalPlanForTUI(ctx context.Context, deps packactivation.Deps, operation, packID string, surface pack.Surface, selection tui.Selection) (lifecycle.ReconciliationPlan, error) {
 	switch operation {
-	case string(capabilitypack.OperationActivate):
+	case string(lifecycle.OperationActivate):
 		selected, err := selectionForTUI(selection)
 		if err != nil {
-			return capabilitypack.ReconciliationPlan{}, err
+			return lifecycle.ReconciliationPlan{}, err
 		}
-		return packactivation.Preview(ctx, deps, capabilitypack.ActivationRequest{PackID: packID, Surface: surface, Selection: selected})
+		return packactivation.Preview(ctx, deps, lifecycle.ActivationRequest{PackID: packID, Surface: surface, Selection: selected})
 	case "configure":
 		selected, err := selectionForTUI(selection)
 		if err != nil {
-			return capabilitypack.ReconciliationPlan{}, err
+			return lifecycle.ReconciliationPlan{}, err
 		}
-		return packactivation.PreviewUpdate(ctx, deps, capabilitypack.UpdateRequest{PackID: packID, Surface: surface, Selection: &selected})
-	case string(capabilitypack.OperationUpdate):
-		return packactivation.PreviewUpdate(ctx, deps, capabilitypack.UpdateRequest{PackID: packID, Surface: surface})
-	case string(capabilitypack.OperationDeactivate):
+		return packactivation.PreviewUpdate(ctx, deps, lifecycle.UpdateRequest{PackID: packID, Surface: surface, Selection: &selected})
+	case string(lifecycle.OperationUpdate):
+		return packactivation.PreviewUpdate(ctx, deps, lifecycle.UpdateRequest{PackID: packID, Surface: surface})
+	case string(lifecycle.OperationDeactivate):
 		resources, err := resourceIdentitiesFromTUI(selection.Roots)
 		if err != nil {
-			return capabilitypack.ReconciliationPlan{}, err
+			return lifecycle.ReconciliationPlan{}, err
 		}
-		return packactivation.PreviewDeactivate(ctx, deps, capabilitypack.DeactivationRequest{PackID: packID, Surface: surface, Resources: resources})
+		return packactivation.PreviewDeactivate(ctx, deps, lifecycle.DeactivationRequest{PackID: packID, Surface: surface, Resources: resources})
 	default:
-		return capabilitypack.ReconciliationPlan{}, fmt.Errorf("preview operation %q is unsupported", operation)
+		return lifecycle.ReconciliationPlan{}, fmt.Errorf("preview operation %q is unsupported", operation)
 	}
 }
 
@@ -690,31 +693,31 @@ func lifecyclePastTense(operation string) string {
 	switch operation {
 	case "configure":
 		return "Configured"
-	case string(capabilitypack.OperationUpdate):
+	case string(lifecycle.OperationUpdate):
 		return "Updated"
-	case string(capabilitypack.OperationDeactivate):
+	case string(lifecycle.OperationDeactivate):
 		return "Deactivated"
 	default:
 		return "Activated"
 	}
 }
 
-func selectionForTUI(selection tui.Selection) (capabilitypack.ResourceSelection, error) {
-	result := capabilitypack.ResourceSelection{Client: selection.Client, Mode: capabilitypack.SelectionMode(selection.Mode), Roots: []capabilitypack.ResourceIdentity{}}
+func selectionForTUI(selection tui.Selection) (pack.ResourceSelection, error) {
+	result := pack.ResourceSelection{Client: selection.Client, Mode: pack.SelectionMode(selection.Mode), Roots: []pack.ResourceIdentity{}}
 	for _, value := range selection.Roots {
-		identity, err := capabilitypack.ParseResourceIdentity(value)
+		identity, err := pack.ParseResourceIdentity(value)
 		if err != nil {
-			return capabilitypack.ResourceSelection{}, err
+			return pack.ResourceSelection{}, err
 		}
 		result.Roots = append(result.Roots, identity)
 	}
 	return result, nil
 }
 
-func resourceIdentitiesFromTUI(values []string) ([]capabilitypack.ResourceIdentity, error) {
-	result := make([]capabilitypack.ResourceIdentity, 0, len(values))
+func resourceIdentitiesFromTUI(values []string) ([]pack.ResourceIdentity, error) {
+	result := make([]pack.ResourceIdentity, 0, len(values))
 	for _, value := range values {
-		identity, err := capabilitypack.ParseResourceIdentity(value)
+		identity, err := pack.ParseResourceIdentity(value)
 		if err != nil {
 			return nil, err
 		}
@@ -764,7 +767,7 @@ func globalPreviewForTUI(report lifecyclePreviewReport) tui.Preview {
 	return preview
 }
 
-func projectPreviewForTUI(report capabilitypack.ProjectInstallPlan, projectRoot, operation string) tui.Preview {
+func projectPreviewForTUI(report lifecycle.ProjectInstallPlan, projectRoot, operation string) tui.Preview {
 	surface := string(report.Surface)
 	preview := tui.Preview{
 		ResourceDefinitions: definitionSummaries(report.ResourceDefinitions),
@@ -784,7 +787,7 @@ func projectPreviewForTUI(report capabilitypack.ProjectInstallPlan, projectRoot,
 			continue
 		}
 		preview.Effects = append(preview.Effects, effect)
-		if report.Disposition == capabilitypack.ProjectInstallConverged {
+		if report.Disposition == lifecycle.ProjectInstallConverged {
 			preview.Diff.Retained = append(preview.Diff.Retained, effect.Target)
 		} else {
 			preview.Diff.Changed = append(preview.Diff.Changed, effect.Target)
@@ -794,7 +797,7 @@ func projectPreviewForTUI(report capabilitypack.ProjectInstallPlan, projectRoot,
 		preview.Resources = append(preview.Resources, tui.PreviewResource{
 			Identity: resource.Resource.String(), Role: string(resource.Role), DependencyChain: resourceIdentitiesForTUI(resource.DependencyChain),
 		})
-		if report.Selection.Mode == capabilitypack.SelectionCustom && resource.Role == capabilitypack.ResourceRoleRoot {
+		if report.Selection.Mode == pack.SelectionCustom && resource.Role == pack.ResourceRoleRoot {
 			preview.Selection.Roots = append(preview.Selection.Roots, resource.Resource.String())
 		}
 	}
@@ -837,14 +840,14 @@ func projectPreviewForTUI(report capabilitypack.ProjectInstallPlan, projectRoot,
 			actions = append(actions, action)
 		}
 	}
-	preview.Phases = []tui.PreviewPhase{{Kind: "project-" + operation, ApprovalRequired: report.Disposition == capabilitypack.ProjectInstallPreviewable, Actions: actions}}
+	preview.Phases = []tui.PreviewPhase{{Kind: "project-" + operation, ApprovalRequired: report.Disposition == lifecycle.ProjectInstallPreviewable, Actions: actions}}
 	if len(destructiveActions) > 0 {
-		preview.Phases = append(preview.Phases, tui.PreviewPhase{Kind: "destructive-cleanup", ApprovalRequired: report.Disposition == capabilitypack.ProjectInstallPreviewable, Actions: destructiveActions})
+		preview.Phases = append(preview.Phases, tui.PreviewPhase{Kind: "destructive-cleanup", ApprovalRequired: report.Disposition == lifecycle.ProjectInstallPreviewable, Actions: destructiveActions})
 	}
 	return preview
 }
 
-func projectDeactivationPreviewForTUI(report capabilitypack.ProjectDeactivationPlan, projectRoot string) tui.Preview {
+func projectDeactivationPreviewForTUI(report lifecycle.ProjectDeactivationPlan, projectRoot string) tui.Preview {
 	preview := tui.Preview{
 		ID: report.Digest, Digest: report.Digest, Operation: "deactivate", Disposition: string(report.Disposition),
 		PackID: report.Pack.ID, PackVersion: report.Pack.Version, Surface: string(report.Surface), Scope: "project", ProjectRoot: projectRoot,
@@ -854,7 +857,7 @@ func projectDeactivationPreviewForTUI(report capabilitypack.ProjectDeactivationP
 	for _, blocker := range report.Blockers {
 		preview.Blockers = append(preview.Blockers, tui.PreviewBlocker{Kind: blocker.Code, Subject: blocker.Resource.String(), Detail: blocker.Detail + "; " + blocker.Remediation})
 	}
-	preview.Phases = []tui.PreviewPhase{{Kind: "destructive-cleanup", ApprovalRequired: report.Disposition == capabilitypack.ProjectDeactivationPreviewable, Actions: actions}}
+	preview.Phases = []tui.PreviewPhase{{Kind: "destructive-cleanup", ApprovalRequired: report.Disposition == lifecycle.ProjectDeactivationPreviewable, Actions: actions}}
 	return preview
 }
 
@@ -869,8 +872,8 @@ func projectUninstallPreviewForTUI(plan projectinstall.SurfaceUninstall, project
 		preview.Surface = string(plan.Pack.Surfaces[0])
 	}
 	actions := make([]string, 0, len(plan.Effects)+1)
-	for _, deactivation := range []capabilitypack.ProjectDeactivationPlan{plan.Deactivation} {
-		if deactivation.Disposition != capabilitypack.ProjectDeactivationConverged {
+	for _, deactivation := range []lifecycle.ProjectDeactivationPlan{plan.Deactivation} {
+		if deactivation.Disposition != lifecycle.ProjectDeactivationConverged {
 			preview.PendingActions = append(preview.PendingActions, fmt.Sprintf("Personal activation consent on %s must be removed as part of this uninstall", deactivation.Surface))
 			actions = append(actions, "remove personal activation consent")
 		}
@@ -891,11 +894,11 @@ func projectUninstallPreviewForTUI(plan projectinstall.SurfaceUninstall, project
 	for _, blocker := range report.Blockers {
 		preview.Blockers = append(preview.Blockers, tui.PreviewBlocker{Kind: blocker.Code, Subject: blocker.Resource.String(), Detail: blocker.Detail + "; " + blocker.Remediation})
 	}
-	preview.Phases = []tui.PreviewPhase{{Kind: "destructive-cleanup", ApprovalRequired: preview.Disposition == string(capabilitypack.ProjectInstallPreviewable), Actions: actions}}
+	preview.Phases = []tui.PreviewPhase{{Kind: "destructive-cleanup", ApprovalRequired: preview.Disposition == string(lifecycle.ProjectInstallPreviewable), Actions: actions}}
 	return preview
 }
 
-func projectActivationPreviewForTUI(report capabilitypack.ProjectActivationPlan, projectRoot string) tui.Preview {
+func projectActivationPreviewForTUI(report lifecycle.ProjectActivationPlan, projectRoot string) tui.Preview {
 	preview := tui.Preview{
 		ID: report.Digest, Digest: report.Digest, Operation: "activate", Disposition: string(report.Disposition),
 		PackID: report.Pack.ID, PackVersion: report.Pack.Version, Surface: string(report.Surface), Scope: "project", ProjectRoot: projectRoot,
@@ -931,9 +934,9 @@ func validateTUIApprovals(approved []string, preview tui.Preview) error {
 	return nil
 }
 
-func controlledCheckPreviewForTUI(preview capabilitypack.ControlledCheckPreview, projectRoot string) tui.Preview {
+func controlledCheckPreviewForTUI(preview lifecycle.ControlledCheckPreview, projectRoot string) tui.Preview {
 	scope, disposition := "global", "applicable"
-	if preview.Scope == capabilitypack.ControlledCheckProject {
+	if preview.Scope == lifecycle.ControlledCheckProject {
 		scope, disposition = "project", "previewable"
 	}
 	result := tui.Preview{
@@ -961,11 +964,11 @@ func validateControlledCheckTUIRequest(request tui.ApplyRequest) error {
 	return nil
 }
 
-func controlledCheckResultValue(result string) capabilitypack.ReadinessValue {
+func controlledCheckResultValue(result string) readiness.ReadinessValue {
 	if result == "positive" {
-		return capabilitypack.ReadinessTrue
+		return readiness.ReadinessTrue
 	}
-	return capabilitypack.ReadinessFalse
+	return readiness.ReadinessFalse
 }
 
 // applyControlledCheck recomputes the controlled check the person approved in
@@ -991,10 +994,10 @@ func applyControlledCheck(ctx context.Context, deps controlledcheck.Deps, check 
 		return tui.ApplyResult{Stage: "apply", Summary: "Controlled runtime check was not recorded"}, err
 	}
 	progress(tui.ApplyProgress{Phase: "verification"})
-	return tui.ApplyResult{Stage: "verification", Verified: evidence.State == capabilitypack.ControlledCheckCurrent, Summary: fmt.Sprintf("Recorded %s controlled runtime evidence for %s", request.ControlledCheckResult, request.Preview.PackID)}, nil
+	return tui.ApplyResult{Stage: "verification", Verified: evidence.State == readiness.ControlledCheckCurrent, Summary: fmt.Sprintf("Recorded %s controlled runtime evidence for %s", request.ControlledCheckResult, request.Preview.PackID)}, nil
 }
 
-func resourceIdentitiesForTUI(resources []capabilitypack.ResourceIdentity) []string {
+func resourceIdentitiesForTUI(resources []pack.ResourceIdentity) []string {
 	result := make([]string, 0, len(resources))
 	for _, resource := range resources {
 		result = append(result, resource.String())
@@ -1014,33 +1017,33 @@ func healthForTUI(report setuphealth.Report) tui.Health {
 	return health
 }
 
-func catalogPacksForTUI(details []capabilitypack.CatalogDetail, statuses map[string]map[string]tui.SurfaceStatus, withdrawn map[string]bool) []tui.Pack {
+func catalogPacksForTUI(details []pack.CatalogDetail, statuses map[string]map[string]tui.SurfaceStatus, withdrawn map[string]bool) []tui.Pack {
 	result := make([]tui.Pack, 0, len(details))
 	for _, detail := range details {
-		pack := detail.Pack
+		p := detail.Pack
 		view := tui.Pack{
-			ID: pack.ID, Version: pack.Version, Description: pack.Description,
-			Catalog:      pack.CatalogRef.Repository,
+			ID: p.ID, Version: p.Version, Description: p.Description,
+			Catalog:      p.CatalogRef.Repository,
 			CatalogState: "current",
-			Requirements: append([]string(nil), pack.Requires.Tools...),
+			Requirements: append([]string(nil), p.Requires.Tools...),
 			Resources:    resourcesForTUI(detail),
-			Exclusions:   exclusionsForTUI(pack),
+			Exclusions:   exclusionsForTUI(p),
 		}
-		if withdrawn[pack.ID] {
+		if withdrawn[p.ID] {
 			view.CatalogState = "retained"
 		}
-		for _, surface := range capabilitypack.SupportedSurfaces() {
-			supported := !withdrawn[pack.ID] && slices.Contains(pack.Surfaces, surface)
+		for _, surface := range pack.SupportedSurfaces() {
+			supported := !withdrawn[p.ID] && slices.Contains(p.Surfaces, surface)
 			status := tui.SurfaceStatus{Name: string(surface), Supported: supported}
 			if supported {
 				status.Configured, status.Authorized, status.Usable = "no", "no", "no"
 				view.Surfaces = append(view.Surfaces, string(surface))
 			}
-			if observed, ok := statuses[pack.ID][string(surface)]; ok {
+			if observed, ok := statuses[p.ID][string(surface)]; ok {
 				status = observed
 				status.Supported = supported
 				if status.Installation != "" && status.InstalledVersion != "" {
-					status.UpdateAvailable = capabilitypack.ProjectUpdateAvailable(capabilitypack.ProjectInstallationState(status.Installation), status.InstalledVersion, pack.Version)
+					status.UpdateAvailable = lifecycle.ProjectUpdateAvailable(lifecycle.ProjectInstallationState(status.Installation), status.InstalledVersion, p.Version)
 				}
 			}
 			view.SurfaceStatuses = append(view.SurfaceStatuses, status)
@@ -1051,14 +1054,14 @@ func catalogPacksForTUI(details []capabilitypack.CatalogDetail, statuses map[str
 	return result
 }
 
-func resourcesForTUI(detail capabilitypack.CatalogDetail) []tui.Resource {
+func resourcesForTUI(detail pack.CatalogDetail) []tui.Resource {
 	definitions := map[string][]string{}
 	for _, surface := range detail.Pack.Surfaces {
-		for _, definition := range capabilitypack.ResourceDefinitionsFor(detail.Pack, surface) {
+		for _, definition := range pack.ResourceDefinitionsFor(detail.Pack, surface) {
 			definitions[definition.Resource.String()] = append(definitions[definition.Resource.String()], definition.Summary())
 		}
 	}
-	raw := make(map[string]capabilitypack.Resource, len(detail.Pack.Resources))
+	raw := make(map[string]pack.Resource, len(detail.Pack.Resources))
 	for _, resource := range detail.Pack.Resources {
 		raw[resource.Kind+":"+resource.ID] = resource
 	}
@@ -1074,10 +1077,10 @@ func resourcesForTUI(detail capabilitypack.CatalogDetail) []tui.Resource {
 		}
 		manifestResource := raw[identity]
 		closures := make(map[string][]string)
-		if resource.Role == capabilitypack.ResourceInventoryRoleOperational {
+		if resource.Role == pack.ResourceInventoryRoleOperational {
 			for _, surface := range detail.Pack.Surfaces {
-				graph := capabilitypack.ResourceGraphForSurface(detail.Pack, capabilitypack.ResourceSelection{
-					Mode: capabilitypack.SelectionCustom, Roots: []capabilitypack.ResourceIdentity{resource.Resource},
+				graph := lifecycle.ResourceGraphForSurface(detail.Pack, pack.ResourceSelection{
+					Mode: pack.SelectionCustom, Roots: []pack.ResourceIdentity{resource.Resource},
 				}, surface, false)
 				for _, fact := range graph.Resources {
 					closures[string(surface)] = append(closures[string(surface)], fact.Resource.String())
@@ -1103,7 +1106,7 @@ func resourcesForTUI(detail capabilitypack.CatalogDetail) []tui.Resource {
 	return result
 }
 
-func surfaceCapabilitiesForTUI(resource capabilitypack.Resource) []tui.SurfaceCapability {
+func surfaceCapabilitiesForTUI(resource pack.Resource) []tui.SurfaceCapability {
 	var result []tui.SurfaceCapability
 	for _, binding := range resource.Bindings {
 		for _, capability := range binding.Capabilities {
@@ -1117,7 +1120,7 @@ func surfaceCapabilitiesForTUI(resource capabilitypack.Resource) []tui.SurfaceCa
 	return result
 }
 
-func exclusionsForTUI(pack capabilitypack.Pack) []tui.Exclusion {
+func exclusionsForTUI(pack pack.Pack) []tui.Exclusion {
 	result := []tui.Exclusion{}
 	for _, resource := range pack.Resources {
 		for _, exclusion := range resource.SurfaceExclusions {
@@ -1130,7 +1133,7 @@ func exclusionsForTUI(pack capabilitypack.Pack) []tui.Exclusion {
 	return result
 }
 
-func globalStatusesForTUI(report capabilitypack.StatusReport) map[string]map[string]tui.SurfaceStatus {
+func globalStatusesForTUI(report lifecycle.StatusReport) map[string]map[string]tui.SurfaceStatus {
 	result := make(map[string]map[string]tui.SurfaceStatus)
 	for _, entry := range report.Entries {
 		status := tui.SurfaceStatus{
@@ -1151,7 +1154,7 @@ func globalStatusesForTUI(report capabilitypack.StatusReport) map[string]map[str
 		for _, projection := range entry.ProjectionDetails {
 			if projection.Owner == "packy" {
 				status.Ownership++
-				if projection.Health != capabilitypack.ProjectionVerified {
+				if projection.Health != readiness.ProjectionVerified {
 					status.Drift++
 				}
 			}
@@ -1164,7 +1167,7 @@ func globalStatusesForTUI(report capabilitypack.StatusReport) map[string]map[str
 	return result
 }
 
-func projectStatusesForTUI(report capabilitypack.ProjectStatusReport) map[string]map[string]tui.SurfaceStatus {
+func projectStatusesForTUI(report lifecycle.ProjectStatusReport) map[string]map[string]tui.SurfaceStatus {
 	result := make(map[string]map[string]tui.SurfaceStatus)
 	for _, entry := range report.Packs {
 		selection := entry.Pack.Selection
@@ -1176,7 +1179,7 @@ func projectStatusesForTUI(report capabilitypack.ProjectStatusReport) map[string
 		}
 		status := tui.SurfaceStatus{
 			Name: string(entry.Surface), Supported: true,
-			Installation: string(entry.Installation), Runtime: string(entry.Runtime), Active: entry.Runtime == capabilitypack.ProjectRuntimeActive || entry.Runtime == capabilitypack.ProjectRuntimeInheritedGlobal,
+			Installation: string(entry.Installation), Runtime: string(entry.Runtime), Active: entry.Runtime == lifecycle.ProjectRuntimeActive || entry.Runtime == lifecycle.ProjectRuntimeInheritedGlobal,
 			InstalledVersion: entry.Pack.Version,
 			Selection:        tui.Selection{Client: selection.Client, Mode: string(selection.Mode), Roots: resourceIdentitiesForTUI(selection.Roots)},
 			Configured:       string(entry.Readiness.Configured), Authorized: string(entry.Readiness.Authorized), Usable: string(entry.Readiness.Usable),
@@ -1201,11 +1204,11 @@ func projectStatusesForTUI(report capabilitypack.ProjectStatusReport) map[string
 	return result
 }
 
-func readinessForTUI(value capabilitypack.ReadinessValue) string {
+func readinessForTUI(value readiness.ReadinessValue) string {
 	return string(value)
 }
 
-func readinessConditionsForTUI(values []capabilitypack.ReadinessCondition) []tui.ReadinessCondition {
+func readinessConditionsForTUI(values []readiness.ReadinessCondition) []tui.ReadinessCondition {
 	result := make([]tui.ReadinessCondition, 0, len(values))
 	for _, value := range values {
 		resource := ""
@@ -1221,7 +1224,7 @@ func readinessConditionsForTUI(values []capabilitypack.ReadinessCondition) []tui
 	return result
 }
 
-func definitionSummaries(definitions []capabilitypack.ResourceDefinition) []string {
+func definitionSummaries(definitions []pack.ResourceDefinition) []string {
 	result := make([]string, 0, len(definitions))
 	for _, definition := range definitions {
 		result = append(result, definition.Summary())

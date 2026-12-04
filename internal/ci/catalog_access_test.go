@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -119,7 +119,7 @@ func testAccessIncompatibleDiscovery(t *testing.T, executable string, buildEnvir
 			t.Fatalf("incompatible discovery: %v %s %s", err, out, diagnostic)
 		}
 		validateCatalogCLISchema(t, "skill-discovery", out)
-		var report capabilitypack.SkillDiscoveryReport
+		var report pack.SkillDiscoveryReport
 		if err := json.Unmarshal(out, &report); err != nil {
 			t.Fatal(err)
 		}
@@ -127,13 +127,13 @@ func testAccessIncompatibleDiscovery(t *testing.T, executable string, buildEnvir
 			t.Fatalf("lost incompatible candidate: %s", out)
 		}
 		root := report.Skills[3]
-		if root.QualifiedSkill != "zulu:root" || root.Compatible || root.OnDemand != nil || root.Reason == "" || !slices.Equal(root.SupportedSurfaces, []capabilitypack.Surface{"claude"}) {
+		if root.QualifiedSkill != "zulu:root" || root.Compatible || root.OnDemand != nil || root.Reason == "" || !slices.Equal(root.SupportedSurfaces, []pack.Surface{"claude"}) {
 			t.Fatalf("incompatible metadata: %+v", root)
 		}
 		code, message := "incompatible_resource", "reviewed"
 		if host == "agents" {
 			code, message = "unsupported_surface", "excluded"
-			expected := &capabilitypack.SurfaceExclusion{Surface: "agents", Mode: "optional", Code: "unreviewed", Reason: "Not reviewed for Agents"}
+			expected := &pack.SurfaceExclusion{Surface: "agents", Mode: "optional", Code: "unreviewed", Reason: "Not reviewed for Agents"}
 			if !reflect.DeepEqual(root.Exclusion, expected) || !strings.Contains(root.Reason, expected.Reason) {
 				t.Fatalf("excluded metadata: %+v", root)
 			}

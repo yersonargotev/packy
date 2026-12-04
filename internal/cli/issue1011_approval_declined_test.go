@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // issue1011ApprovalDeclined is the wire value a declined approval prompt
@@ -51,19 +53,19 @@ func issue1011ProjectInstalled(t *testing.T, pack testsupport.Fixture, installAr
 // declares a personal activation consent that is not yet given.
 func issue1011ProjectActivationPending(t *testing.T) (app.Options, *fakeTerminal, string) {
 	t.Helper()
-	pack := testsupport.CapabilityRich("issue1011")
-	opts, terminal := issue1011ProjectInstalled(t, pack, "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper")
+	fixture := testsupport.CapabilityRich("issue1011")
+	opts, terminal := issue1011ProjectInstalled(t, fixture, "install", fixture.ID(), "--surface", "claude", "--resource", "skill:helper")
 	project, err := opts.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{{
-		Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceClaude,
-		Resource: capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent",
+	installation.Lock.Receipts[0].Sensitive = []receipt.ProjectSensitiveDisclosure{{
+		Category: receipt.ProjectActivationTrust, Surface: pack.SurfaceClaude,
+		Resource: pack.ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "host-owned-runtime-consent",
 	}}
 	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 	if err != nil {
@@ -72,7 +74,7 @@ func issue1011ProjectActivationPending(t *testing.T) (app.Options, *fakeTerminal
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return opts, terminal, pack.ID()
+	return opts, terminal, fixture.ID()
 }
 
 func issue1011ProjectActivated(t *testing.T) (app.Options, *fakeTerminal, string) {

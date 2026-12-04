@@ -10,7 +10,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
@@ -18,22 +19,22 @@ import (
 type Deps struct {
 	// Catalog resolves current and retained Packs. It is empty when only
 	// RegisteredCatalogs are known.
-	Catalog capabilitypack.Catalog
+	Catalog pack.Catalog
 	// RegisteredCatalogs, when not nil, names the registered catalog
 	// repositories so project receipts are inspected without any Catalog
 	// Snapshot.
 	RegisteredCatalogs []string
 	Contract           projectcontract.Store
 	// Receipts are the installed Pack receipts of Packy Home.
-	Receipts         capabilitypack.ActivationStore
-	ControlledChecks capabilitypack.ControlledCheckEvidenceStore
-	Tools            capabilitypack.ExecutableResolver
+	Receipts         lifecycle.ActivationStore
+	ControlledChecks lifecycle.ControlledCheckEvidenceStore
+	Tools            lifecycle.ExecutableResolver
 	Clock            func() time.Time
 	// Adapters observe the global surfaces.
-	Adapters map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
+	Adapters map[pack.Surface]lifecycle.SurfaceAdapter
 	// ProjectAdapters observe the project projections and the personal
 	// runtime of each surface.
-	ProjectAdapters map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
+	ProjectAdapters map[pack.Surface]lifecycle.SurfaceAdapter
 	// PackyHome holds the personal project activations.
 	PackyHome string
 }
@@ -43,25 +44,25 @@ type Deps struct {
 type ProjectRequest struct {
 	ProjectRoot      string
 	PackID           string
-	Surface          capabilitypack.Surface
+	Surface          pack.Surface
 	RequireInstalled bool
 	RequireUsable    bool
 }
 
 // Status reports the global status of request.
-func Status(ctx context.Context, deps Deps, request capabilitypack.StatusRequest) (capabilitypack.StatusReport, error) {
-	return capabilitypack.Status(ctx, deps.core(), request)
+func Status(ctx context.Context, deps Deps, request lifecycle.StatusRequest) (lifecycle.StatusReport, error) {
+	return lifecycle.Status(ctx, deps.core(), request)
 }
 
 // ActiveStatus reports the global status of every active Pack.
-func ActiveStatus(ctx context.Context, deps Deps) (capabilitypack.StatusReport, error) {
-	return capabilitypack.ActiveStatus(ctx, deps.core())
+func ActiveStatus(ctx context.Context, deps Deps) (lifecycle.StatusReport, error) {
+	return lifecycle.ActiveStatus(ctx, deps.core())
 }
 
 // ProjectStatus reports the project installation and personal runtime of
 // request.
-func ProjectStatus(ctx context.Context, deps Deps, request ProjectRequest) (capabilitypack.ProjectStatusReport, error) {
-	return capabilitypack.ProjectStatus(ctx, deps.core(), capabilitypack.ProjectStatusRequest{
+func ProjectStatus(ctx context.Context, deps Deps, request ProjectRequest) (lifecycle.ProjectStatusReport, error) {
+	return lifecycle.ProjectStatus(ctx, deps.core(), lifecycle.ProjectStatusRequest{
 		ProjectRoot: request.ProjectRoot, PackID: request.PackID, Surface: request.Surface,
 		RequireInstalled: request.RequireInstalled, RequireUsable: request.RequireUsable,
 		PackyHome: deps.PackyHome, Adapters: deps.ProjectAdapters, Resolver: deps.Tools,
@@ -70,22 +71,22 @@ func ProjectStatus(ctx context.Context, deps Deps, request ProjectRequest) (capa
 
 // Verify checks the Project Pack contract at projectRoot and every locked
 // project projection, without reading personal runtime state.
-func Verify(ctx context.Context, deps Deps, projectRoot string) capabilitypack.ProjectVerificationReport {
-	return capabilitypack.VerifyProject(ctx, deps.Contract, projectRoot, deps.ProjectAdapters, deps.Clock())
+func Verify(ctx context.Context, deps Deps, projectRoot string) lifecycle.ProjectVerificationReport {
+	return lifecycle.VerifyProject(ctx, deps.Contract, projectRoot, deps.ProjectAdapters, deps.Clock())
 }
 
 // List returns the catalog-current Packs.
-func List(ctx context.Context, deps Deps) ([]capabilitypack.Pack, error) {
+func List(ctx context.Context, deps Deps) ([]pack.Pack, error) {
 	return deps.Catalog.ListCurrent(ctx)
 }
 
 // Show reports the catalog contract and surface intents of the Pack id.
-func Show(ctx context.Context, deps Deps, id string) (capabilitypack.ShowReport, error) {
-	return capabilitypack.Show(ctx, deps.core(), id)
+func Show(ctx context.Context, deps Deps, id string) (lifecycle.ShowReport, error) {
+	return lifecycle.Show(ctx, deps.core(), id)
 }
 
-func (d Deps) core() capabilitypack.Deps {
-	return capabilitypack.Deps{
+func (d Deps) core() lifecycle.Deps {
+	return lifecycle.Deps{
 		Catalog: d.Catalog, RegisteredCatalogs: d.RegisteredCatalogs, Contract: d.Contract, Receipts: d.Receipts,
 		Adapters: d.Adapters, ControlledChecks: d.ControlledChecks, Tools: d.Tools, Clock: d.Clock,
 	}

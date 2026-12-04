@@ -7,15 +7,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // testObservedAt is the fixed injected-clock instant of test inspections.
 var testObservedAt = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 func TestBindAdapterProvenancePublishesCanonicalObservationWithoutChangingAction(t *testing.T) {
-	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{Goal: capabilitypack.ProjectionPresent, Action: capabilitypack.ProjectionAction{Kind: capabilitypack.ActionCodexAgentFile}}}}
+	inspection := lifecycle.SurfaceInspection{Projections: []lifecycle.ObservedProjection{{Goal: lifecycle.ProjectionPresent, Action: lifecycle.ProjectionAction{Kind: lifecycle.ActionCodexAgentFile}}}}
 	bindAdapterProvenance(&inspection)
 	projection := inspection.Projections[0]
 	if projection.AdapterProvenance != "agents-projection/v1/codex-agent-file" || projection.Action.AdapterProvenance != "" {
@@ -25,21 +27,21 @@ func TestBindAdapterProvenancePublishesCanonicalObservationWithoutChangingAction
 
 func TestUnobservablePackReadinessIsUnknownRatherThanDenied(t *testing.T) {
 	adapter := &SurfaceAdapter{}
-	observed, err := adapter.inspectReadiness(context.Background(), capabilitypack.Pack{ID: "argote"}, capabilitypack.SurfaceInspection{}, nil)
+	observed, err := adapter.inspectReadiness(context.Background(), pack.Pack{ID: "argote"}, lifecycle.SurfaceInspection{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if observed.AuthorizationObserved || observed.Authorized || observed.UsabilityObserved || observed.Usable {
 		t.Fatalf("unobservable readiness = %#v", observed)
 	}
-	matty, err := adapter.inspectReadiness(context.Background(), capabilitypack.Pack{ID: "synthetic", Resources: []capabilitypack.Resource{{Kind: "skill", ID: "guide"}}}, capabilitypack.SurfaceInspection{}, nil)
+	matty, err := adapter.inspectReadiness(context.Background(), pack.Pack{ID: "synthetic", Resources: []pack.Resource{{Kind: "skill", ID: "guide"}}}, lifecycle.SurfaceInspection{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if matty.AuthorizationObserved || matty.Authorized || matty.UsabilityObserved || matty.Usable || len(matty.PendingHumanActions) != 0 {
 		t.Fatalf("Matty runtime-unobservable readiness = %#v", matty)
 	}
-	withMetadata, err := adapter.inspectReadiness(context.Background(), capabilitypack.Pack{ID: "synthetic", Resources: []capabilitypack.Resource{{Kind: "skill", ID: "coordinate"}, {Kind: "lifecycle", ID: "session"}, {Kind: "notice", ID: "license"}}}, capabilitypack.SurfaceInspection{}, nil)
+	withMetadata, err := adapter.inspectReadiness(context.Background(), pack.Pack{ID: "synthetic", Resources: []pack.Resource{{Kind: "skill", ID: "coordinate"}, {Kind: "lifecycle", ID: "session"}, {Kind: "notice", ID: "license"}}}, lifecycle.SurfaceInspection{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +52,8 @@ func TestUnobservablePackReadinessIsUnknownRatherThanDenied(t *testing.T) {
 
 func TestBindAdapterProvenancePublishesCanonicalSkillTopology(t *testing.T) {
 	target := filepath.Join(t.TempDir(), ".agents", "skills", "ask-matt")
-	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{
-		ID: "skill:ask-matt", Action: capabilitypack.ProjectionAction{Kind: capabilitypack.ActionSkillTree, Target: target},
+	inspection := lifecycle.SurfaceInspection{Projections: []lifecycle.ObservedProjection{{
+		ID: "skill:ask-matt", Action: lifecycle.ProjectionAction{Kind: lifecycle.ActionSkillTree, Target: target},
 	}}}
 	bindAdapterProvenance(&inspection)
 	projection := inspection.Projections[0]
@@ -71,9 +73,9 @@ func TestCodexApplyRollsBackWhenAProjectionCannotBeStaged(t *testing.T) {
 	}
 	adapter := NewSurfaceAdapter(root, filepath.Join(root, "skills"), filepath.Join(root, ".codex", "agents"), "")
 	first := filepath.Join(root, ".codex", "agents", "first.toml")
-	err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{
-		{ID: "agent:first", Kind: capabilitypack.ActionCodexAgentFile, Target: first, Content: "first"},
-		{ID: "agent:blocked", Kind: capabilitypack.ActionCodexAgentFile, Target: filepath.Join(blocker, "blocked.toml"), Content: "blocked"},
+	err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{
+		{ID: "agent:first", Kind: lifecycle.ActionCodexAgentFile, Target: first, Content: "first"},
+		{ID: "agent:blocked", Kind: lifecycle.ActionCodexAgentFile, Target: filepath.Join(blocker, "blocked.toml"), Content: "blocked"},
 	})
 	if err == nil {
 		t.Fatal("partial failure unexpectedly succeeded")
@@ -105,7 +107,7 @@ func TestCodexResidualInspectionReportsDriftBeforeOwnedRemoval(t *testing.T) {
 	if err := os.WriteFile(target, []byte("drifted"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}, ResidualOwnership: []capabilitypack.ProjectionOwnership{{ID: "agent:coach", Fingerprint: initial, PackID: "pack", Surface: capabilitypack.SurfaceAgents}}})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack.Pack{ID: "empty"}, ResidualOwnership: []receipt.ProjectionOwnership{{ID: "agent:coach", Fingerprint: initial, PackID: "pack", Surface: pack.SurfaceAgents}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,21 +115,21 @@ func TestCodexResidualInspectionReportsDriftBeforeOwnedRemoval(t *testing.T) {
 		t.Fatalf("projections = %+v", inspection.Projections)
 	}
 	projection := inspection.Projections[0]
-	if projection.ObservedFingerprint == initial || projection.Action.Mode != capabilitypack.ProjectionDeleteTarget {
+	if projection.ObservedFingerprint == initial || projection.Action.Mode != lifecycle.ProjectionDeleteTarget {
 		t.Fatalf("drift was hidden: %+v", projection)
 	}
 }
 
 func TestInspectionStampsRuntimeModeEvidenceAtTheTransitionObservationTime(t *testing.T) {
 	observedAt := time.Date(2026, time.December, 1, 9, 30, 15, 0, time.FixedZone("test", -5*60*60))
-	mode := capabilitypack.RuntimeMode{
-		ID: "primary", Role: capabilitypack.RuntimeModePrimary,
-		Requirements: []capabilitypack.RuntimeRequirement{{Kind: capabilitypack.RuntimeRequirementAuthentication, ID: "service"}},
-		Authorities:  []capabilitypack.RuntimeAuthority{{Kind: capabilitypack.RuntimeAuthoritySecretUse, Scope: capabilitypack.RuntimeScopeVercelAccount}},
-		Effects:      []capabilitypack.RuntimeEffect{}, Fallback: capabilitypack.RuntimeFallback{Kind: capabilitypack.RuntimeFallbackNone}, OnUnavailable: capabilitypack.RuntimeFailBeforeEffects,
+	mode := pack.RuntimeMode{
+		ID: "primary", Role: pack.RuntimeModePrimary,
+		Requirements: []pack.RuntimeRequirement{{Kind: pack.RuntimeRequirementAuthentication, ID: "service"}},
+		Authorities:  []pack.RuntimeAuthority{{Kind: pack.RuntimeAuthoritySecretUse, Scope: pack.RuntimeScopeVercelAccount}},
+		Effects:      []pack.RuntimeEffect{}, Fallback: pack.RuntimeFallback{Kind: pack.RuntimeFallbackNone}, OnUnavailable: pack.RuntimeFailBeforeEffects,
 	}
-	pack := capabilitypack.Pack{ID: "p", Version: "1", Resources: []capabilitypack.Resource{{ID: "guide", RuntimeModes: []capabilitypack.RuntimeMode{mode}}}}
-	inspection, err := NewSurfaceAdapter(t.TempDir(), "", "", "").InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: observedAt, Desired: pack})
+	pack := pack.Pack{ID: "p", Version: "1", Resources: []pack.Resource{{ID: "guide", RuntimeModes: []pack.RuntimeMode{mode}}}}
+	inspection, err := NewSurfaceAdapter(t.TempDir(), "", "", "").InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: observedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}

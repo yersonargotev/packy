@@ -10,9 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/surface/agents"
@@ -23,7 +23,7 @@ type pluginExportReport struct {
 	SchemaVersion int    `json:"schema_version"`
 	Report        string `json:"report"`
 	Result        string `json:"result"`
-	*capabilitypack.PluginExportResult
+	*pack.PluginExportResult
 	Error *failurecode.Error `json:"error,omitempty"`
 }
 
@@ -90,7 +90,7 @@ func newPluginExportCommand(a app.App) *cobra.Command {
 				return failure(cmd, failurecode.ExportFailed, err)
 			}
 		}
-		result, err := capabilitypack.ExportPlugin(cmd.Context(), root, identity, args[0], capabilitypack.Surface(surface), skills, destination)
+		result, err := pack.ExportPlugin(cmd.Context(), root, identity, args[0], pack.Surface(surface), skills, destination)
 		if err != nil {
 			return failure(cmd, failurecode.ExportFailed, err)
 		}

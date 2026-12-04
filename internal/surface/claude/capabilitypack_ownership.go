@@ -5,25 +5,27 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 // CapabilityPackOwnershipProvider translates lifecycle-owned activation facts
 // into Claude host identities. The CLI only wires its immutable catalog view.
 type CapabilityPackOwnershipProvider struct {
-	store       capabilitypack.ActivationStore
-	resolve     capabilitypack.IntentPackResolver
+	store       lifecycle.ActivationStore
+	resolve     pack.IntentPackResolver
 	layout      CanonicalLayout
 	catalogRoot string
 }
 
-func NewCapabilityPackOwnershipProvider(store capabilitypack.ActivationStore, resolve capabilitypack.IntentPackResolver, layout CanonicalLayout, catalogRoot string) CapabilityPackOwnershipProvider {
+func NewCapabilityPackOwnershipProvider(store lifecycle.ActivationStore, resolve pack.IntentPackResolver, layout CanonicalLayout, catalogRoot string) CapabilityPackOwnershipProvider {
 	return CapabilityPackOwnershipProvider{store: store, resolve: resolve, layout: layout, catalogRoot: catalogRoot}
 }
 
 func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (OwnershipSnapshot, error) {
-	state, err := o.store.LoadSnapshot(ctx, capabilitypack.SurfaceClaude)
+	state, err := o.store.LoadSnapshot(ctx, pack.SurfaceClaude)
 	if err != nil {
 		return OwnershipSnapshot{}, err
 	}
@@ -31,13 +33,13 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 	if len(intents) == 0 {
 		return NewOwnershipSnapshot(), nil
 	}
-	owners := make(map[string]capabilitypack.ProjectionOwnership, len(state.Ownership))
+	owners := make(map[string]receipt.ProjectionOwnership, len(state.Ownership))
 	for _, owner := range state.Ownership {
 		logicalID := owner.ProjectionID
 		if logicalID == "" {
 			logicalID = owner.ID
 		}
-		if owner.Surface != capabilitypack.SurfaceClaude {
+		if owner.Surface != pack.SurfaceClaude {
 			continue
 		}
 		// Claude's adapter consumes surface-local logical projection IDs. The
@@ -49,23 +51,23 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 	records := []OwnershipRecord{}
 	recorded := map[string]bool{}
 	for _, intent := range intents {
-		pack, err := o.resolve(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+		p, err := o.resolve(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return OwnershipSnapshot{}, fmt.Errorf("Claude ownership intent %s@%s has no exact registered adapter contract: %w", intent.PackID, intent.Version, err)
 		}
-		if pack.Version != intent.Version {
+		if p.Version != intent.Version {
 			return OwnershipSnapshot{}, fmt.Errorf("Claude ownership intent %s@%s has no exact registered adapter contract", intent.PackID, intent.Version)
 		}
-		pack = capabilitypack.ResolvePackForSurface(pack, capabilitypack.SurfaceClaude)
-		for _, portableResource := range pack.Resources {
-			resource := capabilitypack.ResourceWithSurfaceAlias(portableResource, intent.Aliases, capabilitypack.SurfaceClaude)
+		p = pack.ResolvePackForSurface(p, pack.SurfaceClaude)
+		for _, portableResource := range p.Resources {
+			resource := lifecycle.ResourceWithSurfaceAlias(portableResource, intent.Aliases, pack.SurfaceClaude)
 			if resource.Kind != "skill" && resource.Kind != "instruction" && resource.Kind != "agent" {
 				continue
 			}
 			name := resource.ID
-			var binding *capabilitypack.Binding
+			var binding *pack.Binding
 			for _, candidate := range resource.Bindings {
-				if candidate.Surface == capabilitypack.SurfaceClaude {
+				if candidate.Surface == pack.SurfaceClaude {
 					name = candidate.Name
 					copy := candidate
 					binding = &copy
@@ -85,10 +87,10 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 			}
 			contributors := []string{owner.PackID}
 			record := OwnershipRecord{StateOwner: "capabilitypack", ContributorID: owner.PackID, ID: id, Fingerprint: owner.Fingerprint, Contributors: contributors, DeletionAuthorized: true}
-			if resource.RendersSkillTree(capabilitypack.SurfaceClaude) {
-				record.Kind, record.Target = string(capabilitypack.ActionSkillTree), filepath.Join(o.layout.SkillsDir, name)
-			} else if isClaudeCompositeProjection(pack, resource, *binding) {
-				composite, err := claudeCompositeSkill(pack, resource, *binding, o.catalogRoot)
+			if resource.RendersSkillTree(pack.SurfaceClaude) {
+				record.Kind, record.Target = string(lifecycle.ActionSkillTree), filepath.Join(o.layout.SkillsDir, name)
+			} else if isClaudeCompositeProjection(p, resource, *binding) {
+				composite, err := claudeCompositeSkill(p, resource, *binding, o.catalogRoot)
 				if err != nil {
 					return OwnershipSnapshot{}, err
 				}
@@ -132,29 +134,29 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 	return NewOwnershipSnapshot(records...), nil
 }
 
-func activeClaudeIntents(state capabilitypack.ActivationState) []capabilitypack.ActivationIntent {
+func activeClaudeIntents(state receipt.ActivationState) []receipt.ActivationIntent {
 	if len(state.Intents) == 0 {
 		if state.Intent.Active {
-			return []capabilitypack.ActivationIntent{state.Intent}
+			return []receipt.ActivationIntent{state.Intent}
 		}
 		return nil
 	}
-	result := []capabilitypack.ActivationIntent{}
+	result := []receipt.ActivationIntent{}
 	for _, intent := range state.Intents {
-		if intent.Active && intent.Surface == capabilitypack.SurfaceClaude {
+		if intent.Active && intent.Surface == pack.SurfaceClaude {
 			result = append(result, intent)
 		}
 	}
 	return result
 }
 
-func dependencyAssets(pack capabilitypack.Pack, consumer capabilitypack.Resource) []capabilitypack.Resource {
-	resources := map[string]capabilitypack.Resource{}
-	for _, resource := range pack.Resources {
+func dependencyAssets(p pack.Pack, consumer pack.Resource) []pack.Resource {
+	resources := map[string]pack.Resource{}
+	for _, resource := range p.Resources {
 		resources[resource.Kind+":"+resource.ID] = resource
 	}
 	seen := map[string]bool{}
-	result := []capabilitypack.Resource{}
+	result := []pack.Resource{}
 	var visit func(string)
 	visit = func(id string) {
 		if seen[id] {

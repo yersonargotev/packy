@@ -12,25 +12,27 @@ import (
 	"errors"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 // Deps are what controlled runtime checks read and write.
 type Deps struct {
-	Catalog  capabilitypack.Catalog
+	Catalog  pack.Catalog
 	Contract projectcontract.Store
 	// Receipts are the installed Pack receipts of Packy Home.
-	Receipts capabilitypack.ActivationStore
+	Receipts lifecycle.ActivationStore
 	// Evidence keeps the controlled check evidence of Packy Home.
-	Evidence  capabilitypack.ControlledCheckEvidenceStore
-	Tools     capabilitypack.ExecutableResolver
+	Evidence  lifecycle.ControlledCheckEvidenceStore
+	Tools     lifecycle.ExecutableResolver
 	Clock     func() time.Time
 	PackyHome string
 	// Adapters observe the global surfaces.
-	Adapters map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
+	Adapters map[pack.Surface]lifecycle.SurfaceAdapter
 	// ProjectAdapters observe the personal runtime of each surface.
-	ProjectAdapters map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
+	ProjectAdapters map[pack.Surface]lifecycle.SurfaceAdapter
 }
 
 // Request names the Pack surface to check. With ProjectRoot it checks the
@@ -39,25 +41,25 @@ type Deps struct {
 // selection must hold.
 type Request struct {
 	PackID      string
-	Surface     capabilitypack.Surface
+	Surface     pack.Surface
 	ProjectRoot string
-	Selection   capabilitypack.ResourceSelection
+	Selection   pack.ResourceSelection
 }
 
 // Consent approves recording one observed result for one exact preview.
 type Consent struct {
 	validity string
-	result   capabilitypack.ReadinessValue
+	result   readiness.ReadinessValue
 }
 
 // Preview computes the exact controlled check of request and its current
 // evidence.
-func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.ControlledCheckPreview, error) {
-	var adapter capabilitypack.SurfaceAdapter
+func Preview(ctx context.Context, deps Deps, request Request) (lifecycle.ControlledCheckPreview, error) {
+	var adapter lifecycle.SurfaceAdapter
 	if request.ProjectRoot != "" {
 		adapter = deps.ProjectAdapters[request.Surface]
 	}
-	return capabilitypack.PreviewControlledCheck(ctx, deps.core(), capabilitypack.ControlledCheckRequest{
+	return lifecycle.PreviewControlledCheck(ctx, deps.core(), lifecycle.ControlledCheckRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot,
 		PackyHome: deps.PackyHome, Selection: request.Selection, Adapter: adapter,
 	})
@@ -65,8 +67,8 @@ func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.Co
 
 // Approve records the consent of a person to record result, which must be
 // true or false, for exactly preview.
-func Approve(preview capabilitypack.ControlledCheckPreview, result capabilitypack.ReadinessValue) (Consent, error) {
-	if result != capabilitypack.ReadinessTrue && result != capabilitypack.ReadinessFalse {
+func Approve(preview lifecycle.ControlledCheckPreview, result readiness.ReadinessValue) (Consent, error) {
+	if result != readiness.ReadinessTrue && result != readiness.ReadinessFalse {
 		return Consent{}, errors.New("controlled check result must be true or false")
 	}
 	return Consent{validity: preview.ValidityIdentity, result: result}, nil
@@ -75,13 +77,13 @@ func Approve(preview capabilitypack.ControlledCheckPreview, result capabilitypac
 // Apply records the consented result of preview at the injected clock. It
 // fails when the Pack, selection, projection, adapter, or host changed since
 // preview.
-func Apply(ctx context.Context, deps Deps, preview capabilitypack.ControlledCheckPreview, consent Consent) (capabilitypack.ControlledCheckStatus, error) {
+func Apply(ctx context.Context, deps Deps, preview lifecycle.ControlledCheckPreview, consent Consent) (readiness.ControlledCheckStatus, error) {
 	if consent.validity == "" || consent.validity != preview.ValidityIdentity {
-		return capabilitypack.ControlledCheckStatus{}, errors.New("controlled check record requires consent to the exact preview")
+		return readiness.ControlledCheckStatus{}, errors.New("controlled check record requires consent to the exact preview")
 	}
-	return capabilitypack.RecordControlledCheck(ctx, deps.core(), preview, consent.result)
+	return lifecycle.RecordControlledCheck(ctx, deps.core(), preview, consent.result)
 }
 
-func (d Deps) core() capabilitypack.Deps {
-	return capabilitypack.Deps{Catalog: d.Catalog, Contract: d.Contract, Receipts: d.Receipts, Adapters: d.Adapters, ControlledChecks: d.Evidence, Tools: d.Tools, Clock: d.Clock}
+func (d Deps) core() lifecycle.Deps {
+	return lifecycle.Deps{Catalog: d.Catalog, Contract: d.Contract, Receipts: d.Receipts, Adapters: d.Adapters, ControlledChecks: d.Evidence, Tools: d.Tools, Clock: d.Clock}
 }

@@ -8,9 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
@@ -19,14 +21,14 @@ const packID = "slice"
 var observedAt = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 type workstation struct {
-	receipts *capabilitypack.MemoryActivationStore
+	receipts *receipt.MemoryActivationStore
 	skills   string
 	roles    string
 }
 
 func newWorkstation(t *testing.T) workstation {
 	t.Helper()
-	return workstation{receipts: capabilitypack.NewMemoryActivationStore(), skills: filepath.Join(t.TempDir(), "skills"), roles: filepath.Join(t.TempDir(), "roles")}
+	return workstation{receipts: receipt.NewMemoryActivationStore(), skills: filepath.Join(t.TempDir(), "skills"), roles: filepath.Join(t.TempDir(), "roles")}
 }
 
 func (w workstation) deps(t *testing.T, fixture testsupport.Fixture) packactivation.Deps {
@@ -35,19 +37,19 @@ func (w workstation) deps(t *testing.T, fixture testsupport.Fixture) packactivat
 	if err := fixture.WriteCatalog(bundle); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := capabilitypack.DiscoverForDurableIntents(context.Background(), bundle)
+	catalog, err := pack.DiscoverForDurableIntents(context.Background(), bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return packactivation.Deps{
 		Catalog: catalog, Receipts: w.receipts, Clock: func() time.Time { return observedAt },
-		Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, w.skills, w.roles, "")},
+		Adapters: map[pack.Surface]lifecycle.SurfaceAdapter{pack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, w.skills, w.roles, "")},
 	}
 }
 
-func (w workstation) intent(t *testing.T) capabilitypack.ActivationIntent {
+func (w workstation) intent(t *testing.T) receipt.ActivationIntent {
 	t.Helper()
-	state, err := w.receipts.LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
+	state, err := w.receipts.LoadSnapshot(context.Background(), pack.SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,11 +58,11 @@ func (w workstation) intent(t *testing.T) capabilitypack.ActivationIntent {
 			return intent
 		}
 	}
-	return capabilitypack.ActivationIntent{}
+	return receipt.ActivationIntent{}
 }
 
-func requiredPhases(plan capabilitypack.ReconciliationPlan) []capabilitypack.ConsentKind {
-	required := []capabilitypack.ConsentKind{}
+func requiredPhases(plan lifecycle.ReconciliationPlan) []lifecycle.ConsentKind {
+	required := []lifecycle.ConsentKind{}
 	for _, phase := range plan.Phases() {
 		if phase.ApprovalRequired {
 			required = append(required, phase.Kind)
@@ -69,7 +71,7 @@ func requiredPhases(plan capabilitypack.ReconciliationPlan) []capabilitypack.Con
 	return required
 }
 
-func apply(t *testing.T, deps packactivation.Deps, plan capabilitypack.ReconciliationPlan) capabilitypack.ApplyResult {
+func apply(t *testing.T, deps packactivation.Deps, plan lifecycle.ReconciliationPlan) lifecycle.ApplyResult {
 	t.Helper()
 	consent, err := packactivation.Approve(plan, requiredPhases(plan))
 	if err != nil {
@@ -85,9 +87,9 @@ func apply(t *testing.T, deps packactivation.Deps, plan capabilitypack.Reconcili
 	return result
 }
 
-func activate(t *testing.T, deps packactivation.Deps) capabilitypack.ApplyResult {
+func activate(t *testing.T, deps packactivation.Deps) lifecycle.ApplyResult {
 	t.Helper()
-	plan, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.Preview(context.Background(), deps, lifecycle.ActivationRequest{PackID: packID, Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +116,7 @@ func TestActivateRecordsTheInstalledPackReceiptAndConverges(t *testing.T) {
 	if intent := w.intent(t); !intent.Active || intent.Version != "1.0.0" {
 		t.Fatalf("installed Pack receipt = %#v", intent)
 	}
-	again, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents})
+	again, err := packactivation.Preview(context.Background(), deps, lifecycle.ActivationRequest{PackID: packID, Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +128,7 @@ func TestActivateRecordsTheInstalledPackReceiptAndConverges(t *testing.T) {
 func TestApplyRefusesConsentToADifferentSetOfPhases(t *testing.T) {
 	w := newWorkstation(t)
 	deps := w.deps(t, testsupport.SkillVariants(packID))
-	plan, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.Preview(context.Background(), deps, lifecycle.ActivationRequest{PackID: packID, Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +139,7 @@ func TestApplyRefusesConsentToADifferentSetOfPhases(t *testing.T) {
 	if _, err := packactivation.Approve(plan, nil); err == nil {
 		t.Fatal("consent without the required phases was recorded")
 	}
-	if _, err := packactivation.Apply(context.Background(), deps, plan, packactivation.Consent{}); !errors.Is(err, capabilitypack.ErrApprovalMismatch) {
+	if _, err := packactivation.Apply(context.Background(), deps, plan, packactivation.Consent{}); !errors.Is(err, lifecycle.ErrApprovalMismatch) {
 		t.Fatalf("Apply without consent: err=%v", err)
 	}
 	if intent := w.intent(t); intent.PackID != "" {
@@ -154,7 +156,7 @@ func TestUpdateMovesTheReceiptToTheCatalogCurrentVersion(t *testing.T) {
 	activate(t, w.deps(t, fixture))
 	deps := w.deps(t, fixture.WithVersion("2.0.0"))
 
-	plan, err := packactivation.PreviewUpdate(context.Background(), deps, capabilitypack.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.PreviewUpdate(context.Background(), deps, lifecycle.UpdateRequest{PackID: packID, Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +175,7 @@ func TestDeactivateRemovesTheProjectionsAndTheReceipt(t *testing.T) {
 	deps := w.deps(t, testsupport.SkillVariants(packID))
 	activated := activate(t, deps)
 
-	plan, err := packactivation.PreviewDeactivate(context.Background(), deps, capabilitypack.DeactivationRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.PreviewDeactivate(context.Background(), deps, lifecycle.DeactivationRequest{PackID: packID, Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestIssue876RetiredDiscoveryRootsDoNotBlockRemainingSurfaces(t *testing.T) {
@@ -55,8 +57,8 @@ func TestIssue876RetiredDiscoveryRootsDoNotBlockRemainingSurfaces(t *testing.T) 
 }
 
 func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
-	pack := testsupport.SkillVariants("coexist", testsupport.SurfaceAgents)
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	synthetic := testsupport.SkillVariants("coexist", testsupport.SurfaceAgents)
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic)
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	opts := fixture.options
@@ -65,11 +67,11 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: pack.ID(), Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.Preview(context.Background(), deps, lifecycle.ActivationRequest{PackID: synthetic.ID(), Surface: pack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
-	required := []capabilitypack.ConsentKind{}
+	required := []lifecycle.ConsentKind{}
 	for _, phase := range plan.Phases() {
 		if phase.ApprovalRequired {
 			required = append(required, phase.Kind)
@@ -88,13 +90,13 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 	}
 	before := snapshotTree(t, fixture.home)
 	_, err = packactivation.Apply(context.Background(), deps, plan, consent)
-	if !errors.Is(err, capabilitypack.ErrStalePlan) {
+	if !errors.Is(err, receipt.ErrStalePlan) {
 		t.Fatalf("new discovery did not invalidate plan: %v", err)
 	}
 	if before != snapshotTree(t, fixture.home) {
 		t.Fatal("stale plan mutated user content")
 	}
-	out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents")
+	out, err := executeCommand(t, NewRootCommand(opts), "activate", synthetic.ID(), "--surface", "agents")
 	if err == nil || !strings.Contains(out, "foreign-directory") {
 		t.Fatalf("frontmatter name collision was missed: %v\n%s", err, out)
 	}

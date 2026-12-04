@@ -8,13 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/platform/toolbin"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
@@ -31,17 +34,17 @@ func installed(t *testing.T, fixture testsupport.Fixture) (projectactivation.Dep
 	if err := fixture.WriteCatalog(bundle); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := capabilitypack.DiscoverForDurableIntents(ctx, bundle)
+	catalog, err := pack.DiscoverForDurableIntents(ctx, bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), ""),
+	adapters := map[pack.Surface]lifecycle.SurfaceAdapter{
+		pack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), ""),
 	}
 	clock := func() time.Time { return observedAt }
 	contract := projectcontract.NewMemory(root)
 	install := projectinstall.Deps{Catalog: catalog, Contract: contract, Clock: clock, PackyHome: packyHome, Adapters: adapters}
-	plan, err := projectinstall.Preview(ctx, install, projectinstall.InstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: root, Selection: capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll}})
+	plan, err := projectinstall.Preview(ctx, install, projectinstall.InstallRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: root, Selection: pack.ResourceSelection{Mode: pack.SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,21 +56,21 @@ func installed(t *testing.T, fixture testsupport.Fixture) (projectactivation.Dep
 	}
 	tools := toolbin.NewPATHResolver(func(string) (string, error) { return "", errors.New("not found") })
 	deps := projectactivation.Deps{
-		Catalog: catalog, Contract: contract, Receipts: capabilitypack.NewMemoryActivationStore(), Tools: tools,
+		Catalog: catalog, Contract: contract, Receipts: receipt.NewMemoryActivationStore(), Tools: tools,
 		Clock: clock, PackyHome: packyHome, Adapters: adapters,
 	}
-	return deps, projectactivation.Request{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: root}
+	return deps, projectactivation.Request{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: root}
 }
 
-func categories(plan capabilitypack.ProjectActivationPlan) []capabilitypack.ProjectActivationCategory {
-	kinds := []capabilitypack.ProjectActivationCategory{}
+func categories(plan lifecycle.ProjectActivationPlan) []receipt.ProjectActivationCategory {
+	kinds := []receipt.ProjectActivationCategory{}
 	for _, category := range plan.Categories {
 		kinds = append(kinds, category.Kind)
 	}
 	return kinds
 }
 
-func preview(t *testing.T, deps projectactivation.Deps, request projectactivation.Request) capabilitypack.ProjectActivationPlan {
+func preview(t *testing.T, deps projectactivation.Deps, request projectactivation.Request) lifecycle.ProjectActivationPlan {
 	t.Helper()
 	plan, err := projectactivation.Preview(context.Background(), deps, request)
 	if err != nil {
@@ -76,7 +79,7 @@ func preview(t *testing.T, deps projectactivation.Deps, request projectactivatio
 	return plan
 }
 
-func activate(t *testing.T, deps projectactivation.Deps, plan capabilitypack.ProjectActivationPlan) error {
+func activate(t *testing.T, deps projectactivation.Deps, plan lifecycle.ProjectActivationPlan) error {
 	t.Helper()
 	consent, err := projectactivation.Approve(plan, categories(plan))
 	if err != nil {
@@ -89,10 +92,10 @@ func activate(t *testing.T, deps projectactivation.Deps, plan capabilitypack.Pro
 func TestActivationAppliesTheApprovedPlanAndThenConverges(t *testing.T) {
 	deps, request := installed(t, testsupport.ExternalTool(packID))
 	plan := preview(t, deps, request)
-	if plan.Disposition != capabilitypack.ProjectActivationPreviewable || !plan.RuntimeRequired {
+	if plan.Disposition != lifecycle.ProjectActivationPreviewable || !plan.RuntimeRequired {
 		t.Fatalf("preview = %s (runtime required %t); want a previewable activation", plan.Disposition, plan.RuntimeRequired)
 	}
-	if got := categories(plan); len(got) != 1 || got[0] != capabilitypack.ProjectActivationExternalRequirements {
+	if got := categories(plan); len(got) != 1 || got[0] != receipt.ProjectActivationExternalRequirements {
 		t.Fatalf("disclosed categories = %v; want external requirements", got)
 	}
 	consent, err := projectactivation.Approve(plan, categories(plan))
@@ -103,10 +106,10 @@ func TestActivationAppliesTheApprovedPlanAndThenConverges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Digest != plan.Digest || result.Readiness.Configured != capabilitypack.ReadinessTrue {
+	if result.Digest != plan.Digest || result.Readiness.Configured != readiness.ReadinessTrue {
 		t.Fatalf("apply = %+v; want the plan digest and configured readiness", result)
 	}
-	if again := preview(t, deps, request); again.Disposition != capabilitypack.ProjectActivationConverged {
+	if again := preview(t, deps, request); again.Disposition != lifecycle.ProjectActivationConverged {
 		t.Fatalf("preview after apply = %s; want converged", again.Disposition)
 	}
 }
@@ -114,12 +117,12 @@ func TestActivationAppliesTheApprovedPlanAndThenConverges(t *testing.T) {
 func TestApproveRefusesConsentThatDoesNotNameEveryDisclosedCategory(t *testing.T) {
 	deps, request := installed(t, testsupport.ExternalTool(packID))
 	plan := preview(t, deps, request)
-	for _, approved := range [][]capabilitypack.ProjectActivationCategory{nil, {capabilitypack.ProjectActivationTrust}, {capabilitypack.ProjectActivationExternalRequirements, capabilitypack.ProjectActivationTrust}} {
+	for _, approved := range [][]receipt.ProjectActivationCategory{nil, {receipt.ProjectActivationTrust}, {receipt.ProjectActivationExternalRequirements, receipt.ProjectActivationTrust}} {
 		if _, err := projectactivation.Approve(plan, approved); err == nil {
 			t.Fatalf("Approve(%v) succeeded; want a refusal", approved)
 		}
 	}
-	if again := preview(t, deps, request); again.Disposition != capabilitypack.ProjectActivationPreviewable {
+	if again := preview(t, deps, request); again.Disposition != lifecycle.ProjectActivationPreviewable {
 		t.Fatalf("preview after refused consent = %s; want previewable", again.Disposition)
 	}
 }
@@ -138,7 +141,7 @@ func TestApplyRefusesAPlanThePersonalStateNoLongerMatches(t *testing.T) {
 func TestActivationOfADeclarativePackIsNotRequired(t *testing.T) {
 	deps, request := installed(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
 	plan := preview(t, deps, request)
-	if plan.Disposition != capabilitypack.ProjectActivationNotRequired || plan.RuntimeRequired {
+	if plan.Disposition != lifecycle.ProjectActivationNotRequired || plan.RuntimeRequired {
 		t.Fatalf("preview = %s (runtime required %t); want not required", plan.Disposition, plan.RuntimeRequired)
 	}
 	if err := activate(t, deps, plan); err == nil {
@@ -155,17 +158,17 @@ func TestDeactivationRemovesTheApprovedActivation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Disposition != capabilitypack.ProjectDeactivationPreviewable {
+	if plan.Disposition != lifecycle.ProjectDeactivationPreviewable {
 		t.Fatalf("deactivation preview = %s; want previewable", plan.Disposition)
 	}
 	if err := projectactivation.ApplyDeactivate(context.Background(), deps, plan, projectactivation.ApproveDeactivate(plan)); err != nil {
 		t.Fatal(err)
 	}
 	again, err := projectactivation.PreviewDeactivate(context.Background(), deps, request)
-	if err != nil || again.Disposition != capabilitypack.ProjectDeactivationConverged {
+	if err != nil || again.Disposition != lifecycle.ProjectDeactivationConverged {
 		t.Fatalf("deactivation preview after apply = %s, %v; want converged", again.Disposition, err)
 	}
-	if activation := preview(t, deps, request); activation.Disposition != capabilitypack.ProjectActivationPreviewable {
+	if activation := preview(t, deps, request); activation.Disposition != lifecycle.ProjectActivationPreviewable {
 		t.Fatalf("activation preview after deactivation = %s; want previewable", activation.Disposition)
 	}
 }
@@ -189,7 +192,7 @@ func TestDeactivationRefusesConsentToAnotherPlan(t *testing.T) {
 	if err := projectactivation.ApplyDeactivateAfterUninstall(context.Background(), deps, plan, projectactivation.ApproveDeactivate(unrelated)); err == nil {
 		t.Fatal("deactivation after uninstall with consent to another plan succeeded; want a refusal")
 	}
-	if activation := preview(t, deps, request); activation.Disposition != capabilitypack.ProjectActivationConverged {
+	if activation := preview(t, deps, request); activation.Disposition != lifecycle.ProjectActivationConverged {
 		t.Fatalf("activation after refused deactivation = %s; want still converged", activation.Disposition)
 	}
 }

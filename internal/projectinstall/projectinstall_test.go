@@ -9,10 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
@@ -41,7 +43,7 @@ func (p project) depsFor(t *testing.T, fixture testsupport.Fixture) projectinsta
 	if err := fixture.WriteCatalog(bundle); err != nil {
 		t.Fatal(err)
 	}
-	catalog, err := capabilitypack.DiscoverForDurableIntents(context.Background(), bundle)
+	catalog, err := pack.DiscoverForDurableIntents(context.Background(), bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,13 +54,13 @@ func (p project) depsFor(t *testing.T, fixture testsupport.Fixture) projectinsta
 	}
 	return projectinstall.Deps{
 		Catalog: catalog, Contract: p.contract, Clock: func() time.Time { return observedAt }, PackyHome: packyHome,
-		Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: adapter},
+		Adapters: map[pack.Surface]lifecycle.SurfaceAdapter{pack.SurfaceAgents: adapter},
 	}
 }
 
-func (p project) preview(t *testing.T, selection capabilitypack.ResourceSelection) capabilitypack.ProjectInstallPlan {
+func (p project) preview(t *testing.T, selection pack.ResourceSelection) lifecycle.ProjectInstallPlan {
 	t.Helper()
-	plan, err := projectinstall.Preview(context.Background(), p.deps, projectinstall.InstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root, Selection: selection})
+	plan, err := projectinstall.Preview(context.Background(), p.deps, projectinstall.InstallRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: p.root, Selection: selection})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,10 +79,10 @@ func (p project) contractFile(t *testing.T, name projectcontract.Name) string {
 	return string(content)
 }
 
-func roots(values ...string) capabilitypack.ResourceSelection {
-	selection := capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionCustom}
+func roots(values ...string) pack.ResourceSelection {
+	selection := pack.ResourceSelection{Mode: pack.SelectionCustom}
 	for _, value := range values {
-		resource, err := capabilitypack.ParseResourceIdentity(value)
+		resource, err := pack.ParseResourceIdentity(value)
 		if err != nil {
 			panic(err)
 		}
@@ -91,8 +93,8 @@ func roots(values ...string) capabilitypack.ResourceSelection {
 
 func TestInstallAppliesTheApprovedPlanAndThenConverges(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
-	plan := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
-	if plan.Disposition != capabilitypack.ProjectInstallPreviewable || p.contractFile(t, projectcontract.Manifest) != "" {
+	plan := p.preview(t, pack.ResourceSelection{Mode: pack.SelectionAll})
+	if plan.Disposition != lifecycle.ProjectInstallPreviewable || p.contractFile(t, projectcontract.Manifest) != "" {
 		t.Fatalf("preview = %s with manifest %q; want previewable and nothing written", plan.Disposition, p.contractFile(t, projectcontract.Manifest))
 	}
 	result, err := projectinstall.Apply(context.Background(), p.deps, plan, projectinstall.Approve(plan, false))
@@ -112,8 +114,8 @@ func TestInstallAppliesTheApprovedPlanAndThenConverges(t *testing.T) {
 		t.Fatalf("install wrote the manifest to disk: %v", err)
 	}
 
-	again := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
-	if again.Disposition != capabilitypack.ProjectInstallConverged {
+	again := p.preview(t, pack.ResourceSelection{Mode: pack.SelectionAll})
+	if again.Disposition != lifecycle.ProjectInstallConverged {
 		t.Fatalf("preview after install = %s; want converged", again.Disposition)
 	}
 	lock := p.contractFile(t, projectcontract.Lock)
@@ -125,7 +127,7 @@ func TestInstallAppliesTheApprovedPlanAndThenConverges(t *testing.T) {
 
 func TestApplyRefusesAPlanTheProjectNoLongerMatches(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
-	plan := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
+	plan := p.preview(t, pack.ResourceSelection{Mode: pack.SelectionAll})
 	foreign := filepath.Join(p.root, ".agents", "skills", "guide", "SKILL.md")
 	if err := os.MkdirAll(filepath.Dir(foreign), 0o755); err != nil {
 		t.Fatal(err)
@@ -134,7 +136,7 @@ func TestApplyRefusesAPlanTheProjectNoLongerMatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := projectinstall.Apply(context.Background(), p.deps, plan, projectinstall.Approve(plan, false))
-	var stale capabilitypack.StalePlanError
+	var stale receipt.StalePlanError
 	if !errors.As(err, &stale) {
 		t.Fatalf("apply after the project changed = %v; want a stale plan", err)
 	}
@@ -145,7 +147,7 @@ func TestApplyRefusesAPlanTheProjectNoLongerMatches(t *testing.T) {
 
 func TestApplyRequiresConsentToTheExactPlan(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
-	plan := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
+	plan := p.preview(t, pack.ResourceSelection{Mode: pack.SelectionAll})
 	other := plan
 	other.Observation = "another preview"
 	if _, err := projectinstall.Apply(context.Background(), p.deps, plan, projectinstall.Approve(other, false)); err == nil {
@@ -167,8 +169,8 @@ func TestUpdateRetirementsRequireDestructiveCleanupConsent(t *testing.T) {
 		t.Fatalf("installed helper: %v", err)
 	}
 	selection := roots("instruction:guidance")
-	update, err := projectinstall.PreviewUpdate(context.Background(), p.deps, projectinstall.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root, Selection: &selection})
-	if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable || len(update.Retirements) != 1 {
+	update, err := projectinstall.PreviewUpdate(context.Background(), p.deps, projectinstall.UpdateRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: p.root, Selection: &selection})
+	if err != nil || update.Disposition != lifecycle.ProjectInstallPreviewable || len(update.Retirements) != 1 {
 		t.Fatalf("update preview = %s retirements=%v, %v; want one retirement", update.Disposition, update.Retirements, err)
 	}
 	if _, err := projectinstall.Apply(context.Background(), p.deps, update, projectinstall.Approve(update, false)); err == nil || !strings.Contains(err.Error(), "destructive-cleanup") {
@@ -192,14 +194,14 @@ func TestUpdateRetirementsRequireDestructiveCleanupConsent(t *testing.T) {
 func TestUpdateMovesTheProjectToTheCurrentCatalogVersion(t *testing.T) {
 	fixture := testsupport.SkillVariants(packID, testsupport.SurfaceAgents)
 	p := newProject(t, fixture)
-	install := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
+	install := p.preview(t, pack.ResourceSelection{Mode: pack.SelectionAll})
 	if _, err := projectinstall.Apply(context.Background(), p.deps, install, projectinstall.Approve(install, false)); err != nil {
 		t.Fatal(err)
 	}
 	candidate := fixture.Candidate()
 	p.deps = p.depsFor(t, candidate)
-	update, err := projectinstall.PreviewUpdate(context.Background(), p.deps, projectinstall.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root})
-	if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable || update.Pack.Version != candidate.CurrentVersion() {
+	update, err := projectinstall.PreviewUpdate(context.Background(), p.deps, projectinstall.UpdateRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: p.root})
+	if err != nil || update.Disposition != lifecycle.ProjectInstallPreviewable || update.Pack.Version != candidate.CurrentVersion() {
 		t.Fatalf("update preview = %s at %s, %v; want previewable at %s", update.Disposition, update.Pack.Version, err, candidate.CurrentVersion())
 	}
 	result, err := projectinstall.Apply(context.Background(), p.deps, update, projectinstall.Approve(update, false))
@@ -213,13 +215,13 @@ func TestUpdateMovesTheProjectToTheCurrentCatalogVersion(t *testing.T) {
 
 func (p project) install(t *testing.T) {
 	t.Helper()
-	plan := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
+	plan := p.preview(t, pack.ResourceSelection{Mode: pack.SelectionAll})
 	if _, err := projectinstall.Apply(context.Background(), p.deps, plan, projectinstall.Approve(plan, false)); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (p project) previewUninstall(t *testing.T, force bool) capabilitypack.ProjectUninstallPlan {
+func (p project) previewUninstall(t *testing.T, force bool) lifecycle.ProjectUninstallPlan {
 	t.Helper()
 	plan, err := projectinstall.PreviewUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, ProjectRoot: p.root, Force: force})
 	if err != nil {
@@ -232,7 +234,7 @@ func TestUninstallRemovesThePackAndThenConverges(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
 	p.install(t)
 	plan := p.previewUninstall(t, false)
-	if plan.Disposition != capabilitypack.ProjectInstallPreviewable || plan.Scope != capabilitypack.ProjectUninstallPack || p.contractFile(t, projectcontract.Lock) == "" {
+	if plan.Disposition != lifecycle.ProjectInstallPreviewable || plan.Scope != lifecycle.ProjectUninstallPack || p.contractFile(t, projectcontract.Lock) == "" {
 		t.Fatalf("preview = %s scope %s; want a previewable complete uninstall that writes nothing", plan.Disposition, plan.Scope)
 	}
 	result, err := projectinstall.ApplyUninstall(context.Background(), p.deps, plan, projectinstall.ApproveUninstall(plan))
@@ -250,7 +252,7 @@ func TestUninstallRemovesThePackAndThenConverges(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(p.root, ".agents")); !os.IsNotExist(err) {
 		t.Fatalf("uninstall left the projection or its empty parents: %v", err)
 	}
-	if again := p.previewUninstall(t, false); again.Disposition != capabilitypack.ProjectInstallConverged {
+	if again := p.previewUninstall(t, false); again.Disposition != lifecycle.ProjectInstallConverged {
 		t.Fatalf("preview after uninstall = %s; want converged", again.Disposition)
 	}
 }
@@ -280,7 +282,7 @@ func TestUninstallRefusesAPlanTheProjectNoLongerMatches(t *testing.T) {
 	}
 	lock := p.contractFile(t, projectcontract.Lock)
 	_, err := projectinstall.ApplyUninstall(context.Background(), p.deps, plan, projectinstall.ApproveUninstall(plan))
-	var stale capabilitypack.StalePlanError
+	var stale receipt.StalePlanError
 	if !errors.As(err, &stale) {
 		t.Fatalf("uninstall after the project changed = %v; want a stale plan", err)
 	}
@@ -298,15 +300,15 @@ func TestUninstallRemovesDriftOnlyWithForce(t *testing.T) {
 	}
 	blocked := p.previewUninstall(t, false)
 	_, err := projectinstall.ApplyUninstall(context.Background(), p.deps, blocked, projectinstall.ApproveUninstall(blocked))
-	var notActionable capabilitypack.ProjectUninstallNotActionableError
-	if blocked.Disposition != capabilitypack.ProjectInstallBlocked || !errors.As(err, &notActionable) {
+	var notActionable lifecycle.ProjectUninstallNotActionableError
+	if blocked.Disposition != lifecycle.ProjectInstallBlocked || !errors.As(err, &notActionable) {
 		t.Fatalf("drifted uninstall = %s, %v; want a blocked plan that Apply refuses", blocked.Disposition, err)
 	}
 	if got, _ := os.ReadFile(skill); string(got) != "operator edit\n" {
 		t.Fatalf("refused uninstall changed the drifted projection: %q", got)
 	}
 	forced := p.previewUninstall(t, true)
-	if forced.Disposition != capabilitypack.ProjectInstallPreviewable || len(forced.ForcedRemovals) != 1 {
+	if forced.Disposition != lifecycle.ProjectInstallPreviewable || len(forced.ForcedRemovals) != 1 {
 		t.Fatalf("forced preview = %s with %d forced removals; want one", forced.Disposition, len(forced.ForcedRemovals))
 	}
 	if _, err := projectinstall.ApplyUninstall(context.Background(), p.deps, forced, projectinstall.ApproveUninstall(forced)); err != nil {
@@ -320,12 +322,12 @@ func TestUninstallRemovesDriftOnlyWithForce(t *testing.T) {
 func TestSurfaceUninstallRemovesTheSurfaceAndItsPersonalActivation(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
 	p.install(t)
-	request := projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root}
+	request := projectinstall.UninstallRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: p.root}
 	plan, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, request)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Disposition != capabilitypack.ProjectInstallPreviewable || plan.Pack.ID != packID || plan.Deactivation.Disposition != capabilitypack.ProjectDeactivationConverged || len(plan.Effects) == 0 {
+	if plan.Disposition != lifecycle.ProjectInstallPreviewable || plan.Pack.ID != packID || plan.Deactivation.Disposition != lifecycle.ProjectDeactivationConverged || len(plan.Effects) == 0 {
 		t.Fatalf("preview = %s pack %q deactivation %s effects %d; want a previewable uninstall with no personal activation", plan.Disposition, plan.Pack.ID, plan.Deactivation.Disposition, len(plan.Effects))
 	}
 	other := plan
@@ -346,20 +348,20 @@ func TestSurfaceUninstallRemovesTheSurfaceAndItsPersonalActivation(t *testing.T)
 func TestSurfaceUninstallRefusesAnUndeclaredPackAndABlockedPlan(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
 	p.install(t)
-	if _, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: "other", Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root}); err == nil || !strings.Contains(err.Error(), "not declared") {
+	if _, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: "other", Surface: pack.SurfaceAgents, ProjectRoot: p.root}); err == nil || !strings.Contains(err.Error(), "not declared") {
 		t.Fatalf("undeclared Pack preview = %v; want a refusal", err)
 	}
 	if _, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, ProjectRoot: p.root}); err == nil {
 		t.Fatal("surface uninstall preview accepted a request without a surface")
 	}
-	plan, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root})
+	plan, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, Surface: pack.SurfaceAgents, ProjectRoot: p.root})
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan.Disposition = capabilitypack.ProjectInstallBlocked
+	plan.Disposition = lifecycle.ProjectInstallBlocked
 	lock := p.contractFile(t, projectcontract.Lock)
 	_, err = projectinstall.ApplySurfaceUninstall(context.Background(), p.deps, plan, projectinstall.ApproveSurfaceUninstall(plan))
-	var blocked capabilitypack.ProjectUninstallNotActionableError
+	var blocked lifecycle.ProjectUninstallNotActionableError
 	if !errors.As(err, &blocked) || p.contractFile(t, projectcontract.Lock) != lock {
 		t.Fatalf("blocked surface uninstall = %v; want a not-actionable refusal that writes nothing", err)
 	}
@@ -369,7 +371,7 @@ func TestRecoverFindsNoInterruptedApplyAfterAVerifiedInstall(t *testing.T) {
 	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
 	p.install(t)
 	recovery, err := projectinstall.Recover(context.Background(), p.deps, p.root)
-	if err != nil || recovery != (capabilitypack.ProjectRecovery{}) {
+	if err != nil || recovery != (lifecycle.ProjectRecovery{}) {
 		t.Fatalf("recover = %+v, %v; want nothing pending", recovery, err)
 	}
 }

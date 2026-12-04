@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func copyTestTree(t *testing.T, from, to string) {

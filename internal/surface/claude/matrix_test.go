@@ -3,13 +3,15 @@ package claude
 import (
 	"context"
 	"errors"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/localprojection"
-	"github.com/yersonargotev/packy/internal/platform/filelock"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 func TestVersionRunnerFailureMatrix(t *testing.T) {
@@ -43,25 +45,25 @@ func TestOwnershipCollisionDriftCleanupAndIdempotence(t *testing.T) {
 	os.MkdirAll(l.AgentsDir, 0700)
 	target := filepath.Join(l.AgentsDir, "coach.md")
 	os.WriteFile(target, []byte("foreign"), 0600)
-	action := capabilitypack.ProjectionAction{ID: "agent:coach", Kind: ActionAgentFile, Target: target, Content: "ours", Command: Fingerprint([]byte("foreign"))}
+	action := lifecycle.ProjectionAction{ID: "agent:coach", Kind: ActionAgentFile, Target: target, Content: "ours", Command: Fingerprint([]byte("foreign"))}
 	unowned := NewSurfaceAdapter("", l, filepath.Join(home, "s0"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	if err := unowned.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+	if err := unowned.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 		t.Fatal("foreign collision overwritten")
 	}
 	mustFile(t, target, "foreign")
 	owned := NewSurfaceAdapter("", l, filepath.Join(home, "s1"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "one", ID: action.ID, Kind: string(ActionAgentFile), Target: target, Fingerprint: Fingerprint([]byte("foreign")), DeletionAuthorized: true, Contributors: []string{"one"}})))
 	remove := action
-	remove.Mode = capabilitypack.ProjectionDeleteTarget
+	remove.Mode = lifecycle.ProjectionDeleteTarget
 	os.WriteFile(target, []byte("changed"), 0600)
-	if err := owned.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err == nil {
+	if err := owned.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err == nil {
 		t.Fatal("drifted target deleted")
 	}
 	mustFile(t, target, "changed")
 	os.WriteFile(target, []byte("foreign"), 0600)
-	if err := owned.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err != nil {
+	if err := owned.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err != nil {
 		t.Fatal(err)
 	}
-	if err := owned.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err != nil {
+	if err := owned.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err != nil {
 		t.Fatal("cleanup not idempotent", err)
 	}
 }
@@ -75,11 +77,11 @@ func TestLastContributorAndAmbiguousOwnershipPreserve(t *testing.T) {
 	target := filepath.Join(l.SkillsDir, "x")
 	os.Symlink(src, target)
 	fp, _, _ := localprojection.FingerprintPath(target)
-	x := capabilitypack.ProjectionAction{ID: "skill:x", Kind: ActionSkillLink, Target: target, Mode: capabilitypack.ProjectionDeleteTarget}
+	x := lifecycle.ProjectionAction{ID: "skill:x", Kind: ActionSkillLink, Target: target, Mode: lifecycle.ProjectionDeleteTarget}
 	for name, s := range map[string]OwnershipSnapshot{"shared": NewOwnershipSnapshot(OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "a", ID: x.ID, Kind: string(ActionSkillLink), Target: target, Fingerprint: fp, DeletionAuthorized: true, Contributors: []string{"a", "b"}}), "ambiguous": NewOwnershipSnapshot(OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "a", ID: x.ID, Kind: string(ActionSkillLink), Target: target, Fingerprint: fp, DeletionAuthorized: true, Contributors: []string{"a"}}, OwnershipRecord{StateOwner: "other", ContributorID: "b", ID: x.ID, Kind: string(ActionSkillLink), Target: target, Fingerprint: fp, DeletionAuthorized: true, Contributors: []string{"b"}})} {
 		t.Run(name, func(t *testing.T) {
 			a := NewSurfaceAdapter("", l, filepath.Join(home, name), "claude", &recordingRunner{}, StaticOwnershipSnapshot(s))
-			if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{x}); err == nil {
+			if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{x}); err == nil {
 				t.Fatal("unsafe deletion accepted")
 			}
 			if _, err := os.Lstat(target); err != nil {
@@ -94,13 +96,13 @@ func TestKindSpecificTargetsAndSharedDocuments(t *testing.T) {
 	l := NewCanonicalLayout(home)
 	a := NewSurfaceAdapter("", l, "", "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
 	outside := filepath.Join(home, "elsewhere")
-	bad := []capabilitypack.ProjectionAction{{ID: "skill:x", Kind: ActionSkillLink, Source: outside, Target: filepath.Join(l.AgentsDir, "x")}, {ID: "agent:x", Kind: ActionAgentFile, Target: filepath.Join(l.SkillsDir, "x.md")}, {ID: "instruction:x", Kind: ActionInstructionContribution, Target: outside}}
+	bad := []lifecycle.ProjectionAction{{ID: "skill:x", Kind: ActionSkillLink, Source: outside, Target: filepath.Join(l.AgentsDir, "x")}, {ID: "agent:x", Kind: ActionAgentFile, Target: filepath.Join(l.SkillsDir, "x.md")}, {ID: "instruction:x", Kind: ActionInstructionContribution, Target: outside}}
 	for _, x := range bad {
-		if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{x}); err == nil {
+		if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{x}); err == nil {
 			t.Fatalf("invalid target accepted: %+v", x)
 		}
 	}
-	shared := []capabilitypack.ProjectionAction{{ID: "instruction:a", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "one"}, {ID: "instruction:b", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "two"}}
+	shared := []lifecycle.ProjectionAction{{ID: "instruction:a", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "one"}, {ID: "instruction:b", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "two"}}
 	if err := a.ApplyProjections(context.Background(), shared); err == nil || !strings.Contains(err.Error(), "aggregated") {
 		t.Fatalf("unaggregated shared actions=%v", err)
 	}
@@ -157,7 +159,7 @@ func TestBatchPreflightUsesFreshOwnershipUnderLockAndMakesNoPartialEffect(t *tes
 	p := &lockCheckingProvider{lock: filepath.Join(state, "claude-host-effect")}
 	a := NewSurfaceAdapter("", l, state, "claude", &recordingRunner{}, p)
 	agent := filepath.Join(l.AgentsDir, "first.md")
-	actions := []capabilitypack.ProjectionAction{{ID: "agent:first", Kind: ActionAgentFile, Target: agent, Content: "would mutate", Command: Fingerprint(nil)}, {ID: "instruction:stale", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "replacement", Command: Fingerprint([]byte("prior"))}}
+	actions := []lifecycle.ProjectionAction{{ID: "agent:first", Kind: ActionAgentFile, Target: agent, Content: "would mutate", Command: Fingerprint(nil)}, {ID: "instruction:stale", Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: "replacement", Command: Fingerprint([]byte("prior"))}}
 	err := a.ApplyProjections(context.Background(), actions)
 	if err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("batch error=%v", err)
@@ -183,9 +185,9 @@ func TestSurfaceInspectionUsesExactProjectionIdentityDomainsAndObservedAuthoriza
 	os.WriteFile(filepath.Join(l.AgentsDir, "coach.md"), []byte("coach"), 0600)
 	doc, _ := UpsertInstructionContribution("", InstructionContribution{ContributorID: "pack:p:guide", Content: "guide"})
 	os.WriteFile(l.InstructionsFile, []byte(doc), 0600)
-	pack := capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{
-		{Kind: "agent", ID: "coach", Source: "agents/coach.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "coach"}}},
-		{Kind: "instruction", ID: "guide", Source: "instructions/guide.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: "guide"}}},
+	pack := pack.Pack{ID: "p", Resources: []pack.Resource{
+		{Kind: "agent", ID: "coach", Source: "agents/coach.md", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "agent", Name: "coach"}}},
+		{Kind: "instruction", ID: "guide", Source: "instructions/guide.md", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "instruction", Name: "guide"}}},
 	}}
 	agentTarget := filepath.Join(l.AgentsDir, "coach.md")
 	agentFP, _, _ := localprojection.FingerprintPath(agentTarget)
@@ -193,7 +195,7 @@ func TestSurfaceInspectionUsesExactProjectionIdentityDomainsAndObservedAuthoriza
 	a := NewSurfaceAdapterWithAuthorization(bundle, l, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(ownership), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation {
 		return AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
 	}))
-	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	inspection, err := a.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,13 +214,13 @@ func TestSurfaceInspectionPropagatesSharedStoreClassificationErrors(t *testing.T
 	bundle := filepath.Join(home, "bundle")
 	os.MkdirAll(bundle, 0700)
 	l := NewCanonicalLayout(filepath.Join(home, "sandbox"))
-	binding := func(projection, name string) []capabilitypack.Binding {
-		return []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: projection, Name: name}}
+	binding := func(projection, name string) []pack.Binding {
+		return []pack.Binding{{Surface: pack.SurfaceClaude, Projection: projection, Name: name}}
 	}
-	instruction := capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{{Kind: "instruction", ID: "x", Source: "x.md", Bindings: binding("instruction", "x")}}}
+	instruction := pack.Pack{ID: "p", Resources: []pack.Resource{{Kind: "instruction", ID: "x", Source: "x.md", Bindings: binding("instruction", "x")}}}
 	tests := []struct {
 		name    string
-		pack    capabilitypack.Pack
+		pack    pack.Pack
 		prepare func()
 	}{
 		{"instructions", instruction, func() {
@@ -232,7 +234,7 @@ func TestSurfaceInspectionPropagatesSharedStoreClassificationErrors(t *testing.T
 			os.MkdirAll(l.ConfigDir, 0700)
 			tc.prepare()
 			a := NewSurfaceAdapter(bundle, l, "", "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-			if _, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: tc.pack}); err == nil {
+			if _, err := a.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: tc.pack}); err == nil {
 				t.Fatal("classification error was treated as empty")
 			}
 		})
@@ -246,7 +248,7 @@ func TestAuthorizationKnownNegativeAndUnknownSemantics(t *testing.T) {
 	knownNegative := NewSurfaceAdapterWithAuthorization("", l, "", "claude", supported, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation {
 		return AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true, Disabled: true}
 	}))
-	inspection, err := knownNegative.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}})
+	inspection, err := knownNegative.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +258,7 @@ func TestAuthorizationKnownNegativeAndUnknownSemantics(t *testing.T) {
 	unsupported := NewSurfaceAdapterWithAuthorization("", l, "", "", supported, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation {
 		return AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
 	}))
-	inspection, err = unsupported.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}})
+	inspection, err = unsupported.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +266,7 @@ func TestAuthorizationKnownNegativeAndUnknownSemantics(t *testing.T) {
 		t.Fatalf("known unsupported=%+v", inspection.Readiness)
 	}
 	unknown := NewSurfaceAdapterWithAuthorization("", l, "", "claude", supported, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return AuthorizationObservation{PolicyObserved: true} }))
-	inspection, err = unknown.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}})
+	inspection, err = unknown.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,19 +284,19 @@ func TestPresentOwnedInstructionApplyCleanupStaleAndRepeat(t *testing.T) {
 	record := OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "pack:p:i", ID: "instruction:i", Kind: string(ActionInstructionContribution), Target: l.InstructionsFile, Fingerprint: Fingerprint([]byte("owned")), Contributors: []string{"pack:p:i"}}
 	a := NewSurfaceAdapter("", l, filepath.Join(home, "state"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(record)))
 	removed, _ := RemoveInstructionContribution(doc, "pack:p:i")
-	stale := capabilitypack.ProjectionAction{ID: record.ID, Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: removed, Command: Fingerprint([]byte("stale")), Mode: capabilitypack.ProjectionRemoveContent}
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{stale}); err == nil {
+	stale := lifecycle.ProjectionAction{ID: record.ID, Kind: ActionInstructionContribution, Target: l.InstructionsFile, Content: removed, Command: Fingerprint([]byte("stale")), Mode: lifecycle.ProjectionRemoveContent}
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{stale}); err == nil {
 		t.Fatal("stale instruction cleanup accepted")
 	}
 	mustFile(t, l.InstructionsFile, doc)
 	stale.Command = Fingerprint([]byte(doc))
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{stale}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{stale}); err != nil {
 		t.Fatal(err)
 	}
 	mustFile(t, l.InstructionsFile, removed)
 	stale.Command = Fingerprint([]byte(removed))
 	stale.Content = removed
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{stale}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{stale}); err != nil {
 		t.Fatal("repeat", err)
 	}
 }
@@ -309,32 +311,32 @@ func TestSkillInstallUpdateDriftAndRemovalLifecycle(t *testing.T) {
 	snapshot := OwnershipSnapshot{}
 	provider := OwnershipSnapshotFunc(func(context.Context) (OwnershipSnapshot, error) { return snapshot, nil })
 	a := NewSurfaceAdapter("", l, filepath.Join(home, "state"), "claude", &recordingRunner{}, provider)
-	action := capabilitypack.ProjectionAction{ID: "skill:skill", Kind: ActionSkillLink, Source: src, Target: target}
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err != nil {
+	action := lifecycle.ProjectionAction{ID: "skill:skill", Kind: ActionSkillLink, Source: src, Target: target}
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err != nil {
 		t.Fatal(err)
 	}
 	fp, _, _ := localprojection.FingerprintPath(target)
 	resolvedSrc, _ := filepath.EvalSymlinks(src)
 	snapshot = NewOwnershipSnapshot(OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "pack:p:s", ID: action.ID, Kind: string(ActionSkillLink), Target: target, Fingerprint: fp, Skill: SkillIdentity{Surface: "claude", ProjectionID: action.ID, Path: target, SymlinkType: "directory", ResolvedTarget: resolvedSrc, ExpectedSource: resolvedSrc, SourceTreeFingerprint: fp}, DeletionAuthorized: true, Contributors: []string{"pack:p:s"}})
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err != nil {
 		t.Fatal("idempotent install", err)
 	}
 	foreign := filepath.Join(home, "foreign")
 	os.Mkdir(foreign, 0700)
 	os.Remove(target)
 	os.Symlink(foreign, target)
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 		t.Fatal("drifted skill update accepted")
 	}
 	os.Remove(target)
 	os.Symlink(src, target)
 	remove := action
 	remove.Source = ""
-	remove.Mode = capabilitypack.ProjectionDeleteTarget
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err != nil {
+	remove.Mode = lifecycle.ProjectionDeleteTarget
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err != nil {
 		t.Fatal("repeat removal", err)
 	}
 }
@@ -346,31 +348,31 @@ func TestAgentInstallUpdateStaleAndRepeatedRemovalLifecycle(t *testing.T) {
 	snapshot := OwnershipSnapshot{}
 	provider := OwnershipSnapshotFunc(func(context.Context) (OwnershipSnapshot, error) { return snapshot, nil })
 	a := NewSurfaceAdapter("", l, filepath.Join(home, "state"), "claude", &recordingRunner{}, provider)
-	action := capabilitypack.ProjectionAction{ID: "agent:agent", Kind: ActionAgentFile, Target: target, Content: "v1", Command: Fingerprint(nil)}
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err != nil {
+	action := lifecycle.ProjectionAction{ID: "agent:agent", Kind: ActionAgentFile, Target: target, Content: "v1", Command: Fingerprint(nil)}
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err != nil {
 		t.Fatal(err)
 	}
 	fp, _, _ := localprojection.FingerprintPath(target)
 	snapshot = NewOwnershipSnapshot(OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "pack:p:a", ID: action.ID, Kind: string(ActionAgentFile), Target: target, Fingerprint: fp, DeletionAuthorized: true, Contributors: []string{"pack:p:a"}})
 	action.Content = "v2"
 	action.Command = Fingerprint([]byte("v1"))
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err != nil {
 		t.Fatal(err)
 	}
 	mustFile(t, target, "v2")
 	os.WriteFile(target, []byte("foreign"), 0600)
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 		t.Fatal("stale agent update accepted")
 	}
 	os.WriteFile(target, []byte("v2"), 0600)
 	snapshot = NewOwnershipSnapshot(OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "pack:p:a", ID: action.ID, Kind: string(ActionAgentFile), Target: target, Fingerprint: localprojection.FingerprintBytes([]byte("v2")), DeletionAuthorized: true, Contributors: []string{"pack:p:a"}})
 	remove := action
-	remove.Mode = capabilitypack.ProjectionDeleteTarget
+	remove.Mode = lifecycle.ProjectionDeleteTarget
 	remove.Command = Fingerprint([]byte("v2"))
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{remove}); err != nil {
+	if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{remove}); err != nil {
 		t.Fatal("repeat", err)
 	}
 }
@@ -386,8 +388,8 @@ func TestSkillSameBytesWrongPathTypesNeverTransferOwnership(t *testing.T) {
 		os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("same"), 0600)
 		os.WriteFile(filepath.Join(target, "SKILL.md"), []byte("same"), 0600)
 		a := NewSurfaceAdapter("", l, filepath.Join(home, "state"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-		action := capabilitypack.ProjectionAction{ID: "skill:skill", Kind: ActionSkillLink, Source: source, Target: target}
-		if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+		action := lifecycle.ProjectionAction{ID: "skill:skill", Kind: ActionSkillLink, Source: source, Target: target}
+		if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 			t.Fatal("same-bytes directory accepted as owned symlink")
 		}
 		info, _ := os.Lstat(target)
@@ -411,8 +413,8 @@ func TestSkillSameBytesWrongPathTypesNeverTransferOwnership(t *testing.T) {
 		resolvedExpected, _ := filepath.EvalSymlinks(expected)
 		record := OwnershipRecord{StateOwner: "capabilitypack", ContributorID: "pack:p:s", ID: "skill:skill", Kind: string(ActionSkillLink), Target: target, Fingerprint: fp, Skill: SkillIdentity{Surface: "claude", ProjectionID: "skill:skill", Path: target, SymlinkType: "directory", ResolvedTarget: resolvedExpected, ExpectedSource: resolvedExpected, SourceTreeFingerprint: fp}, Contributors: []string{"pack:p:s"}}
 		a := NewSurfaceAdapter("", l, filepath.Join(home, "state"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(record)))
-		action := capabilitypack.ProjectionAction{ID: record.ID, Kind: ActionSkillLink, Source: expected, Target: target}
-		if err := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+		action := lifecycle.ProjectionAction{ID: record.ID, Kind: ActionSkillLink, Source: expected, Target: target}
+		if err := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err == nil {
 			t.Fatal("same-bytes foreign retarget accepted")
 		}
 		resolved, _ := filepath.EvalSymlinks(target)
@@ -434,16 +436,16 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 			t.Fatal(err)
 		}
 	}
-	bindings := func(name string) []capabilitypack.Binding {
-		return []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: name}}
+	bindings := func(name string) []pack.Binding {
+		return []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "instruction", Name: name}}
 	}
-	pack := capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{
+	p := pack.Pack{ID: "p", Resources: []pack.Resource{
 		{Kind: "instruction", ID: "one", Source: "one.md", Bindings: bindings("one")},
 		{Kind: "instruction", ID: "two", Source: "two.md", Bindings: bindings("two")},
 	}}
 	layout := NewCanonicalLayout(home)
 	a := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state"), "", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	inspection, err := a.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -454,13 +456,13 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 	if !strings.Contains(content, "pack:p:one") || !strings.Contains(content, "pack:p:two") {
 		t.Fatalf("sealed document omitted a contribution:\n%s", content)
 	}
-	if actionErr := a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{inspection.Projections[0].Action, inspection.Projections[1].Action}); actionErr != nil {
+	if actionErr := a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{inspection.Projections[0].Action, inspection.Projections[1].Action}); actionErr != nil {
 		t.Fatal(actionErr)
 	}
 	if got, err := os.ReadFile(layout.InstructionsFile); err != nil || string(got) != content {
 		t.Fatalf("shared document write: err=%v\n%s", err, got)
 	}
-	removal, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack, Desired: capabilitypack.Pack{ID: "empty"}})
+	removal, err := a.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Prior: p, Desired: pack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -481,15 +483,15 @@ func TestRenamedInstructionBindingKeepsItsContribution(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(bundle, "one.md"), []byte("one"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pack := func(name string) capabilitypack.Pack {
-		return capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{{Kind: "instruction", ID: "one", Source: "one.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: name}}}}}
+	pack := func(name string) pack.Pack {
+		return pack.Pack{ID: "p", Resources: []pack.Resource{{Kind: "instruction", ID: "one", Source: "one.md", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "instruction", Name: name}}}}}
 	}
 	a := NewSurfaceAdapter(bundle, NewCanonicalLayout(home), filepath.Join(home, "state"), "", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	update, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack("before"), Desired: pack("after")})
+	update, err := a.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack("before"), Desired: pack("after")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(update.Projections) != 1 || update.Projections[0].Goal != capabilitypack.ProjectionPresent || !strings.Contains(update.Projections[0].Action.Content, "pack:p:one") {
+	if len(update.Projections) != 1 || update.Projections[0].Goal != lifecycle.ProjectionPresent || !strings.Contains(update.Projections[0].Action.Content, "pack:p:one") {
 		t.Fatalf("renamed binding did not keep one present contribution: %#v", update.Projections)
 	}
 }

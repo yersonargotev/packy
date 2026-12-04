@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skillaccess"
 )
@@ -41,7 +41,7 @@ func newGetCommand(a app.App) *cobra.Command {
 		Long: "Prepare a reviewed standalone skill tree for an explicit host, without installing or executing it. Uses local retained data only. Read the returned entry document, check prerequisites, and follow its procedure and approvals. Keep the target project and writable scratch/output separate from these immutable resource locations.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			host := capabilitypack.Surface(surface)
+			host := pack.Surface(surface)
 			if err := skillaccess.ValidateRequest(args[0], host); err != nil {
 				return failure(cmd, failurecode.InvalidArguments, err)
 			}

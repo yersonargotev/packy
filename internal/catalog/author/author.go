@@ -19,8 +19,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/sergi/go-diff/diffmatchpatch"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
@@ -133,7 +133,7 @@ func create(ctx context.Context, request CreateRequest, resolver layout.OriginRe
 		SchemaVersion: layout.SchemaVersion,
 		ID:            request.PackID, Version: request.Version, Description: request.Description,
 		Selectable: true, Surfaces: surfaces,
-		ReadinessObligations: []capabilitypack.ReadinessObligation{},
+		ReadinessObligations: []pack.ReadinessObligation{},
 		ExternalRequirements: []string{}, Origins: []layout.Origin{}, Resources: []layout.Resource{},
 	}
 	stage, originalCatalog, cleanup, err := stagePack(request.ProjectRoot, request.PackID, false)
@@ -635,8 +635,8 @@ func buildResource(request ImportRequest, manifest layout.Manifest) (layout.Reso
 		Kind: request.Kind, ID: request.ResourceID, Source: filepath.ToSlash(request.Destination),
 		Description: request.Description,
 		Requires:    sortedCopy(request.Requires), Conflicts: sortedCopy(request.Conflicts),
-		Notices: sortedCopy(request.Notices), Bindings: []capabilitypack.Binding{},
-		SurfaceExclusions: []capabilitypack.SurfaceExclusion{},
+		Notices: sortedCopy(request.Notices), Bindings: []pack.Binding{},
+		SurfaceExclusions: []pack.SurfaceExclusion{},
 		Origin:            &layout.ResourceOrigin{ID: request.OriginID, Path: filepath.ToSlash(request.OriginPath), Relationship: relationship},
 	}
 	if request.Kind == "notice" {
@@ -667,30 +667,30 @@ func buildResource(request ImportRequest, manifest layout.Manifest) (layout.Reso
 		if request.Kind == "skill" {
 			sharing = "exclusive"
 			switch surface {
-			case capabilitypack.SurfaceAgents:
+			case pack.SurfaceAgents:
 				invocation = "$" + request.ResourceID
-			case capabilitypack.SurfaceClaude:
+			case pack.SurfaceClaude:
 				invocation = "/" + request.ResourceID
 			}
 		}
-		resource.Bindings = append(resource.Bindings, capabilitypack.Binding{
+		resource.Bindings = append(resource.Bindings, pack.Binding{
 			Surface: surface, Projection: request.Kind, Name: request.ResourceID,
 			Invocation: invocation, Mode: "native", Sharing: sharing,
-			Capabilities: []capabilitypack.SurfaceCapability{},
+			Capabilities: []pack.SurfaceCapability{},
 		})
 	}
 	return resource, nil
 }
 
-func parseSurfaces(values []string) ([]capabilitypack.Surface, error) {
+func parseSurfaces(values []string) ([]pack.Surface, error) {
 	if len(values) == 0 {
 		return nil, fmt.Errorf("at least one surface is required")
 	}
-	result := make([]capabilitypack.Surface, 0, len(values))
-	seen := map[capabilitypack.Surface]bool{}
+	result := make([]pack.Surface, 0, len(values))
+	seen := map[pack.Surface]bool{}
 	for _, value := range values {
-		surface := capabilitypack.Surface(value)
-		if surface != capabilitypack.SurfaceClaude && surface != capabilitypack.SurfaceAgents {
+		surface := pack.Surface(value)
+		if surface != pack.SurfaceClaude && surface != pack.SurfaceAgents {
 			return nil, fmt.Errorf("unsupported CLI surface %q; choose claude or agents", value)
 		}
 		if seen[surface] {
@@ -1024,7 +1024,7 @@ func addImportedVariant(manifest *layout.Manifest, request ImportRequest) error 
 	if request.Relationship != layout.RelationshipExactCopy && request.Relationship != layout.RelationshipAdapted {
 		return fmt.Errorf("relationship must be exact-copy or adapted")
 	}
-	surface := capabilitypack.Surface(request.VariantSurface)
+	surface := pack.Surface(request.VariantSurface)
 	if !slices.Contains(manifest.Surfaces, surface) {
 		return fmt.Errorf("variant surface %q is not declared by the Pack", surface)
 	}
@@ -1041,7 +1041,7 @@ func addImportedVariant(manifest *layout.Manifest, request ImportRequest) error 
 				return fmt.Errorf("resource %s:%s already has a %s variant", resource.Kind, resource.ID, surface)
 			}
 		}
-		variant := capabilitypack.ResourceVariant{Surface: surface, Source: &request.Destination, Description: &request.Description, Origin: &layout.ResourceOrigin{ID: request.OriginID, Path: request.OriginPath, Relationship: request.Relationship}}
+		variant := pack.ResourceVariant{Surface: surface, Source: &request.Destination, Description: &request.Description, Origin: &layout.ResourceOrigin{ID: request.OriginID, Path: request.OriginPath, Relationship: request.Relationship}}
 		if request.Notices != nil {
 			values := sortedCopy(request.Notices)
 			variant.Notices = &values
@@ -1061,7 +1061,7 @@ func addImportedVariant(manifest *layout.Manifest, request ImportRequest) error 
 			variant.Attribution = &request.Attribution
 		}
 		resource.Variants = append(resource.Variants, variant)
-		slices.SortFunc(resource.Variants, func(a, b capabilitypack.ResourceVariant) int {
+		slices.SortFunc(resource.Variants, func(a, b pack.ResourceVariant) int {
 			return strings.Compare(string(a.Surface), string(b.Surface))
 		})
 		return nil

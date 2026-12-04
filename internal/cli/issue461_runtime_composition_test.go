@@ -7,19 +7,22 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/readiness"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestIssue461ProjectRuntimeCompositionUsesOneHumanAndStructuredVocabulary(t *testing.T) {
-	effect := capabilitypack.ProjectRuntimeEffectStatus{
-		Category: capabilitypack.ProjectActivationTrust, Resource: capabilitypack.ResourceIdentity{Kind: "agent", ID: "reviewer"}, Detail: "reviewed-agent-trust",
-		Coverage: capabilitypack.ProjectRuntimeCoverageInheritedGlobal, GlobalVersion: "1.0.0",
+	effect := lifecycle.ProjectRuntimeEffectStatus{
+		Category: receipt.ProjectActivationTrust, Resource: pack.ResourceIdentity{Kind: "agent", ID: "reviewer"}, Detail: "reviewed-agent-trust",
+		Coverage: lifecycle.ProjectRuntimeCoverageInheritedGlobal, GlobalVersion: "1.0.0",
 	}
-	status := capabilitypack.ProjectStatusReport{ProjectRoot: "<project-root>", Packs: []capabilitypack.ProjectPackStatus{{
-		Pack: capabilitypack.ProjectManifestPack{ID: "runtime-pack", Version: "1.0.0"}, Surface: capabilitypack.SurfaceAgents,
-		Installation: capabilitypack.ProjectInstallationInstalled, Runtime: capabilitypack.ProjectRuntimeInheritedGlobal, RuntimeRequired: true,
-		Readiness: capabilitypack.ReadinessStatus{Configured: capabilitypack.ReadinessTrue, Authorized: capabilitypack.ReadinessUnknown, Usable: capabilitypack.ReadinessUnknown}, Conditions: []capabilitypack.ReadinessCondition{},
-		RuntimeEffects: []capabilitypack.ProjectRuntimeEffectStatus{effect}, Projections: []capabilitypack.ProjectProjectionStatus{}, Blockers: []capabilitypack.ProjectInstallBlocker{}, PendingHumanActions: []string{}, Evidence: []string{},
+	status := lifecycle.ProjectStatusReport{ProjectRoot: "<project-root>", Packs: []lifecycle.ProjectPackStatus{{
+		Pack: lifecycle.ProjectManifestPack{ID: "runtime-pack", Version: "1.0.0"}, Surface: pack.SurfaceAgents,
+		Installation: lifecycle.ProjectInstallationInstalled, Runtime: lifecycle.ProjectRuntimeInheritedGlobal, RuntimeRequired: true,
+		Readiness: readiness.ReadinessStatus{Configured: readiness.ReadinessTrue, Authorized: readiness.ReadinessUnknown, Usable: readiness.ReadinessUnknown}, Conditions: []readiness.ReadinessCondition{},
+		RuntimeEffects: []lifecycle.ProjectRuntimeEffectStatus{effect}, Projections: []lifecycle.ProjectProjectionStatus{}, Blockers: []lifecycle.ProjectInstallBlocker{}, PendingHumanActions: []string{}, Evidence: []string{},
 	}}}
 	var human bytes.Buffer
 	cmd := &cobra.Command{}

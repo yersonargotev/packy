@@ -7,30 +7,32 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 func TestRequiredCodexRoleNeedsExplicitClientAndSupportedScope(t *testing.T) {
 	root := t.TempDir()
-	pack := reviewedRolePack(t, root)
+	p := reviewedRolePack(t, root)
 	roles := filepath.Join(root, "home", ".codex", "agents")
 	adapter := NewSurfaceAdapter(root, filepath.Join(root, "home", ".agents", "skills"), roles, "")
 	for _, client := range []string{"", "claude"} {
-		if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: client}); err == nil {
+		if _, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, Client: client}); err == nil {
 			t.Fatalf("accepted client %q", client)
 		}
 		if _, err := os.Stat(filepath.Dir(roles)); !os.IsNotExist(err) {
 			t.Fatalf("failed preview mutated client state: %v", err)
 		}
 	}
-	project, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: "codex", ProjectRoot: filepath.Join(root, "project")})
+	project, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, Client: "codex", ProjectRoot: filepath.Join(root, "project")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(project.Unrepresentable) != 1 || len(project.Projections) != 0 {
 		t.Fatalf("unsupported project role: %+v", project)
 	}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: "codex"})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, Client: "codex"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,20 +46,20 @@ func TestRequiredCodexRoleNeedsExplicitClientAndSupportedScope(t *testing.T) {
 	if inspection.Readiness.AuthorizationObserved || inspection.Readiness.UsabilityObserved {
 		t.Fatal("role file claimed runtime readiness")
 	}
-	if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{role.Action}); err != nil {
+	if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{role.Action}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(roles), "config.toml")); !os.IsNotExist(err) {
 		t.Fatalf("role configured runtime: %v", err)
 	}
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ResidualOwnership: []capabilitypack.ProjectionOwnership{{ID: role.ID, Target: role.Action.Target, Surface: capabilitypack.SurfaceAgents, PackID: pack.ID, Fingerprint: role.DesiredFingerprint}}})
+	removal, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, ResidualOwnership: []receipt.ProjectionOwnership{{ID: role.ID, Target: role.Action.Target, Surface: pack.SurfaceAgents, PackID: p.ID, Fingerprint: role.DesiredFingerprint}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(removal.Projections) != 1 || removal.Projections[0].Action.Mode != capabilitypack.ProjectionDeleteTarget {
+	if len(removal.Projections) != 1 || removal.Projections[0].Action.Mode != lifecycle.ProjectionDeleteTarget {
 		t.Fatalf("role removal: %+v", removal)
 	}
-	if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{removal.Projections[0].Action}); err != nil {
+	if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{removal.Projections[0].Action}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(role.Action.Target); !os.IsNotExist(err) {
@@ -68,8 +70,8 @@ func TestRequiredCodexRoleNeedsExplicitClientAndSupportedScope(t *testing.T) {
 func TestGlobalAgentsInstructionsFailWithoutWritingState(t *testing.T) {
 	root := t.TempDir()
 	adapter := NewSurfaceAdapter(root, filepath.Join(root, "home", ".agents", "skills"), filepath.Join(root, "home", ".codex", "agents"), "")
-	pack := capabilitypack.Pack{ID: "guide", Resources: []capabilitypack.Resource{{Kind: "instruction", ID: "guide", Source: "guide.md"}}}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	pack := pack.Pack{ID: "guide", Resources: []pack.Resource{{Kind: "instruction", ID: "guide", Source: "guide.md"}}}
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil || len(inspection.Projections) != 0 || len(inspection.Unrepresentable) != 1 || !strings.Contains(inspection.Unrepresentable[0].Reason, "project scope") {
 		t.Fatalf("global instructions: %+v %v", inspection, err)
 	}
@@ -94,11 +96,11 @@ func TestSharedAgentsSkillsPreserveMetadataAndExecutableSupportWithoutCodexState
 			t.Fatal(err)
 		}
 	}
-	pack := capabilitypack.Pack{ID: "guide", Resources: []capabilitypack.Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "skill", Name: "guide"}}}}}
+	pack := pack.Pack{ID: "guide", Resources: []pack.Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "skill", Name: "guide"}}}}}
 	home := filepath.Join(root, "home")
 	adapter := NewSurfaceAdapter(root, filepath.Join(home, ".agents", "skills"), filepath.Join(home, ".codex", "agents"), "")
 	for _, project := range []string{"", filepath.Join(root, "project")} {
-		inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
+		inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -106,7 +108,7 @@ func TestSharedAgentsSkillsPreserveMetadataAndExecutableSupportWithoutCodexState
 			t.Fatalf("shared skill: %+v", inspection)
 		}
 		action := inspection.Projections[0].Action
-		if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err != nil {
+		if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{action}); err != nil {
 			t.Fatal(err)
 		}
 		for _, name := range []string{"SKILL.md", "agents/openai.yaml", "scripts/run.sh", "LICENSE"} {
@@ -138,12 +140,12 @@ func TestSharedAgentsSkillsPreserveMetadataAndExecutableSupportWithoutCodexState
 	}
 }
 
-func reviewedRolePack(t *testing.T, root string) capabilitypack.Pack {
+func reviewedRolePack(t *testing.T, root string) pack.Pack {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(root, "reviewer.md"), []byte("Review the proposed change.\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	return capabilitypack.Pack{ID: "roles", Resources: []capabilitypack.Resource{{Kind: "agent", ID: "reviewer", Source: "reviewer.md", Description: "Review changes", Mode: "subagent", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "agent", Name: "reviewer", ClientProjection: &capabilitypack.ClientProjection{Client: "codex", Scopes: []string{"global"}}}}}}}
+	return pack.Pack{ID: "roles", Resources: []pack.Resource{{Kind: "agent", ID: "reviewer", Source: "reviewer.md", Description: "Review changes", Mode: "subagent", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "agent", Name: "reviewer", ClientProjection: &pack.ClientProjection{Client: "codex", Scopes: []string{"global"}}}}}}}
 }
 
 func TestProjectInstructionCompositionSurvivesProjectionOrdering(t *testing.T) {
@@ -154,17 +156,17 @@ func TestProjectInstructionCompositionSurvivesProjectionOrdering(t *testing.T) {
 		}
 	}
 	// Native contribution names need not have the same ordering as resource IDs.
-	pack := capabilitypack.Pack{ID: "guide", Resources: []capabilitypack.Resource{
-		{Kind: "instruction", ID: "one", Source: "one.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "instruction", Name: "one", Capabilities: []capabilitypack.SurfaceCapability{{Type: capabilitypack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &capabilitypack.ProjectInstructionCapability{ID: "z-last", Source: "one.md"}}}}}},
-		{Kind: "instruction", ID: "two", Source: "two.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "instruction", Name: "two"}}},
+	pack := pack.Pack{ID: "guide", Resources: []pack.Resource{
+		{Kind: "instruction", ID: "one", Source: "one.md", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "instruction", Name: "one", Capabilities: []pack.SurfaceCapability{{Type: pack.SurfaceCapabilityProjectInstruction, ProjectInstruction: &pack.ProjectInstructionCapability{ID: "z-last", Source: "one.md"}}}}}},
+		{Kind: "instruction", ID: "two", Source: "two.md", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "instruction", Name: "two"}}},
 	}}
 	project := filepath.Join(root, "project")
 	adapter := NewSurfaceAdapter(root, "", "", "")
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
-	actions := make([]capabilitypack.ProjectionAction, len(inspection.Projections))
+	actions := make([]lifecycle.ProjectionAction, len(inspection.Projections))
 	for i, p := range inspection.Projections {
 		actions[i] = p.Action
 	}
@@ -183,7 +185,7 @@ func TestProjectInstructionCompositionSurvivesProjectionOrdering(t *testing.T) {
 func TestInactiveRoleObservationDisclosesClientRequirementWithoutProjection(t *testing.T) {
 	root := t.TempDir()
 	adapter := NewSurfaceAdapter(root, filepath.Join(root, "home", ".agents", "skills"), filepath.Join(root, "home", ".codex", "agents"), "")
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: reviewedRolePack(t, root), ObservationOnly: true})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: reviewedRolePack(t, root), ObservationOnly: true})
 	if err != nil || len(inspection.Unrepresentable) != 1 || len(inspection.Projections) != 0 {
 		t.Fatalf("inactive role observation: %+v %v", inspection, err)
 	}

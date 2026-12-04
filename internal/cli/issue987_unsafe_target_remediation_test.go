@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 )
 
 type issue987Report struct {
-	Report      string                                   `json:"report"`
-	Blockers    []capabilitypack.ProjectInstallBlocker   `json:"blockers"`
-	Projections []capabilitypack.ProjectProjectionStatus `json:"projections"`
+	Report      string                              `json:"report"`
+	Blockers    []lifecycle.ProjectInstallBlocker   `json:"blockers"`
+	Projections []lifecycle.ProjectProjectionStatus `json:"projections"`
 	Checks      []struct {
 		Code        string `json:"code"`
 		Remediation string `json:"remediation"`
@@ -93,7 +93,7 @@ func TestIssue987DriftRemediationNamesTheUnsafePathRemoval(t *testing.T) {
 				t.Fatalf("decode project status: %v\n%s", err, out)
 			}
 			pack := status.Packs[0]
-			if pack.Installation != capabilitypack.ProjectInstallationDrifted || len(pack.Projections) != 1 || pack.Projections[0].Health != "drifted" {
+			if pack.Installation != lifecycle.ProjectInstallationDrifted || len(pack.Projections) != 1 || pack.Projections[0].Health != "drifted" {
 				t.Fatalf("status installation = %q, projections = %#v", pack.Installation, pack.Projections)
 			}
 			if got := pack.PendingHumanActions; len(got) != 1 || got[0] != remediation {
@@ -140,7 +140,7 @@ func TestIssue987DriftRemediationNamesTheUnsafePathRemoval(t *testing.T) {
 			install := decodeIssue987Report(t, out, "project-install-preview")
 			if tc.ownedDrift {
 				assertIssue987DriftRemediation(t, "install", install.Blockers, "owned_drift", remediation)
-			} else if slices.ContainsFunc(install.Blockers, func(blocker capabilitypack.ProjectInstallBlocker) bool { return blocker.Code == "owned_drift" }) {
+			} else if slices.ContainsFunc(install.Blockers, func(blocker lifecycle.ProjectInstallBlocker) bool { return blocker.Code == "owned_drift" }) {
 				t.Fatalf("install reports owned_drift for unchanged bytes behind a linked ancestor: %#v", install.Blockers)
 			}
 			if snapshotTree(t, p.project) != before {
@@ -160,7 +160,7 @@ func TestIssue987DriftRemediationNamesTheUnsafePathRemoval(t *testing.T) {
 	}
 }
 
-func assertIssue987DriftRemediation(t *testing.T, surface string, blockers []capabilitypack.ProjectInstallBlocker, code, remediation string) {
+func assertIssue987DriftRemediation(t *testing.T, surface string, blockers []lifecycle.ProjectInstallBlocker, code, remediation string) {
 	t.Helper()
 	found := false
 	for _, blocker := range blockers {

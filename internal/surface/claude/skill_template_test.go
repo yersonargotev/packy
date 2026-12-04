@@ -7,7 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
@@ -24,33 +25,33 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	capability := capabilitypack.SurfaceCapability{Type: capabilitypack.SurfaceCapabilitySkillTemplate, SkillTemplate: &capabilitypack.SkillTemplateCapability{Naming: capabilitypack.SkillTemplateNamingPack}}
-	pack := capabilitypack.ResolvePackForSurface(capabilitypack.Pack{ID: "fixture", Resources: []capabilitypack.Resource{
-		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "helper", Capabilities: []capabilitypack.SurfaceCapability{capability}}}},
-		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "consumer", Capabilities: []capabilitypack.SurfaceCapability{capability}}}},
-	}}, capabilitypack.SurfaceClaude)
+	capability := pack.SurfaceCapability{Type: pack.SurfaceCapabilitySkillTemplate, SkillTemplate: &pack.SkillTemplateCapability{Naming: pack.SkillTemplateNamingPack}}
+	p := pack.ResolvePackForSurface(pack.Pack{ID: "fixture", Resources: []pack.Resource{
+		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "helper", Capabilities: []pack.SurfaceCapability{capability}}}},
+		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "consumer", Capabilities: []pack.SurfaceCapability{capability}}}},
+	}}, pack.SurfaceClaude)
 	layout := NewCanonicalLayout(filepath.Join(root, "home"))
 	adapter := NewSurfaceAdapter(filepath.Join(root, "catalog"), layout, filepath.Join(root, "state"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	legacy := capabilitypack.Pack{ID: "fixture", Resources: []capabilitypack.Resource{
-		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "helper"}}},
-		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "consumer"}}},
+	legacy := pack.Pack{ID: "fixture", Resources: []pack.Resource{
+		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "helper"}}},
+		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "consumer"}}},
 	}}
-	migration, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: legacy, Desired: pack})
+	migration, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Prior: legacy, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	retired := claudeTemplateProjection(t, migration, "skill:helper")
-	if retired.Goal != capabilitypack.ProjectionAbsent || retired.Action.Kind != ActionSkillLink || retired.Action.Mode != capabilitypack.ProjectionDeleteTarget {
+	if retired.Goal != lifecycle.ProjectionAbsent || retired.Action.Kind != ActionSkillLink || retired.Action.Mode != lifecycle.ProjectionDeleteTarget {
 		t.Fatalf("legacy projection was not retired: %+v", retired)
 	}
 
-	global, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	global, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	consumer := claudeTemplateProjection(t, global, "skill:fixture-consumer")
-	assertClaudeTemplateTree(t, consumer.Action, capabilitypack.ActionSkillTree)
-	actions := make([]capabilitypack.ProjectionAction, len(global.Projections))
+	assertClaudeTemplateTree(t, consumer.Action, lifecycle.ActionSkillTree)
+	actions := make([]lifecycle.ProjectionAction, len(global.Projections))
 	for i, projection := range global.Projections {
 		actions[i] = projection.Action
 	}
@@ -61,15 +62,15 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		t.Fatalf("materialized template = %q err=%v", body, err)
 	}
 
-	project, err := adapter.inspectProject(context.Background(), pack, filepath.Join(root, "project"))
+	project, err := adapter.inspectProject(context.Background(), p, filepath.Join(root, "project"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	projectConsumer := claudeTemplateProjection(t, project, "skill:consumer")
-	assertClaudeTemplateTree(t, projectConsumer.Action, capabilitypack.ActionClaudeProjectSkillTree)
+	assertClaudeTemplateTree(t, projectConsumer.Action, lifecycle.ActionClaudeProjectSkillTree)
 }
 
-func claudeTemplateProjection(t *testing.T, inspection capabilitypack.SurfaceInspection, id string) capabilitypack.ObservedProjection {
+func claudeTemplateProjection(t *testing.T, inspection lifecycle.SurfaceInspection, id string) lifecycle.ObservedProjection {
 	t.Helper()
 	for _, projection := range inspection.Projections {
 		if projection.ID == id {
@@ -77,10 +78,10 @@ func claudeTemplateProjection(t *testing.T, inspection capabilitypack.SurfaceIns
 		}
 	}
 	t.Fatalf("projection %q missing: %+v", id, inspection.Projections)
-	return capabilitypack.ObservedProjection{}
+	return lifecycle.ObservedProjection{}
 }
 
-func assertClaudeTemplateTree(t *testing.T, action capabilitypack.ProjectionAction, kind capabilitypack.ProjectionActionKind) {
+func assertClaudeTemplateTree(t *testing.T, action lifecycle.ProjectionAction, kind lifecycle.ProjectionActionKind) {
 	t.Helper()
 	if action.Kind != kind || action.Source != "" || len(action.TreeFiles) == 0 {
 		t.Fatalf("template action = %+v", action)

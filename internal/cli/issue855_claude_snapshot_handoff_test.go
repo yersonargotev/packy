@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 type issue855ClaudeFixture struct {
@@ -169,8 +169,8 @@ func TestIssue855ClaudeUpdateRejectsSameBytesSourceChangeAfterPreview(t *testing
 	if !mutated || mutationErr != nil {
 		t.Fatalf("retarget after Preview: %v", mutationErr)
 	}
-	var stalePlan capabilitypack.StalePlanError
-	if !errors.Is(err, capabilitypack.ErrStalePlan) || !errors.As(err, &stalePlan) || !strings.Contains(err.Error(), "projections changed after Preview") {
+	var stalePlan receipt.StalePlanError
+	if !errors.Is(err, receipt.ErrStalePlan) || !errors.As(err, &stalePlan) || !strings.Contains(err.Error(), "projections changed after Preview") {
 		t.Fatalf("same-bytes source change did not stale the plan: %v\n%s", err, out)
 	}
 	resolved, resolveErr := filepath.EvalSymlinks(target)

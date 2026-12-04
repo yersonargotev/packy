@@ -8,11 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 func TestRenderClaudeClaudeAgentExactBytesAndEffectiveDependency(t *testing.T) {
-	authority := &capabilitypack.AgentAuthority{PermissionMode: "default", Authorities: []capabilitypack.AuthorityRecord{
+	authority := &pack.AgentAuthority{PermissionMode: "default", Authorities: []pack.AuthorityRecord{
 		{Portable: "browser", Declarations: []string{"optional-mode:browser-network:browser", "tool:browser"}, Outcome: "fallback", ClaudeTools: []string{}, Fallback: "static evidence-only analysis"},
 		{Portable: "commit", Declarations: []string{"optional-mode:privileged-shipping:commit"}, Outcome: "guarded", ClaudeTools: []string{"Bash"}, Fallback: "none"},
 		{Portable: "deploy", Declarations: []string{"optional-mode:privileged-shipping:deploy"}, Outcome: "guarded", ClaudeTools: []string{"Bash"}, Fallback: "none"},
@@ -22,17 +24,17 @@ func TestRenderClaudeClaudeAgentExactBytesAndEffectiveDependency(t *testing.T) {
 		{Portable: "process", Declarations: []string{"optional-mode:package-tools:process", "permission:process"}, Outcome: "native", ClaudeTools: []string{"Bash"}, Fallback: "report commands without running them"},
 		{Portable: "subagent", Declarations: []string{"optional-mode:specialist-fanout:subagent"}, Outcome: "fallback", ClaudeTools: []string{}, Fallback: "sequential single-agent analysis"},
 	}}
-	agent := capabilitypack.Resource{
+	agent := pack.Resource{
 		Kind: "agent", ID: "code-reviewer", Description: "Portable catalog description", Requires: []string{"skill:using-agent-skills"},
-		Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "addy-code-reviewer", Capabilities: []capabilitypack.SurfaceCapability{{
-			Type: capabilitypack.SurfaceCapabilityClaudeAgentDocument, ClaudeAgentDocument: &capabilitypack.ClaudeAgentDocumentCapability{
-				Skills: []capabilitypack.ResourceIdentity{{Kind: "skill", ID: "using-agent-skills"}}, Authority: *authority,
+		Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "agent", Name: "addy-code-reviewer", Capabilities: []pack.SurfaceCapability{{
+			Type: pack.SurfaceCapabilityClaudeAgentDocument, ClaudeAgentDocument: &pack.ClaudeAgentDocumentCapability{
+				Skills: []pack.ResourceIdentity{{Kind: "skill", ID: "using-agent-skills"}}, Authority: *authority,
 			},
 		}}}},
 	}
-	pack := capabilitypack.Pack{ID: "addy", Version: "1.1.0", Resources: []capabilitypack.Resource{
+	pack := pack.Pack{ID: "addy", Version: "1.1.0", Resources: []pack.Resource{
 		agent,
-		{Kind: "skill", ID: "using-agent-skills", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "addy-using-agent-skills"}}},
+		{Kind: "skill", ID: "using-agent-skills", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "addy-using-agent-skills"}}},
 	}}
 	source := []byte("---\nname: code-reviewer\ndescription: \"Review: exactly.\"\n---\n\n# Review\n\nKeep these body bytes.  \n")
 	got, err := renderClaudeAgentDocument(pack, agent, agent.Bindings[0], source)
@@ -90,21 +92,21 @@ func TestDecodeClaudeAgentSourceRejectsNegativeTwins(t *testing.T) {
 }
 
 func TestRenderClaudeClaudeAgentRejectsPortableAndDependencyDrift(t *testing.T) {
-	authority := capabilitypack.AgentAuthority{PermissionMode: "default"}
-	base := capabilitypack.Resource{Kind: "agent", ID: "reviewer", Description: "Review", Requires: []string{"skill:using-agent-skills"}}
-	binding := capabilitypack.Binding{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "reviewer", Capabilities: []capabilitypack.SurfaceCapability{{Type: capabilitypack.SurfaceCapabilityClaudeAgentDocument, ClaudeAgentDocument: &capabilitypack.ClaudeAgentDocumentCapability{Skills: []capabilitypack.ResourceIdentity{{Kind: "skill", ID: "using-agent-skills"}}, Authority: authority}}}}
-	base.Bindings = []capabilitypack.Binding{binding}
-	skill := capabilitypack.Resource{Kind: "skill", ID: "using-agent-skills", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "using-agent-skills"}}}
+	authority := pack.AgentAuthority{PermissionMode: "default"}
+	base := pack.Resource{Kind: "agent", ID: "reviewer", Description: "Review", Requires: []string{"skill:using-agent-skills"}}
+	binding := pack.Binding{Surface: pack.SurfaceClaude, Projection: "agent", Name: "reviewer", Capabilities: []pack.SurfaceCapability{{Type: pack.SurfaceCapabilityClaudeAgentDocument, ClaudeAgentDocument: &pack.ClaudeAgentDocumentCapability{Skills: []pack.ResourceIdentity{{Kind: "skill", ID: "using-agent-skills"}}, Authority: authority}}}}
+	base.Bindings = []pack.Binding{binding}
+	skill := pack.Resource{Kind: "skill", ID: "using-agent-skills", Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "using-agent-skills"}}}
 	source := []byte("---\nname: reviewer\ndescription: Review\n---\n\nBody")
 	tests := []struct {
 		name   string
-		agent  capabilitypack.Resource
-		pack   capabilitypack.Pack
+		agent  pack.Resource
+		pack   pack.Pack
 		source []byte
 	}{
-		{"name drift", base, capabilitypack.Pack{Resources: []capabilitypack.Resource{skill}}, bytes.Replace(source, []byte("name: reviewer"), []byte("name: other"), 1)},
-		{"missing require", func() capabilitypack.Resource { r := base; r.Requires = nil; return r }(), capabilitypack.Pack{Resources: []capabilitypack.Resource{skill}}, source},
-		{"missing binding", base, capabilitypack.Pack{}, source},
+		{"name drift", base, pack.Pack{Resources: []pack.Resource{skill}}, bytes.Replace(source, []byte("name: reviewer"), []byte("name: other"), 1)},
+		{"missing require", func() pack.Resource { r := base; r.Requires = nil; return r }(), pack.Pack{Resources: []pack.Resource{skill}}, source},
+		{"missing binding", base, pack.Pack{}, source},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -116,26 +118,26 @@ func TestRenderClaudeClaudeAgentRejectsPortableAndDependencyDrift(t *testing.T) 
 }
 
 func TestOptionalAuthorityReadinessIsCompleteCanonicalAndSeparate(t *testing.T) {
-	pack := capabilitypack.Pack{Contract: capabilitypack.Contract{OptionalModes: []capabilitypack.OptionalMode{
+	pack := pack.Pack{Contract: pack.Contract{OptionalModes: []pack.OptionalMode{
 		{ID: "browser-network", Authorities: []string{"browser", "network"}, Fallback: "static evidence-only analysis"},
 		{ID: "privileged-shipping", Authorities: []string{"commit", "deploy"}, Fallback: "none"},
 	}}}
 	auth := AuthorizationObservation{
 		PolicyObserved: true, ToolPermissionObserved: true,
 		OptionalAuthorities: []OptionalAuthorityAvailability{
-			{ModeID: "privileged-shipping", Authority: "commit", State: capabilitypack.OptionalAuthorityAvailable},
-			{ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityUnavailable},
+			{ModeID: "privileged-shipping", Authority: "commit", State: readiness.OptionalAuthorityAvailable},
+			{ModeID: "browser-network", Authority: "browser", State: readiness.OptionalAuthorityUnavailable},
 		},
 	}
 	got, err := optionalAuthorityReadiness(pack, auth)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []capabilitypack.OptionalAuthorityObservation{
-		{ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityUnavailable, Fallback: "static evidence-only analysis"},
-		{ModeID: "browser-network", Authority: "network", State: capabilitypack.OptionalAuthorityUnknown, Fallback: "static evidence-only analysis"},
-		{ModeID: "privileged-shipping", Authority: "commit", State: capabilitypack.OptionalAuthorityAvailable, Fallback: "none"},
-		{ModeID: "privileged-shipping", Authority: "deploy", State: capabilitypack.OptionalAuthorityUnknown, Fallback: "none"},
+	want := []readiness.OptionalAuthorityObservation{
+		{ModeID: "browser-network", Authority: "browser", State: readiness.OptionalAuthorityUnavailable, Fallback: "static evidence-only analysis"},
+		{ModeID: "browser-network", Authority: "network", State: readiness.OptionalAuthorityUnknown, Fallback: "static evidence-only analysis"},
+		{ModeID: "privileged-shipping", Authority: "commit", State: readiness.OptionalAuthorityAvailable, Fallback: "none"},
+		{ModeID: "privileged-shipping", Authority: "deploy", State: readiness.OptionalAuthorityUnknown, Fallback: "none"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("optional authorities = %#v", got)
@@ -150,47 +152,47 @@ func TestOptionalAuthorityReadinessIsCompleteCanonicalAndSeparate(t *testing.T) 
 	if _, err := optionalAuthorityReadiness(pack, auth); err == nil || !strings.Contains(err.Error(), "duplicate") {
 		t.Fatalf("duplicate optional authority error = %v", err)
 	}
-	auth.OptionalAuthorities = []OptionalAuthorityAvailability{{ModeID: "unknown", Authority: "browser", State: capabilitypack.OptionalAuthorityAvailable}}
+	auth.OptionalAuthorities = []OptionalAuthorityAvailability{{ModeID: "unknown", Authority: "browser", State: readiness.OptionalAuthorityAvailable}}
 	if _, err := optionalAuthorityReadiness(pack, auth); err == nil || !strings.Contains(err.Error(), "undeclared") {
 		t.Fatalf("undeclared optional authority error = %v", err)
 	}
 }
 
 func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChanges(t *testing.T) {
-	pack := capabilitypack.Pack{
+	p := pack.Pack{
 		ID: "addy", Version: "1.1.0",
-		Resources: []capabilitypack.Resource{{
+		Resources: []pack.Resource{{
 			Kind: "agent", ID: "code-reviewer",
-			Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "code-reviewer"}},
+			Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "agent", Name: "code-reviewer"}},
 		}},
-		Contract: capabilitypack.Contract{OptionalModes: []capabilitypack.OptionalMode{{
+		Contract: pack.Contract{OptionalModes: []pack.OptionalMode{{
 			ID: "browser-network", Authorities: []string{"browser"}, Fallback: "static evidence-only analysis",
 		}}},
 	}
-	projection := capabilitypack.ObservedProjection{
-		ID: "agent:code-reviewer", Goal: capabilitypack.ProjectionPresent,
+	projection := lifecycle.ObservedProjection{
+		ID: "agent:code-reviewer", Goal: lifecycle.ProjectionPresent,
 		ObservedFingerprint: "definition", DesiredFingerprint: "definition",
-		Action: capabilitypack.ProjectionAction{
+		Action: lifecycle.ProjectionAction{
 			ID: "agent:code-reviewer", Kind: ActionAgentFile, Target: "/sandbox/.claude/agents/code-reviewer.md",
 		},
 	}
 	auth := AuthorizationObservation{
 		PolicyObserved: true, ToolPermissionObserved: true,
 		OptionalAuthorities: []OptionalAuthorityAvailability{{
-			ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityUnavailable,
+			ModeID: "browser-network", Authority: "browser", State: readiness.OptionalAuthorityUnavailable,
 		}},
 	}
-	evidence := NewRuntimeEvidence(pack, projection, "2.1.203", auth, "loading")
+	evidence := NewRuntimeEvidence(p, projection, "2.1.203", auth, "loading")
 	adapter := (&SurfaceAdapter{}).WithRuntimeEvidence(staticRuntimeEvidence([]RuntimeEvidence{evidence}))
-	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), pack, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); !usable || !observed {
+	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), p, []lifecycle.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); !usable || !observed {
 		t.Fatal("matching runtime evidence was not accepted")
 	}
 	tests := []struct {
 		name       string
-		projection capabilitypack.ObservedProjection
+		projection lifecycle.ObservedProjection
 		auth       AuthorizationObservation
 	}{
-		{name: "host target", projection: func() capabilitypack.ObservedProjection {
+		{name: "host target", projection: func() lifecycle.ObservedProjection {
 			changed := projection
 			changed.Action.Target = "/other/.claude/agents/code-reviewer.md"
 			return changed
@@ -208,47 +210,47 @@ func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChan
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if usable, observed, _ := adapter.runtimeReadiness(context.Background(), pack, []capabilitypack.ObservedProjection{test.projection}, VersionObservation{Version: "2.1.203"}, test.auth); usable || observed {
+			if usable, observed, _ := adapter.runtimeReadiness(context.Background(), p, []lifecycle.ObservedProjection{test.projection}, VersionObservation{Version: "2.1.203"}, test.auth); usable || observed {
 				t.Fatal("stale runtime evidence remained valid")
 			}
 		})
 	}
 	changedAuthority := auth
 	changedAuthority.OptionalAuthorities = []OptionalAuthorityAvailability{{
-		ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityAvailable,
+		ModeID: "browser-network", Authority: "browser", State: readiness.OptionalAuthorityAvailable,
 	}}
-	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), pack, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, changedAuthority); !usable || !observed {
+	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), p, []lifecycle.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, changedAuthority); !usable || !observed {
 		t.Fatal("optional-authority availability incorrectly invalidated required readiness evidence")
 	}
-	renamed := pack
-	renamed.Resources = append([]capabilitypack.Resource(nil), pack.Resources...)
+	renamed := p
+	renamed.Resources = append([]pack.Resource(nil), p.Resources...)
 	renamed.Resources[0].ID = "portable-reviewer"
-	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), renamed, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); usable || observed {
+	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), renamed, []lifecycle.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); usable || observed {
 		t.Fatal("portable resource identity change did not invalidate runtime evidence")
 	}
 }
 
 func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
-	bundle, pack := claudeCompositeFixture(t)
-	pack.ID = "synthetic-agents"
-	pack.Resources[0].ID = "using-agent-skills"
-	pack.Resources[0].Bindings[0].Name = "using-agent-skills"
+	bundle, p := claudeCompositeFixture(t)
+	p.ID = "synthetic-agents"
+	p.Resources[0].ID = "using-agent-skills"
+	p.Resources[0].Bindings[0].Name = "using-agent-skills"
 	authority := codeReviewerAuthority()
-	agent := capabilitypack.Resource{
+	agent := pack.Resource{
 		Kind: "agent", ID: "code-reviewer", Description: "Portable catalog description",
 		Source: "agents/code-reviewer.md", Requires: []string{"skill:using-agent-skills"},
-		Bindings: []capabilitypack.Binding{{
-			Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "addy-code-reviewer",
-			Capabilities: []capabilitypack.SurfaceCapability{{
-				Type: capabilitypack.SurfaceCapabilityClaudeAgentDocument,
-				ClaudeAgentDocument: &capabilitypack.ClaudeAgentDocumentCapability{
-					Skills: []capabilitypack.ResourceIdentity{{Kind: "skill", ID: "using-agent-skills"}}, Authority: *authority,
+		Bindings: []pack.Binding{{
+			Surface: pack.SurfaceClaude, Projection: "agent", Name: "addy-code-reviewer",
+			Capabilities: []pack.SurfaceCapability{{
+				Type: pack.SurfaceCapabilityClaudeAgentDocument,
+				ClaudeAgentDocument: &pack.ClaudeAgentDocumentCapability{
+					Skills: []pack.ResourceIdentity{{Kind: "skill", ID: "using-agent-skills"}}, Authority: *authority,
 				},
 			}},
 		}},
 	}
-	pack.Resources = append(pack.Resources, agent)
-	pack.Contract.OptionalModes = []capabilitypack.OptionalMode{{
+	p.Resources = append(p.Resources, agent)
+	p.Contract.OptionalModes = []pack.OptionalMode{{
 		ID: "browser-network", Authorities: []string{"browser", "network"}, Fallback: "static evidence-only analysis",
 	}}
 	source := []byte("---\nname: code-reviewer\ndescription: Review changes exactly\n---\n\n# Code reviewer\n\nPreserve this body.\n")
@@ -261,20 +263,20 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 	auth := AuthorizationObservation{
 		PolicyObserved: true, ToolPermissionObserved: true,
 		OptionalAuthorities: []OptionalAuthorityAvailability{
-			{ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityUnavailable},
-			{ModeID: "browser-network", Authority: "network", State: capabilitypack.OptionalAuthorityUnknown},
+			{ModeID: "browser-network", Authority: "browser", State: readiness.OptionalAuthorityUnavailable},
+			{ModeID: "browser-network", Authority: "network", State: readiness.OptionalAuthorityUnknown},
 		},
 	}
 	adapter := NewSurfaceAdapterWithAuthorization(bundle, layout, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, provider, AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return auth }))
 
-	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	missing, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(missing.Projections) != 2 || missing.Readiness.Authorized || missing.Readiness.Usable {
 		t.Fatalf("missing inspection = %#v", missing)
 	}
-	actions := []capabilitypack.ProjectionAction{missing.Projections[0].Action, missing.Projections[1].Action}
+	actions := []lifecycle.ProjectionAction{missing.Projections[0].Action, missing.Projections[1].Action}
 	var agentTarget, skillTarget string
 	for _, action := range actions {
 		switch action.Kind {
@@ -319,7 +321,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		}
 	}
 	ownership = NewOwnershipSnapshot(records...)
-	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	installed, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,9 +330,9 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		if projection.ObservedFingerprint != projection.DesiredFingerprint {
 			t.Fatalf("projection did not verify: %#v", projection)
 		}
-		evidence = append(evidence, NewRuntimeEvidence(pack, projection, "2.1.203", auth, "loading"))
+		evidence = append(evidence, NewRuntimeEvidence(p, projection, "2.1.203", auth, "loading"))
 	}
-	ready, err := adapter.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	ready, err := adapter.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,13 +345,13 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		t.Fatalf("installed agent = %q err=%v", agentBytes, err)
 	}
 
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack})
+	removal, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Prior: p})
 	if err != nil {
 		t.Fatal(err)
 	}
-	removalActions := make([]capabilitypack.ProjectionAction, 0, len(removal.Projections))
+	removalActions := make([]lifecycle.ProjectionAction, 0, len(removal.Projections))
 	for _, projection := range removal.Projections {
-		if projection.Goal != capabilitypack.ProjectionAbsent {
+		if projection.Goal != lifecycle.ProjectionAbsent {
 			t.Fatalf("removal projection = %#v", projection)
 		}
 		removalActions = append(removalActions, projection.Action)
@@ -364,8 +366,8 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 	}
 }
 
-func codeReviewerAuthority() *capabilitypack.AgentAuthority {
-	return &capabilitypack.AgentAuthority{PermissionMode: "default", Authorities: []capabilitypack.AuthorityRecord{
+func codeReviewerAuthority() *pack.AgentAuthority {
+	return &pack.AgentAuthority{PermissionMode: "default", Authorities: []pack.AuthorityRecord{
 		{Portable: "browser", Declarations: []string{"optional-mode:browser-network:browser", "tool:browser"}, Outcome: "fallback", ClaudeTools: []string{}, Fallback: "static evidence-only analysis"},
 		{Portable: "commit", Declarations: []string{"optional-mode:privileged-shipping:commit"}, Outcome: "guarded", ClaudeTools: []string{"Bash"}, Fallback: "none"},
 		{Portable: "deploy", Declarations: []string{"optional-mode:privileged-shipping:deploy"}, Outcome: "guarded", ClaudeTools: []string{"Bash"}, Fallback: "none"},

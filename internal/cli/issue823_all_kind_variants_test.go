@@ -3,10 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/catalog/layout"
-	"github.com/yersonargotev/packy/internal/platform/testprocess"
-	"github.com/yersonargotev/packy/internal/surface/claude"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -14,8 +10,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/app"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
+	"github.com/yersonargotev/packy/internal/surface/claude"
+
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue823AllKindsGlobalAndProjectVariantLifecycle(t *testing.T) {
@@ -228,7 +229,7 @@ func TestIssue823VariantRefreshPreservesMaintainedBodies(t *testing.T) {
 			fixture := writeUpstreamRefreshFixture(t, "exact-copy")
 			manifest := readUpstreamRefreshManifest(t, fixture.project)
 			source := "skills/agents"
-			manifest.Resources[1].Variants = capabilitypack.ResourceVariants{{Surface: capabilitypack.SurfaceAgents, Source: &source, Origin: &capabilitypack.ResourceOrigin{ID: "upstream", Path: "skills/seed", Relationship: "adapted"}}}
+			manifest.Resources[1].Variants = pack.ResourceVariants{{Surface: pack.SurfaceAgents, Source: &source, Origin: &pack.ResourceOrigin{ID: "upstream", Path: "skills/seed", Relationship: "adapted"}}}
 			writeAuthoringFile(t, filepath.Join(fixture.project, "packs/seed/skills/agents/SKILL.md"), "Maintained Agents adaptation\n")
 			data, err := json.Marshal(manifest)
 			if err != nil {
@@ -346,7 +347,7 @@ func TestIssue823RefreshFindsVariantOnlyProvenance(t *testing.T) {
 	manifest := readUpstreamRefreshManifest(t, fixture.project)
 	manifest.Resources[1].Origin = nil
 	source := "skills/agents"
-	manifest.Resources[1].Variants = capabilitypack.ResourceVariants{{Surface: capabilitypack.SurfaceAgents, Source: &source, Origin: &capabilitypack.ResourceOrigin{ID: "upstream", Path: "skills/seed", Relationship: "exact-copy"}}}
+	manifest.Resources[1].Variants = pack.ResourceVariants{{Surface: pack.SurfaceAgents, Source: &source, Origin: &pack.ResourceOrigin{ID: "upstream", Path: "skills/seed", Relationship: "exact-copy"}}}
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs/seed/skills/agents/SKILL.md"), "# Old upstream\n")
 	data, err := json.Marshal(manifest)
 	if err != nil {
@@ -412,7 +413,7 @@ func TestIssue823RefreshBlocksOverlappingMaintainedVariant(t *testing.T) {
 	fixture := writeUpstreamRefreshFixture(t, "exact-copy")
 	manifest := readUpstreamRefreshManifest(t, fixture.project)
 	source := "skills/seed/maintained"
-	manifest.Resources[1].Variants = capabilitypack.ResourceVariants{{Surface: capabilitypack.SurfaceAgents, Source: &source, Origin: &capabilitypack.ResourceOrigin{ID: "upstream", Path: "skills/seed", Relationship: "adapted"}}}
+	manifest.Resources[1].Variants = pack.ResourceVariants{{Surface: pack.SurfaceAgents, Source: &source, Origin: &pack.ResourceOrigin{ID: "upstream", Path: "skills/seed", Relationship: "adapted"}}}
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs/seed", source, "SKILL.md"), "Maintained variant\n")
 	data, err := json.Marshal(manifest)
 	if err != nil {

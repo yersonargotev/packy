@@ -14,9 +14,9 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	packyversion "github.com/yersonargotev/packy/internal/platform/version"
+	"github.com/yersonargotev/packy/internal/readiness"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 )
 
@@ -290,9 +290,9 @@ func TestDoctorReportsOnlyActivePackHealthWithoutSideEffects(t *testing.T) {
 }
 
 func TestDoctorPreservesUnknownConditionsForBundledPackHealth(t *testing.T) {
-	unknownConditions := []capabilitypack.ReadinessCondition{
-		{Type: capabilitypack.ConditionRuntimeUsability, Dimension: capabilitypack.ReadinessUsable, Value: capabilitypack.ReadinessUnknown, Reason: capabilitypack.ReasonRuntimeUnobservable, Message: "runtime usability cannot be observed"},
-		{Type: capabilitypack.ConditionSurfaceAuthorization, Dimension: capabilitypack.ReadinessAuthorized, Value: capabilitypack.ReadinessUnknown, Reason: capabilitypack.ReasonAuthorizationUnknown, Message: "surface authorization cannot be observed"},
+	unknownConditions := []readiness.ReadinessCondition{
+		{Type: readiness.ConditionRuntimeUsability, Dimension: readiness.ReadinessUsable, Value: readiness.ReadinessUnknown, Reason: readiness.ReasonRuntimeUnobservable, Message: "runtime usability cannot be observed"},
+		{Type: readiness.ConditionSurfaceAuthorization, Dimension: readiness.ReadinessAuthorized, Value: readiness.ReadinessUnknown, Reason: readiness.ReasonAuthorizationUnknown, Message: "surface authorization cannot be observed"},
 	}
 	report := setuphealth.Diagnose("/sandbox/home", "/sandbox/xdg", setuphealth.Observation{ActivePacks: []setuphealth.ActivePack{
 		{ID: "portable-alpha", Surface: "agents", Conditions: setupHealthConditions(unknownConditions)},

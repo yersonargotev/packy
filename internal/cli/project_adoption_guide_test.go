@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestProjectLockRejectionKeepsTheAdoptionGuideWhenThePackIsNamedPacky(t *testing.T) {
@@ -27,7 +27,7 @@ func TestProjectLockRejectionKeepsTheAdoptionGuideWhenThePackIsNamedPacky(t *tes
 		{"status", "packy", "--project", "--surface", "agents", "--json"},
 	} {
 		out, err := executeCommand(t, NewRootCommand(opts), args...)
-		if err == nil || !strings.Contains(err.Error(), capabilitypack.CatalogAdoptionGuide) || strings.Contains(out+err.Error(), "<redacted>") {
+		if err == nil || !strings.Contains(err.Error(), pack.CatalogAdoptionGuide) || strings.Contains(out+err.Error(), "<redacted>") {
 			t.Fatalf("%v: error=%v output=%s", args, err, out)
 		}
 	}

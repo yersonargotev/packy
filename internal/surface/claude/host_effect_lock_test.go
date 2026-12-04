@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
@@ -22,8 +22,8 @@ func (p blockingOwnershipProvider) ObserveOwnership(context.Context) (OwnershipS
 	select {}
 }
 
-func instructionReplacement(layout CanonicalLayout) []capabilitypack.ProjectionAction {
-	return []capabilitypack.ProjectionAction{{ID: "instruction:x", Kind: ActionInstructionContribution, Target: layout.InstructionsFile, Content: "new", Command: Fingerprint([]byte("old"))}}
+func instructionReplacement(layout CanonicalLayout) []lifecycle.ProjectionAction {
+	return []lifecycle.ProjectionAction{{ID: "instruction:x", Kind: ActionInstructionContribution, Target: layout.InstructionsFile, Content: "new", Command: Fingerprint([]byte("old"))}}
 }
 
 func TestClaudeHostEffectLockHolderHelper(t *testing.T) {
@@ -94,9 +94,9 @@ func TestRestoreWaitsForTheHeldClaudeHostEffectLock(t *testing.T) {
 	defer guard.Release()
 	a := NewSurfaceAdapter("", layout, state, "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
 	target := filepath.Join(layout.AgentsDir, "first.md")
-	done := make(chan *capabilitypack.ProjectionActionError, 1)
+	done := make(chan *lifecycle.ProjectionActionError, 1)
 	go func() {
-		done <- a.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{{ID: "restore:agent:first", Kind: capabilitypack.ActionRestoreFile, Target: target, Content: "first", FileMode: 0o600}})
+		done <- a.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{{ID: "restore:agent:first", Kind: lifecycle.ActionRestoreFile, Target: target, Content: "first", FileMode: 0o600}})
 	}()
 	select {
 	case err := <-done:

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue823NoticeVariantPreservesOriginalLegalTextAndAttribution(t *testing.T) {

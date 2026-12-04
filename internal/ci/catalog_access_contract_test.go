@@ -16,7 +16,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/skillaccess"
 )
@@ -140,59 +140,59 @@ func testAccessProcedure(t *testing.T, executable, host, project, nextProject, a
 	if strings.Join(strings.Fields(string(readableList)), " ") != wantReadableList {
 		t.Fatalf("complete readable list: %s", readableList)
 	}
-	for _, pack := range []string{"alpha", "beta", "zulu"} {
-		out := mustRun("show", pack, "--surface", host, "--json")
+	for _, packID := range []string{"alpha", "beta", "zulu"} {
+		out := mustRun("show", packID, "--surface", host, "--json")
 		validateCatalogCLISchema(t, "skill-discovery", out)
-		var report capabilitypack.SkillDiscoveryReport
+		var report pack.SkillDiscoveryReport
 		if err := json.Unmarshal(out, &report); err != nil {
 			t.Fatal(err)
 		}
 		prerequisites := []string{"missing-content-runtime"}
-		if pack != "beta" {
+		if packID != "beta" {
 			prerequisites = append(prerequisites, "missing-pack-runtime")
 		}
 		version := "2.0.0"
-		if pack == "alpha" {
+		if packID == "alpha" {
 			version = "1.0.0"
 		}
-		if report.PackID != pack || report.PackVersion != version || string(report.Surface) != host || report.PrerequisitesVerified || !strings.Contains(report.Limitation, "unknown requirements may exist") || len(report.Skills) != 4 {
+		if report.PackID != packID || report.PackVersion != version || string(report.Surface) != host || report.PrerequisitesVerified || !strings.Contains(report.Limitation, "unknown requirements may exist") || len(report.Skills) != 4 {
 			t.Fatalf("discovery report: %s", out)
 		}
 		for i, id := range []string{"leaf", "left", "right", "root"} {
-			deps := []capabilitypack.ResourceIdentity{{Kind: "asset", ID: "data"}}
+			deps := []pack.ResourceIdentity{{Kind: "asset", ID: "data"}}
 			if id == "leaf" {
-				deps = []capabilitypack.ResourceIdentity{}
+				deps = []pack.ResourceIdentity{}
 			}
-			var foreign []capabilitypack.OnDemandDependency
+			var foreign []pack.OnDemandDependency
 			if id == "root" {
-				deps = append(deps, capabilitypack.ResourceIdentity{Kind: "skill", ID: "left"}, capabilitypack.ResourceIdentity{Kind: "skill", ID: "right"})
+				deps = append(deps, pack.ResourceIdentity{Kind: "skill", ID: "left"}, pack.ResourceIdentity{Kind: "skill", ID: "right"})
 			}
 			if id == "left" || id == "right" {
-				deps = append(deps, capabilitypack.ResourceIdentity{Kind: "skill", ID: "leaf"})
-				if pack == "alpha" {
-					foreign = append(foreign, capabilitypack.OnDemandDependency{Type: "skill", Target: "beta:leaf"})
+				deps = append(deps, pack.ResourceIdentity{Kind: "skill", ID: "leaf"})
+				if packID == "alpha" {
+					foreign = append(foreign, pack.OnDemandDependency{Type: "skill", Target: "beta:leaf"})
 				}
 			}
-			notice := []capabilitypack.ResourceIdentity{{Kind: "notice", ID: "mit"}}
-			resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: id}
-			expected := capabilitypack.SkillDiscovery{
-				DescriptiveResource: capabilitypack.DescriptiveResource{Resource: resource, Description: host + " " + id + " procedure", Role: "operational", Dependencies: deps, Notices: notice},
-				QualifiedSkill:      pack + ":" + id, PackID: pack, PackVersion: version,
-				Definition:        capabilitypack.ResourceDefinition{Resource: resource, Surface: capabilitypack.Surface(host), Definition: "surface_variant", Source: "skills/" + id + "-" + host, Origin: &capabilitypack.ResourceOrigin{ID: "upstream", Path: "skill", Relationship: "adapted"}, Notices: notice},
-				SupportedSurfaces: []capabilitypack.Surface{"agents", "claude"}, NativeName: id,
-				OnDemand: &capabilitypack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", ReferenceFiles: []string{"ACCESS.md"}, Prerequisites: []string{"missing-content-runtime"}, Dependencies: foreign}, Compatible: true, Prerequisites: prerequisites,
+			notice := []pack.ResourceIdentity{{Kind: "notice", ID: "mit"}}
+			resource := pack.ResourceIdentity{Kind: "skill", ID: id}
+			expected := pack.SkillDiscovery{
+				DescriptiveResource: pack.DescriptiveResource{Resource: resource, Description: host + " " + id + " procedure", Role: "operational", Dependencies: deps, Notices: notice},
+				QualifiedSkill:      packID + ":" + id, PackID: packID, PackVersion: version,
+				Definition:        pack.ResourceDefinition{Resource: resource, Surface: pack.Surface(host), Definition: "surface_variant", Source: "skills/" + id + "-" + host, Origin: &pack.ResourceOrigin{ID: "upstream", Path: "skill", Relationship: "adapted"}, Notices: notice},
+				SupportedSurfaces: []pack.Surface{"agents", "claude"}, NativeName: id,
+				OnDemand: &pack.OnDemandSkill{Protocol: "skill-tree-v1", EntryDocument: "ACCESS.md", ReferenceFiles: []string{"ACCESS.md"}, Prerequisites: []string{"missing-content-runtime"}, Dependencies: foreign}, Compatible: true, Prerequisites: prerequisites,
 			}
 			if !reflect.DeepEqual(report.Skills[i], expected) {
 				gotJSON, _ := json.Marshal(report.Skills[i])
 				wantJSON, _ := json.Marshal(expected)
-				t.Fatalf("%s metadata\ngot %s\nwant %s", pack+":"+id, gotJSON, wantJSON)
+				t.Fatalf("%s metadata\ngot %s\nwant %s", packID+":"+id, gotJSON, wantJSON)
 			}
 		}
 		if bytes.Contains(out, []byte("Native fixture")) || bytes.Contains(out, []byte("Complete alpha")) {
 			t.Fatal("discovery dumped instructions")
 		}
-		readable := mustRun("show", pack, "--surface", host)
-		if string(readable) != expectedAccessDiscovery(pack, host, version) {
+		readable := mustRun("show", packID, "--surface", host)
+		if string(readable) != expectedAccessDiscovery(packID, host, version) {
 			t.Fatalf("complete readable discovery: %s", readable)
 		}
 	}

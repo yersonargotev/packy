@@ -9,9 +9,10 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func newIssue978Fixture(t *testing.T) (syntheticCLIFixture, string, string) {
@@ -187,13 +188,13 @@ func TestIssue978DefaultPreviewShowsPromptAuthority(t *testing.T) {
 }
 
 func TestIssue978AuthorityOriginsNameRuntimeAuthorityAndEffects(t *testing.T) {
-	skill := capabilitypack.ResourceIdentity{Kind: "skill", ID: "deploy"}
+	skill := pack.ResourceIdentity{Kind: "skill", ID: "deploy"}
 	var out strings.Builder
-	err := writeAuthorityOrigins(&out, []capabilitypack.SensitiveEffectOrigin{{
-		Pack: "runtime", Resource: skill, Root: skill, DependencyChain: []capabilitypack.ResourceIdentity{skill},
+	err := writeAuthorityOrigins(&out, []lifecycle.SensitiveEffectOrigin{{
+		Pack: "runtime", Resource: skill, Root: skill, DependencyChain: []pack.ResourceIdentity{skill},
 		PromptAuthorities:  []string{"deploy"},
-		RuntimeAuthorities: []capabilitypack.RuntimeAuthorityOrigin{{ModeID: "ship", Kind: capabilitypack.RuntimeAuthorityFilesystemWrite, Scope: capabilitypack.RuntimeScopeConsumerProject}},
-		RuntimeEffects:     []capabilitypack.RuntimeEffectOrigin{{ModeID: "ship", Kind: capabilitypack.RuntimeEffectConsumerProjectFileChange}},
+		RuntimeAuthorities: []lifecycle.RuntimeAuthorityOrigin{{ModeID: "ship", Kind: pack.RuntimeAuthorityFilesystemWrite, Scope: pack.RuntimeScopeConsumerProject}},
+		RuntimeEffects:     []lifecycle.RuntimeEffectOrigin{{ModeID: "ship", Kind: pack.RuntimeEffectConsumerProjectFileChange}},
 	}})
 	want := "Authority origin: deploy pack=runtime resource=skill:deploy root=skill:deploy dependency_chain=skill:deploy\n" +
 		"Runtime authority origin: mode=ship kind=filesystem_write scope=consumer_project pack=runtime resource=skill:deploy root=skill:deploy dependency_chain=skill:deploy\n" +
@@ -270,16 +271,16 @@ func TestIssue978MixedPreviewListsBlockersAndApplicableActions(t *testing.T) {
 }
 
 func TestIssue978LongProjectListsBecomeCountsUnlessVerbose(t *testing.T) {
-	var planned []capabilitypack.ProjectProjectionPlan
-	var removed []capabilitypack.ProjectProjectionStatus
+	var planned []lifecycle.ProjectProjectionPlan
+	var removed []lifecycle.ProjectProjectionStatus
 	for i := range 7 {
-		resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: fmt.Sprintf("s%d", i)}
+		resource := pack.ResourceIdentity{Kind: "skill", ID: fmt.Sprintf("s%d", i)}
 		target := ".agents/skills/" + resource.ID
-		planned = append(planned, capabilitypack.ProjectProjectionPlan{Resource: resource, Target: target})
-		removed = append(removed, capabilitypack.ProjectProjectionStatus{Resource: resource, Target: target})
+		planned = append(planned, lifecycle.ProjectProjectionPlan{Resource: resource, Target: target})
+		removed = append(removed, lifecycle.ProjectProjectionStatus{Resource: resource, Target: target})
 	}
-	agent := capabilitypack.ResourceIdentity{Kind: "agent", ID: "reviewer"}
-	removed = append(removed, capabilitypack.ProjectProjectionStatus{Resource: agent, Target: ".claude/agents/reviewer.md"})
+	agent := pack.ResourceIdentity{Kind: "agent", ID: "reviewer"}
+	removed = append(removed, lifecycle.ProjectProjectionStatus{Resource: agent, Target: ".claude/agents/reviewer.md"})
 	render := func(fn func(*cobra.Command) error) string {
 		t.Helper()
 		cmd := &cobra.Command{}
@@ -291,19 +292,19 @@ func TestIssue978LongProjectListsBecomeCountsUnlessVerbose(t *testing.T) {
 		return out.String()
 	}
 	install := render(func(cmd *cobra.Command) error {
-		return renderProjectInstallSummary(cmd, capabilitypack.ProjectInstallPlan{Projections: planned, Retirements: planned[:2]}, "Project install", true)
+		return renderProjectInstallSummary(cmd, lifecycle.ProjectInstallPlan{Projections: planned, Retirements: planned[:2]}, "Project install", true)
 	})
 	if !strings.Contains(install, "Projections: 7 skills to .agents/skills (--verbose for the list)\n") || strings.Contains(install, "Projection: ") || strings.Count(install, "Retirement: ") != 2 {
 		t.Fatalf("install summary:\n%s", install)
 	}
 	uninstall := render(func(cmd *cobra.Command) error {
-		return renderProjectUninstallPreview(cmd, capabilitypack.ProjectUninstallPlan{Projections: removed}, true, false)
+		return renderProjectUninstallPreview(cmd, lifecycle.ProjectUninstallPlan{Projections: removed}, true, false)
 	})
 	if !strings.Contains(uninstall, "Remove projections: 7 skills from .agents/skills; 1 agent from .claude/agents (--verbose for the list)\n") || strings.Contains(uninstall, "Remove projection: ") {
 		t.Fatalf("uninstall summary:\n%s", uninstall)
 	}
 	verbose := render(func(cmd *cobra.Command) error {
-		return renderProjectUninstallPreview(cmd, capabilitypack.ProjectUninstallPlan{Projections: removed}, true, true)
+		return renderProjectUninstallPreview(cmd, lifecycle.ProjectUninstallPlan{Projections: removed}, true, true)
 	})
 	if strings.Count(verbose, "Remove projection: ") != 8 || strings.Contains(verbose, "--verbose for the list") {
 		t.Fatalf("verbose uninstall:\n%s", verbose)

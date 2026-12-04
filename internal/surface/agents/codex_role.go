@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
-func validateCodexRole(resource capabilitypack.Resource) error {
+func validateCodexRole(resource pack.Resource) error {
 	for _, binding := range resource.Bindings {
-		if binding.Surface != capabilitypack.SurfaceAgents || binding.Projection != "agent" {
+		if binding.Surface != pack.SurfaceAgents || binding.Projection != "agent" {
 			continue
 		}
 		projection := binding.ClientProjection
@@ -24,7 +24,7 @@ func validateCodexRole(resource capabilitypack.Resource) error {
 
 // renderCodexRole produces only a native role document. Its instructions do not
 // establish client authorization, enforce a sandbox, or prove delegation.
-func renderCodexRole(resource capabilitypack.Resource, name string, prompt []byte) string {
+func renderCodexRole(resource pack.Resource, name string, prompt []byte) string {
 	quote := func(value string) string { encoded, _ := json.Marshal(value); return string(encoded) }
 	values := func(items []string) string {
 		encoded := make([]string, len(items))

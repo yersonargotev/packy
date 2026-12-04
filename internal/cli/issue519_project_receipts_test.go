@@ -8,9 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 func TestIssue519ProjectPacksUseIndependentReceipts(t *testing.T) {
@@ -34,7 +36,7 @@ func TestIssue519ProjectPacksUseIndependentReceipts(t *testing.T) {
 		}
 	}
 
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,14 +177,14 @@ func TestIssue519ProjectInstallationAndPersonalActivationStayIndependent(t *test
 		t.Fatalf("inspect installed external requirements: %v\n%s", err, statusJSON)
 	}
 	var status projectStatusReport
-	if err := json.Unmarshal([]byte(statusJSON), &status); err != nil || len(status.Packs) != 1 || status.Packs[0].Readiness.Usable != capabilitypack.ReadinessFalse {
+	if err := json.Unmarshal([]byte(statusJSON), &status); err != nil || len(status.Packs) != 1 || status.Packs[0].Readiness.Usable != readiness.ReadinessFalse {
 		t.Fatalf("project external requirement readiness = %#v, %v", status, err)
 	}
 	externalConditions := 0
 	for _, condition := range status.Packs[0].Conditions {
-		if condition.Type == capabilitypack.ConditionExternalRequirement {
+		if condition.Type == readiness.ConditionExternalRequirement {
 			externalConditions++
-			if condition.Value != capabilitypack.ReadinessFalse || condition.Reason != capabilitypack.ReasonRequirementMissing {
+			if condition.Value != readiness.ReadinessFalse || condition.Reason != readiness.ReasonRequirementMissing {
 				t.Fatalf("project external requirement condition = %#v", condition)
 			}
 		}
@@ -288,7 +290,7 @@ func TestIssue519MultiSurfaceUpdatePreservesEveryOtherPackReceipt(t *testing.T) 
 	if got := projectSurfaceReceiptJSON(t, after, multi.ID(), "agents"); got != retainedAgentsReceipt {
 		t.Fatalf("Claude update changed the retained Agents receipt\nbefore: %s\nafter:  %s", retainedAgentsReceipt, got)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,37 +300,37 @@ func TestIssue519MultiSurfaceUpdatePreservesEveryOtherPackReceipt(t *testing.T) 
 }
 
 func TestIssue626ProjectUpdateRetainsIndependentSurfaceVersionsAndContent(t *testing.T) {
-	pack := testsupport.PortableAllSurfaces("independent-update")
-	root := pack.OperationalResource()
+	synthetic := testsupport.PortableAllSurfaces("independent-update")
+	root := synthetic.OperationalResource()
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	fixture.options.Getwd = func() (string, error) { return project, nil }
-	packID := pack.ID()
+	packID := synthetic.ID()
 	for _, surface := range []string{"agents", "claude"} {
 		if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", packID, "--surface", surface, "--resource", root.Kind+":"+root.ID); err != nil {
 			t.Fatalf("install synthetic Pack on %s: %v\n%s", surface, err, out)
 		}
 	}
-	candidate := pack.Candidate()
+	candidate := synthetic.Candidate()
 	if err := candidate.WriteCatalog(fixture.catalogRoot); err != nil {
 		t.Fatal(err)
 	}
 	if out, err := executeCommand(t, NewRootCommand(fixture.options), "update", packID, "--surface", "agents", "--project"); err != nil {
 		t.Fatalf("compatible Agents update: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	versions := map[capabilitypack.Surface]string{}
+	versions := map[pack.Surface]string{}
 	for _, receipt := range installation.Lock.Receipts {
 		if receipt.Pack.ID == packID {
 			versions[receipt.Surface] = receipt.Pack.Version
 		}
 	}
-	if versions[capabilitypack.SurfaceAgents] != candidate.CurrentVersion() || versions[capabilitypack.SurfaceClaude] != pack.CurrentVersion() {
+	if versions[pack.SurfaceAgents] != candidate.CurrentVersion() || versions[pack.SurfaceClaude] != synthetic.CurrentVersion() {
 		t.Fatalf("independent update did not retain per-surface versions: %#v", versions)
 	}
 	if out, err := executeCommand(t, NewRootCommand(fixture.options), "update", packID, "--surface", "claude", "--project"); err != nil {

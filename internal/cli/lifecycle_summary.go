@@ -7,28 +7,30 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 type lifecycleWords struct {
 	plan, past, state, outcome string
 }
 
-var globalLifecycleWords = map[capabilitypack.Operation]lifecycleWords{
-	capabilitypack.OperationActivate:   {plan: "Activation", past: "Activated", state: "active", outcome: "verified"},
-	capabilitypack.OperationUpdate:     {plan: "Update", past: "Updated", state: "current", outcome: "verified"},
-	capabilitypack.OperationDeactivate: {plan: "Deactivation", past: "Deactivated", state: "inactive", outcome: "removed"},
+var globalLifecycleWords = map[lifecycle.Operation]lifecycleWords{
+	lifecycle.OperationActivate:   {plan: "Activation", past: "Activated", state: "active", outcome: "verified"},
+	lifecycle.OperationUpdate:     {plan: "Update", past: "Updated", state: "current", outcome: "verified"},
+	lifecycle.OperationDeactivate: {plan: "Deactivation", past: "Deactivated", state: "inactive", outcome: "removed"},
 }
 
-func summaryPackVersion(plan capabilitypack.ReconciliationPlan) string {
-	if plan.Operation() == capabilitypack.OperationDeactivate {
+func summaryPackVersion(plan lifecycle.ReconciliationPlan) string {
+	if plan.Operation() == lifecycle.OperationDeactivate {
 		return plan.OldVersion()
 	}
 	return plan.Pack().Version
 }
 
-func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, dryRun bool) error {
+func renderActivationPlanSummary(cmd *cobra.Command, plan lifecycle.ReconciliationPlan, dryRun bool) error {
 	words := globalLifecycleWords[plan.Operation()]
 	version := summaryPackVersion(plan)
 	var b strings.Builder
@@ -51,7 +53,7 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	if err := writeCatalogDisclosure(&b, plan.Catalog()); err != nil {
 		return err
 	}
-	if plan.Operation() == capabilitypack.OperationUpdate {
+	if plan.Operation() == lifecycle.OperationUpdate {
 		fmt.Fprintf(&b, "Version: %s -> %s (catalog-current)\n", plan.OldVersion(), plan.Pack().Version)
 	}
 	selection := plan.Selection()
@@ -76,8 +78,8 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 		fmt.Fprintf(&b, " (baseline unavailable: %s)", diff.UnavailableReason)
 	}
 	b.WriteString("\n")
-	if readiness := plan.Readiness(); readiness != (capabilitypack.ReadinessStatus{}) {
-		fmt.Fprintf(&b, "Expected readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(readiness.Configured), readinessValue(readiness.Authorized), readinessValue(readiness.Usable))
+	if status := plan.Readiness(); status != (readiness.ReadinessStatus{}) {
+		fmt.Fprintf(&b, "Expected readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(status.Configured), readinessValue(status.Authorized), readinessValue(status.Usable))
 	}
 	if err := writePlanBlockers(&b, plan.Blockers()); err != nil {
 		return err
@@ -85,9 +87,9 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	disposition := plan.Disposition()
 	fmt.Fprintf(&b, "Plan disposition: %s\n", disposition)
 	switch {
-	case disposition == capabilitypack.PlanBlocked:
+	case disposition == lifecycle.PlanBlocked:
 		return writeSummary(cmd, &b)
-	case disposition == capabilitypack.PlanMixed:
+	case disposition == lifecycle.PlanMixed:
 		b.WriteString("Applicable actions (not applied while required blockers remain):\n")
 	case plan.NoOp():
 		b.WriteString("Already converged: no approval or Apply required.\n")
@@ -112,14 +114,14 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	return writeSummary(cmd, &b)
 }
 
-func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.ReconciliationPlan, result capabilitypack.ApplyResult) error {
+func renderApplyResultSummary(cmd *cobra.Command, plan lifecycle.ReconciliationPlan, result lifecycle.ApplyResult) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(result.Readiness.Configured), readinessValue(result.Readiness.Authorized), readinessValue(result.Readiness.Usable))
 	if err := writePendingHumanActions(&b, result.PendingHumanActions); err != nil {
 		return err
 	}
 	count := result.Projections
-	if plan.Operation() == capabilitypack.OperationDeactivate {
+	if plan.Operation() == lifecycle.OperationDeactivate {
 		count = result.RemovedProjections
 	}
 	words := globalLifecycleWords[plan.Operation()]
@@ -127,7 +129,7 @@ func renderApplyResultSummary(cmd *cobra.Command, plan capabilitypack.Reconcilia
 	return writeSummary(cmd, &b)
 }
 
-func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntry, focused *capabilitypack.ResourceStatus, projectInstalled bool) error {
+func renderPackStatusSummary(cmd *cobra.Command, entry lifecycle.StatusEntry, focused *lifecycle.ResourceStatus, projectInstalled bool) error {
 	var b strings.Builder
 	if err := renderPackStatusHeader(&b, entry, projectInstalled); err != nil {
 		return err
@@ -139,14 +141,14 @@ func renderPackStatusSummary(cmd *cobra.Command, entry capabilitypack.StatusEntr
 		return err
 	}
 	for _, projection := range entry.ProjectionDetails {
-		if projection.Health != capabilitypack.ProjectionVerified {
+		if projection.Health != readiness.ProjectionVerified {
 			fmt.Fprintf(&b, "Projection: %s target=%s owner=%s health=%s observed=%s desired=%s\n", projection.ID, projection.Target, projection.Owner, projection.Health, projection.ObservedFingerprint, projection.DesiredFingerprint)
 		}
 	}
 	return writeSummary(cmd, &b)
 }
 
-func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry, projectInstalled bool) error {
+func renderPackStatusHeader(w io.Writer, entry lifecycle.StatusEntry, projectInstalled bool) error {
 	if _, err := fmt.Fprintf(w, "%s %s on %s\nCatalog: %s\nIntent: %s\nLifecycle state: %s\n", entry.Pack.ID, entry.Pack.Version, entry.Surface, packCatalog(entry.Pack.CatalogRef), renderIntent(entry.Intent), entry.LifecycleState); err != nil {
 		return err
 	}
@@ -159,7 +161,7 @@ func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry, proje
 	return err
 }
 
-func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.ProjectStatusReport) error {
+func renderProjectStatusSummary(cmd *cobra.Command, report lifecycle.ProjectStatusReport) error {
 	if finding, absent := report.ContractAbsentFinding(); absent {
 		return renderProjectContractAbsent(cmd, finding)
 	}
@@ -169,13 +171,13 @@ func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.Projec
 			return err
 		}
 		for _, projection := range status.Projections {
-			if projection.Health != string(capabilitypack.ProjectionVerified) {
+			if projection.Health != string(readiness.ProjectionVerified) {
 				fmt.Fprintf(&b, "Projection: %s target=%s owner=%s health=%s observed=%s desired=%s\n", projection.Resource, projection.Target, projection.OwnerPack, projection.Health, projection.ObservedFingerprint, projection.DesiredFingerprint)
 			}
 		}
-		var failed []capabilitypack.ReadinessCondition
+		var failed []readiness.ReadinessCondition
 		for _, condition := range status.Conditions {
-			if condition.Value == capabilitypack.ReadinessFalse {
+			if condition.Value == readiness.ReadinessFalse {
 				failed = append(failed, condition)
 			}
 		}
@@ -186,13 +188,13 @@ func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.Projec
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectStatusHeader(w io.Writer, status capabilitypack.ProjectPackStatus) error {
+func renderProjectStatusHeader(w io.Writer, status lifecycle.ProjectPackStatus) error {
 	_, err := fmt.Fprintf(w, "%s %s on %s (project)\nInstallation: %s\nRuntime activation: %s\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nProjections: %d\nBlockers: %s\nPending human actions: %s\nEvidence: %s\n", status.Pack.ID, status.Pack.Version, status.Surface, status.Installation, status.Runtime, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, status.ControlledCheck.State, status.ControlledCheck.Result, status.ControlledCheck.ObservedAt, len(status.Projections), renderProjectInstallBlockers(status.Blockers), renderPendingAction(status.PendingHumanActions), renderPendingAction(status.Evidence))
 	return err
 }
 
-func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, subject string, dryRun bool) error {
-	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
+func renderProjectInstallSummary(cmd *cobra.Command, report lifecycle.ProjectInstallPlan, subject string, dryRun bool) error {
+	if report.Disposition == lifecycle.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
 	header := previewHeader(subject, dryRun)
@@ -238,7 +240,7 @@ func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.Proje
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, result projectinstall.Result, verb string, readiness bool) error {
+func renderProjectInstallResultSummary(cmd *cobra.Command, report lifecycle.ProjectInstallPlan, result projectinstall.Result, verb string, readiness bool) error {
 	if result.Status == projectinstall.NoOp {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
@@ -250,9 +252,9 @@ func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypack.ProjectUninstallPlan, result projectinstall.Result) error {
+func renderProjectUninstallResultSummary(cmd *cobra.Command, report lifecycle.ProjectUninstallPlan, result projectinstall.Result) error {
 	location := "on " + string(report.Surface) + " in project"
-	if report.Scope == capabilitypack.ProjectUninstallPack {
+	if report.Scope == lifecycle.ProjectUninstallPack {
 		location = "in project"
 	}
 	_, err := fmt.Fprintf(cmd.OutOrStdout(), "Uninstalled %s %s %s: %s\n", report.Pack.ID, report.Pack.Version, location, projectionOutcome(result.Projections, "removed"))
@@ -274,7 +276,7 @@ func projectionOutcome(count int, outcome string) string {
 	return fmt.Sprintf("%d %s %s", count, noun, outcome)
 }
 
-func projectRecoverySummary(recovery capabilitypack.ProjectRecovery) string {
+func projectRecoverySummary(recovery lifecycle.ProjectRecovery) string {
 	if recovery.Operation == "" {
 		return ""
 	}
@@ -284,11 +286,11 @@ func projectRecoverySummary(recovery capabilitypack.ProjectRecovery) string {
 	return fmt.Sprintf("Restored an interrupted %s of %s in project", recovery.Operation, recovery.PackID)
 }
 
-func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.ProjectActivationPlan) error {
+func renderProjectActivationSummary(cmd *cobra.Command, preview lifecycle.ProjectActivationPlan) error {
 	switch preview.Disposition {
-	case capabilitypack.ProjectActivationConverged:
+	case lifecycle.ProjectActivationConverged:
 		return renderProjectNoChange(cmd, preview.Pack, preview.Surface, "active")
-	case capabilitypack.ProjectActivationNotRequired:
+	case lifecycle.ProjectActivationNotRequired:
 		return renderProjectRuntimeNotRequired(cmd, preview.Pack, preview.Surface)
 	}
 	var b strings.Builder
@@ -306,24 +308,24 @@ func renderProjectActivationSummary(cmd *cobra.Command, preview capabilitypack.P
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectNoChange(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface, state string) error {
+func renderProjectNoChange(cmd *cobra.Command, pack lifecycle.ProjectManifestPack, surface pack.Surface, state string) error {
 	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s is already %s in the project; no changes\n", projectPackName(pack), surface, state)
 	return err
 }
 
-func renderProjectRuntimeNotRequired(cmd *cobra.Command, pack capabilitypack.ProjectManifestPack, surface capabilitypack.Surface) error {
+func renderProjectRuntimeNotRequired(cmd *cobra.Command, pack lifecycle.ProjectManifestPack, surface pack.Surface) error {
 	_, err := fmt.Fprintf(cmd.OutOrStdout(), "%s on %s needs no runtime activation in the project; no changes\n", projectPackName(pack), surface)
 	return err
 }
 
-func projectPackName(pack capabilitypack.ProjectManifestPack) string {
+func projectPackName(pack lifecycle.ProjectManifestPack) string {
 	if pack.Version == "" {
 		return pack.ID
 	}
 	return pack.ID + " " + pack.Version
 }
 
-func writeAuthorityOrigins(w io.Writer, origins []capabilitypack.SensitiveEffectOrigin) error {
+func writeAuthorityOrigins(w io.Writer, origins []lifecycle.SensitiveEffectOrigin) error {
 	for _, origin := range origins {
 		chain := renderIdentityChain(origin.DependencyChain)
 		for _, authority := range origin.PromptAuthorities {
@@ -345,7 +347,7 @@ func writeAuthorityOrigins(w io.Writer, origins []capabilitypack.SensitiveEffect
 	return nil
 }
 
-func writePlanBlockers(w io.Writer, blockers []capabilitypack.PlanBlocker) error {
+func writePlanBlockers(w io.Writer, blockers []pack.PlanBlocker) error {
 	for _, blocker := range blockers {
 		if _, err := fmt.Fprintf(w, "Blocker: %s %s — %s\n  Remediation: %s\n", blocker.Kind, blocker.Subject, blocker.Detail, blocker.Remediation); err != nil {
 			return err
@@ -354,7 +356,7 @@ func writePlanBlockers(w io.Writer, blockers []capabilitypack.PlanBlocker) error
 	return nil
 }
 
-func writeFocusedResource(w io.Writer, focused *capabilitypack.ResourceStatus) error {
+func writeFocusedResource(w io.Writer, focused *lifecycle.ResourceStatus) error {
 	if focused == nil {
 		return nil
 	}
@@ -381,8 +383,8 @@ func writePendingHumanActions(w io.Writer, actions []string) error {
 // line; a longer list becomes counts by kind and target directory.
 const summaryListLimit = 5
 
-func countProjectionPlans(projections []capabilitypack.ProjectProjectionPlan, preposition string) string {
-	resources := make([]capabilitypack.ResourceIdentity, len(projections))
+func countProjectionPlans(projections []lifecycle.ProjectProjectionPlan, preposition string) string {
+	resources := make([]pack.ResourceIdentity, len(projections))
 	targets := make([]string, len(projections))
 	for i, projection := range projections {
 		resources[i], targets[i] = projection.Resource, projection.Target
@@ -390,8 +392,8 @@ func countProjectionPlans(projections []capabilitypack.ProjectProjectionPlan, pr
 	return countProjections(resources, targets, preposition)
 }
 
-func countProjectionStatuses(projections []capabilitypack.ProjectProjectionStatus, preposition string) string {
-	resources := make([]capabilitypack.ResourceIdentity, len(projections))
+func countProjectionStatuses(projections []lifecycle.ProjectProjectionStatus, preposition string) string {
+	resources := make([]pack.ResourceIdentity, len(projections))
 	targets := make([]string, len(projections))
 	for i, projection := range projections {
 		resources[i], targets[i] = projection.Resource, projection.Target
@@ -401,7 +403,7 @@ func countProjectionStatuses(projections []capabilitypack.ProjectProjectionStatu
 
 // countProjections renders counts such as "29 skills to .agents/skills",
 // grouped by resource kind and target directory in first-seen order.
-func countProjections(resources []capabilitypack.ResourceIdentity, targets []string, preposition string) string {
+func countProjections(resources []pack.ResourceIdentity, targets []string, preposition string) string {
 	type group struct{ kind, dir string }
 	counts := map[group]int{}
 	var order []group

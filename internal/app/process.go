@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/term"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
@@ -113,7 +113,7 @@ func (candidateRunner) Run(context.Context, string, ...string) error {
 
 type runnerExternalExecutor struct{ runner Runner }
 
-func (e runnerExternalExecutor) Execute(ctx context.Context, action capabilitypack.ProjectionAction) error {
+func (e runnerExternalExecutor) Execute(ctx context.Context, action lifecycle.ProjectionAction) error {
 	return e.runner.Run(ctx, action.Command, action.Args...)
 }
 

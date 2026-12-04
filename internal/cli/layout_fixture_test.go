@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/surface/agents"
@@ -14,7 +14,7 @@ import (
 // It deliberately contains no path derivation of its own.
 type cliTestFixture struct {
 	workstation workstation.Snapshot
-	packState   capabilitypack.StateLayout
+	packState   lifecycle.StateLayout
 	skills      skilllayout.GlobalLayout
 	agents      agents.CanonicalLayout
 }
@@ -27,7 +27,7 @@ func newCLITestFixture(t *testing.T, opts app.Options) cliTestFixture {
 	}
 	return cliTestFixture{
 		workstation: snapshot,
-		packState:   capabilitypack.NewStateLayout(snapshot.PackyHome()),
+		packState:   lifecycle.NewStateLayout(snapshot.PackyHome()),
 		skills:      skilllayout.NewGlobalLayout(snapshot.Home()),
 		agents:      agents.NewCanonicalLayout(snapshot.Home()),
 	}

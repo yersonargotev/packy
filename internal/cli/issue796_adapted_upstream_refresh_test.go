@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 func TestCatalogUpstreamRefreshReconcilesAdaptedResourceExplicitly(t *testing.T) {
@@ -218,8 +218,8 @@ func writeMixedUpstreamRefreshFixture(t *testing.T, includeNewExactCopy bool) up
 		Kind: "instruction", ID: "guide", Source: "instructions/guide.md", Description: "Exact guidance",
 		Requires: []string{}, Conflicts: []string{}, Notices: []string{"notice:seed"},
 		Origin:            &layout.ResourceOrigin{ID: "upstream", Path: "guide.md", Relationship: layout.RelationshipExactCopy},
-		Bindings:          []capabilitypack.Binding{{Surface: "agents", Projection: "instruction", Name: "guide", Invocation: "guide", Mode: "native", Sharing: "shared", Capabilities: []capabilitypack.SurfaceCapability{}}},
-		SurfaceExclusions: []capabilitypack.SurfaceExclusion{},
+		Bindings:          []pack.Binding{{Surface: "agents", Projection: "instruction", Name: "guide", Invocation: "guide", Mode: "native", Sharing: "shared", Capabilities: []pack.SurfaceCapability{}}},
+		SurfaceExclusions: []pack.SurfaceExclusion{},
 	}}, manifest.Resources...)
 	data, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {

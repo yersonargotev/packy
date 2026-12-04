@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 const issue985Acme = "acme/packs"
@@ -204,10 +204,10 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 	terminal.calls = 0
 	for _, test := range []struct {
 		args  []string
-		scope capabilitypack.ControlledCheckScope
+		scope lifecycle.ControlledCheckScope
 	}{
-		{[]string{"check", "issue985", "--surface", "claude", "--dry-run"}, capabilitypack.ControlledCheckGlobal},
-		{[]string{"check", "issue985", "--surface", "agents", "--project", "--dry-run"}, capabilitypack.ControlledCheckProject},
+		{[]string{"check", "issue985", "--surface", "claude", "--dry-run"}, lifecycle.ControlledCheckGlobal},
+		{[]string{"check", "issue985", "--surface", "agents", "--project", "--dry-run"}, lifecycle.ControlledCheckProject},
 	} {
 		t.Run(string(test.scope), func(t *testing.T) {
 			stdout, stderr, status := runIssue985(t, opts, append(test.args, "--json")...)
@@ -219,7 +219,7 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 			if err := json.Unmarshal([]byte(document), &preview); err != nil {
 				t.Fatal(err)
 			}
-			if preview.Report != "controlled-check-preview" || preview.Scope != test.scope || (preview.ProjectDigest != "") != (test.scope == capabilitypack.ControlledCheckProject) {
+			if preview.Report != "controlled-check-preview" || preview.Scope != test.scope || (preview.ProjectDigest != "") != (test.scope == lifecycle.ControlledCheckProject) {
 				t.Fatalf("preview = %s", document)
 			}
 			human, stderr, status := runIssue985(t, opts, test.args...)

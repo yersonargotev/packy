@@ -7,14 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
 func TestIssue455ProjectInstallPersistsExplicitRootsAndAliases(t *testing.T) {
-	pack := testsupport.CapabilityRich("project-closure")
-	opts := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack).options
-	packID := pack.Manifest().ID
+	fixture := testsupport.CapabilityRich("project-closure")
+	opts := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, fixture).options
+	packID := fixture.Manifest().ID
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	opts.Getwd = func() (string, error) { return project, nil }
@@ -28,13 +29,13 @@ func TestIssue455ProjectInstallPersistsExplicitRootsAndAliases(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("decode preview: %v\n%s", err, out)
 	}
-	wantRoot := capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}
-	if report.Selection.Mode != capabilitypack.SelectionCustom || len(report.Pack.Selection.Roots) != 1 || report.Pack.Selection.Roots[0] != wantRoot {
+	wantRoot := pack.ResourceIdentity{Kind: "skill", ID: "helper"}
+	if report.Selection.Mode != pack.SelectionCustom || len(report.Pack.Selection.Roots) != 1 || report.Pack.Selection.Roots[0] != wantRoot {
 		t.Fatalf("selection = %#v; pack = %#v", report.Selection, report.Pack)
 	}
-	wantClosure := map[capabilitypack.ResourceIdentity]capabilitypack.ResourceRole{
-		wantRoot:                    capabilitypack.ResourceRoleRoot,
-		{Kind: "notice", ID: "mit"}: capabilitypack.ResourceRoleNotice,
+	wantClosure := map[pack.ResourceIdentity]pack.ResourceRole{
+		wantRoot:                    pack.ResourceRoleRoot,
+		{Kind: "notice", ID: "mit"}: pack.ResourceRoleNotice,
 	}
 	if len(report.Selection.Resources) != len(wantClosure) {
 		t.Fatalf("resolved closure = %#v", report.Selection.Resources)
@@ -71,13 +72,13 @@ func TestIssue455ProjectInstallPersistsExplicitRootsAndAliases(t *testing.T) {
 	}
 	var manifest struct {
 		Packs []struct {
-			SurfaceIntents []capabilitypack.ProjectSurfaceIntent `json:"surface_intents"`
+			SurfaceIntents []lifecycle.ProjectSurfaceIntent `json:"surface_intents"`
 		} `json:"packs"`
 	}
 	if err := json.Unmarshal(manifestBytes, &manifest); err != nil || len(manifest.Packs) != 1 {
 		t.Fatalf("manifest: %v %#v", err, manifest)
 	}
-	if len(manifest.Packs[0].SurfaceIntents) != 1 || manifest.Packs[0].SurfaceIntents[0].Selection.Mode != capabilitypack.SelectionCustom || len(manifest.Packs[0].SurfaceIntents[0].Aliases) != 1 {
+	if len(manifest.Packs[0].SurfaceIntents) != 1 || manifest.Packs[0].SurfaceIntents[0].Selection.Mode != pack.SelectionCustom || len(manifest.Packs[0].SurfaceIntents[0].Aliases) != 1 {
 		t.Fatalf("persisted project intent = %#v", manifest.Packs[0])
 	}
 	if _, err := os.Stat(filepath.Join(project, ".agents", "skills", "project-helper", "SKILL.md")); err != nil {

@@ -12,10 +12,10 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
@@ -92,13 +92,13 @@ func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
 			if scope == "project" {
 				run("verify", "--json")
 				issue878RequireContent(t, filepath.Join(directory, "PACKY-NOTICES.md"), "Apache License 2.0")
-			} else if status(true).Entries[0].Readiness.Configured != capabilitypack.ReadinessTrue {
+			} else if status(true).Entries[0].Readiness.Configured != readiness.ReadinessTrue {
 				t.Fatal("global composite was not configured")
 			}
 			foundIndependent := false
 			for _, entry := range status(false).Entries {
 				if entry.Pack == "independent" {
-					foundIndependent = entry.Readiness.Configured == capabilitypack.ReadinessTrue && entry.Projections.Verified > 0
+					foundIndependent = entry.Readiness.Configured == readiness.ReadinessTrue && entry.Projections.Verified > 0
 				}
 			}
 			if !foundIndependent {
@@ -159,7 +159,7 @@ func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
 		}
 		found := false
 		for _, entry := range report.Entries {
-			found = found || entry.Pack == "independent" && entry.Readiness.Configured == capabilitypack.ReadinessTrue
+			found = found || entry.Pack == "independent" && entry.Readiness.Configured == readiness.ReadinessTrue
 		}
 		if !found {
 			t.Fatal("corrected status omitted old unrelated receipt")

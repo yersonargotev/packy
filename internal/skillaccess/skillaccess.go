@@ -14,10 +14,10 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
@@ -30,13 +30,13 @@ func failure(code failurecode.Code, format string, args ...any) error {
 // Skill describes file availability only. It carries no runtime or native
 // registration assertion. The consuming agent checks the declared prerequisites.
 type Skill struct {
-	QualifiedSkill string                 `json:"qualified_skill"`
-	PackVersion    string                 `json:"pack_version"`
-	Surface        capabilitypack.Surface `json:"surface"`
-	SnapshotID     string                 `json:"snapshot_id"`
-	EntryDocument  string                 `json:"entry_document"`
-	ResourceRoot   string                 `json:"resource_root"`
-	Prerequisites  []string               `json:"prerequisites"`
+	QualifiedSkill string       `json:"qualified_skill"`
+	PackVersion    string       `json:"pack_version"`
+	Surface        pack.Surface `json:"surface"`
+	SnapshotID     string       `json:"snapshot_id"`
+	EntryDocument  string       `json:"entry_document"`
+	ResourceRoot   string       `json:"resource_root"`
+	Prerequisites  []string     `json:"prerequisites"`
 }
 
 // Result includes the complete deterministic transitive skill closure.
@@ -46,11 +46,11 @@ type Result struct {
 }
 
 // ValidateRequest checks identity and explicit host selection before any I/O.
-func ValidateRequest(qualified string, surface capabilitypack.Surface) error {
-	if !capabilitypack.ValidQualifiedSkill(qualified) {
+func ValidateRequest(qualified string, surface pack.Surface) error {
+	if !pack.ValidQualifiedSkill(qualified) {
 		return failure(failurecode.InvalidIdentity, "skill must be qualified as <pack>:<skill> using lowercase kebab-case; run `packy list` and `packy show <pack>`")
 	}
-	if surface != capabilitypack.SurfaceClaude && surface != capabilitypack.SurfaceAgents {
+	if surface != pack.SurfaceClaude && surface != pack.SurfaceAgents {
 		return failure(failurecode.UnsupportedSurface, "select an explicit supported surface with --surface agents or --surface claude (received %q)", surface)
 	}
 	return nil
@@ -59,7 +59,7 @@ func ValidateRequest(qualified string, surface capabilitypack.Surface) error {
 // Prepare consumes a validated retained snapshot. The caller must resolve the
 // exact snapshot through catalog/store or catalog/candidate, never a source tree
 // override. Index identities are checked again while copying the selected files.
-func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.CatalogRef, dataRoot, qualified string, surface capabilitypack.Surface) (Result, error) {
+func Prepare(ctx context.Context, snapshotRoot string, ref pack.CatalogRef, dataRoot, qualified string, surface pack.Surface) (Result, error) {
 	if err := ValidateRequest(qualified, surface); err != nil {
 		return Result{}, err
 	}
@@ -73,12 +73,12 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		return Result{}, failure(failurecode.PreparationFailed, "resolve Packy data root: %v", err)
 	}
 	parts := strings.Split(qualified, ":")
-	pack, err := capabilitypack.ValidatePackContent(snapshotRoot, parts[0])
+	p, err := pack.ValidatePackContent(snapshotRoot, parts[0])
 	if err != nil {
 		return Result{}, failure(failurecode.UnknownSkill, "cannot obtain %s from snapshot %s; run `packy show %s --surface %s`: %v", qualified, snapshotID, parts[0], surface, err)
 	}
-	if !pack.Selectable {
-		return Result{}, failure(failurecode.UnknownSkill, "Pack %s is not selectable in this Catalog Snapshot; run `packy list` for available Packs", pack.ID)
+	if !p.Selectable {
+		return Result{}, failure(failurecode.UnknownSkill, "Pack %s is not selectable in this Catalog Snapshot; run `packy list` for available Packs", p.ID)
 	}
 
 	// Load every Pack from the same retained snapshot. Native file dependencies
@@ -87,16 +87,16 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 	if err != nil {
 		return Result{}, failure(failurecode.SnapshotUnavailable, "read retained catalog: %v", err)
 	}
-	packs := []capabilitypack.Pack{}
+	packs := []pack.Pack{}
 	for _, entry := range entries {
-		loaded, err := capabilitypack.ValidatePackContent(snapshotRoot, entry.Name())
+		loaded, err := pack.ValidatePackContent(snapshotRoot, entry.Name())
 		if err != nil {
 			return Result{}, failure(failurecode.SnapshotUnavailable, "validate retained Pack %s: %v", entry.Name(), err)
 		}
 		packs = append(packs, loaded)
 	}
-	effectiveRoot := capabilitypack.ResolvePackForSurface(pack, surface)
-	var rootSkill *capabilitypack.Resource
+	effectiveRoot := pack.ResolvePackForSurface(p, surface)
+	var rootSkill *pack.Resource
 	for i := range effectiveRoot.Resources {
 		if effectiveRoot.Resources[i].Kind == "skill" && effectiveRoot.Resources[i].ID == parts[1] {
 			rootSkill = &effectiveRoot.Resources[i]
@@ -104,7 +104,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		}
 	}
 	if rootSkill == nil {
-		return Result{}, failure(failurecode.UnknownSkill, "unknown skill %s; run `packy show %s --surface %s`", qualified, pack.ID, surface)
+		return Result{}, failure(failurecode.UnknownSkill, "unknown skill %s; run `packy show %s --surface %s`", qualified, p.ID, surface)
 	}
 	supported := false
 	for _, binding := range rootSkill.Bindings {
@@ -113,7 +113,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 	if !supported {
 		return Result{}, failure(failurecode.UnsupportedSurface, "skill %s is excluded or unbound for %s", qualified, surface)
 	}
-	resources, err := capabilitypack.ResolveOnDemand(packs, qualified, surface)
+	resources, err := pack.ResolveOnDemand(packs, qualified, surface)
 	if err != nil {
 		return Result{}, failure(failurecode.IncompatibleResource, "%v", err)
 	}
@@ -139,7 +139,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		}
 	}
 	slices.SortFunc(files, func(a, b layout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
-	destination, err := preparationPath(dataRoot, snapshotRoot, ref, surface, pack.ID, skill.Resource.ID)
+	destination, err := preparationPath(dataRoot, snapshotRoot, ref, surface, p.ID, skill.Resource.ID)
 	if err != nil {
 		return Result{}, failure(failurecode.PreparationFailed, "prepare owned resource directory: %v", err)
 	}
@@ -150,10 +150,10 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 	if err := prepareFiles(ctx, snapshotRoot, destination, files, rendered); err != nil {
 		return Result{}, failure(failurecode.PreparationFailed, "prepare %s: %v; preserve catalog sources and use separate writable scratch/output paths", qualified, err)
 	}
-	describe := func(owned capabilitypack.AccessResource) Skill {
+	describe := func(owned pack.AccessResource) Skill {
 		resource := owned.Resource
 		root := filepath.Join(destination, "packs", owned.Pack.ID, resource.Source)
-		prerequisites := capabilitypack.DeclaredSkillPrerequisites(owned.Pack, resource)
+		prerequisites := pack.DeclaredSkillPrerequisites(owned.Pack, resource)
 		return Skill{QualifiedSkill: owned.Pack.ID + ":" + resource.ID, PackVersion: owned.Pack.Version, Surface: surface, SnapshotID: snapshotID, EntryDocument: filepath.Join(root, resource.OnDemand.AccessEntry()), ResourceRoot: root, Prerequisites: prerequisites}
 	}
 	result := Result{Skill: describe(skill), Dependencies: []Skill{}}
@@ -168,7 +168,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 
 // Refuse linked descendants so preparing data can never write through a link
 // into catalog sources, installed projections, or a consumer's target project.
-func preparationPath(dataRoot, snapshotRoot string, ref capabilitypack.CatalogRef, surface capabilitypack.Surface, packID, skillID string) (string, error) {
+func preparationPath(dataRoot, snapshotRoot string, ref pack.CatalogRef, surface pack.Surface, packID, skillID string) (string, error) {
 	if err := os.MkdirAll(dataRoot, 0755); err != nil {
 		return "", err
 	}
@@ -201,7 +201,7 @@ func preparationPath(dataRoot, snapshotRoot string, ref capabilitypack.CatalogRe
 }
 
 // Compute expected rendered bytes before publishing any portion of the closure.
-func renderedFiles(source string, files []layout.FileRecord, resources []capabilitypack.AccessResource, targets map[string]string) (map[string][]byte, error) {
+func renderedFiles(source string, files []layout.FileRecord, resources []pack.AccessResource, targets map[string]string) (map[string][]byte, error) {
 	indexed := map[string]bool{}
 	for _, file := range files {
 		indexed[file.Path] = true
@@ -225,7 +225,7 @@ func renderedFiles(source string, files []layout.FileRecord, resources []capabil
 			if err != nil {
 				return nil, err
 			}
-			body, err := capabilitypack.RenderAccessReferences(owned.Pack.ID, resource, relative, data, targets)
+			body, err := pack.RenderAccessReferences(owned.Pack.ID, resource, relative, data, targets)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", path, err)
 			}
@@ -235,7 +235,7 @@ func renderedFiles(source string, files []layout.FileRecord, resources []capabil
 	return rendered, nil
 }
 
-func declaredFiles(snapshotRoot string, ref capabilitypack.CatalogRef, packID string, roots []string) ([]layout.FileRecord, error) {
+func declaredFiles(snapshotRoot string, ref pack.CatalogRef, packID string, roots []string) ([]layout.FileRecord, error) {
 	data, err := os.ReadFile(filepath.Join(snapshotRoot, "catalog-index.json"))
 	if err != nil {
 		return nil, err

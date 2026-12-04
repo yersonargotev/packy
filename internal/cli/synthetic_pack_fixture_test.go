@@ -7,10 +7,10 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 )
 
-// syntheticCLIFixture is the CLI-only adapter over capabilitypack/testsupport.
+// syntheticCLIFixture is the CLI-only adapter over pack/testsupport.
 // It owns only workstation wiring; manifest vocabulary and bundle bytes remain
 // owned by the domain fixture package.
 type syntheticCLIFixture struct {

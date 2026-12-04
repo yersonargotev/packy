@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 type PATHResolver struct {
@@ -18,8 +18,8 @@ func NewPATHResolver(lookPath func(string) (string, error)) PATHResolver {
 	return PATHResolver{lookPath: lookPath}
 }
 
-func (r PATHResolver) Resolve(_ context.Context, tool string) (capabilitypack.ExecutableResolution, error) {
-	resolution := capabilitypack.ExecutableResolution{
+func (r PATHResolver) Resolve(_ context.Context, tool string) (readiness.ExecutableResolution, error) {
+	resolution := readiness.ExecutableResolution{
 		Tool: tool, Origin: "path", Precondition: "missing|PATH|" + tool,
 	}
 	if r.lookPath == nil {

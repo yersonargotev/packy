@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 )
 
 func TestFingerprintRejectionRestoresEarlierChanges(t *testing.T) {
@@ -113,7 +113,7 @@ func fingerprintRejectionFixture(t *testing.T, target, rejection string) (Filesy
 
 func assertFingerprintRejection(t *testing.T, err error, detail string) {
 	t.Helper()
-	var actionErr capabilitypack.ProjectionActionError
+	var actionErr lifecycle.ProjectionActionError
 	if err == nil || !errors.As(err, &actionErr) || actionErr.ID != "rejected" || !strings.Contains(err.Error(), detail) {
 		t.Errorf("error = %v, want rejected action and %q", err, detail)
 	}

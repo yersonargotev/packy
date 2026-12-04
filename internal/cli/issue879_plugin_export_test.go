@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -35,7 +35,7 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 		workspace := filepath.Join(t.TempDir(), "candidate")
 		environment := testprocess.Env(t, "PATH="+t.TempDir())
 		directory := t.TempDir()
-		run := func(output string, extra ...string) capabilitypack.PluginExportResult {
+		run := func(output string, extra ...string) pack.PluginExportResult {
 			t.Helper()
 			args := []string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--", "export", "reviewed", "--surface", "agents", "--output", output, "--json"}
 			args = append(args, extra...)
@@ -44,7 +44,7 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 				t.Fatalf("export: %v %s %s", err, out, stderr)
 			}
 			assertReport(t, out)
-			var result capabilitypack.PluginExportResult
+			var result pack.PluginExportResult
 			if err := json.Unmarshal(out, &result); err != nil {
 				t.Fatal(err)
 			}
@@ -183,7 +183,7 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 			t.Fatal(err)
 		}
 		var provenance struct {
-			Origins []capabilitypack.PackOrigin `json:"origins"`
+			Origins []pack.PackOrigin `json:"origins"`
 		}
 		if err := json.Unmarshal(data, &provenance); err != nil {
 			t.Fatal(err)
@@ -418,7 +418,7 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 				if err != nil {
 					t.Fatalf("reviewed role: %v %s %s", err, out, stderr)
 				}
-				var report capabilitypack.PluginExportResult
+				var report pack.PluginExportResult
 				json.Unmarshal(out, &report)
 				if resolution == "external" && !strings.Contains(strings.Join(report.Prerequisites, ","), "agent:reviewer: Client must provide") {
 					t.Fatal("external role prerequisite omitted")

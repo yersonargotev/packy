@@ -9,8 +9,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -149,11 +150,11 @@ func TestTUIBackendConfiguresExactResourcesAndClearsPack(t *testing.T) {
 					t.Fatal("empty selection retained global activation")
 				}
 			} else {
-				installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+				installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if len(installation.Manifest.Packs) != 1 || !slices.Equal(installation.Manifest.Packs[0].Surfaces, []capabilitypack.Surface{capabilitypack.SurfaceClaude}) {
+				if len(installation.Manifest.Packs) != 1 || !slices.Equal(installation.Manifest.Packs[0].Surfaces, []pack.Surface{pack.SurfaceClaude}) {
 					t.Fatalf("clearing Agents changed other surface: %#v", installation.Manifest.Packs)
 				}
 				if got := status("claude").Selection; !slices.Equal(got.Roots, []string{"skill:helper"}) {
@@ -254,7 +255,7 @@ func TestTUIBackendProjectConfigurationRetiresUnsharedResource(t *testing.T) {
 	if err != nil || !strings.Contains(string(guidance), "Synthetic capability-rich guidance.") {
 		t.Fatalf("new guidance not materialized: %s, %v", guidance, err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +263,7 @@ func TestTUIBackendProjectConfigurationRetiresUnsharedResource(t *testing.T) {
 		t.Fatalf("manifest = %#v", installation.Manifest.Packs)
 	}
 	intent := installation.Manifest.Packs[0]
-	if intent.Version != synthetic.CurrentVersion() || intent.Selection.Mode != capabilitypack.SelectionCustom || !slices.Equal(intent.Selection.Roots, []capabilitypack.ResourceIdentity{{Kind: "instruction", ID: "guidance"}}) {
+	if intent.Version != synthetic.CurrentVersion() || intent.Selection.Mode != pack.SelectionCustom || !slices.Equal(intent.Selection.Roots, []pack.ResourceIdentity{{Kind: "instruction", ID: "guidance"}}) {
 		t.Fatalf("exact replacement not persisted: %#v", intent)
 	}
 	dashboard, err := backend.Load(ctx)

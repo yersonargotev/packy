@@ -7,8 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 func TestIssue855SkillInspectionRequiresImmutableSourceIdentity(t *testing.T) {
@@ -51,12 +52,12 @@ func TestIssue855SkillInspectionRequiresImmutableSourceIdentity(t *testing.T) {
 		DeletionAuthorized: true, Contributors: []string{"snapshot-pack"},
 	}
 	adapter := NewSurfaceAdapter(catalog, layout, filepath.Join(home, "state"), "claude", &recordingRunner{}, StaticOwnershipSnapshot(NewOwnershipSnapshot(record)))
-	pack := capabilitypack.Pack{ID: "snapshot-pack", Version: "2.0.0", Resources: []capabilitypack.Resource{{
+	pack := pack.Pack{ID: "snapshot-pack", Version: "2.0.0", Resources: []pack.Resource{{
 		Kind: "skill", ID: "guide", Source: "snapshot-b/guide",
-		Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "guide"}},
+		Bindings: []pack.Binding{{Surface: pack.SurfaceClaude, Projection: "skill", Name: "guide"}},
 	}}}
 
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	inspection, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestIssue855SkillInspectionRequiresImmutableSourceIdentity(t *testing.T) {
 	if !strings.Contains(strings.Join(inspection.Readiness.PendingHumanActions, "\n"), "converge every exact desired Claude Code projection") {
 		t.Fatalf("pending source identity was reported configured: %+v", inspection.Readiness)
 	}
-	if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{projection.Action}); err != nil {
+	if err := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{projection.Action}); err != nil {
 		t.Fatal(err)
 	}
 	resolvedTarget, err := filepath.EvalSymlinks(target)
@@ -82,7 +83,7 @@ func TestIssue855SkillInspectionRequiresImmutableSourceIdentity(t *testing.T) {
 		t.Fatalf("updated skill target = %s, want %s", resolvedTarget, resolvedB)
 	}
 
-	converged, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	converged, err := adapter.InspectSurface(context.Background(), lifecycle.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,13 +13,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 )
 
 const official, acme = "yersonargotev/packy-catalog", "acme/packs"
@@ -115,7 +116,7 @@ func workstation(t *testing.T, catalogs *source) catalogregistration.Deps {
 	t.Helper()
 	return catalogregistration.Deps{
 		Store:       store.New(t.TempDir(), catalogs, func() time.Time { return settled }),
-		Receipts:    capabilitypack.NewMemoryActivationStore(),
+		Receipts:    receipt.NewMemoryActivationStore(),
 		Contract:    projectcontract.NewMemory(),
 		PackyHome:   t.TempDir(),
 		ProjectRoot: func() (string, error) { return "", projectcontract.ProjectNotFoundError{CurrentDirectory: "/outside"} },
@@ -240,9 +241,9 @@ func TestRemoveRefusesWhileAnInstallationNamesTheCatalog(t *testing.T) {
 	if _, err := catalogregistration.Add(ctx, deps, attested(t, acme)); err != nil {
 		t.Fatal(err)
 	}
-	ref := capabilitypack.CatalogRef{Repository: acme, Commit: c}
-	if _, err := deps.Receipts.SaveSnapshot(ctx, capabilitypack.SurfaceClaude, 0, capabilitypack.ActivationState{
-		Intent: capabilitypack.ActivationIntent{PackID: "global", Surface: capabilitypack.SurfaceClaude, Version: "1.0.0", CatalogRef: ref, Active: true},
+	ref := pack.CatalogRef{Repository: acme, Commit: c}
+	if _, err := deps.Receipts.SaveSnapshot(ctx, pack.SurfaceClaude, 0, receipt.ActivationState{
+		Intent: receipt.ActivationIntent{PackID: "global", Surface: pack.SurfaceClaude, Version: "1.0.0", CatalogRef: ref, Active: true},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +274,7 @@ func TestRemoveRefusesWhileAnInstallationNamesTheCatalog(t *testing.T) {
 		}
 	}
 	refusal(inProject, "catalog acme/packs is in use by installed Packs global on claude, personal on agents in a project, locked on agents in this project's lock; deactivate or uninstall them, then remove the catalog")
-	deps.Receipts = capabilitypack.NewMemoryActivationStore()
+	deps.Receipts = receipt.NewMemoryActivationStore()
 	refusal(deps, "catalog acme/packs is in use by installed Pack personal on agents in a project; deactivate or uninstall it, then remove the catalog")
 	if err := os.Remove(activation); err != nil {
 		t.Fatal(err)

@@ -7,30 +7,31 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
 )
 
 func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 	root := t.TempDir()
 	writeAgentsTemplateSkill(t, root, "helper", "---\nname: helper\n---\nhelper\n")
 	writeAgentsTemplateSkill(t, root, "consumer", "---\nname: consumer # keep\n---\nUse {{packy.skill:helper}}; keep $helper.\n")
-	pack := capabilitypack.ResolvePackForSurface(agentsTemplatePack(root), capabilitypack.SurfaceAgents)
+	p := pack.ResolvePackForSurface(agentsTemplatePack(root), pack.SurfaceAgents)
 	skills := filepath.Join(root, "home", "skills")
 	adapter := NewSurfaceAdapter(root, skills, filepath.Join(root, "home", "AGENTS.md"), "")
 
-	inspection, err := adapter.inspectDesired(context.Background(), pack, nil)
+	inspection, err := adapter.inspectDesired(context.Background(), p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	consumer := agentsProjection(t, inspection, "skill:fixture-consumer")
 	assertAgentsRenderedTree(t, consumer.Action, "fixture-consumer", "fixture-helper")
-	if consumer.Action.Kind != capabilitypack.ActionSkillTree || consumer.Action.Source != "" {
+	if consumer.Action.Kind != lifecycle.ActionSkillTree || consumer.Action.Source != "" {
 		t.Fatalf("global template action = %+v", consumer.Action)
 	}
-	if applyErr := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{inspection.Projections[0].Action, inspection.Projections[1].Action}); applyErr != nil {
+	if applyErr := adapter.ApplyProjections(context.Background(), []lifecycle.ProjectionAction{inspection.Projections[0].Action, inspection.Projections[1].Action}); applyErr != nil {
 		t.Fatal(applyErr)
 	}
-	converged, err := adapter.inspectDesired(context.Background(), pack, nil)
+	converged, err := adapter.inspectDesired(context.Background(), p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,31 +41,31 @@ func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 		}
 	}
 
-	project, err := adapter.inspectProject(context.Background(), pack, filepath.Join(root, "project"))
+	project, err := adapter.inspectProject(context.Background(), p, filepath.Join(root, "project"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	projectConsumer := agentsProjection(t, project, "skill:consumer")
 	assertAgentsRenderedTree(t, projectConsumer.Action, "fixture-consumer", "fixture-helper")
-	if projectConsumer.Action.Kind != capabilitypack.ActionAgentsProjectSkillTree || projectConsumer.Action.FileMode != 0o755 {
+	if projectConsumer.Action.Kind != lifecycle.ActionAgentsProjectSkillTree || projectConsumer.Action.FileMode != 0o755 {
 		t.Fatalf("project template action = %+v", projectConsumer.Action)
 	}
 
-	removal, err := adapter.inspectPriorTransition(context.Background(), pack, capabilitypack.Pack{ID: "fixture"}, nil)
+	removal, err := adapter.inspectPriorTransition(context.Background(), p, pack.Pack{ID: "fixture"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	removed := agentsProjection(t, removal, "skill:fixture-consumer")
-	if removed.Action.Kind != capabilitypack.ActionSkillTree || removed.Action.Mode != capabilitypack.ProjectionDeleteTarget {
+	if removed.Action.Kind != lifecycle.ActionSkillTree || removed.Action.Mode != lifecycle.ProjectionDeleteTarget {
 		t.Fatalf("template removal = %+v", removed.Action)
 	}
 }
 
-func agentsTemplatePack(root string) capabilitypack.Pack {
-	capability := capabilitypack.SurfaceCapability{Type: capabilitypack.SurfaceCapabilitySkillTemplate, SkillTemplate: &capabilitypack.SkillTemplateCapability{Naming: capabilitypack.SkillTemplateNamingPack}}
-	return capabilitypack.Pack{ID: "fixture", Resources: []capabilitypack.Resource{
-		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "skill", Name: "helper", Capabilities: []capabilitypack.SurfaceCapability{capability}}}},
-		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "skill", Name: "consumer", Capabilities: []capabilitypack.SurfaceCapability{capability}}}},
+func agentsTemplatePack(root string) pack.Pack {
+	capability := pack.SurfaceCapability{Type: pack.SurfaceCapabilitySkillTemplate, SkillTemplate: &pack.SkillTemplateCapability{Naming: pack.SkillTemplateNamingPack}}
+	return pack.Pack{ID: "fixture", Resources: []pack.Resource{
+		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "skill", Name: "helper", Capabilities: []pack.SurfaceCapability{capability}}}},
+		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []pack.Binding{{Surface: pack.SurfaceAgents, Projection: "skill", Name: "consumer", Capabilities: []pack.SurfaceCapability{capability}}}},
 	}}
 }
 
@@ -79,7 +80,7 @@ func writeAgentsTemplateSkill(t *testing.T, root, name, content string) {
 	}
 }
 
-func agentsProjection(t *testing.T, inspection capabilitypack.SurfaceInspection, id string) capabilitypack.ObservedProjection {
+func agentsProjection(t *testing.T, inspection lifecycle.SurfaceInspection, id string) lifecycle.ObservedProjection {
 	t.Helper()
 	for _, projection := range inspection.Projections {
 		if projection.ID == id {
@@ -87,10 +88,10 @@ func agentsProjection(t *testing.T, inspection capabilitypack.SurfaceInspection,
 		}
 	}
 	t.Fatalf("projection %q missing: %+v", id, inspection.Projections)
-	return capabilitypack.ObservedProjection{}
+	return lifecycle.ObservedProjection{}
 }
 
-func assertAgentsRenderedTree(t *testing.T, action capabilitypack.ProjectionAction, self, reference string) {
+func assertAgentsRenderedTree(t *testing.T, action lifecycle.ProjectionAction, self, reference string) {
 	t.Helper()
 	for _, file := range action.TreeFiles {
 		if file.Path == "SKILL.md" {

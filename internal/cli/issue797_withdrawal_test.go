@@ -10,9 +10,11 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/lifecycle"
+	"github.com/yersonargotev/packy/internal/pack"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/receipt"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
@@ -214,14 +216,14 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 	if out, err := executeCommand(t, NewRootCommand(opts), "install", withdrawn.ID(), "--surface", "agents"); err != nil {
 		t.Fatalf("install Agents surface before personal activation: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resource := installation.Lock.ResourceGraph.Resources[0].Resource
 	receiptIndex := -1
 	for index := range installation.Lock.Receipts {
-		if installation.Lock.Receipts[index].Surface == capabilitypack.SurfaceAgents {
+		if installation.Lock.Receipts[index].Surface == pack.SurfaceAgents {
 			receiptIndex = index
 			break
 		}
@@ -229,8 +231,8 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 	if receiptIndex < 0 {
 		t.Fatal("Agents project receipt is missing")
 	}
-	installation.Lock.Receipts[receiptIndex].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{{
-		Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceAgents, Resource: resource, Detail: "project-trust",
+	installation.Lock.Receipts[receiptIndex].Sensitive = []receipt.ProjectSensitiveDisclosure{{
+		Category: receipt.ProjectActivationTrust, Surface: pack.SurfaceAgents, Resource: resource, Detail: "project-trust",
 	}}
 	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 	if err != nil {
@@ -252,8 +254,8 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "project install preview is not actionable: blocked") || !strings.Contains(blockedOutput, `"code":"orphaned_personal_activation"`) {
 		t.Fatalf("install while orphan remains was not blocked: %v\n%s", err, blockedOutput)
 	}
-	installationAfter, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
-	if err != nil || len(installationAfter.Manifest.Packs) != 1 || !slices.Equal(installationAfter.Manifest.Packs[0].Surfaces, []capabilitypack.Surface{capabilitypack.SurfaceClaude}) {
+	installationAfter, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
+	if err != nil || len(installationAfter.Manifest.Packs) != 1 || !slices.Equal(installationAfter.Manifest.Packs[0].Surfaces, []pack.Surface{pack.SurfaceClaude}) {
 		t.Fatalf("blocked install changed remaining project contract: %#v, %v", installationAfter.Manifest.Packs, err)
 	}
 	for _, command := range [][]string{{"update", withdrawn.ID(), "--surface", "claude", "--project", "--dry-run", "--json"}, {"activate", withdrawn.ID(), "--surface", "claude", "--project", "--dry-run"}} {
@@ -324,11 +326,11 @@ func TestIssue797WithdrawnShowKeepsExactContractIdentityPerSurface(t *testing.T)
 	if err := json.Unmarshal([]byte(currentOutput), &currentDocument); err != nil {
 		t.Fatal(err)
 	}
-	currentVersions := map[capabilitypack.Surface]string{}
+	currentVersions := map[pack.Surface]string{}
 	for _, surface := range currentDocument.SurfaceContracts {
 		currentVersions[surface.Surface] = surface.CatalogIdentity.Version
 	}
-	if currentVersions[capabilitypack.SurfaceClaude] != v1.CurrentVersion() || currentVersions[capabilitypack.SurfaceAgents] != v2.CurrentVersion() {
+	if currentVersions[pack.SurfaceClaude] != v1.CurrentVersion() || currentVersions[pack.SurfaceAgents] != v2.CurrentVersion() {
 		t.Fatalf("current surface contract identities = %#v", currentVersions)
 	}
 	statusOutput, err := executeCommand(t, NewRootCommand(opts), "status", v1.ID(), "--surface", "claude", "--json")
@@ -355,22 +357,22 @@ func TestIssue797WithdrawnShowKeepsExactContractIdentityPerSurface(t *testing.T)
 	if err := json.Unmarshal([]byte(out), &document); err != nil {
 		t.Fatal(err)
 	}
-	versions := map[capabilitypack.Surface]string{}
+	versions := map[pack.Surface]string{}
 	for _, surface := range document.SurfaceContracts {
 		versions[surface.Surface] = surface.CatalogIdentity.Version
 	}
-	if versions[capabilitypack.SurfaceClaude] != v1.CurrentVersion() || versions[capabilitypack.SurfaceAgents] != v2.CurrentVersion() {
+	if versions[pack.SurfaceClaude] != v1.CurrentVersion() || versions[pack.SurfaceAgents] != v2.CurrentVersion() {
 		t.Fatalf("retained surface contract identities = %#v", versions)
 	}
 }
 
 func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
-	pack := testsupport.CapabilityRich("withdrawn-composition")
+	synthetic := testsupport.CapabilityRich("withdrawn-composition")
 	remaining := testsupport.PortableAllSurfaces("composition-current")
 	retainedSnapshot := strings.Repeat("4", 40)
 	currentSnapshot := strings.Repeat("5", 40)
-	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, pack, remaining)}
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack, remaining)
+	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, synthetic, remaining)}
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic, remaining)
 	opts := fixture.options
 	env := app.MapEnv{}
 	for key, value := range opts.Env.(app.MapEnv) {
@@ -385,18 +387,18 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	writeTestGitWorktree(t, project)
 	opts.Getwd = func() (string, error) { return project, nil }
 
-	for _, command := range [][]string{{"init"}, {"install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"}} {
+	for _, command := range [][]string{{"init"}, {"install", synthetic.ID(), "--surface", "claude", "--resource", "skill:helper"}} {
 		if out, err := executeCommand(t, NewRootCommand(opts), command...); err != nil {
 			t.Fatalf("%v: %v\n%s", command, err, out)
 		}
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
+	installation, err := lifecycle.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resource := capabilitypack.ResourceIdentity{Kind: "skill", ID: "helper"}
-	installation.Lock.Receipts[0].Sensitive = []capabilitypack.ProjectSensitiveDisclosure{{
-		Category: capabilitypack.ProjectActivationTrust, Surface: capabilitypack.SurfaceClaude, Resource: resource, Detail: "project-only-runtime-consent",
+	resource := pack.ResourceIdentity{Kind: "skill", ID: "helper"}
+	installation.Lock.Receipts[0].Sensitive = []receipt.ProjectSensitiveDisclosure{{
+		Category: receipt.ProjectActivationTrust, Surface: pack.SurfaceClaude, Resource: resource, Detail: "project-only-runtime-consent",
 	}}
 	lock, err := json.MarshalIndent(installation.Lock, "", "  ")
 	if err != nil {
@@ -405,14 +407,14 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
+	if out, err := executeCommand(t, NewRootCommand(opts), "activate", synthetic.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("activate global Pack: %v\n%s", err, out)
 	}
 	source.release = catalogReleaseFixture(t, currentSnapshot, remaining)
 	if out, err := executeCommand(t, NewRootCommand(opts), "catalog", "refresh"); err != nil {
 		t.Fatalf("withdraw Pack: %v\n%s", err, out)
 	}
-	out, err := executeCommand(t, NewRootCommand(opts), "status", pack.ID(), "--surface", "claude", "--project", "--json")
+	out, err := executeCommand(t, NewRootCommand(opts), "status", synthetic.ID(), "--surface", "claude", "--project", "--json")
 	if err != nil {
 		t.Fatalf("compose retained global and project receipts: %v\n%s", err, out)
 	}
@@ -420,7 +422,7 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationInstalled || len(report.Packs[0].RuntimeEffects) != 1 || report.Packs[0].RuntimeEffects[0].GlobalVersion != pack.CurrentVersion() {
+	if len(report.Packs) != 1 || report.Packs[0].Installation != lifecycle.ProjectInstallationInstalled || len(report.Packs[0].RuntimeEffects) != 1 || report.Packs[0].RuntimeEffects[0].GlobalVersion != synthetic.CurrentVersion() {
 		t.Fatalf("retained project composition = %#v", report.Packs)
 	}
 }
@@ -473,10 +475,10 @@ func TestIssue797RemovedSurfaceKeepsEvidenceWithoutOfferingUpdate(t *testing.T) 
 	if err := json.Unmarshal([]byte(showOutput), &document); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(document.Surfaces, []capabilitypack.Surface{capabilitypack.SurfaceAgents}) {
+	if !slices.Equal(document.Surfaces, []pack.Surface{pack.SurfaceAgents}) {
 		t.Fatalf("current supported surfaces = %#v", document.Surfaces)
 	}
-	claudeContract := slices.IndexFunc(document.SurfaceContracts, func(contract packShowSurfaceJSON) bool { return contract.Surface == capabilitypack.SurfaceClaude })
+	claudeContract := slices.IndexFunc(document.SurfaceContracts, func(contract packShowSurfaceJSON) bool { return contract.Surface == pack.SurfaceClaude })
 	if claudeContract < 0 || document.SurfaceContracts[claudeContract].CatalogIdentity.Version != v1.CurrentVersion() {
 		t.Fatalf("retained Claude contract = %#v", document.SurfaceContracts)
 	}

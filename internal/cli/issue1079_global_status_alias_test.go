@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/pack/testsupport"
+	"github.com/yersonargotev/packy/internal/readiness"
 )
 
 func TestIssue1079GlobalStatusResolvesActivationAliases(t *testing.T) {
@@ -74,7 +74,7 @@ func TestIssue1079GlobalStatusResolvesActivationAliases(t *testing.T) {
 					t.Fatalf("projection details:\n%s", out)
 				}
 				detail := entry.ProjectionDetails[0]
-				if detail.ID != "skill:issue1079-helper" || detail.Target != "<host-path>/issue1079-helper" || detail.Owner != "packy" || detail.Health != capabilitypack.ProjectionVerified {
+				if detail.ID != "skill:issue1079-helper" || detail.Target != "<host-path>/issue1079-helper" || detail.Owner != "packy" || detail.Health != readiness.ProjectionVerified {
 					t.Fatalf("status did not observe the aliased projection: %#v", detail)
 				}
 
