@@ -1544,10 +1544,11 @@ host reports still fails the gate.`,
 				}
 				requirementErr := projectRequirementError(report, require)
 				if jsonOutput {
+					document := newProjectStatusReport(report)
 					if requirementErr != nil {
-						report.Error = failureObject(requirementErr)
+						document.Error = failureObject(requirementErr)
 					}
-					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
+					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 						return err
 					}
 				} else if verbose {
@@ -1585,9 +1586,9 @@ host reports still fails the gate.`,
 				requirementErr = failurecode.Error{Code: failurecode.RequirementUnmet, Message: message}
 			}
 			if jsonOutput {
-				var document any = report.JSONOverviewReport()
+				var document any = newPackStatusOverviewReport(report)
 				if packID != "" && surface != "" {
-					targeted := report.JSONTargetedReport()
+					targeted := newPackStatusReport(report)
 					if requirementErr != nil {
 						targeted.Error = failureObject(requirementErr)
 					}
@@ -1599,7 +1600,7 @@ host reports still fails the gate.`,
 			} else if packID == "" {
 				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, a, deps, capabilitypack.Surface(surface)))
 			} else if surface == "" && (!verbose || len(report.Entries) == 0) {
-				project := slices.DeleteFunc(currentProjectStatuses(cmd, a, deps, ""), func(status capabilitypack.JSONProjectPackStatus) bool {
+				project := slices.DeleteFunc(currentProjectStatuses(cmd, a, deps, ""), func(status capabilitypack.ProjectPackStatus) bool {
 					return status.Pack.ID != packID
 				})
 				if len(report.Entries) == 0 && len(project) == 0 {
@@ -1632,7 +1633,7 @@ host reports still fails the gate.`,
 
 // projectRequirementError reports the first Pack of report that fails the
 // --require dimension, or nil when require is empty or met.
-func projectRequirementError(report capabilitypack.JSONProjectStatusReport, require string) error {
+func projectRequirementError(report capabilitypack.ProjectStatusReport, require string) error {
 	if require == "" {
 		return nil
 	}
@@ -1664,15 +1665,16 @@ func newProjectVerifyCommand(a app.App) *cobra.Command {
 				return err
 			}
 			report := packstatus.Verify(cmd.Context(), a.ProjectVerification(), projectRoot)
+			document := newProjectVerificationReport(report)
 			if jsonOutput {
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
+				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 					return err
 				}
 			} else if err := renderProjectVerification(cmd, report); err != nil {
 				return err
 			}
-			if report.Error != nil {
-				return reportedWhen(jsonOutput, *report.Error)
+			if document.Error != nil {
+				return reportedWhen(jsonOutput, *document.Error)
 			}
 			return nil
 		},
@@ -1723,7 +1725,7 @@ func recoverProjectApply(cmd *cobra.Command, a app.App, snapshot workstation.Sna
 	return err
 }
 
-func renderProjectStatus(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
+func renderProjectStatus(cmd *cobra.Command, report capabilitypack.ProjectStatusReport) error {
 	if finding, absent := report.ContractAbsentFinding(); absent {
 		return renderProjectContractAbsent(cmd, finding)
 	}
@@ -1781,7 +1783,7 @@ func renderProjectInstallBlockers(blockers []capabilitypack.ProjectInstallBlocke
 
 // Project inspection never fails global status: a failure is reported on
 // stderr so the global rows still print.
-func currentProjectStatuses(cmd *cobra.Command, a app.App, deps packstatus.Deps, surface capabilitypack.Surface) []capabilitypack.JSONProjectPackStatus {
+func currentProjectStatuses(cmd *cobra.Command, a app.App, deps packstatus.Deps, surface capabilitypack.Surface) []capabilitypack.ProjectPackStatus {
 	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err == nil {
 		var projectRoot string
@@ -1791,10 +1793,10 @@ func currentProjectStatuses(cmd *cobra.Command, a app.App, deps packstatus.Deps,
 			return nil
 		}
 		if err == nil {
-			var report capabilitypack.JSONProjectStatusReport
+			var report capabilitypack.ProjectStatusReport
 			report, err = packstatus.ProjectStatus(cmd.Context(), deps, packstatus.ProjectRequest{ProjectRoot: projectRoot})
 			if err == nil {
-				return slices.DeleteFunc(report.Packs, func(status capabilitypack.JSONProjectPackStatus) bool {
+				return slices.DeleteFunc(report.Packs, func(status capabilitypack.ProjectPackStatus) bool {
 					return status.Installation == capabilitypack.ProjectInstallationAbsent || surface != "" && status.Surface != surface
 				})
 			}
@@ -1804,7 +1806,7 @@ func currentProjectStatuses(cmd *cobra.Command, a app.App, deps packstatus.Deps,
 	return nil
 }
 
-func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusReport, project []capabilitypack.JSONProjectPackStatus) error {
+func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusReport, project []capabilitypack.ProjectPackStatus) error {
 	writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 	fmt.Fprintln(writer, "PACK\tCATALOG\tSURFACE\tSCOPE\tINTENT\tCONFIGURED\tAUTHORIZED\tUSABLE\tACTION")
 	for _, entry := range report.Entries {

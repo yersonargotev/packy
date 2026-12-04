@@ -54,7 +54,7 @@ func TestIssue1079GlobalStatusResolvesActivationAliases(t *testing.T) {
 				}
 
 				out := mustRun("status", packID, "--surface", surface, "--json")
-				var report capabilitypack.JSONStatusReport
+				var report packStatusReport
 				if err := json.Unmarshal([]byte(out), &report); err != nil {
 					t.Fatal(err)
 				}
@@ -86,7 +86,7 @@ func TestIssue1079GlobalStatusResolvesActivationAliases(t *testing.T) {
 				}
 
 				overview := mustRun("status", "--json")
-				var all capabilitypack.JSONStatusOverviewReport
+				var all packStatusOverviewReport
 				if err := json.Unmarshal([]byte(overview), &all); err != nil {
 					t.Fatal(err)
 				}
@@ -105,7 +105,7 @@ func TestIssue1079GlobalStatusResolvesActivationAliases(t *testing.T) {
 
 				mustRun("check", packID, "--surface", surface, "--result", "positive")
 				usable := mustRun("status", packID, "--surface", surface, "--require", "usable", "--json")
-				var required capabilitypack.JSONStatusReport
+				var required packStatusReport
 				if err := json.Unmarshal([]byte(usable), &required); err != nil {
 					t.Fatal(err)
 				}

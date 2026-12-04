@@ -60,7 +60,7 @@ func ActiveStatus(ctx context.Context, deps Deps) (capabilitypack.StatusReport, 
 
 // ProjectStatus reports the project installation and personal runtime of
 // request.
-func ProjectStatus(ctx context.Context, deps Deps, request ProjectRequest) (capabilitypack.JSONProjectStatusReport, error) {
+func ProjectStatus(ctx context.Context, deps Deps, request ProjectRequest) (capabilitypack.ProjectStatusReport, error) {
 	return deps.engine().InspectProjectStatus(ctx, capabilitypack.ProjectStatusRequest{
 		ProjectRoot: request.ProjectRoot, PackID: request.PackID, Surface: request.Surface,
 		RequireInstalled: request.RequireInstalled, RequireUsable: request.RequireUsable,

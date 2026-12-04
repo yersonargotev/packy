@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -28,7 +27,7 @@ func TestIssue1021StatusSurfaceFiltersGlobalOverview(t *testing.T) {
 	if err != nil {
 		t.Fatalf("status --surface claude --json: %v\n%s", err, encoded)
 	}
-	var report capabilitypack.JSONStatusOverviewReport
+	var report packStatusOverviewReport
 	if err := json.Unmarshal([]byte(encoded), &report); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, encoded)
 	}
@@ -110,7 +109,7 @@ func TestIssue1021ProjectStatusWithoutContractSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("status --project --json without a contract: %v\n%s", err, encoded)
 	}
-	var report capabilitypack.JSONProjectStatusReport
+	var report projectStatusReport
 	if err := json.Unmarshal([]byte(encoded), &report); err != nil || report.Report != "project-status" || len(report.Packs) != 0 {
 		t.Fatalf("project status JSON without a contract = %#v err=%v\n%s", report, err, encoded)
 	}

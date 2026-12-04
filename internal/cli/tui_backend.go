@@ -157,7 +157,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	if lifecycleErr != nil {
 		statusDeps, err = b.app.ProjectPackStatus(ctx, snapshot)
 	}
-	var status capabilitypack.JSONProjectStatusReport
+	var status capabilitypack.ProjectStatusReport
 	if err == nil {
 		status, err = packstatus.ProjectStatus(ctx, statusDeps, packstatus.ProjectRequest{ProjectRoot: projectRoot})
 	}
@@ -1247,7 +1247,7 @@ func globalStatusesForTUI(report capabilitypack.StatusReport) map[string]map[str
 	return result
 }
 
-func projectStatusesForTUI(report capabilitypack.JSONProjectStatusReport) map[string]map[string]tui.SurfaceStatus {
+func projectStatusesForTUI(report capabilitypack.ProjectStatusReport) map[string]map[string]tui.SurfaceStatus {
 	result := make(map[string]map[string]tui.SurfaceStatus)
 	for _, entry := range report.Packs {
 		selection := entry.Pack.Selection

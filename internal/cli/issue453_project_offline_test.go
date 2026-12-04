@@ -63,7 +63,7 @@ func TestIssue453ProjectStatusReportsIndependentAxesOffline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("offline project status: %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONProjectStatusReport
+	var report projectStatusReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("decode project status: %v\n%s", err, out)
 	}
@@ -98,7 +98,7 @@ func TestIssue453ProjectStatusReportsAbsentInstallationSeparately(t *testing.T) 
 	if err != nil {
 		t.Fatalf("absent project status: %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONProjectStatusReport
+	var report projectStatusReport
 	if json.Unmarshal([]byte(out), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationAbsent || report.Packs[0].Runtime != capabilitypack.ProjectRuntimePending {
 		t.Fatalf("absent project axes = %#v\n%s", report, out)
 	}
@@ -125,7 +125,7 @@ func TestIssue453InstalledEnforcementDetectsDriftWithoutMutation(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not installed") {
 		t.Fatalf("installed enforcement error = %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONProjectStatusReport
+	var report projectStatusReport
 	if json.Unmarshal(firstJSONDocument(t, out), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationDrifted || report.Packs[0].RequirementSatisfied {
 		t.Fatalf("drift status = %#v\n%s", report, out)
 	}

@@ -19,13 +19,13 @@ func issue1082Fixture(t *testing.T) (syntheticCLIFixture, string) {
 	return newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, alpha), alpha.ID()
 }
 
-func issue1082Status(t *testing.T, opts app.Options, packID string) (capabilitypack.JSONStatusEntry, string, []string) {
+func issue1082Status(t *testing.T, opts app.Options, packID string) (packStatusEntry, string, []string) {
 	t.Helper()
 	out := issue990Run(t, opts, "status", packID, "--surface", "claude", "--json")
 	if err := validateStructuredOutput(t, issue1082RepositoryRoot(t), "pack-status.schema.json", []byte(out)); err != nil {
 		t.Fatalf("status does not validate: %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report packStatusReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil || len(report.Entries) != 1 {
 		t.Fatalf("status report: %v\n%s", err, out)
 	}
@@ -65,7 +65,7 @@ func TestIssue1082InactivePackStatusExpectsNoProjections(t *testing.T) {
 	issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--yes")
 
 	entry, text, projections := issue1082Status(t, opts, packID)
-	if entry.LifecycleState != capabilitypack.PackLifecycleInactiveClean || entry.Projections != (capabilitypack.JSONProjectionSummary{}) || len(entry.ProjectionDetails) != 0 || len(entry.Blockers) != 0 {
+	if entry.LifecycleState != capabilitypack.PackLifecycleInactiveClean || entry.Projections != (projectionSummaryReport{}) || len(entry.ProjectionDetails) != 0 || len(entry.Blockers) != 0 {
 		t.Fatalf("inactive status = state %s summary %+v details %+v blockers %v", entry.LifecycleState, entry.Projections, entry.ProjectionDetails, entry.Blockers)
 	}
 	if len(projections) != 0 {
@@ -80,7 +80,7 @@ func TestIssue1082ActivePackStatusReportsMissingProjection(t *testing.T) {
 	issue990Run(t, opts, "activate", packID, "--surface", "claude", "--yes")
 
 	entry, text, projections := issue1082Status(t, opts, packID)
-	if entry.Projections != (capabilitypack.JSONProjectionSummary{Verified: 4}) || len(projections) != 0 {
+	if entry.Projections != (projectionSummaryReport{Verified: 4}) || len(projections) != 0 {
 		t.Fatalf("active status = summary %+v projections %v:\n%s", entry.Projections, projections, text)
 	}
 	issue1082RequireLine(t, text, "Projections: 4 verified; 0 drifted; 0 ambiguous; 0 missing; 0 unmanaged")
@@ -89,7 +89,7 @@ func TestIssue1082ActivePackStatusReportsMissingProjection(t *testing.T) {
 		t.Fatal(err)
 	}
 	entry, text, projections = issue1082Status(t, opts, packID)
-	if entry.Projections != (capabilitypack.JSONProjectionSummary{Verified: 3, Missing: 1}) || !reflect.DeepEqual(entry.Blockers, []string{"skill:helper is missing"}) {
+	if entry.Projections != (projectionSummaryReport{Verified: 3, Missing: 1}) || !reflect.DeepEqual(entry.Blockers, []string{"skill:helper is missing"}) {
 		t.Fatalf("active status with a missing projection = summary %+v blockers %v", entry.Projections, entry.Blockers)
 	}
 	if len(projections) != 1 {

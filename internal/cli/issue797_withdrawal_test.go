@@ -97,7 +97,7 @@ func TestIssue797WithdrawnPackRemainsInspectableAndDeactivatable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("inspect withdrawn Pack status on %s: %v\n%s", surface, err, statusOutput)
 		}
-		var status capabilitypack.JSONStatusReport
+		var status packStatusReport
 		if err := json.Unmarshal([]byte(statusOutput), &status); err != nil {
 			t.Fatal(err)
 		}
@@ -335,7 +335,7 @@ func TestIssue797WithdrawnShowKeepsExactContractIdentityPerSurface(t *testing.T)
 	if err != nil {
 		t.Fatalf("status retained Claude version against current v2: %v\n%s", err, statusOutput)
 	}
-	var status capabilitypack.JSONStatusReport
+	var status packStatusReport
 	if err := json.Unmarshal([]byte(statusOutput), &status); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("compose retained global and project receipts: %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONProjectStatusReport
+	var report projectStatusReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatal(err)
 	}
@@ -454,7 +454,7 @@ func TestIssue797RemovedSurfaceKeepsEvidenceWithoutOfferingUpdate(t *testing.T) 
 	if err != nil {
 		t.Fatalf("status removed Claude surface: %v\n%s", err, statusOutput)
 	}
-	var status capabilitypack.JSONStatusReport
+	var status packStatusReport
 	if err := json.Unmarshal([]byte(statusOutput), &status); err != nil {
 		t.Fatal(err)
 	}

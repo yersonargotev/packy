@@ -45,7 +45,7 @@ func TestIssue519ProjectPacksUseIndependentReceipts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("project status: %v\n%s", err, statusOutput)
 	}
-	var status capabilitypack.JSONProjectStatusReport
+	var status projectStatusReport
 	if err := json.Unmarshal([]byte(statusOutput), &status); err != nil || len(status.Packs) != 2 {
 		t.Fatalf("independent project status: %v %#v\n%s", err, status, statusOutput)
 	}
@@ -174,7 +174,7 @@ func TestIssue519ProjectInstallationAndPersonalActivationStayIndependent(t *test
 	if err != nil {
 		t.Fatalf("inspect installed external requirements: %v\n%s", err, statusJSON)
 	}
-	var status capabilitypack.JSONProjectStatusReport
+	var status projectStatusReport
 	if err := json.Unmarshal([]byte(statusJSON), &status); err != nil || len(status.Packs) != 1 || status.Packs[0].Readiness.Usable != capabilitypack.ReadinessFalse {
 		t.Fatalf("project external requirement readiness = %#v, %v", status, err)
 	}

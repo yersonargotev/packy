@@ -72,7 +72,7 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 				t.Fatalf("project status: %v\n%s", err, status)
 			}
 			statusJSON, err := executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", string(surface), "--project", "--json")
-			var report capabilitypack.JSONProjectStatusReport
+			var report projectStatusReport
 			if err != nil || json.Unmarshal([]byte(statusJSON), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Readiness.Authorized != capabilitypack.ReadinessUnknown || report.Packs[0].Readiness.Usable != capabilitypack.ReadinessUnknown {
 				t.Fatalf("structured project status = %+v, err=%v, output=%s", report, err, statusJSON)
 			}

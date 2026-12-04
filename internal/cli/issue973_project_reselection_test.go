@@ -123,7 +123,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 		t.Fatalf("select the whole Pack: %v\n%s", err, out)
 	}
 	statusJSON, err := p.run(t, "status", p.packID, "--surface", "claude", "--project", "--json")
-	var status capabilitypack.JSONProjectStatusReport
+	var status projectStatusReport
 	if err != nil || json.Unmarshal([]byte(statusJSON), &status) != nil || len(status.Packs) != 1 {
 		t.Fatalf("status: %v\n%s", err, statusJSON)
 	}

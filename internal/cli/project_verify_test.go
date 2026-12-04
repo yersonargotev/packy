@@ -53,7 +53,7 @@ func TestProjectVerifyPassesOfflineWithoutPersonalState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify: %v\n%s", err, out)
 	}
-	var report capabilitypack.ProjectVerificationReport
+	var report projectVerificationReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("decode verification: %v\n%s", err, out)
 	}
@@ -76,7 +76,7 @@ func TestProjectVerifyDriftCarriesVerificationFailedCode(t *testing.T) {
 	}
 	root, _ := filepath.Abs(filepath.Join("..", ".."))
 	assertProjectStructuredOutput(t, root, "project-verification.schema.json", out)
-	var report capabilitypack.ProjectVerificationReport
+	var report projectVerificationReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestProjectVerifyRunsWithNoHomeOrPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("verify under empty environment: %v\n%s", err, out)
 	}
-	var report capabilitypack.ProjectVerificationReport
+	var report projectVerificationReport
 	if json.Unmarshal(firstJSONDocument(t, string(out)), &report) != nil || report.Result != capabilitypack.ProjectVerificationPassed {
 		t.Fatalf("empty-environment verification = %#v\n%s", report, out)
 	}
@@ -173,7 +173,7 @@ func TestProjectVerifyFailsWithActionableDriftFinding(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "verification failed") {
 		t.Fatalf("verify error = %v\n%s", err, out)
 	}
-	var report capabilitypack.ProjectVerificationReport
+	var report projectVerificationReport
 	if json.Unmarshal([]byte(out), &report) != nil || report.Result != capabilitypack.ProjectVerificationFailed || report.Summary.Findings == 0 || len(report.Entries) != 1 || len(report.Entries[0].Findings) == 0 {
 		t.Fatalf("verification report = %#v\n%s", report, out)
 	}
@@ -282,7 +282,7 @@ func TestProjectVerifyRedactsProjectRootFromInspectionErrors(t *testing.T) {
 	}
 
 	out, err := executeCommand(t, NewRootCommand(opts), "verify", "--json")
-	var report capabilitypack.ProjectVerificationReport
+	var report projectVerificationReport
 	decodeErr := json.Unmarshal([]byte(out), &report)
 	if err == nil || decodeErr != nil || len(report.Findings) != 1 || strings.Contains(report.Findings[0].Detail, project) || !strings.Contains(report.Findings[0].Detail, "<project-root>") {
 		t.Fatalf("redacted verification = %v\n%s", err, out)

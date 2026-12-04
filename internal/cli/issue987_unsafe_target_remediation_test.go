@@ -88,7 +88,7 @@ func TestIssue987DriftRemediationNamesTheUnsafePathRemoval(t *testing.T) {
 			if err != nil {
 				t.Fatalf("project status: %v\n%s", err, out)
 			}
-			var status capabilitypack.JSONProjectStatusReport
+			var status projectStatusReport
 			if err := json.Unmarshal([]byte(out), &status); err != nil || len(status.Packs) != 1 {
 				t.Fatalf("decode project status: %v\n%s", err, out)
 			}
