@@ -15,6 +15,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
 
@@ -146,7 +147,7 @@ func newCatalogRemoveCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return fmt.Errorf("check personal project activations before removing catalog %s: %w", repository, err)
 				}
-				locked, err := currentProjectLockFromCatalog(station, repository.String())
+				locked, err := currentProjectLockFromCatalog(a, station, repository.String())
 				if err != nil {
 					return fmt.Errorf("check the current project lock before removing catalog %s: %w", repository, err)
 				}
@@ -338,15 +339,15 @@ func registeredIndex(registrations []catalogstore.Registration, repository catal
 	return index, nil
 }
 
-func currentProjectLockFromCatalog(station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
-	projectRoot, err := currentProjectRoot(station)
-	if errors.As(err, new(capabilitypack.ProjectNotFoundError)) {
+func currentProjectLockFromCatalog(a app.App, station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
+	projectRoot, err := currentProjectRoot(a, station)
+	if errors.As(err, new(projectcontract.ProjectNotFoundError)) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	return capabilitypack.ProjectLockFromCatalog(projectRoot, repository)
+	return capabilitypack.ProjectLockFromCatalog(a.ProjectContract(), projectRoot, repository)
 }
 
 func registryStore(a app.App) (*catalogstore.Store, workstation.Snapshot, error) {

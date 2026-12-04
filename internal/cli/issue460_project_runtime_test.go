@@ -9,6 +9,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
@@ -26,7 +27,7 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 			if out, err := executeCommand(t, NewRootCommand(opts), "install", packID, "--surface", string(surface), "--resource", "skill:helper"); err != nil {
 				t.Fatalf("install: %v\n%s", err, out)
 			}
-			installation, err := capabilitypack.LoadProjectInstallation(project)
+			installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 			if err != nil {
 				t.Fatal(err)
 			}

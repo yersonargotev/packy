@@ -13,6 +13,7 @@ import (
 	"sort"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const ProjectActivationPreviewSchemaVersion = 3
@@ -136,18 +137,14 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 	if request.ProjectRoot == "" || request.PackyHome == "" || request.PackID == "" || request.Adapter == nil {
 		return report, errors.New("project activation preview requires the project root, Packy Home, pack, and surface adapter")
 	}
-	manifestMissing, err := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.json"))
-	if err != nil {
-		return report, err
-	}
-	lockMissing, err := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.lock.json"))
+	manifestMissing, lockMissing, err := projectContractMissing(f.contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
 	if manifestMissing || lockMissing {
 		return report, failurecode.Error{Code: failurecode.NotInstalled, Message: "project activation requires a valid project installation"}
 	}
-	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
@@ -262,7 +259,7 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 	for _, category := range preview.Categories {
 		receipts = append(receipts, projectActivationReceipt{Category: category.Kind, Digest: preview.Digest, Details: append([]ProjectSensitiveDisclosure(nil), category.Details...)})
 	}
-	installation, err := LoadProjectInstallation(preview.projectRoot)
+	installation, err := LoadProjectInstallation(f.contract, preview.projectRoot)
 	if err != nil {
 		return ProjectActivationApplyResult{}, err
 	}
@@ -576,8 +573,8 @@ func ProjectActivationsFromCatalog(packyHome, repository string) ([]ActivationIn
 // ProjectLockFromCatalog returns every receipt in the lock of projectRoot
 // whose catalog reference names the catalog repository. A project without a
 // lock has none.
-func ProjectLockFromCatalog(projectRoot, repository string) ([]ActivationIntent, error) {
-	lock, exists, err := readExistingProjectLock(projectRoot)
+func ProjectLockFromCatalog(contract projectcontract.Store, projectRoot, repository string) ([]ActivationIntent, error) {
+	lock, exists, err := readExistingProjectLock(contract, projectRoot)
 	if err != nil || !exists {
 		return nil, err
 	}

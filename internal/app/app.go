@@ -17,6 +17,7 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -50,7 +51,10 @@ type Options struct {
 	// selected Catalog Snapshots.
 	CatalogRoot           string
 	ObserveIntegrityCheck func(catalogstore.Repository, string)
-	candidate             *catalogcandidate.Workspace
+	// ProjectContract stores every Project Pack contract. Nil keeps the
+	// contracts in the files of each project.
+	ProjectContract projectcontract.Store
+	candidate       *catalogcandidate.Workspace
 }
 
 func (o Options) withDefaults() Options {
@@ -79,6 +83,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.Terminal == nil {
 		o.Terminal = processTerminal{}
+	}
+	if o.ProjectContract == nil {
+		o.ProjectContract = projectcontract.Files{}
 	}
 	return o
 }
@@ -115,6 +122,10 @@ func (a App) ForCandidate(workspace *catalogcandidate.Workspace) App {
 
 // Now is the only source of time for commands and the TUI.
 func (a App) Now() time.Time { return a.options.Clock() }
+
+// ProjectContract reads and writes each Project Pack contract and finds the
+// Git worktree that holds it.
+func (a App) ProjectContract() projectcontract.Store { return a.options.ProjectContract }
 
 // Terminal answers whether a person is present and asks for approval.
 func (a App) Terminal() Terminal { return a.options.Terminal }

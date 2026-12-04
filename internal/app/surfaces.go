@@ -61,6 +61,7 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 	}
 	return capabilitypack.NewFacade(composition.Catalog,
 		capabilitypack.WithClock(a.options.Clock),
+		capabilitypack.WithProjectContract(a.options.ProjectContract),
 		capabilitypack.WithActivation(store, adapters),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
 		capabilitypack.WithExternalEffects(
@@ -76,6 +77,7 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 func (a App) ProjectFacade(composition Composition) capabilitypack.Facade {
 	return capabilitypack.NewFacade(composition.Catalog,
 		capabilitypack.WithClock(a.options.Clock),
+		capabilitypack.WithProjectContract(a.options.ProjectContract),
 		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
 		capabilitypack.WithExternalEffects(composition.tools, nil, nil),
@@ -95,7 +97,7 @@ func (c Composition) InstallAdapter(surface capabilitypack.Surface) capabilitypa
 		adapters[host] = discoveryAdapter(host, adapter, home, "")
 	}
 	if surface == "" {
-		return capabilitypack.NewProjectSurfaceAdapterSet(adapters, capabilitypack.SurfaceAgents)
+		return capabilitypack.NewProjectSurfaceAdapterSet(adapters)
 	}
 	return adapters[surface]
 }
@@ -107,7 +109,7 @@ func (a App) ProjectActivationFacade(snapshot workstation.Snapshot) (capabilityp
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
-	return capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithClock(a.options.Clock), capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil)), nil
+	return capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithClock(a.options.Clock), capabilitypack.WithProjectContract(a.options.ProjectContract), capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil)), nil
 }
 
 // ProjectStatusFacade inspects project status with the global activation
@@ -121,6 +123,7 @@ func (a App) ProjectStatusFacade(ctx context.Context, snapshot workstation.Snaps
 	adapters := a.ProjectStatusAdapters(ctx, snapshot)
 	return capabilitypack.NewFacade(capabilitypack.Catalog{},
 		capabilitypack.WithClock(a.options.Clock),
+		capabilitypack.WithProjectContract(a.options.ProjectContract),
 		capabilitypack.WithRegisteredCatalogs(repositories),
 		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File()), adapters),
 		capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil),
@@ -183,7 +186,7 @@ func ProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.Surfac
 	if surface != "" {
 		return discoveryAdapter(surface, nativeProjectOfflineAdapter(surface), "", "")
 	}
-	return capabilitypack.NewProjectSurfaceAdapterSet(ProjectOfflineAdapters(), capabilitypack.SurfaceAgents)
+	return capabilitypack.NewProjectSurfaceAdapterSet(ProjectOfflineAdapters())
 }
 
 // ProjectOfflineAdapters are the offline adapters of every surface.

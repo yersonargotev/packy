@@ -10,6 +10,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 func TestIssue519ProjectPacksUseIndependentReceipts(t *testing.T) {
@@ -33,7 +34,7 @@ func TestIssue519ProjectPacksUseIndependentReceipts(t *testing.T) {
 		}
 	}
 
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,7 +288,7 @@ func TestIssue519MultiSurfaceUpdatePreservesEveryOtherPackReceipt(t *testing.T) 
 	if got := projectSurfaceReceiptJSON(t, after, multi.ID(), "agents"); got != retainedAgentsReceipt {
 		t.Fatalf("Claude update changed the retained Agents receipt\nbefore: %s\nafter:  %s", retainedAgentsReceipt, got)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +318,7 @@ func TestIssue626ProjectUpdateRetainsIndependentSurfaceVersionsAndContent(t *tes
 	if out, err := executeCommand(t, NewRootCommand(fixture.options), "update", packID, "--surface", "agents", "--project"); err != nil {
 		t.Fatalf("compatible Agents update: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

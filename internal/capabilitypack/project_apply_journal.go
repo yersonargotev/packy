@@ -12,6 +12,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/durablefs"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const projectApplyJournalSchemaVersion = 1
@@ -84,6 +85,7 @@ type ProjectRecoveryRequest struct {
 	ProjectRoot string
 	PackyHome   string
 	Adapter     SurfaceAdapter
+	Contract    projectcontract.Store
 }
 
 // ProjectRecovery names the interrupted Apply a recovery finished. It is zero
@@ -97,8 +99,8 @@ type ProjectRecovery struct {
 // RecoverProjectApply rolls back the interrupted project Apply of the project
 // under its guard, or removes the journal of one that had committed.
 func RecoverProjectApply(ctx context.Context, request ProjectRecoveryRequest) (ProjectRecovery, error) {
-	if request.ProjectRoot == "" || request.PackyHome == "" || request.Adapter == nil {
-		return ProjectRecovery{}, errors.New("project Apply recovery requires the project root, Packy Home, and adapter")
+	if request.ProjectRoot == "" || request.PackyHome == "" || request.Adapter == nil || request.Contract == nil {
+		return ProjectRecovery{}, errors.New("project Apply recovery requires the project root, Packy Home, adapter, and contract store")
 	}
 	guard, err := acquireProjectInstallGuard(ctx, request.ProjectRoot)
 	if err != nil {
@@ -115,7 +117,7 @@ func RecoverProjectApply(ctx context.Context, request ProjectRecoveryRequest) (P
 	}
 	recovery := ProjectRecovery{Operation: journal.Operation, PackID: journal.PackID}
 	interrupted := ProjectApplyInterruptedError{Operation: journal.Operation, PackID: journal.PackID, Journal: path}
-	rollback, err := journal.rollback(request.ProjectRoot)
+	rollback, err := journal.rollback(request.ProjectRoot, request.Contract)
 	if err != nil {
 		return ProjectRecovery{}, fmt.Errorf("%w: %w", interrupted, err)
 	}
@@ -249,8 +251,8 @@ func journalTarget(projectRoot, target string) (string, error) {
 
 // rollback rebuilds the mutationRollback the journal made durable. Every
 // target must stay a safe path inside the project.
-func (j projectApplyJournal) rollback(projectRoot string) (*mutationRollback, error) {
-	rollback := &mutationRollback{}
+func (j projectApplyJournal) rollback(projectRoot string, contract projectcontract.Store) (*mutationRollback, error) {
+	rollback := &mutationRollback{project: projectRoot, contract: contract}
 	seen := map[string]bool{}
 	for _, entry := range j.Images {
 		if !safeProjectContractTarget(entry.Target) || seen[entry.Target] {

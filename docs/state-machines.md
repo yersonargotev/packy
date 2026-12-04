@@ -354,13 +354,13 @@ non-lock removals commit at `:575`, and the lock write or removal follows at
 | Revalidating | fresh preview, which takes the catalog lock | fresh observation equals previewed, else `StalePlanError` | Converged or Capturing | `capabilitypack/project_install_apply.go:60-86` |
 | Capturing | back up every forward target and plan its `written` fingerprint | - | Journaling | `captureMutationRollback`, `mutationRollback.plan` |
 | Journaling | write J: synced temporary file, rename, synced directory | - | NonLockApplying | `beginProjectApplyJournal` |
-| NonLockApplying | `ApplyProjections` of projections, M, and N | every target matches its planned fingerprint | Verifying | `mutationRollback.apply` |
+| NonLockApplying | `ApplyProjections` of projections, then M and N through the `projectcontract.Store` | every target matches its planned fingerprint | Verifying | `mutationRollback.apply`, `mutationRollback.write` |
 | Verifying | inspect surface, M bytes, N block | - | LockPublishing | `capabilitypack/project_install_apply.go:149-157` |
-| LockPublishing | `ApplyProjections` of L, the commit point | - | Reverifying | `capabilitypack/project_install_apply.go:158-162` |
+| LockPublishing | `projectcontract.Store` write or removal of L, the commit point | - | Reverifying | `capabilitypack/project_install_apply.go:158-162` |
 | Reverifying | fresh preview is converged | - | Done, J removed and its directory synced | `removeProjectApplyJournal` |
 | any of the above | error | - | rollback with a 30 s budget on an uncancellable context, L restored first in its own batch, J removed once the rollback verifies | `rollbackProjectMutation`, `mutationRollback.restore` |
 | Journaling to Reverifying | SIGKILL or power loss | - | Interrupted | J pending |
-| Interrupted | recovery under the guard | - | settle interrupted batches, then committed (L matches `written`, J removed), conflict, or restore L first in its own batch, then every other changed target in one batch, and verify, then J removed | `RecoverProjectApply`, `mutationRollback.settle`, `.committed`, `.conflicts`, `.restore` |
+| Interrupted | recovery under the guard | - | settle interrupted projection batches and discard a staged copy of M, N, or L, then committed (L matches `written`, J removed), conflict, or restore L first in its own batch, then every other changed target in one batch, and verify, then J removed | `RecoverProjectApply`, `mutationRollback.settle`, `.committed`, `.conflicts`, `.restore` |
 
 Before the journal, an interrupted update left M at the new version and L at
 the old one, which `validateProjectInstallation` rejects (PRJ-2). Now recovery

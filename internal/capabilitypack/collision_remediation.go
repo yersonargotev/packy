@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 // collisionRemediation is the one command that resolves every collision
@@ -124,8 +126,8 @@ func selectionFlags(roots []ResourceIdentity, custom bool) string {
 
 // recordedProjectAliases keeps a surface's recorded aliases when install runs
 // again without --alias, as global activation keeps its intent aliases.
-func recordedProjectAliases(projectRoot, packID string, surface Surface) []SurfaceAlias {
-	installation, err := LoadProjectInstallation(projectRoot)
+func recordedProjectAliases(contract projectcontract.Store, projectRoot, packID string, surface Surface) []SurfaceAlias {
+	installation, err := LoadProjectInstallation(contract, projectRoot)
 	if err != nil {
 		return nil
 	}

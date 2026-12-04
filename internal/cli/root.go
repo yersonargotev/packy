@@ -54,7 +54,7 @@ func NewRootCommand(opts app.Options) *cobra.Command {
 		newPackListCommand(a),
 		newPackShowCommand(a),
 		newSkillSearchCommand(a),
-		newProjectVerifyCommand(a.WorkingDirectory, a.Now),
+		newProjectVerifyCommand(a),
 		newPackStatusCommand(a),
 		newControlledCheckCommand(a),
 		newPackInstallCommand(a),

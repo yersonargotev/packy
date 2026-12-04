@@ -152,3 +152,22 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 	}
 
 }
+
+func TestClaudeSurfaceRefusesToWriteTheProjectPackContract(t *testing.T) {
+	project := t.TempDir()
+	adapter := NewSurfaceAdapter("", NewCanonicalLayout(""), "", "", nil, nil)
+	for kind, name := range map[capabilitypack.ProjectionActionKind]string{
+		capabilitypack.ActionProjectManifestFile: "packy.json",
+		capabilitypack.ActionProjectLockFile:     "packy.lock.json",
+		capabilitypack.ActionProjectNoticesFile:  "PACKY-NOTICES.md",
+	} {
+		target := filepath.Join(project, name)
+		action := capabilitypack.ProjectionAction{ID: "project-contract:" + name, Kind: kind, Target: target, Content: "{}\n", FileMode: 0o644, Precondition: "missing"}
+		if err := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{action}); err == nil {
+			t.Fatalf("Claude surface applied %s", kind)
+		}
+		if _, err := os.Lstat(target); !os.IsNotExist(err) {
+			t.Fatalf("Claude surface left %s after refusing it: %v", name, err)
+		}
+	}
+}

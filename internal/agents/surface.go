@@ -352,12 +352,9 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 		SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true},
 		TreeKinds:    map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionSkillTree: true, capabilitypack.ActionAgentsProjectSkillTree: true, capabilitypack.ActionRestoreTree: true},
 		FileKinds: map[capabilitypack.ProjectionActionKind]bool{
-			capabilitypack.ActionRestoreFile:         true,
-			capabilitypack.ActionInstructionFile:     true,
-			capabilitypack.ActionProjectManifestFile: true,
-			capabilitypack.ActionProjectLockFile:     true,
-			capabilitypack.ActionProjectNoticesFile:  true,
-			capabilitypack.ActionCodexAgentFile:      true,
+			capabilitypack.ActionRestoreFile:     true,
+			capabilitypack.ActionInstructionFile: true,
+			capabilitypack.ActionCodexAgentFile:  true,
 		},
 	}
 	err = executor.Apply(actions)

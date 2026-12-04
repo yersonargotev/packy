@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const ProjectVerificationSchemaVersion = 2
@@ -63,12 +64,8 @@ type ProjectVerificationReport struct {
 // HasProjectContract reports whether either file in Packy's shared project
 // contract is present. An incomplete pair is present so callers can route it
 // through VerifyProject and receive the precise integrity finding.
-func HasProjectContract(projectRoot string) (bool, error) {
-	manifestMissing, err := projectPathMissing(filepath.Join(projectRoot, "packy.json"))
-	if err != nil {
-		return false, err
-	}
-	lockMissing, err := projectPathMissing(filepath.Join(projectRoot, "packy.lock.json"))
+func HasProjectContract(contract projectcontract.Store, projectRoot string) (bool, error) {
+	manifestMissing, lockMissing, err := projectContractMissing(contract, projectRoot)
 	if err != nil {
 		return false, err
 	}
@@ -78,8 +75,8 @@ func HasProjectContract(projectRoot string) (bool, error) {
 // VerifyProject checks only the committed project contract and its projections.
 // It deliberately excludes personal activation, executable discovery, runtime
 // readiness, and controlled-check evidence so the result is portable in CI.
-func VerifyProject(ctx context.Context, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
-	report := verifyProject(ctx, projectRoot, adapters, observedAt)
+func VerifyProject(ctx context.Context, contract projectcontract.Store, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
+	report := verifyProject(ctx, contract, projectRoot, adapters, observedAt)
 	if report.Result != ProjectVerificationFailed {
 		return report
 	}
@@ -91,7 +88,7 @@ func VerifyProject(ctx context.Context, projectRoot string, adapters map[Surface
 	return report
 }
 
-func verifyProject(ctx context.Context, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
+func verifyProject(ctx context.Context, contract projectcontract.Store, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
 	report := ProjectVerificationReport{
 		SchemaVersion: ProjectVerificationSchemaVersion,
 		Report:        "project-verification",
@@ -100,7 +97,7 @@ func verifyProject(ctx context.Context, projectRoot string, adapters map[Surface
 		Entries:       []ProjectVerificationEntry{},
 		Findings:      []ProjectVerificationFinding{},
 	}
-	status, err := InspectProjectStatus(ctx, ProjectStatusRequest{ProjectRoot: projectRoot, Adapters: adapters, InspectionScope: ProjectInspectionScopeContract, ObservedAt: observedAt})
+	status, err := InspectProjectStatus(ctx, ProjectStatusRequest{ProjectRoot: projectRoot, Contract: contract, Adapters: adapters, InspectionScope: ProjectInspectionScopeContract, ObservedAt: observedAt})
 	if err != nil {
 		report.Result = ProjectVerificationFailed
 		report.Findings = append(report.Findings, ProjectVerificationFinding{

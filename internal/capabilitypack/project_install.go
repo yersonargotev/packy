@@ -16,6 +16,7 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const (
@@ -243,7 +244,7 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 		}
 		request.Selection = &selection
 	}
-	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -302,7 +303,7 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
-	combined, err := finalizeProjectSurfaceUpdate(request.ProjectRoot, report.Pack, report)
+	combined, err := finalizeProjectSurfaceUpdate(f.contract, request.ProjectRoot, report.Pack, report)
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -380,8 +381,8 @@ func projectProjectionRetainedByOtherSurface(lock ProjectLockProposal, selected 
 	return false
 }
 
-func finalizeProjectSurfaceUpdate(projectRoot string, target ProjectManifestPack, report JSONProjectInstallPreview) (JSONProjectInstallPreview, error) {
-	installation, err := LoadProjectInstallation(projectRoot)
+func finalizeProjectSurfaceUpdate(contract projectcontract.Store, projectRoot string, target ProjectManifestPack, report JSONProjectInstallPreview) (JSONProjectInstallPreview, error) {
+	installation, err := LoadProjectInstallation(contract, projectRoot)
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -400,7 +401,7 @@ func finalizeProjectSurfaceUpdate(projectRoot string, target ProjectManifestPack
 	combined.Lock.ManifestSHA256 = fingerprintProjectBytes(manifestBytes)
 	combined.Lock.NoticesSHA256 = fingerprintProjectBytes([]byte(renderProjectNoticeBlock(combined)))
 	combined.SensitiveChanges = projectSensitiveChanges(installation.Lock, combined.Lock, combined.Surface)
-	combined.noticeContent, combined.noticeMode, combined.noticeBefore, combined.noticeIntact, combined.Blockers, err = planProjectSurfaceUpdateNotices(combined, installation.Lock, combined.Blockers)
+	combined.noticeContent, combined.noticeMode, combined.noticeBefore, combined.noticeIntact, combined.Blockers, err = planProjectSurfaceUpdateNotices(contract, combined, installation.Lock, combined.Blockers)
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -409,7 +410,7 @@ func finalizeProjectSurfaceUpdate(projectRoot string, target ProjectManifestPack
 	if len(combined.Blockers) > 0 {
 		combined.Disposition = ProjectInstallBlocked
 	} else {
-		converged, contractBlockers, inspectErr := inspectProjectContract(combined, installation.Lock, true, true)
+		converged, contractBlockers, inspectErr := inspectProjectContract(contract, combined, installation.Lock, true, true)
 		if inspectErr != nil {
 			return JSONProjectInstallPreview{}, inspectErr
 		}
@@ -489,12 +490,12 @@ func projectReceiptVersionChanged(prior, desired []installedPackReceipt, surface
 	return false
 }
 
-func planProjectSurfaceUpdateNotices(preview JSONProjectInstallPreview, prior ProjectLockProposal, blockers []ProjectInstallBlocker) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
+func planProjectSurfaceUpdateNotices(contract projectcontract.Store, preview JSONProjectInstallPreview, prior ProjectLockProposal, blockers []ProjectInstallBlocker) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
 	priorDigest := ""
 	if projection, found := projectNoticeReceiptProjection(prior.Receipts, preview.Pack.ID, preview.Surface); found {
 		priorDigest = projection.Digest
 	}
-	content, mode, before, intact, noticeBlockers, err := planProjectNotices(preview, true, true, priorDigest)
+	content, mode, before, intact, noticeBlockers, err := planProjectNotices(contract, preview, true, true, priorDigest)
 	return content, mode, before, intact, append(blockers, noticeBlockers...), err
 }
 
@@ -527,7 +528,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	pack, err := f.resolveProjectPackUnlocked(request.PackID)
 	if err != nil {
-		if lock, exists, lockErr := readExistingProjectLock(request.ProjectRoot); lockErr == nil && exists {
+		if lock, exists, lockErr := readExistingProjectLock(f.contract, request.ProjectRoot); lockErr == nil && exists {
 			for _, receipt := range lock.Receipts {
 				if repository := receipt.Pack.CatalogRef.Repository; receipt.Pack.ID == request.PackID && !f.catalog.registers(repository) {
 					return JSONProjectInstallPreview{}, unregisteredCatalogError(request.PackID, repository)
@@ -552,7 +553,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	intentPack := selectedPack
 	if request.Aliases == nil && !request.update {
-		request.Aliases = recordedProjectAliases(request.ProjectRoot, pack.ID, request.Surface)
+		request.Aliases = recordedProjectAliases(f.contract, request.ProjectRoot, pack.ID, request.Surface)
 	}
 	aliases := cloneAliases(request.Aliases)
 	if err := canonicalizeAliases(&aliases); err != nil {
@@ -592,7 +593,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	actions := make([]ProjectionAction, 0, len(observation.Projections))
 	blockers := append([]ProjectInstallBlocker(nil), compositionBlockers...)
 	blockers = append(blockers, projectCompositionBlockers(skillDiscoveryBlockers(observation.SkillDiscovery))...)
-	existingLock, lockExists, lockErr := readExistingProjectLock(request.ProjectRoot)
+	existingLock, lockExists, lockErr := readExistingProjectLock(f.contract, request.ProjectRoot)
 	var existingInstallation ProjectInstallation
 	existingContract := false
 	if lockErr != nil {
@@ -602,7 +603,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		}
 		blockers = append(blockers, ProjectInstallBlocker{Code: "invalid_project_lock", Target: "packy.lock.json", Detail: lockErr.Error(), Remediation: remediation})
 	} else if lockExists {
-		installation, contractErr := LoadProjectInstallation(request.ProjectRoot)
+		installation, contractErr := LoadProjectInstallation(f.contract, request.ProjectRoot)
 		if contractErr != nil {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "invalid_project_contract", Target: "packy.json", Detail: contractErr.Error(), Remediation: "restore the supported project manifest and lock before installation"})
 			lockExists = false
@@ -734,7 +735,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			manifestPack = prior
 			if !projectSupportsSurface(prior.Surfaces, request.Surface) {
 				manifestPack = withProjectSurfaceIntent(manifestPack, ProjectSurfaceIntent{Surface: request.Surface, Version: pack.Version, Selection: selection, Aliases: aliases})
-			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, request.ProjectRoot, existingInstallation, prior, request.Surface, selection, f.observationTime()); err != nil {
+			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, f.contract, request.ProjectRoot, existingInstallation, prior, request.Surface, selection, f.observationTime()); err != nil {
 				return JSONProjectInstallPreview{}, err
 			}
 		}
@@ -806,7 +807,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		priorNoticeDigest = lockedNotice.Digest
 	}
 	noticeReplacementAllowed := request.update || !priorFound || !projectSupportsSurface(prior.Surfaces, request.Surface)
-	noticeContent, noticeMode, noticeBefore, noticeIntact, noticeBlockers, err := planProjectNotices(report, lockExists, noticeReplacementAllowed, priorNoticeDigest)
+	noticeContent, noticeMode, noticeBefore, noticeIntact, noticeBlockers, err := planProjectNotices(f.contract, report, lockExists, noticeReplacementAllowed, priorNoticeDigest)
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -826,7 +827,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	if len(blockers) == 0 {
 		allowRefresh := request.update || existingContract && (!priorFound || !projectSupportsSurface(prior.Surfaces, request.Surface))
-		converged, contractBlockers, err := inspectProjectContract(report, existingLock, lockExists, allowRefresh)
+		converged, contractBlockers, err := inspectProjectContract(f.contract, report, existingLock, lockExists, allowRefresh)
 		if err != nil {
 			return JSONProjectInstallPreview{}, err
 		}
@@ -853,7 +854,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 // A selection change on an intact surface needs a previewed project update; it
 // is not drift. A surface whose contract or projections differ from its own
 // lock is left to the drift checks.
-func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, prior ProjectManifestPack, surface Surface, requested ResourceSelection, observedAt time.Time) (*ProjectInstallBlocker, error) {
+func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, contract projectcontract.Store, projectRoot string, installation ProjectInstallation, prior ProjectManifestPack, surface Surface, requested ResourceSelection, observedAt time.Time) (*ProjectInstallBlocker, error) {
 	var installed ResourceSelection
 	for _, intent := range projectSurfaceIntents(prior) {
 		if intent.Surface == surface {
@@ -864,7 +865,7 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, proj
 	if err != nil || digestJSON(installed) == digestJSON(requested) {
 		return nil, err
 	}
-	if intact, err := projectSurfaceIntact(ctx, adapter, projectRoot, installation, prior.ID, surface, observedAt); err != nil || !intact {
+	if intact, err := projectSurfaceIntact(ctx, adapter, contract, projectRoot, installation, prior.ID, surface, observedAt); err != nil || !intact {
 		return nil, err
 	}
 	// Suggest the union so following the remediation never retires an
@@ -897,18 +898,18 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, proj
 
 // The manifest and lock must be their own canonical encodings, and the
 // surface's notice contribution and projections must match their lock digests.
-func projectSurfaceIntact(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, packID string, surface Surface, observedAt time.Time) (bool, error) {
+func projectSurfaceIntact(ctx context.Context, adapter SurfaceAdapter, contract projectcontract.Store, projectRoot string, installation ProjectInstallation, packID string, surface Surface, observedAt time.Time) (bool, error) {
 	manifest, err := marshalProjectManifest(installation.Manifest)
 	if err != nil {
 		return false, err
 	}
-	if matches, err := projectRegularFileMatches(filepath.Join(projectRoot, installation.Manifest.Path), manifest, 0o644); err != nil || !matches {
+	if matches, err := contractFileMatches(contract, projectRoot, projectcontract.Manifest, manifest, 0o644); err != nil || !matches {
 		return false, err
 	}
-	if healthy, _, err := inspectOfflineProjectFiles(projectRoot, installation, ""); err != nil || !healthy {
+	if healthy, _, err := inspectOfflineProjectFiles(contract, projectRoot, installation, ""); err != nil || !healthy {
 		return false, err
 	}
-	if intact, _, err := inspectProjectNoticeFile(projectRoot, installation, packID, surface); err != nil || !intact {
+	if intact, _, err := inspectProjectNoticeFile(contract, projectRoot, installation, packID, surface); err != nil || !intact {
 		return false, err
 	}
 	scoped := projectInstallationForPack(installation, packID)
@@ -1678,116 +1679,6 @@ func sealProjectInstallPreview(report JSONProjectInstallPreview, surfaceObservat
 	}{Report: report, SurfaceObservation: surfaceObservation})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
-}
-
-func DiscoverProjectRoot(currentDirectory string) (string, error) {
-	if currentDirectory == "" {
-		return "", failurecode.Error{Code: failurecode.ProjectUnavailable, Message: "current directory is unavailable"}
-	}
-	absolute, err := filepath.Abs(currentDirectory)
-	if err != nil {
-		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
-	}
-	canonical, err := filepath.EvalSymlinks(absolute)
-	if err != nil {
-		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
-	}
-	for candidate := filepath.Clean(canonical); ; candidate = filepath.Dir(candidate) {
-		marker := filepath.Join(candidate, ".git")
-		info, statErr := os.Lstat(marker)
-		if statErr == nil {
-			valid, markerErr := validGitWorktreeMarker(candidate, marker, info)
-			if markerErr != nil {
-				return "", failurecode.Wrap(failurecode.ProjectUnavailable, markerErr)
-			}
-			if valid {
-				return candidate, nil
-			}
-		}
-		if statErr != nil && !os.IsNotExist(statErr) {
-			return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("inspect Git worktree marker: %w", statErr))
-		}
-		parent := filepath.Dir(candidate)
-		if parent == candidate {
-			break
-		}
-	}
-	return "", ProjectNotFoundError{CurrentDirectory: currentDirectory}
-}
-
-// ProjectNotFoundError means the current directory has no enclosing Git
-// worktree. Callers may treat this expected context absence differently from
-// an unreadable or malformed worktree.
-type ProjectNotFoundError struct {
-	CurrentDirectory string
-}
-
-func (e ProjectNotFoundError) Error() string {
-	return fmt.Sprintf("current directory %q is outside a Git worktree", e.CurrentDirectory)
-}
-
-func (ProjectNotFoundError) FailureCode() failurecode.Code { return failurecode.ProjectUnavailable }
-
-func validGitWorktreeMarker(root, marker string, info os.FileInfo) (bool, error) {
-	if info.IsDir() {
-		return validGitDirectory(marker)
-	}
-	if !info.Mode().IsRegular() {
-		return false, nil
-	}
-	data, err := os.ReadFile(marker)
-	if err != nil {
-		return false, fmt.Errorf("read Git worktree marker: %w", err)
-	}
-	value := strings.TrimSpace(string(data))
-	const prefix = "gitdir: "
-	if !strings.HasPrefix(value, prefix) {
-		return false, nil
-	}
-	gitDirectory := strings.TrimSpace(strings.TrimPrefix(value, prefix))
-	if !filepath.IsAbs(gitDirectory) {
-		gitDirectory = filepath.Join(root, gitDirectory)
-	}
-	return validGitDirectory(gitDirectory)
-}
-
-func validGitDirectory(gitDirectory string) (bool, error) {
-	head, err := os.ReadFile(filepath.Join(gitDirectory, "HEAD"))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return false, nil
-		}
-		return false, fmt.Errorf("read Git worktree HEAD: %w", err)
-	}
-	if strings.TrimSpace(string(head)) == "" {
-		return false, nil
-	}
-	commonDirectory := gitDirectory
-	commondir, err := os.ReadFile(filepath.Join(gitDirectory, "commondir"))
-	if err == nil {
-		commonDirectory = strings.TrimSpace(string(commondir))
-		if commonDirectory == "" {
-			return false, nil
-		}
-		if !filepath.IsAbs(commonDirectory) {
-			commonDirectory = filepath.Join(gitDirectory, commonDirectory)
-		}
-	} else if !os.IsNotExist(err) {
-		return false, fmt.Errorf("read linked Git common directory: %w", err)
-	}
-	for _, name := range []string{"objects", "refs"} {
-		info, err := os.Stat(filepath.Join(commonDirectory, name))
-		if err != nil {
-			if os.IsNotExist(err) {
-				return false, nil
-			}
-			return false, fmt.Errorf("inspect Git %s directory: %w", name, err)
-		}
-		if !info.IsDir() {
-			return false, nil
-		}
-	}
-	return true, nil
 }
 
 func RelativeProjectTarget(projectRoot, target string) (string, error) {

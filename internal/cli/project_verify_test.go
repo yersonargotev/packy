@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
@@ -30,7 +31,7 @@ func installSyntheticVerificationProject(t *testing.T, pack testsupport.Fixture)
 
 func syntheticProjectProjectionTarget(t *testing.T, project string) string {
 	t.Helper()
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +224,7 @@ func TestProjectLockRequiresProjectionModeEvidence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := capabilitypack.LoadProjectInstallation(project); err == nil || !strings.Contains(err.Error(), "invalid projection evidence") {
+	if _, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project); err == nil || !strings.Contains(err.Error(), "invalid projection evidence") {
 		t.Fatalf("load project lock without projection mode = %v", err)
 	}
 }

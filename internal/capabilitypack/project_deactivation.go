@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const ProjectDeactivationPreviewSchemaVersion = 3
@@ -28,6 +29,7 @@ type ProjectDeactivationRequest struct {
 	PackID      string
 	Surface     Surface
 	ProjectRoot string
+	Contract    projectcontract.Store
 	PackyHome   string
 	Adapter     SurfaceAdapter
 }
@@ -71,8 +73,8 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	if err := ValidateSurface(request.Surface); err != nil {
 		return report, err
 	}
-	if request.ProjectRoot == "" || request.PackyHome == "" || request.PackID == "" || request.Adapter == nil {
-		return report, errors.New("project deactivation preview requires the project root, Packy Home, pack, and surface adapter")
+	if request.ProjectRoot == "" || request.Contract == nil || request.PackyHome == "" || request.PackID == "" || request.Adapter == nil {
+		return report, errors.New("project deactivation preview requires the project root, contract store, Packy Home, pack, and surface adapter")
 	}
 	document, exists, err := loadProjectActivationDocumentForSurface(request.PackyHome, request.ProjectRoot, request.PackID, request.Surface)
 	if err != nil {
@@ -81,7 +83,7 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	if !exists {
 		report.Pack = ProjectManifestPack{ID: request.PackID, Surfaces: []Surface{request.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}}
 		report.Runtime, report.Disposition = ProjectRuntimePending, ProjectDeactivationConverged
-		if version, runtimeRequired, installed := installedProjectSurface(request.ProjectRoot, request.PackID, request.Surface); installed {
+		if version, runtimeRequired, installed := installedProjectSurface(request.Contract, request.ProjectRoot, request.PackID, request.Surface); installed {
 			report.Pack.Version = version
 			if !runtimeRequired {
 				report.Runtime = ProjectRuntimeNotRequired
@@ -96,11 +98,12 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	report.Pack = ProjectManifestPack{ID: document.State.PackID, Version: document.State.Version, Surfaces: []Surface{request.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}}
 	report.SensitiveLockIdentity = document.SensitiveLockIdentity
 	report.Runtime = ProjectRuntimeActive
-	manifestMissing, manifestErr := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.json"))
-	lockMissing, lockErr := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.lock.json"))
+	manifest, manifestErr := request.Contract.Stat(request.ProjectRoot, projectcontract.Manifest)
+	lock, lockErr := request.Contract.Stat(request.ProjectRoot, projectcontract.Lock)
 	if manifestErr != nil || lockErr != nil {
 		return report, errors.Join(manifestErr, lockErr)
 	}
+	manifestMissing, lockMissing := !manifest.Exists, !lock.Exists
 	if manifestMissing && lockMissing {
 		report.Runtime = ProjectRuntimeOrphaned
 	} else if manifestMissing != lockMissing {
@@ -120,8 +123,8 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 // installation declares for one Pack surface and whether that surface needs
 // personal runtime activation. Without a personal record, deactivation changes
 // nothing, so an unreadable contract only leaves these facts unknown.
-func installedProjectSurface(projectRoot, packID string, surface Surface) (version string, runtimeRequired, installed bool) {
-	installation, err := LoadProjectInstallation(projectRoot)
+func installedProjectSurface(contract projectcontract.Store, projectRoot, packID string, surface Surface) (version string, runtimeRequired, installed bool) {
+	installation, err := LoadProjectInstallation(contract, projectRoot)
 	if err != nil {
 		return "", false, false
 	}

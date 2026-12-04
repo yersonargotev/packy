@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/tui"
 	"github.com/yersonargotev/packy/internal/workstation"
@@ -133,9 +134,9 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		})
 		return dashboard, nil
 	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(currentDirectory)
+	projectRoot, err := b.app.ProjectContract().Root(currentDirectory)
 	if err != nil {
-		var absent capabilitypack.ProjectNotFoundError
+		var absent projectcontract.ProjectNotFoundError
 		if errors.As(err, &absent) {
 			return dashboard, nil
 		}
@@ -286,7 +287,7 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 		}
 		var recovery capabilitypack.ProjectRecovery
 		if slices.Contains([]string{"install", "update", "configure", "uninstall"}, operation) {
-			recovery, err = capabilitypack.RecoverProjectApply(ctx, capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter("")})
+			recovery, err = capabilitypack.RecoverProjectApply(ctx, capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter(""), Contract: b.app.ProjectContract()})
 			if err != nil {
 				return tui.Preview{}, err
 			}
@@ -389,7 +390,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		return controlledCheckPreviewForTUI(preview, projectRoot), nil
 	case "deactivate":
 		preview, previewErr := capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
-			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
+			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, Contract: b.app.ProjectContract(), PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
 		})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
@@ -588,7 +589,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 	case "deactivate":
 		adapter := b.app.ProjectRuntimeAdapter(ctx, surface, snapshot)
 		fresh, previewErr := capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
-			PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter,
+			PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, Contract: b.app.ProjectContract(), PackyHome: snapshot.PackyHome(), Adapter: adapter,
 		})
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
@@ -646,7 +647,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 
 func (b *tuiBackend) previewProjectUninstall(ctx context.Context, snapshot workstation.Snapshot, packID string, surface capabilitypack.Surface, projectRoot string) (tui.Preview, capabilitypack.ProjectPackUninstallPreview, error) {
 	preview, err := capabilitypack.PreviewProjectPackUninstall(ctx, capabilitypack.ProjectPackUninstallRequest{
-		PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(),
+		PackID: packID, Surface: surface, ProjectRoot: projectRoot, Contract: b.app.ProjectContract(), PackyHome: snapshot.PackyHome(),
 		UninstallAdapter: app.ProjectOfflineAdapter(surface), RuntimeAdapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot), ObservedAt: b.app.Now(),
 	})
 	if err != nil {
@@ -664,7 +665,7 @@ func (b *tuiBackend) requireCurrentProject(expectedRoot string) (workstation.Sna
 	if err != nil {
 		return workstation.Snapshot{}, "", fmt.Errorf("resolve the current Git project: %w", err)
 	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(currentDirectory)
+	projectRoot, err := b.app.ProjectContract().Root(currentDirectory)
 	if err != nil {
 		return workstation.Snapshot{}, "", fmt.Errorf("project actions are unavailable outside the current Git project: %w", err)
 	}

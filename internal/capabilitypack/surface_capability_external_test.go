@@ -11,6 +11,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 // testObservedAt is the fixed injected-clock instant of test inspections.
@@ -44,7 +45,7 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 				if _, err := facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter}); err != nil {
 					t.Fatal(err)
 				}
-				status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: project, PackID: packID, Surface: surface, RequireInstalled: true, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter}})
+				status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, ProjectRoot: project, PackID: packID, Surface: surface, RequireInstalled: true, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter}})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -105,7 +106,7 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 				if err := os.WriteFile(agentsPath, []byte(drifted), 0o640); err != nil {
 					t.Fatal(err)
 				}
-				blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
+				blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -219,7 +220,7 @@ func projectInstructionAdapter(t *testing.T, bundle string, surface capabilitypa
 
 func uninstallProjectInstructionPack(t *testing.T, project, packyHome, packID string, surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter) {
 	t.Helper()
-	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
+	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
 	if err != nil {
 		t.Fatal(err)
 	}

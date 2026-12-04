@@ -10,12 +10,12 @@ import (
 	"sort"
 	"strings"
 	"text/tabwriter"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/reportredaction"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -42,15 +42,15 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRoot, err := currentProjectRoot(snapshot)
+			projectRoot, err := currentProjectRoot(a, snapshot)
 			if err != nil {
 				return err
 			}
-			if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
+			if err := recoverProjectApply(cmd, a, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
 			adapters := app.ProjectOfflineAdapters()
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force, ObservedAt: a.Now()}, adapters)
+			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Contract: a.ProjectContract(), Force: force, ObservedAt: a.Now()}, adapters)
 			if err != nil {
 				return err
 			}
@@ -153,7 +153,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, a app.App, snapsho
 	for _, projectSurface := range surfaces {
 		adapter := a.ProjectRuntimeAdapter(cmd.Context(), projectSurface, snapshot)
 		preview, previewErr := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{
-			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter,
+			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome(), Adapter: adapter,
 		})
 		if previewErr != nil {
 			return nil, previewErr
@@ -265,14 +265,14 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRoot, err := currentProjectRoot(snapshot)
+			projectRoot, err := currentProjectRoot(a, snapshot)
 			if err != nil {
 				return err
 			}
 			if surface == "" {
 				return usageErrorf("--surface is required when installing a pack")
 			}
-			if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
+			if err := recoverProjectApply(cmd, a, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
 			composition, err := a.Compose(cmd.Context())
@@ -508,12 +508,12 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			projectRoot, err := currentProjectRoot(snapshot)
+			projectRoot, err := currentProjectRoot(a, snapshot)
 			if err != nil {
 				return err
 			}
 			adapter := a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
-			preview, err := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter})
+			preview, err := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome(), Adapter: adapter})
 			if err != nil {
 				return err
 			}
@@ -726,11 +726,11 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 	if err != nil {
 		return err
 	}
-	projectRoot, err := currentProjectRoot(snapshot)
+	projectRoot, err := currentProjectRoot(a, snapshot)
 	if err != nil {
 		return err
 	}
-	if err := recoverProjectApply(cmd, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
+	if err := recoverProjectApply(cmd, a, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 		return err
 	}
 	composition, err := a.Compose(cmd.Context())
@@ -878,7 +878,7 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				projectRoot, err := currentProjectRoot(snapshot)
+				projectRoot, err := currentProjectRoot(a, snapshot)
 				if err != nil {
 					return err
 				}
@@ -957,25 +957,25 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 	return cmd
 }
 
-func hasProjectReceipt(resolver *workstation.Resolver, entry capabilitypack.StatusEntry) bool {
-	snapshot, err := resolver.Resolve(workstation.Options{})
+func hasProjectReceipt(a app.App, entry capabilitypack.StatusEntry) bool {
+	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return false
 	}
-	projectRoot, err := currentProjectRoot(snapshot)
+	projectRoot, err := currentProjectRoot(a, snapshot)
 	if err != nil {
 		return false
 	}
-	installed, err := capabilitypack.ProjectHasReceipt(projectRoot, entry.Pack.ID, entry.Surface)
+	installed, err := capabilitypack.ProjectHasReceipt(a.ProjectContract(), projectRoot, entry.Pack.ID, entry.Surface)
 	return err == nil && installed
 }
 
-func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
+func currentProjectRoot(a app.App, snapshot workstation.Snapshot) (string, error) {
 	cwd, err := snapshot.CurrentDirectory()
 	if err != nil {
 		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
 	}
-	return capabilitypack.DiscoverProjectRoot(cwd)
+	return a.ProjectContract().Root(cwd)
 }
 
 func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, preview capabilitypack.JSONProjectActivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool, cancellation string) error {
@@ -1406,7 +1406,7 @@ approval prompt then go to stderr.`,
 			projectRoot := ""
 			adapter := capabilitypack.SurfaceAdapter(nil)
 			if project {
-				projectRoot, err = currentProjectRoot(snapshot)
+				projectRoot, err = currentProjectRoot(a, snapshot)
 				if err != nil {
 					return err
 				}
@@ -1528,7 +1528,7 @@ host reports still fails the gate.`,
 				if err != nil {
 					return err
 				}
-				projectRoot, err := currentProjectRoot(snapshot)
+				projectRoot, err := currentProjectRoot(a, snapshot)
 				if err != nil {
 					return err
 				}
@@ -1638,7 +1638,7 @@ host reports still fails the gate.`,
 					render = renderPackStatusVerbose
 				}
 				for _, entry := range report.Entries {
-					if err := render(cmd, entry, report.Focused, hasProjectReceipt(a.Workstation(), entry)); err != nil {
+					if err := render(cmd, entry, report.Focused, hasProjectReceipt(a, entry)); err != nil {
 						return err
 					}
 				}
@@ -1672,7 +1672,7 @@ func projectRequirementError(report capabilitypack.JSONProjectStatusReport, requ
 	return nil
 }
 
-func newProjectVerifyCommand(getwd func() (string, error), clock func() time.Time) *cobra.Command {
+func newProjectVerifyCommand(a app.App) *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "verify",
@@ -1680,15 +1680,15 @@ func newProjectVerifyCommand(getwd func() (string, error), clock func() time.Tim
 		Long:  "Verify packy.json, packy.lock.json, required notices, and every locked project projection without reading or changing personal runtime state.",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cwd, err := getwd()
+			cwd, err := a.WorkingDirectory()
 			if err != nil {
 				return failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
 			}
-			projectRoot, err := capabilitypack.DiscoverProjectRoot(cwd)
+			projectRoot, err := a.ProjectContract().Root(cwd)
 			if err != nil {
 				return err
 			}
-			report := capabilitypack.VerifyProject(cmd.Context(), projectRoot, app.ProjectOfflineAdapters(), clock())
+			report := capabilitypack.VerifyProject(cmd.Context(), a.ProjectContract(), projectRoot, app.ProjectOfflineAdapters(), a.Now())
 			if jsonOutput {
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 					return err
@@ -1732,11 +1732,11 @@ func renderProjectVerification(cmd *cobra.Command, report capabilitypack.Project
 // project-mutating command previews, and prints its summary line to stderr
 // under --json so stdout keeps only the report. A dry run changes nothing, so
 // it fails with the interruption instead.
-func recoverProjectApply(cmd *cobra.Command, snapshot workstation.Snapshot, projectRoot string, dryRun, jsonOutput bool) error {
+func recoverProjectApply(cmd *cobra.Command, a app.App, snapshot workstation.Snapshot, projectRoot string, dryRun, jsonOutput bool) error {
 	if dryRun {
 		return capabilitypack.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot)
 	}
-	recovery, err := capabilitypack.RecoverProjectApply(cmd.Context(), capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter("")})
+	recovery, err := capabilitypack.RecoverProjectApply(cmd.Context(), capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter(""), Contract: a.ProjectContract()})
 	if err != nil || recovery.Operation == "" {
 		return err
 	}
@@ -1810,8 +1810,8 @@ func currentProjectStatuses(cmd *cobra.Command, a app.App, facade capabilitypack
 	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err == nil {
 		var projectRoot string
-		projectRoot, err = currentProjectRoot(snapshot)
-		var absent capabilitypack.ProjectNotFoundError
+		projectRoot, err = currentProjectRoot(a, snapshot)
+		var absent projectcontract.ProjectNotFoundError
 		if errors.As(err, &absent) {
 			return nil
 		}

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const ProjectStatusSchemaVersion = 6
@@ -125,6 +126,7 @@ const (
 
 type ProjectStatusRequest struct {
 	ProjectRoot      string
+	Contract         projectcontract.Store
 	PackID           string
 	Surface          Surface
 	RequireInstalled bool
@@ -151,8 +153,8 @@ func projectInstallationForPack(installation ProjectInstallation, packID string)
 	return installation
 }
 
-func ProjectHasReceipt(projectRoot, packID string, surface Surface) (bool, error) {
-	lock, found, err := readExistingProjectLock(projectRoot)
+func ProjectHasReceipt(contract projectcontract.Store, projectRoot, packID string, surface Surface) (bool, error) {
+	lock, found, err := readExistingProjectLock(contract, projectRoot)
 	if err != nil || !found {
 		return false, err
 	}
@@ -252,19 +254,18 @@ var projectDigestPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // LoadProjectInstallation interprets the supported self-contained project
 // contract without consulting Packy's catalog, network, or personal state.
-func LoadProjectInstallation(projectRoot string) (ProjectInstallation, error) {
-	manifestPath := filepath.Join(projectRoot, "packy.json")
-	manifestInfo, err := os.Lstat(manifestPath)
-	if errors.Is(err, fs.ErrNotExist) {
-		return ProjectInstallation{}, failurecode.Error{Code: failurecode.NotInstalled, Message: "project has no packy.json"}
-	}
+func LoadProjectInstallation(contract projectcontract.Store, projectRoot string) (ProjectInstallation, error) {
+	manifestInfo, err := contract.Stat(projectRoot, projectcontract.Manifest)
 	if err != nil {
 		return ProjectInstallation{}, fmt.Errorf("inspect project manifest: %w", err)
 	}
-	if !manifestInfo.Mode().IsRegular() {
+	if !manifestInfo.Exists {
+		return ProjectInstallation{}, failurecode.Error{Code: failurecode.NotInstalled, Message: "project has no packy.json"}
+	}
+	if !manifestInfo.Regular {
 		return ProjectInstallation{}, errors.New("project manifest is not a regular file")
 	}
-	manifestData, err := os.ReadFile(manifestPath)
+	manifestData, err := contract.Read(projectRoot, projectcontract.Manifest)
 	if err != nil {
 		return ProjectInstallation{}, fmt.Errorf("read project manifest: %w", err)
 	}
@@ -280,7 +281,7 @@ func LoadProjectInstallation(projectRoot string) (ProjectInstallation, error) {
 		packs = append(packs, deriveProjectManifestPack(ProjectManifestPack{ID: persisted.ID, SurfaceIntents: persisted.SurfaceIntents}))
 	}
 	manifest := ProjectContractProposal{Path: "packy.json", SchemaVersion: document.SchemaVersion, Packs: packs}
-	lock, exists, err := readExistingProjectLock(projectRoot)
+	lock, exists, err := readExistingProjectLock(contract, projectRoot)
 	if err != nil {
 		return ProjectInstallation{}, err
 	}
@@ -305,11 +306,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			return report, err
 		}
 	}
-	manifestMissing, err := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.json"))
-	if err != nil {
-		return report, err
-	}
-	lockMissing, err := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.lock.json"))
+	manifestMissing, lockMissing, err := projectContractMissing(request.Contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
@@ -371,7 +368,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 	if manifestMissing || lockMissing {
 		return report, errors.New("project installation is incomplete: packy.json and packy.lock.json must either both exist or both be absent")
 	}
-	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	installation, err := LoadProjectInstallation(request.Contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
@@ -379,7 +376,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 	if err != nil {
 		return report, err
 	}
-	actualManifest, readErr := os.ReadFile(filepath.Join(request.ProjectRoot, "packy.json"))
+	actualManifest, readErr := request.Contract.Read(request.ProjectRoot, projectcontract.Manifest)
 	manifestHealthy := readErr == nil && string(actualManifest) == string(manifestBytes)
 	for _, pack := range installation.Manifest.Packs {
 		packLock := projectLockForPack(installation.Lock, pack.ID)
@@ -402,7 +399,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 				return report, fmt.Errorf("project installation inspection does not support CLI surface %q", surface)
 			}
 			repair := projectRepairCommand(pack.ID, surface)
-			contractHealthy, contractBlockers, inspectErr := inspectOfflineProjectFiles(request.ProjectRoot, installation, repair)
+			contractHealthy, contractBlockers, inspectErr := inspectOfflineProjectFiles(request.Contract, request.ProjectRoot, installation, repair)
 			if inspectErr != nil {
 				return report, inspectErr
 			}
@@ -426,7 +423,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 					blockers = append(blockers, ProjectInstallBlocker{Code: "external_requirement_missing", Detail: "required executable " + resolution.Tool + " is missing", Remediation: "install the required executable and rerun project status"})
 				}
 			}
-			noticeHealthy, noticeBlockers, inspectErr := inspectProjectNoticeFile(request.ProjectRoot, installation, pack.ID, surface)
+			noticeHealthy, noticeBlockers, inspectErr := inspectProjectNoticeFile(request.Contract, request.ProjectRoot, installation, pack.ID, surface)
 			if inspectErr != nil {
 				return report, inspectErr
 			}
@@ -650,12 +647,12 @@ func orphanedProjectRequirement(request ProjectStatusRequest) string {
 }
 
 func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JSONProjectStatusReport, error) {
-	request.ObservedAt = f.observationTime()
+	request.ObservedAt, request.Contract = f.observationTime(), f.contract
 	report, err := InspectProjectStatus(ctx, request)
 	if err != nil {
 		return report, err
 	}
-	installation, installationErr := LoadProjectInstallation(request.ProjectRoot)
+	installation, installationErr := LoadProjectInstallation(f.contract, request.ProjectRoot)
 	catalogAvailable := make(map[string]bool, len(report.Packs))
 	for i := range report.Packs {
 		status := &report.Packs[i]
@@ -725,7 +722,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 	if !hasInstalledRuntime {
 		return report, nil
 	}
-	installation, err = LoadProjectInstallation(request.ProjectRoot)
+	installation, err = LoadProjectInstallation(f.contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
@@ -949,12 +946,18 @@ func projectRuntimePendingCategories(categories []ProjectActivationCategoryPrevi
 	return result
 }
 
-func projectPathMissing(path string) (bool, error) {
-	_, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return true, nil
+// projectContractMissing counts a link or directory at the manifest or lock
+// path as present.
+func projectContractMissing(contract projectcontract.Store, projectRoot string) (manifestMissing, lockMissing bool, err error) {
+	manifest, err := contract.Stat(projectRoot, projectcontract.Manifest)
+	if err != nil {
+		return false, false, err
 	}
-	return false, err
+	lock, err := contract.Stat(projectRoot, projectcontract.Lock)
+	if err != nil {
+		return false, false, err
+	}
+	return !manifest.Exists, !lock.Exists, nil
 }
 
 func validateProjectManifestPack(pack ProjectManifestPack) error {
@@ -1140,16 +1143,14 @@ func unsafeProjectTargetRepair(repair string) string {
 	return "remove the unsafe link or non-directory project path, then run " + repair
 }
 
-func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstallation, repair string) (bool, []ProjectInstallBlocker, error) {
+func inspectOfflineProjectFiles(contract projectcontract.Store, projectRoot string, installation ProjectInstallation, repair string) (bool, []ProjectInstallBlocker, error) {
 	healthy := true
 	var blockers []ProjectInstallBlocker
-	manifestPath := filepath.Join(projectRoot, "packy.json")
-	if info, err := os.Lstat(manifestPath); err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 {
+	if manifest, err := contract.Stat(projectRoot, projectcontract.Manifest); err != nil || !manifest.Regular || manifest.Mode != 0o644 {
 		healthy = false
 		blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Target: "packy.json", Detail: "the project manifest is missing, unsafe, or has the wrong mode", Remediation: "restore the project manifest before reconciliation"})
 	}
-	lockPath := filepath.Join(projectRoot, "packy.lock.json")
-	lockData, err := os.ReadFile(lockPath)
+	lockData, err := contract.Read(projectRoot, projectcontract.Lock)
 	if err != nil {
 		return false, nil, err
 	}
@@ -1157,7 +1158,7 @@ func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstalla
 	if err != nil {
 		return false, nil, err
 	}
-	if info, statErr := os.Lstat(lockPath); statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o644 {
+	if lock, statErr := contract.Stat(projectRoot, projectcontract.Lock); statErr != nil || !lock.Regular || lock.Mode != 0o644 {
 		healthy = false
 		blockers = append(blockers, ProjectInstallBlocker{Code: "project_drift", Target: "packy.lock.json", Detail: "the generated project lock type or mode has changed", Remediation: "restore packy.lock.json as a regular file with mode 0644"})
 	} else if string(lockData) != string(canonicalLock) {
@@ -1167,25 +1168,24 @@ func inspectOfflineProjectFiles(projectRoot string, installation ProjectInstalla
 	return healthy, blockers, nil
 }
 
-func inspectProjectNoticeFile(projectRoot string, installation ProjectInstallation, packID string, surface Surface) (bool, []ProjectInstallBlocker, error) {
-	noticesPath := filepath.Join(projectRoot, "PACKY-NOTICES.md")
-	noticesInfo, statErr := os.Lstat(noticesPath)
-	if errors.Is(statErr, fs.ErrNotExist) {
+func inspectProjectNoticeFile(contract projectcontract.Store, projectRoot string, installation ProjectInstallation, packID string, surface Surface) (bool, []ProjectInstallBlocker, error) {
+	file, err := contract.Stat(projectRoot, projectcontract.Notices)
+	if err != nil {
+		return false, nil, err
+	} else if !file.Exists {
 		return false, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the mandatory project notices are missing", Remediation: "restore the exact locked notice contribution"}}, nil
-	} else if statErr != nil {
-		return false, nil, statErr
-	} else if !noticesInfo.Mode().IsRegular() {
+	} else if !file.Regular {
 		return false, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the mandatory project notices target is unsafe", Remediation: "restore the exact locked notice contribution"}}, nil
 	}
-	noticesData, readErr := os.ReadFile(noticesPath)
-	if readErr != nil {
-		return false, nil, readErr
+	noticesData, err := contract.Read(projectRoot, projectcontract.Notices)
+	if err != nil {
+		return false, nil, err
 	}
-	start, end := projectNoticeMarkers(packID, surface)
+	start, end := projectcontract.NoticeMarkers(packID, string(surface))
 	notices := string(noticesData)
-	fragment, found := extractProjectContribution(notices, start, end)
+	fragment, found := projectcontract.ExtractNotice(notices, start, end)
 	locked, receiptFound := projectNoticeReceiptProjection(installation.Lock.Receipts, packID, surface)
-	if !found || strings.Count(notices, start) != 1 || strings.Count(notices, end) != 1 || !receiptFound || fingerprintProjectBytes([]byte(fragment)) != locked.Digest || uint32(noticesInfo.Mode().Perm()) != locked.FileMode {
+	if !found || strings.Count(notices, start) != 1 || strings.Count(notices, end) != 1 || !receiptFound || fingerprintProjectBytes([]byte(fragment)) != locked.Digest || uint32(file.Mode) != locked.FileMode {
 		return false, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the mandatory project notice contribution or mode differs from the lock", Remediation: "restore the exact locked notice contribution"}}, nil
 	}
 	return true, nil, nil

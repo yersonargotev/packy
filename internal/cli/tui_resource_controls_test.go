@@ -11,6 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
@@ -148,7 +149,7 @@ func TestTUIBackendConfiguresExactResourcesAndClearsPack(t *testing.T) {
 					t.Fatal("empty selection retained global activation")
 				}
 			} else {
-				installation, err := capabilitypack.LoadProjectInstallation(project)
+				installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -253,7 +254,7 @@ func TestTUIBackendProjectConfigurationRetiresUnsharedResource(t *testing.T) {
 	if err != nil || !strings.Contains(string(guidance), "Synthetic capability-rich guidance.") {
 		t.Fatalf("new guidance not materialized: %s, %v", guidance, err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

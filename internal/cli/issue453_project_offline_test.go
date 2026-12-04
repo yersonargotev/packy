@@ -10,6 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type installedSyntheticProject struct {
@@ -35,7 +36,7 @@ func installIssue453Project(t *testing.T) installedSyntheticProject {
 
 func syntheticProjectTarget(t *testing.T, installation installedSyntheticProject, resource capabilitypack.ResourceIdentity) string {
 	t.Helper()
-	contract, err := capabilitypack.LoadProjectInstallation(installation.project)
+	contract, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, installation.project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func TestIssue453ProjectStatusReportsIndependentAxesOffline(t *testing.T) {
 	if status.Pack.ID != packID || status.Surface != capabilitypack.SurfaceAgents || status.Installation != capabilitypack.ProjectInstallationInstalled || status.Runtime != capabilitypack.ProjectRuntimeNotRequired || !status.RequirementSatisfied {
 		t.Fatalf("project status axes = %#v", status)
 	}
-	contract, err := capabilitypack.LoadProjectInstallation(project)
+	contract, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

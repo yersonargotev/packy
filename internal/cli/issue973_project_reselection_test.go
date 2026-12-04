@@ -10,6 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type issue973Project struct {
@@ -45,7 +46,7 @@ func (p issue973Project) update(t *testing.T, surface string, args ...string) (s
 
 func (p issue973Project) selection(t *testing.T, surface capabilitypack.Surface) capabilitypack.ResourceSelection {
 	t.Helper()
-	installation, err := capabilitypack.LoadProjectInstallation(p.project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, p.project)
 	if err != nil {
 		t.Fatal(err)
 	}

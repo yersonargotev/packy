@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 var (
@@ -426,6 +427,12 @@ func WithExternalEffects(resolver ExecutableResolver, acquirers map[SurfaceCapab
 // the same personal store without coupling them to a CLI path convention.
 func WithControlledCheckEvidence(store ControlledCheckEvidenceStore) FacadeOption {
 	return func(f *Facade) { f.controlledChecks = store }
+}
+
+// WithProjectContract supplies the store of every Project Pack contract the
+// facade reads or writes.
+func WithProjectContract(store projectcontract.Store) FacadeOption {
+	return func(f *Facade) { f.contract = store }
 }
 
 // WithRegisteredCatalogs names the registered catalog repositories for a
@@ -1319,7 +1326,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		}
 	}
 	destructiveActions := phaseActions(request.Plan.phases, ConsentDestructiveCleanup)
-	rollback, err := captureMutationRollback(slices.Concat(localActions, adapterExternalActions, destructiveActions))
+	rollback, err := captureMutationRollback("", nil, slices.Concat(localActions, adapterExternalActions, destructiveActions))
 	if err != nil {
 		return ApplyResult{}, err
 	}
