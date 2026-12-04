@@ -14,6 +14,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
@@ -729,7 +730,7 @@ func TestTUIBackendUninstallSelectedSurfaceRetainsOtherSurface(t *testing.T) {
 		}
 	}
 	backend := newTUIBackend(app.New(opts))
-	before, err := capabilitypack.LoadProjectInstallation(project)
+	before, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -771,7 +772,7 @@ func TestTUIBackendUninstallSelectedSurfaceRetainsOtherSurface(t *testing.T) {
 	if err != nil || !result.Verified || !strings.Contains(result.Summary, "from agents") || !slices.Contains(result.Details, "Other installed surfaces remain independently installed") {
 		t.Fatalf("selected-surface uninstall result = %#v, %v", result, err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -913,7 +914,7 @@ func TestTUIProductionBackendUpdatesAnInstalledProjectPack(t *testing.T) {
 	if _, err := backend.Apply(context.Background(), tui.ApplyRequest{Preview: update, ApprovedPhases: requiredTUIPhases(update)}, func(tui.ApplyProgress) {}); err != nil {
 		t.Fatal(err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

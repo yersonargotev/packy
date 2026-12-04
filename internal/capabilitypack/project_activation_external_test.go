@@ -9,6 +9,7 @@ import (
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type projectInstallFixture struct {
@@ -113,7 +114,7 @@ func TestProjectActivationIsNotRequiredForDeclarativeOnlyInstallation(t *testing
 	if preview.Disposition != capabilitypack.ProjectActivationNotRequired || preview.RuntimeRequired || len(preview.Categories) != 0 {
 		t.Fatalf("declarative preview = %+v", preview)
 	}
-	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: fixture.project, PackID: fixture.packID, Surface: capabilitypack.SurfaceAgents, PackyHome: fixture.packyHome, RequireUsable: true, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: fixture.adapter}})
+	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, ProjectRoot: fixture.project, PackID: fixture.packID, Surface: capabilitypack.SurfaceAgents, PackyHome: fixture.packyHome, RequireUsable: true, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: fixture.adapter}})
 	if err != nil || len(status.Packs) != 1 || status.Packs[0].Runtime != capabilitypack.ProjectRuntimeNotRequired || status.Packs[0].RequirementSatisfied || status.Packs[0].Readiness.Configured != capabilitypack.ReadinessTrue || status.Packs[0].Readiness.Authorized != capabilitypack.ReadinessUnknown || status.Packs[0].Readiness.Usable != capabilitypack.ReadinessUnknown {
 		t.Fatalf("declarative status = %+v, %v", status, err)
 	}

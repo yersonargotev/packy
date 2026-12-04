@@ -2,8 +2,6 @@ package capabilitypack
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const projectInstallApplySchemaVersion = 2
@@ -101,19 +101,19 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		}
 		nonLock = append(nonLock, action)
 	}
-	manifestPath := filepath.Join(fresh.projectRoot, fresh.Manifest.Path)
-	if matches, matchErr := projectRegularFileMatches(manifestPath, manifest, 0o644); matchErr != nil {
+	manifestPath := filepath.Join(fresh.projectRoot, string(projectcontract.Manifest))
+	if matches, matchErr := contractFileMatches(f.contract, fresh.projectRoot, projectcontract.Manifest, manifest, 0o644); matchErr != nil {
 		return ProjectInstallApplyResult{}, matchErr
 	} else if !matches {
-		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifest), FileMode: 0o644, Precondition: projectTargetFingerprint(manifestPath), Description: "write the project pack manifest"})
+		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifest), FileMode: 0o644, Precondition: contractFingerprint(f.contract, fresh.projectRoot, projectcontract.Manifest), Description: "write the project pack manifest"})
 	}
 	if !fresh.noticeIntact {
-		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:notices", Kind: ActionProjectNoticesFile, Target: filepath.Join(fresh.projectRoot, fresh.Notices.Path), Content: notices, FileMode: fresh.noticeMode, Precondition: fresh.noticeBefore, Description: "merge the project Packy notice contribution"})
+		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:notices", Kind: ActionProjectNoticesFile, Target: filepath.Join(fresh.projectRoot, string(projectcontract.Notices)), Content: notices, FileMode: fresh.noticeMode, Precondition: fresh.noticeBefore, Description: "merge the project Packy notice contribution"})
 	}
 	sort.SliceStable(nonLock, func(i, j int) bool { return nonLock[i].Target < nonLock[j].Target })
-	lockPath := filepath.Join(fresh.projectRoot, fresh.Lock.Path)
-	lockAction := ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lock), FileMode: 0o644, Precondition: projectTargetFingerprint(lockPath), Description: "publish the verified project pack lock"}
-	lockMatches, err := projectRegularFileMatches(lockPath, lock, 0o644)
+	lockPath := filepath.Join(fresh.projectRoot, string(projectcontract.Lock))
+	lockAction := ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lock), FileMode: 0o644, Precondition: contractFingerprint(f.contract, fresh.projectRoot, projectcontract.Lock), Description: "publish the verified project pack lock"}
+	lockMatches, err := contractFileMatches(f.contract, fresh.projectRoot, projectcontract.Lock, lock, 0o644)
 	if err != nil {
 		return ProjectInstallApplyResult{}, err
 	}
@@ -123,7 +123,7 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if writeLock {
 		forward = append(forward, lockAction)
 	}
-	rollback, err := captureMutationRollback(forward)
+	rollback, err := captureMutationRollback(fresh.projectRoot, f.contract, forward)
 	if err != nil {
 		return ProjectInstallApplyResult{}, err
 	}
@@ -149,10 +149,10 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if err := verifyProjectInstallSurface(ctx, request.Adapter, fresh, f.observationTime()); err != nil {
 		return fail(err)
 	}
-	if err := verifyProjectRegularFile(filepath.Join(fresh.projectRoot, fresh.Manifest.Path), manifest, 0o644); err != nil {
+	if err := verifyContractFile(f.contract, fresh.projectRoot, projectcontract.Manifest, manifest, 0o644); err != nil {
 		return fail(err)
 	}
-	if err := verifyProjectNoticeContribution(fresh); err != nil {
+	if err := verifyProjectNoticeContribution(f.contract, fresh); err != nil {
 		return fail(err)
 	}
 	if writeLock {
@@ -209,8 +209,7 @@ func marshalProjectManifest(proposal ProjectContractProposal) ([]byte, error) {
 }
 
 func fingerprintProjectBytes(data []byte) string {
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
+	return projectcontract.Fingerprint(data, nil)
 }
 
 func marshalProjectLock(proposal ProjectLockProposal) ([]byte, error) {
@@ -220,7 +219,7 @@ func marshalProjectLock(proposal ProjectLockProposal) ([]byte, error) {
 
 func renderProjectNoticeBlock(preview JSONProjectInstallPreview) string {
 	var out strings.Builder
-	start, end := projectNoticeMarkers(preview.Pack.ID, preview.Surface)
+	start, end := projectcontract.NoticeMarkers(preview.Pack.ID, string(preview.Surface))
 	fmt.Fprintf(&out, "%s\n", start)
 	out.WriteString("## Packy project notices\n\n")
 	fmt.Fprintf(&out, "Pack: %s %s\n\nSurface: %s\n\nReviewed Pack content is authoritative.\n\n", preview.Pack.ID, preview.Pack.Version, preview.Surface)
@@ -238,47 +237,41 @@ func renderProjectNoticeBlock(preview JSONProjectInstallPreview) string {
 	return out.String()
 }
 
-func projectNoticeMarkers(packID string, surface Surface) (string, string) {
-	prefix := "<!-- packy:project:" + packID + ":" + string(surface) + ":notices:"
-	return prefix + "start -->", prefix + "end -->"
-}
-
-func planProjectNotices(preview JSONProjectInstallPreview, lockExists, allowMissingRestore bool, priorNoticeSHA256 string) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
-	path := filepath.Join(preview.projectRoot, preview.Notices.Path)
-	current, err := os.ReadFile(path)
+func planProjectNotices(contract projectcontract.Store, preview JSONProjectInstallPreview, lockExists, allowMissingRestore bool, priorNoticeSHA256 string) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
+	current, err := contract.Read(preview.projectRoot, projectcontract.Notices)
 	before, mode := "missing", uint32(0o644)
 	if err == nil {
-		info, statErr := os.Lstat(path)
+		info, statErr := contract.Stat(preview.projectRoot, projectcontract.Notices)
 		if statErr != nil {
 			return "", 0, "", false, nil, statErr
 		}
-		if !info.Mode().IsRegular() {
+		if !info.Regular {
 			return "", 0, "", false, []ProjectInstallBlocker{{Code: "unsafe_path", Target: preview.Notices.Path, Detail: "project notices target is not a regular file", Remediation: "move or remove the unsafe target before installation"}}, nil
 		}
-		before, mode = fingerprintProjectBytes(current), uint32(info.Mode().Perm())
+		before, mode = fingerprintProjectBytes(current), uint32(info.Mode)
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return "", 0, "", false, nil, err
 	}
 	content := string(current)
-	start, end := projectNoticeMarkers(preview.Pack.ID, preview.Surface)
+	start, end := projectcontract.NoticeMarkers(preview.Pack.ID, string(preview.Surface))
 	starts, ends := strings.Count(content, start), strings.Count(content, end)
 	block := renderProjectNoticeBlock(preview)
 	if starts == 0 && ends == 0 {
 		if lockExists && !allowMissingRestore {
 			return content, mode, before, false, []ProjectInstallBlocker{{Code: "owned_drift", Target: preview.Notices.Path, Detail: "the locked Packy notice contribution is missing", Remediation: "restore the generated notice contribution before installation"}}, nil
 		}
-		return mergeProjectContribution(content, block, start, end), mode, before, false, nil, nil
+		return projectcontract.MergeNotice(content, block, start, end), mode, before, false, nil, nil
 	}
 	if starts != 1 || ends != 1 {
 		return content, mode, before, false, []ProjectInstallBlocker{{Code: "ambiguous_packy_markers", Target: preview.Notices.Path, Detail: "the project notices contain malformed or duplicate Packy markers", Remediation: "restore one exact Packy notice contribution before installation"}}, nil
 	}
-	fragment, found := extractProjectContribution(content, start, end)
+	fragment, found := projectcontract.ExtractNotice(content, start, end)
 	if !found {
 		return content, mode, before, false, []ProjectInstallBlocker{{Code: "ambiguous_packy_markers", Target: preview.Notices.Path, Detail: "the project notices contain malformed Packy markers", Remediation: "restore one exact Packy notice contribution before installation"}}, nil
 	}
 	if fragment != block {
 		if allowMissingRestore && priorNoticeSHA256 != "" && fingerprintProjectBytes([]byte(fragment)) == priorNoticeSHA256 {
-			return mergeProjectContribution(content, block, start, end), mode, before, false, nil, nil
+			return projectcontract.MergeNotice(content, block, start, end), mode, before, false, nil, nil
 		}
 		code := "ambiguous_packy_markers"
 		if lockExists {
@@ -289,55 +282,30 @@ func planProjectNotices(preview JSONProjectInstallPreview, lockExists, allowMiss
 	return content, mode, before, true, nil, nil
 }
 
-func mergeProjectContribution(current, block, start, end string) string {
-	if fragment, found := extractProjectContribution(current, start, end); found {
-		return strings.Replace(current, fragment, block, 1)
-	}
-	trimmed := strings.TrimRight(current, "\n")
-	if trimmed == "" {
-		return block + "\n"
-	}
-	return trimmed + "\n\n" + block + "\n"
-}
-
-func extractProjectContribution(content, start, end string) (string, bool) {
-	startIndex := strings.Index(content, start)
-	if startIndex < 0 {
-		return "", false
-	}
-	relativeEnd := strings.Index(content[startIndex+len(start):], end)
-	if relativeEnd < 0 {
-		return "", false
-	}
-	endIndex := startIndex + len(start) + relativeEnd + len(end)
-	return content[startIndex:endIndex], true
-}
-
-func verifyProjectNoticeContribution(preview JSONProjectInstallPreview) error {
+func verifyProjectNoticeContribution(contract projectcontract.Store, preview JSONProjectInstallPreview) error {
 	lockedNotice, found := projectNoticeReceiptProjection(preview.Lock.Receipts, preview.Pack.ID, preview.Surface)
 	if !found {
 		return fmt.Errorf("verify project notice contribution: %w", ErrVerificationFailed)
 	}
-	_, _, _, intact, blockers, err := planProjectNotices(preview, true, false, lockedNotice.Digest)
+	_, _, _, intact, blockers, err := planProjectNotices(contract, preview, true, false, lockedNotice.Digest)
 	if err != nil || !intact || len(blockers) > 0 {
 		return fmt.Errorf("verify project notice contribution: %w", ErrVerificationFailed)
 	}
 	return nil
 }
 
-func readExistingProjectLock(projectRoot string) (ProjectLockProposal, bool, error) {
-	path := filepath.Join(projectRoot, "packy.lock.json")
-	info, statErr := os.Lstat(path)
-	if errors.Is(statErr, fs.ErrNotExist) {
+func readExistingProjectLock(contract projectcontract.Store, projectRoot string) (ProjectLockProposal, bool, error) {
+	info, err := contract.Stat(projectRoot, projectcontract.Lock)
+	if err != nil {
+		return ProjectLockProposal{}, false, err
+	}
+	if !info.Exists {
 		return ProjectLockProposal{}, false, nil
 	}
-	if statErr != nil {
-		return ProjectLockProposal{}, false, statErr
-	}
-	if !info.Mode().IsRegular() {
+	if !info.Regular {
 		return ProjectLockProposal{}, false, errors.New("project lock is not a regular file")
 	}
-	data, err := os.ReadFile(path)
+	data, err := contract.Read(projectRoot, projectcontract.Lock)
 	if err != nil {
 		return ProjectLockProposal{}, false, err
 	}
@@ -396,7 +364,7 @@ func findProjectLockProjection(lock ProjectLockProposal, resource ResourceIdenti
 	return ProjectProjectionPlan{}, false
 }
 
-func inspectProjectContract(preview JSONProjectInstallPreview, existingLock ProjectLockProposal, lockExists, allowRefresh bool) (bool, []ProjectInstallBlocker, error) {
+func inspectProjectContract(contract projectcontract.Store, preview JSONProjectInstallPreview, existingLock ProjectLockProposal, lockExists, allowRefresh bool) (bool, []ProjectInstallBlocker, error) {
 	manifest, err := marshalProjectManifest(preview.Manifest)
 	if err != nil {
 		return false, nil, err
@@ -406,17 +374,18 @@ func inspectProjectContract(preview JSONProjectInstallPreview, existingLock Proj
 		return false, nil, err
 	}
 	targets := []struct {
-		name    string
+		name    projectcontract.Name
 		content []byte
-	}{{preview.Manifest.Path, manifest}, {preview.Lock.Path, lock}}
+	}{{projectcontract.Manifest, manifest}, {projectcontract.Lock, lock}}
 	if !lockExists {
 		var blockers []ProjectInstallBlocker
 		for _, target := range targets {
-			path := filepath.Join(preview.projectRoot, target.name)
-			if _, err := os.Lstat(path); err == nil {
-				blockers = append(blockers, ProjectInstallBlocker{Code: "foreign_contract_target", Target: target.name, Detail: "project contract target exists without a valid Packy lock", Remediation: "move or remove the foreign target before installation"})
-			} else if !errors.Is(err, fs.ErrNotExist) {
+			file, err := contract.Stat(preview.projectRoot, target.name)
+			if err != nil {
 				return false, nil, err
+			}
+			if file.Exists {
+				blockers = append(blockers, ProjectInstallBlocker{Code: "foreign_contract_target", Target: string(target.name), Detail: "project contract target exists without a valid Packy lock", Remediation: "move or remove the foreign target before installation"})
 			}
 		}
 		return false, blockers, nil
@@ -427,25 +396,24 @@ func inspectProjectContract(preview JSONProjectInstallPreview, existingLock Proj
 	}
 	var blockers []ProjectInstallBlocker
 	for _, target := range targets {
-		path := filepath.Join(preview.projectRoot, target.name)
-		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() {
-			blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Target: target.name, Detail: "a locked project contract target is missing or unsafe", Remediation: "restore the generated project contract before installation"})
+		file, err := contract.Stat(preview.projectRoot, target.name)
+		if err != nil || !file.Regular {
+			blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Target: string(target.name), Detail: "a locked project contract target is missing or unsafe", Remediation: "restore the generated project contract before installation"})
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := contract.Read(preview.projectRoot, target.name)
 		if err != nil {
 			return false, nil, err
 		}
 		if string(data) != string(target.content) {
 			if !allowRefresh {
-				blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Target: target.name, Detail: "a locked project contract target has changed", Remediation: "restore the generated project contract before installation"})
+				blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Target: string(target.name), Detail: "a locked project contract target has changed", Remediation: "restore the generated project contract before installation"})
 			} else {
 				refreshNeeded = true
 			}
 		}
-		if info.Mode().Perm() != 0o644 {
-			blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Target: target.name, Detail: "a locked project contract target has an unexpected mode", Remediation: "restore the generated project contract mode before installation"})
+		if file.Mode != 0o644 {
+			blockers = append(blockers, ProjectInstallBlocker{Code: "owned_drift", Target: string(target.name), Detail: "a locked project contract target has an unexpected mode", Remediation: "restore the generated project contract mode before installation"})
 		}
 	}
 	if len(blockers) > 0 {
@@ -465,33 +433,36 @@ func inspectProjectContract(preview JSONProjectInstallPreview, existingLock Proj
 	return true, nil, nil
 }
 
-func projectTargetFingerprint(path string) string {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return "missing"
-	}
-	if err != nil {
-		return "unreadable"
-	}
-	return fingerprintProjectBytes(data)
+// contractFingerprint is the precondition of a write to one contract file.
+func contractFingerprint(contract projectcontract.Store, projectRoot string, name projectcontract.Name) string {
+	return projectcontract.Fingerprint(contract.Read(projectRoot, name))
 }
 
-func projectRegularFileMatches(path string, expected []byte, mode fs.FileMode) (bool, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
+func contractFileMatches(contract projectcontract.Store, projectRoot string, name projectcontract.Name, expected []byte, mode fs.FileMode) (bool, error) {
+	file, err := contract.Stat(projectRoot, name)
+	if err != nil || !file.Exists {
+		return false, err
 	}
+	if !file.Regular {
+		return false, fmt.Errorf("project contract target %s is not a regular file", filepath.Join(projectRoot, string(name)))
+	}
+	data, err := contract.Read(projectRoot, name)
 	if err != nil {
 		return false, err
 	}
-	if !info.Mode().IsRegular() {
-		return false, fmt.Errorf("project contract target %s is not a regular file", path)
+	return string(data) == string(expected) && file.Mode == mode.Perm(), nil
+}
+
+func verifyContractFile(contract projectcontract.Store, projectRoot string, name projectcontract.Name, expected []byte, mode fs.FileMode) error {
+	file, err := contract.Stat(projectRoot, name)
+	if err != nil || !file.Regular || file.Mode != mode.Perm() {
+		return fmt.Errorf("verify project contract %s: %w", name, ErrVerificationFailed)
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false, err
+	data, err := contract.Read(projectRoot, name)
+	if err != nil || string(data) != string(expected) {
+		return fmt.Errorf("verify project contract %s: %w", name, ErrVerificationFailed)
 	}
-	return string(data) == string(expected) && info.Mode().Perm() == mode.Perm(), nil
+	return nil
 }
 
 func verifyProjectRegularFile(path string, expected []byte, mode fs.FileMode) error {

@@ -11,6 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type issue1053Row struct {
@@ -107,7 +108,7 @@ func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
 	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

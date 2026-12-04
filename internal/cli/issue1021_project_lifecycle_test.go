@@ -10,6 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 func issue1021Project(t *testing.T, pack testsupport.Fixture) (app.Options, string) {
@@ -50,7 +51,7 @@ func TestIssue1021YesPrintsEachProjectApprovalOnce(t *testing.T) {
 		return out
 	}
 	assertApprovalsPrintedOnce(t, run("install", pack.ID(), "--surface", "claude", "--resource", "skill:helper", "--yes"))
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

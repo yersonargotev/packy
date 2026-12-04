@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 func writtenRollback(t *testing.T) (*mutationRollback, string) {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "SKILL.md")
-	rollback, err := captureMutationRollback([]ProjectionAction{{ID: "skill", Target: target}})
+	rollback, err := captureMutationRollback("", nil, []ProjectionAction{{ID: "skill", Target: target}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +111,7 @@ func (a *recoveringSurfaceAdapter) ApplyProjections(ctx context.Context, actions
 func TestMutationRollbackKeepsTheCopyAnInterruptedBatchLeft(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "SKILL.md")
 	actions := []ProjectionAction{{ID: "skill", Target: target}}
-	rollback, err := captureMutationRollback(actions)
+	rollback, err := captureMutationRollback("", nil, actions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +133,7 @@ func TestMutationRollbackKeepsTheCopyAnInterruptedBatchLeft(t *testing.T) {
 
 func TestMutationRollbackRefusesATargetItCouldNotRecaptureAfterRecovery(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "helper")
-	rollback, err := captureMutationRollback([]ProjectionAction{{ID: "skill", Target: target}})
+	rollback, err := captureMutationRollback("", nil, []ProjectionAction{{ID: "skill", Target: target}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +184,7 @@ func TestCheckInterruptedProjectApplyIgnoresTheJournalOfALiveApply(t *testing.T)
 	if err := CheckInterruptedProjectApply(packyHome, project); err != nil {
 		t.Fatalf("journal of a live Apply was reported: %v", err)
 	}
-	if _, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: project, PackyHome: packyHome}); errors.As(err, &interrupted) {
+	if _, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, ProjectRoot: project, PackyHome: packyHome}); errors.As(err, &interrupted) {
 		t.Fatalf("status reported the journal of a live Apply: %v", err)
 	}
 	if err := guard.Close(); err != nil {
@@ -191,7 +193,7 @@ func TestCheckInterruptedProjectApplyIgnoresTheJournalOfALiveApply(t *testing.T)
 	if err := CheckInterruptedProjectApply(packyHome, project); !errors.As(err, &interrupted) || interrupted.PackID != "live" {
 		t.Fatalf("journal without a live Apply = %v", err)
 	}
-	if _, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: project, PackyHome: packyHome}); !errors.As(err, &interrupted) {
+	if _, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, ProjectRoot: project, PackyHome: packyHome}); !errors.As(err, &interrupted) {
 		t.Fatalf("status of an interrupted project = %v", err)
 	}
 }

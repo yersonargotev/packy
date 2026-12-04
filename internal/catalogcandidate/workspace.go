@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/go-git/go-git/v5"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const markerName = "local-candidate.json"
@@ -346,7 +346,7 @@ func validateWorkspace(root string, requireGit bool) error {
 		return nil
 	}
 	project := filepath.Join(root, "project")
-	discovered, err := capabilitypack.DiscoverProjectRoot(project)
+	discovered, err := projectcontract.Files{}.Root(project)
 	if err != nil || discovered != project {
 		return errors.New("candidate workspace Git boundary is damaged; refusing an enclosing project")
 	}

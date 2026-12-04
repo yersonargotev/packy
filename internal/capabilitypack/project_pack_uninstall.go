@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 // ProjectPackUninstallRequest composes shared project removal with every
@@ -18,6 +19,7 @@ type ProjectPackUninstallRequest struct {
 	PackID           string
 	Surface          Surface
 	ProjectRoot      string
+	Contract         projectcontract.Store
 	PackyHome        string
 	UninstallAdapter SurfaceAdapter
 	RuntimeAdapter   SurfaceAdapter
@@ -54,10 +56,10 @@ type ProjectPackUninstallApplyResult struct {
 
 func PreviewProjectPackUninstall(ctx context.Context, request ProjectPackUninstallRequest) (ProjectPackUninstallPreview, error) {
 	preview := ProjectPackUninstallPreview{ProjectRoot: "<project-root>", request: request}
-	if request.PackID == "" || request.Surface == "" || request.ProjectRoot == "" || request.PackyHome == "" || request.UninstallAdapter == nil || request.RuntimeAdapter == nil {
-		return preview, errors.New("project Pack uninstall preview requires the Pack, surface, project root, Packy Home, and lifecycle adapters")
+	if request.PackID == "" || request.Surface == "" || request.ProjectRoot == "" || request.Contract == nil || request.PackyHome == "" || request.UninstallAdapter == nil || request.RuntimeAdapter == nil {
+		return preview, errors.New("project Pack uninstall preview requires the Pack, surface, project root, contract store, Packy Home, and lifecycle adapters")
 	}
-	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	installation, err := LoadProjectInstallation(request.Contract, request.ProjectRoot)
 	if err != nil {
 		return preview, err
 	}
@@ -73,12 +75,12 @@ func PreviewProjectPackUninstall(ctx context.Context, request ProjectPackUninsta
 		return preview, fmt.Errorf("capability pack %q is not declared by this project installation", request.PackID)
 	}
 	preview.Deactivation, err = PreviewProjectDeactivation(ctx, ProjectDeactivationRequest{
-		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: request.PackyHome, Adapter: request.RuntimeAdapter,
+		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: request.Contract, PackyHome: request.PackyHome, Adapter: request.RuntimeAdapter,
 	})
 	if err != nil {
 		return preview, err
 	}
-	preview.Uninstall, err = PreviewProjectUninstall(ctx, ProjectUninstallRequest{PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, ObservedAt: request.ObservedAt}, map[Surface]SurfaceAdapter{request.Surface: request.UninstallAdapter})
+	preview.Uninstall, err = PreviewProjectUninstall(ctx, ProjectUninstallRequest{PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: request.Contract, ObservedAt: request.ObservedAt}, map[Surface]SurfaceAdapter{request.Surface: request.UninstallAdapter})
 	if err != nil {
 		return preview, err
 	}

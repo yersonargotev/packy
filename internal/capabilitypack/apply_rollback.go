@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const mutationRollbackTimeout = 30 * time.Second
@@ -22,6 +24,10 @@ type mutationRollback struct {
 	images  []rollbackImage
 	commit  string
 	journal string
+	// project and contract route each Project Pack contract file of a project
+	// mutation to the contract store; every other target is a projection.
+	project  string
+	contract projectcontract.Store
 }
 
 type rollbackImage struct {
@@ -32,8 +38,10 @@ type rollbackImage struct {
 	recaptureErr error
 }
 
-func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, error) {
-	rollback := &mutationRollback{}
+// captureMutationRollback captures the targets of actions. A global Apply
+// passes no project and a nil contract store.
+func captureMutationRollback(project string, contract projectcontract.Store, actions []ProjectionAction) (*mutationRollback, error) {
+	rollback := &mutationRollback{project: project, contract: contract}
 	seen := map[string]bool{}
 	for _, action := range actions {
 		target := filepath.Clean(action.Target)
@@ -41,7 +49,7 @@ func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, err
 			continue
 		}
 		seen[target] = true
-		image, err := captureRollbackImage(ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Target: target, Description: "restore " + target})
+		image, err := rollback.captureImage(ProjectionAction{ID: "restore:" + action.ID, Surface: action.Surface, Target: target, Description: "restore " + target})
 		if err != nil {
 			return nil, fmt.Errorf("capture %s before Apply: %w", target, err)
 		}
@@ -50,7 +58,10 @@ func captureMutationRollback(actions []ProjectionAction) (*mutationRollback, err
 	return rollback, nil
 }
 
-func captureRollbackImage(restore ProjectionAction) (rollbackImage, error) {
+func (r *mutationRollback) captureImage(restore ProjectionAction) (rollbackImage, error) {
+	if name, ok := r.contractName(restore.Target); ok {
+		return r.captureContractImage(restore, name)
+	}
 	restore.Kind = ActionRestoreTree
 	target := restore.Target
 	info, err := os.Lstat(target)
@@ -82,6 +93,92 @@ func captureRollbackImage(restore ProjectionAction) (rollbackImage, error) {
 		restore.Version = before
 	}
 	return rollbackImage{restore: restore, before: before}, err
+}
+
+func (r *mutationRollback) captureContractImage(restore ProjectionAction, name projectcontract.Name) (rollbackImage, error) {
+	file, err := r.contract.Stat(r.project, name)
+	switch {
+	case err != nil:
+		return rollbackImage{}, err
+	case !file.Exists:
+		restore.Kind, restore.Mode = ActionRestoreTree, ProjectionDeleteTarget
+		return rollbackImage{restore: restore, before: "missing"}, nil
+	case !file.Regular:
+		before, err := projectcontract.Observe(r.contract, r.project, name)
+		if err != nil {
+			return rollbackImage{}, fmt.Errorf("unsupported file type: %w", err)
+		}
+		restore.Kind = ActionRestoreLink
+		return rollbackImage{restore: restore, before: before}, nil
+	}
+	content, err := r.contract.Read(r.project, name)
+	if err != nil {
+		return rollbackImage{}, err
+	}
+	restore.Kind, restore.FileMode, restore.Content = ActionRestoreFile, uint32(file.Mode), string(content)
+	return rollbackImage{restore: restore, before: projectcontract.Fingerprint(content, nil)}, nil
+}
+
+// contractName reports which Project Pack contract file target is, and false
+// for every target of a mutation without a contract store.
+func (r *mutationRollback) contractName(target string) (projectcontract.Name, bool) {
+	if r.contract == nil {
+		return "", false
+	}
+	return projectcontract.NameOf(r.project, target)
+}
+
+// write applies actions: contract files through the contract store and every
+// other target through the surface adapter. Like one executor batch, it checks
+// every contract precondition before it changes any target. A batch with no
+// contract file reaches the adapter even when it is empty.
+func (r *mutationRollback) write(ctx context.Context, adapter SurfaceAdapter, actions []ProjectionAction) *ProjectionActionError {
+	var projections, contract []ProjectionAction
+	for _, action := range actions {
+		if _, ok := r.contractName(action.Target); ok {
+			contract = append(contract, action)
+		} else {
+			projections = append(projections, action)
+		}
+	}
+	for _, action := range contract {
+		if action.Mode == ProjectionSettleTarget {
+			continue
+		}
+		name, _ := r.contractName(action.Target)
+		if err := projectcontract.Check(r.contract, r.project, name, action.Precondition); err != nil {
+			return &ProjectionActionError{ID: action.ID, Err: err}
+		}
+	}
+	if len(projections) > 0 || len(contract) == 0 {
+		if err := adapter.ApplyProjections(ctx, projections); err != nil {
+			return err
+		}
+	}
+	for _, action := range contract {
+		name, _ := r.contractName(action.Target)
+		var err error
+		switch action.Mode {
+		case ProjectionSettleTarget:
+			err = r.contract.Settle(r.project, name)
+		case ProjectionDeleteTarget:
+			err = r.contract.Remove(r.project, name, action.Precondition)
+		default:
+			err = r.contract.Write(r.project, name, []byte(action.Content), fs.FileMode(action.FileMode), action.Precondition)
+		}
+		if err != nil {
+			return &ProjectionActionError{ID: action.ID, Err: err}
+		}
+	}
+	return nil
+}
+
+func (r *mutationRollback) fingerprint(action ProjectionAction) (string, error) {
+	name, ok := r.contractName(action.Target)
+	if !ok {
+		return rollbackFingerprint(action)
+	}
+	return projectcontract.Observe(r.contract, r.project, name)
 }
 
 // plan records, for each target, the fingerprint actions leave it with, and
@@ -129,7 +226,7 @@ func plannedFingerprint(action ProjectionAction, restoreKind ProjectionActionKin
 }
 
 func (r *mutationRollback) apply(ctx context.Context, adapter SurfaceAdapter, actions []ProjectionAction) *ProjectionActionError {
-	err := adapter.ApplyProjections(ctx, actions)
+	err := r.write(ctx, adapter, actions)
 	r.observe()
 	if err != nil {
 		r.adoptRestoredAsBaseline(err.RestoredFromInterruptedBatch)
@@ -151,7 +248,7 @@ func (r *mutationRollback) adoptRestoredAsBaseline(targets []string) {
 			if image.restore.Target != filepath.Clean(target) {
 				continue
 			}
-			kept, err := captureRollbackImage(ProjectionAction{ID: image.restore.ID, Surface: image.restore.Surface, Target: image.restore.Target, Description: image.restore.Description})
+			kept, err := r.captureImage(ProjectionAction{ID: image.restore.ID, Surface: image.restore.Surface, Target: image.restore.Target, Description: image.restore.Description})
 			if err != nil {
 				r.images[i].recaptureErr = err
 				continue
@@ -164,7 +261,7 @@ func (r *mutationRollback) adoptRestoredAsBaseline(targets []string) {
 
 func (r *mutationRollback) observe() {
 	for i := range r.images {
-		if fingerprint, err := rollbackFingerprint(r.images[i].restore); err == nil {
+		if fingerprint, err := r.fingerprint(r.images[i].restore); err == nil {
 			r.images[i].written = fingerprint
 		}
 	}
@@ -177,7 +274,7 @@ func (r *mutationRollback) settle(ctx context.Context, adapter SurfaceAdapter) e
 	for i, image := range r.images {
 		actions[i] = ProjectionAction{ID: image.restore.ID, Surface: image.restore.Surface, Kind: image.restore.Kind, Target: image.restore.Target, Mode: ProjectionSettleTarget, Description: "recover an interrupted batch at " + image.restore.Target}
 	}
-	if err := adapter.ApplyProjections(ctx, actions); err != nil {
+	if err := r.write(ctx, adapter, actions); err != nil {
 		return err
 	}
 	return nil
@@ -187,7 +284,7 @@ func (r *mutationRollback) settle(ctx context.Context, adapter SurfaceAdapter) e
 func (r *mutationRollback) committed() bool {
 	for _, image := range r.images {
 		if r.commit != "" && image.restore.Target == r.commit && image.before != image.written {
-			current, err := rollbackFingerprint(image.restore)
+			current, err := r.fingerprint(image.restore)
 			return err == nil && current == image.written
 		}
 	}
@@ -199,7 +296,7 @@ func (r *mutationRollback) committed() bool {
 func (r *mutationRollback) conflicts() []string {
 	var targets []string
 	for _, image := range r.images {
-		if current, err := rollbackFingerprint(image.restore); err != nil || (current != image.before && current != image.written) {
+		if current, err := r.fingerprint(image.restore); err != nil || (current != image.before && current != image.written) {
 			targets = append(targets, image.restore.Target)
 		}
 	}
@@ -216,7 +313,7 @@ func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) 
 	var pending []rollbackImage
 	for i := len(r.images) - 1; i >= 0; i-- {
 		image := r.images[i]
-		current, err := rollbackFingerprint(image.restore)
+		current, err := r.fingerprint(image.restore)
 		switch {
 		case image.recaptureErr != nil:
 			failures = append(failures, fmt.Sprintf("%s: capture the copy an interrupted batch restored: %v", image.restore.Target, image.recaptureErr))
@@ -246,12 +343,12 @@ func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) 
 		for i, image := range batch {
 			actions[i] = image.restore
 		}
-		if err := adapter.ApplyProjections(ctx, actions); err != nil {
+		if err := r.write(ctx, adapter, actions); err != nil {
 			failures = append(failures, err.Error())
 			break
 		}
 		for _, image := range batch {
-			if !image.restored() {
+			if !r.restored(image) {
 				failures = append(failures, image.restore.Target+": does not match its state before Apply")
 			}
 		}
@@ -262,10 +359,14 @@ func (r *mutationRollback) restore(ctx context.Context, adapter SurfaceAdapter) 
 	return nil
 }
 
-func (image rollbackImage) restored() bool {
-	current, err := rollbackFingerprint(image.restore)
+func (r *mutationRollback) restored(image rollbackImage) bool {
+	current, err := r.fingerprint(image.restore)
 	if err != nil || current != image.before {
 		return false
+	}
+	if name, ok := r.contractName(image.restore.Target); ok {
+		file, err := r.contract.Stat(r.project, name)
+		return err == nil && (!file.Exists || uint32(file.Mode) == image.restore.FileMode)
 	}
 	switch image.restore.Kind {
 	case ActionRestoreFile:

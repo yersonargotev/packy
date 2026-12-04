@@ -15,6 +15,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type crashPhase string
@@ -28,21 +29,18 @@ const (
 
 var errCrash = errors.New("simulated crash")
 
-// crashingAdapter panics at one phase of a project Apply, leaving the files on
-// disk as a SIGKILL there would.
+// crashingAdapter panics at the first projection batch of a project Apply,
+// leaving the files on disk as a SIGKILL there would.
 type crashingAdapter struct {
 	capabilitypack.SurfaceAdapter
 	phase crashPhase
 }
 
 func (a crashingAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
-	lock := slices.ContainsFunc(actions, func(action capabilitypack.ProjectionAction) bool {
-		return action.Kind == capabilitypack.ActionProjectLockFile
-	})
-	switch {
-	case a.phase == crashBeforeFirstWrite:
+	switch a.phase {
+	case crashBeforeFirstWrite:
 		panic(errCrash)
-	case a.phase == crashMidBatch && !lock:
+	case crashMidBatch:
 		half := (len(actions) + 1) / 2
 		if err := a.SurfaceAdapter.ApplyProjections(ctx, actions[:half]); err != nil {
 			return err
@@ -51,15 +49,49 @@ func (a crashingAdapter) ApplyProjections(ctx context.Context, actions []capabil
 			interruptCommit(actions[half].Target)
 		}
 		panic(errCrash)
-	case a.phase == crashBeforeLock && lock:
+	}
+	return a.SurfaceAdapter.ApplyProjections(ctx, actions)
+}
+
+// lockContract is the harness contract store. At the lock, whose write
+// commits a project Apply, it panics at phase or fails while failLock holds.
+// With stageLock, a panic before the lock first leaves its staged copy.
+type lockContract struct {
+	projectcontract.Store
+	phase     crashPhase
+	stageLock bool
+	failLock  bool
+}
+
+func (c *lockContract) Write(root string, name projectcontract.Name, content []byte, mode fs.FileMode, precondition string) error {
+	return c.atLock(root, name, func() error { return c.Store.Write(root, name, content, mode, precondition) })
+}
+
+func (c *lockContract) Remove(root string, name projectcontract.Name, precondition string) error {
+	return c.atLock(root, name, func() error { return c.Store.Remove(root, name, precondition) })
+}
+
+func (c *lockContract) atLock(root string, name projectcontract.Name, write func() error) error {
+	if name != projectcontract.Lock {
+		return write()
+	}
+	switch {
+	case c.failLock:
+		return errors.New("lock publication failed")
+	case c.phase == crashBeforeLock:
+		if c.stageLock {
+			if err := os.WriteFile(filepath.Join(root, ".packy-contract-"+string(name)), []byte("interrupted\n"), 0o644); err != nil {
+				return err
+			}
+		}
 		panic(errCrash)
-	case a.phase == crashAfterLock && lock:
-		if err := a.SurfaceAdapter.ApplyProjections(ctx, actions); err != nil {
+	case c.phase == crashAfterLock:
+		if err := write(); err != nil {
 			return err
 		}
 		panic(errCrash)
 	}
-	return a.SurfaceAdapter.ApplyProjections(ctx, actions)
+	return write()
 }
 
 // interruptCommit leaves target as a batch does when it stops between moving
@@ -93,6 +125,7 @@ type journalHarness struct {
 	t                 *testing.T
 	project           string
 	packyHome         string
+	contract          *lockContract
 	current, upgraded capabilitypack.Facade
 	currentAdapter    capabilitypack.SurfaceAdapter
 	upgradedAdapter   capabilitypack.SurfaceAdapter
@@ -108,13 +141,13 @@ func newJournalHarness(t *testing.T) *journalHarness {
 	alpha := testsupport.SkillVariants(journalAlpha, testsupport.SurfaceAgents)
 	beta := testsupport.PortableAllSurfaces(journalBeta)
 	upgradedAlpha := alpha.WithVariantBytes(testsupport.SurfaceAgents, "SKILL.md", []byte("---\nname: guide\ndescription: Reviewed guide.\n---\n\nreviewed agents update\n")).Candidate()
-	h := &journalHarness{t: t, project: t.TempDir(), packyHome: filepath.Join(t.TempDir(), ".packy")}
-	h.current, h.currentAdapter = journalCatalog(t, alpha, beta)
-	h.upgraded, h.upgradedAdapter = journalCatalog(t, upgradedAlpha, beta)
+	h := &journalHarness{t: t, project: t.TempDir(), packyHome: filepath.Join(t.TempDir(), ".packy"), contract: &lockContract{Store: projectcontract.Files{}}}
+	h.current, h.currentAdapter = journalCatalog(t, h.contract, alpha, beta)
+	h.upgraded, h.upgradedAdapter = journalCatalog(t, h.contract, upgradedAlpha, beta)
 	return h
 }
 
-func journalCatalog(t *testing.T, fixtures ...testsupport.Fixture) (capabilitypack.Facade, capabilitypack.SurfaceAdapter) {
+func journalCatalog(t *testing.T, contract projectcontract.Store, fixtures ...testsupport.Fixture) (capabilitypack.Facade, capabilitypack.SurfaceAdapter) {
 	t.Helper()
 	bundle := t.TempDir()
 	for _, fixture := range fixtures {
@@ -126,7 +159,7 @@ func journalCatalog(t *testing.T, fixtures ...testsupport.Fixture) (capabilitypa
 	if err != nil {
 		t.Fatal(err)
 	}
-	return capabilitypack.NewFacade(catalog), agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), "")
+	return capabilitypack.NewFacade(catalog, capabilitypack.WithProjectContract(contract)), agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), "")
 }
 
 func identityAdapter(adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
@@ -161,7 +194,7 @@ func (h *journalHarness) update(packID string, wrap func(capabilitypack.SurfaceA
 
 func (h *journalHarness) uninstall(packID string, wrap func(capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter) error {
 	adapters := offlineProjectUninstallAdapters()
-	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, ProjectRoot: h.project}, adapters)
+	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, ProjectRoot: h.project, Contract: h.contract}, adapters)
 	if err != nil {
 		return err
 	}
@@ -184,8 +217,8 @@ func (h *journalHarness) must(err error) {
 
 func (h *journalHarness) recover() (capabilitypack.ProjectRecovery, error) {
 	return capabilitypack.RecoverProjectApply(context.Background(), capabilitypack.ProjectRecoveryRequest{
-		ProjectRoot: h.project, PackyHome: h.packyHome,
-		Adapter: capabilitypack.NewProjectSurfaceAdapterSet(offlineProjectUninstallAdapters(), capabilitypack.SurfaceAgents),
+		ProjectRoot: h.project, PackyHome: h.packyHome, Contract: h.contract,
+		Adapter: capabilitypack.NewProjectSurfaceAdapterSet(offlineProjectUninstallAdapters()),
 	})
 }
 
@@ -248,7 +281,7 @@ func diffProjectFiles(want, got map[string]string) []string {
 
 func (h *journalHarness) installedPacks() []string {
 	h.t.Helper()
-	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
+	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: h.project, Contract: h.contract, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
 	if err != nil {
 		h.t.Fatalf("project status: %v", err)
 	}
@@ -327,11 +360,13 @@ func TestInterruptedProjectApplyRecoversBeforeTheNextCommandConverges(t *testing
 				h := newJournalHarness(t)
 				scenario.setup(h)
 				prior := projectFiles(t, h.project)
+				h.contract.phase, h.contract.stageLock = phase, true
 				crash(t, func() error {
 					return scenario.run(h, func(adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
 						return crashingAdapter{SurfaceAdapter: adapter, phase: phase}
 					})
 				})
+				h.contract.phase, h.contract.stageLock = "", false
 				if len(h.journals()) != 1 {
 					t.Errorf("interrupted Apply left journal files %v, want one journal", h.journals())
 				}
@@ -369,11 +404,9 @@ func TestInterruptedProjectApplyRecoversBeforeTheNextCommandConverges(t *testing
 
 func TestProjectRecoveryKeepsEveryFileAndTheJournalWhenAJournaledTargetChanged(t *testing.T) {
 	h := newJournalHarness(t)
-	crash(t, func() error {
-		return h.install(journalAlpha, func(adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
-			return crashingAdapter{SurfaceAdapter: adapter, phase: crashBeforeLock}
-		})
-	})
+	h.contract.phase = crashBeforeLock
+	crash(t, func() error { return h.install(journalAlpha, identityAdapter) })
+	h.contract.phase = ""
 	edited := filepath.Join(h.project, ".agents", "skills", "guide", "SKILL.md")
 	if err := os.WriteFile(edited, []byte("edited after the crash\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -407,7 +440,7 @@ func TestProjectStatusReportsAnInterruptedApplyWithoutChangingFiles(t *testing.T
 	before := projectFiles(t, h.project)
 	journals := h.journals()
 
-	_, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
+	_, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: h.project, Contract: h.contract, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
 	report := capabilitypack.JSONProjectFailureFor("status", "command", err)
 	if report.Error.Code != "project_apply_interrupted" || !strings.Contains(report.Error.Message, "interrupted") || !strings.Contains(report.Error.Message, capabilitypack.ProjectApplyInterruptedRemediation) {
 		t.Fatalf("status failure = %#v, want an interrupted install of %s", report.Error, journalBeta)
@@ -426,9 +459,9 @@ func TestProjectApplyLeavesNoJournalAfterItVerifiesOrRollsBack(t *testing.T) {
 	if journals := h.journals(); len(journals) != 0 {
 		t.Fatalf("verified install left journal %v", journals)
 	}
-	err := h.install(journalBeta, func(adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
-		return failingLockAdapter{SurfaceAdapter: adapter}
-	})
+	h.contract.failLock = true
+	err := h.install(journalBeta, identityAdapter)
+	h.contract.failLock = false
 	var mutation capabilitypack.ProjectMutationError
 	if !errors.As(err, &mutation) || !mutation.RollbackVerified {
 		t.Fatalf("failed lock publication = %v, want a verified rollback", err)
@@ -436,17 +469,4 @@ func TestProjectApplyLeavesNoJournalAfterItVerifiesOrRollsBack(t *testing.T) {
 	if journals := h.journals(); len(journals) != 0 {
 		t.Fatalf("verified rollback left journal %v", journals)
 	}
-}
-
-type failingLockAdapter struct {
-	capabilitypack.SurfaceAdapter
-}
-
-func (a failingLockAdapter) ApplyProjections(ctx context.Context, actions []capabilitypack.ProjectionAction) *capabilitypack.ProjectionActionError {
-	for _, action := range actions {
-		if action.Kind == capabilitypack.ActionProjectLockFile {
-			return &capabilitypack.ProjectionActionError{ID: action.ID, Err: errors.New("lock publication failed")}
-		}
-	}
-	return a.SurfaceAdapter.ApplyProjections(ctx, actions)
 }

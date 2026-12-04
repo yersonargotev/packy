@@ -9,18 +9,17 @@ import (
 )
 
 type projectSurfaceAdapterSet struct {
-	adapters       map[Surface]SurfaceAdapter
-	contractWriter Surface
+	adapters map[Surface]SurfaceAdapter
 }
 
 // NewProjectSurfaceAdapterSet composes installed project hosts while keeping
 // each projection action owned by the adapter that produced it.
-func NewProjectSurfaceAdapterSet(adapters map[Surface]SurfaceAdapter, contractWriter Surface) SurfaceAdapter {
+func NewProjectSurfaceAdapterSet(adapters map[Surface]SurfaceAdapter) SurfaceAdapter {
 	cloned := make(map[Surface]SurfaceAdapter, len(adapters))
 	for surface, adapter := range adapters {
 		cloned[surface] = adapter
 	}
-	return projectSurfaceAdapterSet{adapters: cloned, contractWriter: contractWriter}
+	return projectSurfaceAdapterSet{adapters: cloned}
 }
 
 func (a projectSurfaceAdapterSet) InspectSurface(ctx context.Context, transition SurfaceTransition) (SurfaceInspection, error) {
@@ -56,11 +55,7 @@ func (a projectSurfaceAdapterSet) InspectSurface(ctx context.Context, transition
 func (a projectSurfaceAdapterSet) ApplyProjections(ctx context.Context, actions []ProjectionAction) *ProjectionActionError {
 	grouped := map[Surface][]ProjectionAction{}
 	for _, action := range actions {
-		surface := action.Surface
-		if surface == "" {
-			surface = a.contractWriter
-		}
-		grouped[surface] = append(grouped[surface], action)
+		grouped[action.Surface] = append(grouped[action.Surface], action)
 	}
 	surfaces := make([]Surface, 0, len(grouped))
 	for surface := range grouped {

@@ -10,6 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type issue993Project struct {
@@ -31,7 +32,7 @@ func activateIssue993Project(t *testing.T) issue993Project {
 	if out, err := p.run(t, "install", p.packID, "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(p.project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, p.project)
 	if err != nil {
 		t.Fatal(err)
 	}

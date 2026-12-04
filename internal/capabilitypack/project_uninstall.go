@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 const ProjectUninstallPreviewSchemaVersion = 3
@@ -23,6 +24,7 @@ type ProjectUninstallRequest struct {
 	PackID      string
 	Surface     Surface
 	ProjectRoot string
+	Contract    projectcontract.Store
 	Force       bool
 	ObservedAt  time.Time
 }
@@ -92,16 +94,16 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 			return report, err
 		}
 	}
-	if request.ProjectRoot == "" || request.PackID == "" || len(adapters) == 0 {
-		return report, errors.New("project uninstall preview requires the project root, pack, and adapters")
+	if request.ProjectRoot == "" || request.Contract == nil || request.PackID == "" || len(adapters) == 0 {
+		return report, errors.New("project uninstall preview requires the project root, contract store, pack, and adapters")
 	}
-	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	installation, err := LoadProjectInstallation(request.Contract, request.ProjectRoot)
 	if failurecode.Of(err) == failurecode.NotInstalled {
-		lockMissing, lockErr := projectPathMissing(filepath.Join(request.ProjectRoot, "packy.lock.json"))
+		lock, lockErr := request.Contract.Stat(request.ProjectRoot, projectcontract.Lock)
 		if lockErr != nil {
 			return report, lockErr
 		}
-		if lockMissing {
+		if !lock.Exists {
 			return convergedProjectUninstall(report), nil
 		}
 	}
@@ -139,7 +141,7 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 			return report, fmt.Errorf("project uninstall preview requires an adapter for CLI surface %q", surface)
 		}
 		status, err := InspectProjectStatus(ctx, ProjectStatusRequest{
-			ProjectRoot: request.ProjectRoot, PackID: pack.ID, Surface: surface, RequireInstalled: true,
+			ProjectRoot: request.ProjectRoot, Contract: request.Contract, PackID: pack.ID, Surface: surface, RequireInstalled: true,
 			Adapters: map[Surface]SurfaceAdapter{surface: adapter}, ObservedAt: request.ObservedAt,
 		})
 		if err != nil {
@@ -238,11 +240,13 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	if err != nil {
 		return report, err
 	}
-	manifestPath := filepath.Join(request.ProjectRoot, "packy.json")
-	lockPath := filepath.Join(request.ProjectRoot, "packy.lock.json")
+	manifestPath := filepath.Join(request.ProjectRoot, string(projectcontract.Manifest))
+	lockPath := filepath.Join(request.ProjectRoot, string(projectcontract.Lock))
+	manifestBefore := contractFingerprint(request.Contract, request.ProjectRoot, projectcontract.Manifest)
+	lockBefore := contractFingerprint(request.Contract, request.ProjectRoot, projectcontract.Lock)
 	if report.Scope == ProjectUninstallSurface && len(removeProjectSurface(pack.Surfaces, request.Surface)) > 0 {
 		pack = withoutProjectSurfaceIntent(pack, request.Surface)
-		noticeAction, noticeBlockers, noticeErr := planProjectNoticeRemoval(request.ProjectRoot, pack, request.Surface, installation.Lock)
+		noticeAction, noticeBlockers, noticeErr := planProjectNoticeRemoval(request.Contract, request.ProjectRoot, pack, request.Surface, installation.Lock)
 		if noticeErr != nil {
 			return report, noticeErr
 		}
@@ -269,11 +273,11 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 			return report, marshalErr
 		}
 		actions = append(actions,
-			ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifestData), FileMode: 0o644, Precondition: projectTargetFingerprint(manifestPath), Description: "remove the selected project surface intent"},
-			ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lockData), FileMode: 0o644, Precondition: projectTargetFingerprint(lockPath), Description: "publish the remaining project receipts"},
+			ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifestData), FileMode: 0o644, Precondition: manifestBefore, Description: "remove the selected project surface intent"},
+			ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lockData), FileMode: 0o644, Precondition: lockBefore, Description: "publish the remaining project receipts"},
 		)
 	} else {
-		noticeAction, noticeBlockers, noticeErr := planProjectNoticeRemoval(request.ProjectRoot, pack, request.Surface, installation.Lock)
+		noticeAction, noticeBlockers, noticeErr := planProjectNoticeRemoval(request.Contract, request.ProjectRoot, pack, request.Surface, installation.Lock)
 		if noticeErr != nil {
 			return report, noticeErr
 		}
@@ -298,13 +302,13 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 				return report, marshalErr
 			}
 			actions = append(actions,
-				ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifestData), FileMode: 0o644, Precondition: projectTargetFingerprint(manifestPath), Description: "remove one direct Pack from the project manifest"},
-				ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lockData), FileMode: 0o644, Precondition: projectTargetFingerprint(lockPath), Description: "publish the remaining independent Pack receipts"},
+				ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifestData), FileMode: 0o644, Precondition: manifestBefore, Description: "remove one direct Pack from the project manifest"},
+				ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lockData), FileMode: 0o644, Precondition: lockBefore, Description: "publish the remaining independent Pack receipts"},
 			)
 		} else {
 			actions = append(actions,
-				ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Mode: ProjectionDeleteTarget, Precondition: projectTargetFingerprint(manifestPath), Description: "remove the project pack manifest"},
-				ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Mode: ProjectionDeleteTarget, Precondition: projectTargetFingerprint(lockPath), Description: "remove the project pack lock after all owned projections verify absent"},
+				ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Mode: ProjectionDeleteTarget, Precondition: manifestBefore, Description: "remove the project pack manifest"},
+				ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Mode: ProjectionDeleteTarget, Precondition: lockBefore, Description: "remove the project pack lock after all owned projections verify absent"},
 			)
 		}
 	}
@@ -543,12 +547,8 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	if fresh.Disposition != ProjectInstallPreviewable {
 		return ProjectUninstallApplyResult{}, ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
 	}
-	// Contract actions carry no surface; the adapter set routes them to contractWriter.
-	contractWriter := fresh.request.Surface
-	if contractWriter == "" {
-		contractWriter = fresh.Pack.Surfaces[0]
-	}
-	adapter := NewProjectSurfaceAdapterSet(request.Adapters, contractWriter)
+	adapter := NewProjectSurfaceAdapterSet(request.Adapters)
+	contract := fresh.request.Contract
 	lockIndex := -1
 	for i, action := range fresh.actions {
 		if action.Kind == ActionProjectLockFile {
@@ -562,7 +562,7 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	nonLock := append([]ProjectionAction(nil), fresh.actions[:lockIndex]...)
 	lockAction := fresh.actions[lockIndex]
 	forward := append(append([]ProjectionAction(nil), nonLock...), lockAction)
-	rollback, err := captureMutationRollback(forward)
+	rollback, err := captureMutationRollback(fresh.projectRoot, contract, forward)
 	if err != nil {
 		return ProjectUninstallApplyResult{}, err
 	}
@@ -578,20 +578,20 @@ func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyReq
 	if actionErr := rollback.apply(ctx, adapter, nonLock); actionErr != nil {
 		return fail(actionErr)
 	}
-	if err := verifyProjectUninstallActions(nonLock); err != nil {
+	if err := verifyProjectUninstallActions(contract, fresh.projectRoot, nonLock); err != nil {
 		return fail(err)
 	}
 	if actionErr := rollback.apply(ctx, adapter, []ProjectionAction{lockAction}); actionErr != nil {
 		return fail(actionErr)
 	}
 	if lockAction.Mode == ProjectionDeleteTarget {
-		if missing, err := projectPathMissing(lockAction.Target); err != nil || !missing {
+		if lock, err := contract.Stat(fresh.projectRoot, projectcontract.Lock); err != nil || lock.Exists {
 			if err == nil {
 				err = ErrVerificationFailed
 			}
 			return fail(err)
 		}
-	} else if err := verifyProjectRegularFile(lockAction.Target, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
+	} else if err := verifyContractFile(contract, fresh.projectRoot, projectcontract.Lock, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
 		return fail(err)
 	}
 	if err := removeProjectApplyJournal(rollback.journal); err != nil {
@@ -619,20 +619,19 @@ func RemoveEmptyParents(boundary string, actions []ProjectionAction) {
 	}
 }
 
-func planProjectNoticeRemoval(projectRoot string, pack ProjectManifestPack, surface Surface, lock ProjectLockProposal) (ProjectionAction, []ProjectInstallBlocker, error) {
-	path := filepath.Join(projectRoot, "PACKY-NOTICES.md")
-	data, err := os.ReadFile(path)
+func planProjectNoticeRemoval(contract projectcontract.Store, projectRoot string, pack ProjectManifestPack, surface Surface, lock ProjectLockProposal) (ProjectionAction, []ProjectInstallBlocker, error) {
+	data, err := contract.Read(projectRoot, projectcontract.Notices)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ProjectionAction{}, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the mandatory project notice contribution is missing", Remediation: "restore the exact locked notice contribution before uninstalling"}}, nil
 		}
 		return ProjectionAction{}, nil, err
 	}
-	info, err := os.Lstat(path)
+	notices, err := contract.Stat(projectRoot, projectcontract.Notices)
 	if err != nil {
 		return ProjectionAction{}, nil, err
 	}
-	if !info.Mode().IsRegular() {
+	if !notices.Regular {
 		return ProjectionAction{}, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the project notices target or mode differs from the lock", Remediation: "restore the exact locked notice contribution before uninstalling"}}, nil
 	}
 	surfaces := []Surface{surface}
@@ -641,15 +640,15 @@ func planProjectNoticeRemoval(projectRoot string, pack ProjectManifestPack, surf
 	}
 	remaining := string(data)
 	for _, target := range surfaces {
-		start, end := projectNoticeMarkers(pack.ID, target)
-		fragment, found := extractProjectContribution(remaining, start, end)
+		start, end := projectcontract.NoticeMarkers(pack.ID, string(target))
+		fragment, found := projectcontract.ExtractNotice(remaining, start, end)
 		lockedNotice, receiptFound := projectNoticeReceiptProjection(lock.Receipts, pack.ID, target)
 		if !found || !receiptFound || fingerprintProjectBytes([]byte(fragment)) != lockedNotice.Digest || strings.Count(remaining, start) != 1 || strings.Count(remaining, end) != 1 {
 			return ProjectionAction{}, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the mandatory project notice contribution differs from the lock", Remediation: "restore the exact locked notice contribution before uninstalling"}}, nil
 		}
 		remaining = strings.Replace(remaining, fragment, "", 1)
 	}
-	action := ProjectionAction{ID: "project-contract:notices", Kind: ActionProjectNoticesFile, Target: path, Content: remaining, FileMode: uint32(info.Mode().Perm()), Precondition: fingerprintProjectBytes(data), Description: "remove the exact project Packy notice contribution"}
+	action := ProjectionAction{ID: "project-contract:notices", Kind: ActionProjectNoticesFile, Target: filepath.Join(projectRoot, string(projectcontract.Notices)), Content: remaining, FileMode: uint32(notices.Mode), Precondition: fingerprintProjectBytes(data), Description: "remove the exact project Packy notice contribution"}
 	if strings.TrimSpace(remaining) == "" {
 		action.Content, action.Mode = "", ProjectionDeleteTarget
 	}
@@ -694,8 +693,20 @@ func deduplicateProjectUninstallBlockers(blockers []ProjectInstallBlocker) []Pro
 	return result
 }
 
-func verifyProjectUninstallActions(actions []ProjectionAction) error {
+func verifyProjectUninstallActions(contract projectcontract.Store, projectRoot string, actions []ProjectionAction) error {
 	for _, action := range actions {
+		if name, ok := projectcontract.NameOf(projectRoot, action.Target); ok {
+			if action.Mode == ProjectionDeleteTarget {
+				if file, err := contract.Stat(projectRoot, name); err != nil {
+					return err
+				} else if file.Exists {
+					return fmt.Errorf("verify project removal %s: %w", action.ID, ErrVerificationFailed)
+				}
+			} else if err := verifyContractFile(contract, projectRoot, name, []byte(action.Content), fs.FileMode(action.FileMode)); err != nil {
+				return err
+			}
+			continue
+		}
 		if action.Mode == ProjectionDeleteTarget {
 			if _, err := os.Lstat(action.Target); errors.Is(err, fs.ErrNotExist) {
 				continue

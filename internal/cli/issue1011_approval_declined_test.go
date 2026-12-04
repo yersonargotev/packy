@@ -13,6 +13,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 // issue1011ApprovalDeclined is the wire value a declined approval prompt
@@ -56,7 +57,7 @@ func issue1011ProjectActivationPending(t *testing.T) (app.Options, *fakeTerminal
 	if err != nil {
 		t.Fatal(err)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

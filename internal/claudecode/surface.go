@@ -473,7 +473,6 @@ func (a *SurfaceAdapter) ApplyProjections(ctx context.Context, actions []capabil
 	if executorActions(actions) {
 		executor := localprojection.Executor{Host: "Claude", SymlinkKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionRestoreLink: true}, TreeKinds: map[capabilitypack.ProjectionActionKind]bool{capabilitypack.ActionClaudeProjectSkillTree: true, capabilitypack.ActionRestoreTree: true}, FileKinds: map[capabilitypack.ProjectionActionKind]bool{
 			capabilitypack.ActionClaudeProjectFile: true, capabilitypack.ActionClaudeProjectInstruction: true, capabilitypack.ActionRestoreFile: true,
-			capabilitypack.ActionProjectManifestFile: true, capabilitypack.ActionProjectLockFile: true, capabilitypack.ActionProjectNoticesFile: true,
 		}}
 		if err := executor.Apply(actions); err != nil {
 			var actionErr capabilitypack.ProjectionActionError
@@ -570,7 +569,6 @@ func executorActions(actions []capabilitypack.ProjectionAction) bool {
 	for _, action := range actions {
 		switch action.Kind {
 		case capabilitypack.ActionClaudeProjectSkillTree, capabilitypack.ActionClaudeProjectFile, capabilitypack.ActionClaudeProjectInstruction,
-			capabilitypack.ActionProjectManifestFile, capabilitypack.ActionProjectLockFile, capabilitypack.ActionProjectNoticesFile,
 			capabilitypack.ActionRestoreTree, capabilitypack.ActionRestoreFile, capabilitypack.ActionRestoreLink:
 		default:
 			return false

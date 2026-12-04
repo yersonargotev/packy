@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
@@ -213,7 +214,7 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 	if out, err := executeCommand(t, NewRootCommand(opts), "install", withdrawn.ID(), "--surface", "agents"); err != nil {
 		t.Fatalf("install Agents surface before personal activation: %v\n%s", err, out)
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +252,7 @@ func TestIssue797WithdrawnOrphanedProjectActivationRemainsInTUI(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "project install preview is not actionable: blocked") || !strings.Contains(blockedOutput, `"code":"orphaned_personal_activation"`) {
 		t.Fatalf("install while orphan remains was not blocked: %v\n%s", err, blockedOutput)
 	}
-	installationAfter, err := capabilitypack.LoadProjectInstallation(project)
+	installationAfter, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil || len(installationAfter.Manifest.Packs) != 1 || !slices.Equal(installationAfter.Manifest.Packs[0].Surfaces, []capabilitypack.Surface{capabilitypack.SurfaceClaude}) {
 		t.Fatalf("blocked install changed remaining project contract: %#v, %v", installationAfter.Manifest.Packs, err)
 	}
@@ -389,7 +390,7 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 			t.Fatalf("%v: %v\n%s", command, err, out)
 		}
 	}
-	installation, err := capabilitypack.LoadProjectInstallation(project)
+	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
 	if err != nil {
 		t.Fatal(err)
 	}

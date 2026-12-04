@@ -258,7 +258,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 }
 
 func (f Facade) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
-	installation, err := LoadProjectInstallation(request.ProjectRoot)
+	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
 	if err != nil && failurecode.Of(err) != failurecode.NotInstalled {
 		return ControlledCheckIdentity{}, nil, err
 	}

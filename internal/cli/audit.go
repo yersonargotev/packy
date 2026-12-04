@@ -7,12 +7,12 @@ import (
 	"fmt"
 	"io"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/audit"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -43,7 +43,7 @@ func newAuditCommand(a app.App) *cobra.Command {
 					Detail: "Packy's workstation context could not be inspected; ensure HOME, XDG_CONFIG_HOME, and the current directory are readable, then rerun packy audit",
 				}}}
 			}
-			project := observeAuditProject(cmd.Context(), a.Workstation(), a.Now())
+			project := observeAuditProject(cmd.Context(), a)
 			report := audit.Aggregate(health, project)
 			if jsonOutput {
 				err = json.NewEncoder(cmd.OutOrStdout()).Encode(report)
@@ -63,8 +63,8 @@ func newAuditCommand(a app.App) *cobra.Command {
 	return cmd
 }
 
-func observeAuditProject(ctx context.Context, resolver *workstation.Resolver, observedAt time.Time) audit.ProjectObservation {
-	snapshot, err := resolver.Resolve(workstation.Options{})
+func observeAuditProject(ctx context.Context, a app.App) audit.ProjectObservation {
+	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return audit.ProjectObservation{State: audit.ProjectUnavailable, Detail: "the current project context is unavailable"}
 	}
@@ -72,9 +72,9 @@ func observeAuditProject(ctx context.Context, resolver *workstation.Resolver, ob
 	if err != nil {
 		return failedAuditProject("project-context-inspection-failed", "the current directory could not be inspected", "restore current-directory access, then rerun packy audit")
 	}
-	projectRoot, err := capabilitypack.DiscoverProjectRoot(currentDirectory)
+	projectRoot, err := a.ProjectContract().Root(currentDirectory)
 	if err != nil {
-		var absent capabilitypack.ProjectNotFoundError
+		var absent projectcontract.ProjectNotFoundError
 		if errors.As(err, &absent) {
 			return audit.ProjectObservation{State: audit.ProjectUnavailable, Detail: "the current directory is outside a Git worktree"}
 		}
@@ -87,14 +87,14 @@ func observeAuditProject(ctx context.Context, resolver *workstation.Resolver, ob
 		}
 		return failedAuditProject("project-apply-journal-inspection-failed", "the current project's Apply journal could not be inspected", "run packy status --project for the cause, then rerun packy audit")
 	}
-	present, err := capabilitypack.HasProjectContract(projectRoot)
+	present, err := capabilitypack.HasProjectContract(a.ProjectContract(), projectRoot)
 	if err != nil {
 		return failedAuditProject("project-contract-inspection-failed", "the current project's Pack contract could not be inspected", "restore access to the project root, then rerun packy audit")
 	}
 	if !present {
 		return audit.ProjectObservation{State: audit.ProjectAbsent, Detail: "the current Git project has no Pack contract"}
 	}
-	verification := capabilitypack.VerifyProject(ctx, projectRoot, app.ProjectOfflineAdapters(), observedAt)
+	verification := capabilitypack.VerifyProject(ctx, a.ProjectContract(), projectRoot, app.ProjectOfflineAdapters(), a.Now())
 	observation := audit.ProjectObservation{Summary: audit.VerificationSummary{
 		Packs: verification.Summary.Packs, Surfaces: verification.Summary.Surfaces,
 		Projections: verification.Summary.Projections, Verified: verification.Summary.Verified, Findings: verification.Summary.Findings,

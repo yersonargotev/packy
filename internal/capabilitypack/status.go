@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 type StatusRequest struct {
@@ -192,10 +193,11 @@ type Facade struct {
 	controlledChecks   ControlledCheckEvidenceStore
 	clock              func() time.Time
 	registeredCatalogs []string
+	contract           projectcontract.Store
 }
 
 func NewFacade(catalog Catalog, options ...FacadeOption) Facade {
-	facade := Facade{catalog: catalog, clock: time.Now}
+	facade := Facade{catalog: catalog, clock: time.Now, contract: projectcontract.Files{}}
 	for _, option := range options {
 		option(&facade)
 	}
