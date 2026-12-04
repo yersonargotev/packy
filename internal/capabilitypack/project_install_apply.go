@@ -16,106 +16,72 @@ import (
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
-const projectInstallApplySchemaVersion = 2
-
-type ProjectInstallApplyRequest struct {
-	Preview                    JSONProjectInstallPreview
-	PackyHome                  string
-	Adapter                    SurfaceAdapter
-	DestructiveCleanupApproved bool
+// ProjectApply is one Apply in a project. It holds the project guard from
+// BeginProjectApply until Close, and journals its writes (ADR 0051) so an
+// interrupted Apply is rolled back before the next one.
+type ProjectApply struct {
+	guard     *projectInstallGuard
+	packyHome string
+	adapter   SurfaceAdapter
+	rollback  *mutationRollback
 }
 
-type ProjectInstallApplyResult struct {
-	SchemaVersion int                  `json:"schema_version"`
-	Report        string               `json:"report"`
-	Status        string               `json:"status"`
-	Observation   string               `json:"observation"`
-	Readiness     ReadinessStatus      `json:"readiness"`
-	Conditions    []ReadinessCondition `json:"conditions"`
-	// Projections counts the projections the verifying re-preview found on the
-	// surface. It is human-output evidence, not part of the JSON report.
-	Projections int `json:"-"`
+// BeginProjectApply takes the guard of the project of plan for an Apply
+// through adapter. It refuses while an interrupted Apply of the project awaits
+// recovery.
+func BeginProjectApply(ctx context.Context, packyHome string, plan ProjectInstallPlan, adapter SurfaceAdapter) (*ProjectApply, error) {
+	if adapter == nil || plan.projectRoot == "" || packyHome == "" {
+		return nil, errors.New("project installation Apply requires the exact preview, adapter, and Packy Home")
+	}
+	guard, err := acquireProjectInstallGuard(ctx, plan.projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPendingProjectApply(packyHome, plan.projectRoot); err != nil {
+		guard.Close()
+		return nil, err
+	}
+	return &ProjectApply{guard: guard, packyHome: packyHome, adapter: adapter}, nil
 }
 
-func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallApplyRequest) (ProjectInstallApplyResult, error) {
-	preview := request.Preview
-	if request.Adapter == nil || preview.projectRoot == "" || request.PackyHome == "" {
-		return ProjectInstallApplyResult{}, errors.New("project installation Apply requires the exact preview, adapter, and Packy Home")
-	}
-	if preview.Disposition == ProjectInstallBlocked {
-		return ProjectInstallApplyResult{}, ProjectInstallNotActionableError{Disposition: preview.Disposition}
-	}
-	if len(preview.Retirements) > 0 && !request.DestructiveCleanupApproved {
-		return ProjectInstallApplyResult{}, errors.New("project update retirement requires approval of the exact destructive-cleanup phase")
-	}
-	guard, err := acquireProjectInstallGuard(ctx, preview.projectRoot)
-	if err != nil {
-		return ProjectInstallApplyResult{}, err
-	}
-	defer guard.Close()
-	if err := checkPendingProjectApply(request.PackyHome, preview.projectRoot); err != nil {
-		return ProjectInstallApplyResult{}, err
-	}
+// Close releases the project guard.
+func (a *ProjectApply) Close() error { return a.guard.Close() }
 
-	freshRequest := preview.request
-	var fresh JSONProjectInstallPreview
-	if preview.updateRequest.PackID != "" {
-		preview.updateRequest.PackyHome = request.PackyHome
-		fresh, err = f.PreviewProjectUpdate(ctx, preview.updateRequest, request.Adapter)
-	} else {
-		if freshRequest.ProjectRoot == "" {
-			freshRequest = ProjectInstallRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot}
-		}
-		freshRequest.PackyHome = request.PackyHome
-		fresh, err = f.PreviewProjectInstall(ctx, freshRequest, request.Adapter)
-	}
+// WriteInstall journals and writes the projections, the manifest, the notices,
+// and last the lock of plan, verifying each before the lock commits it. A
+// failed write or verification restores the project.
+func (a *ProjectApply) WriteInstall(ctx context.Context, contract projectcontract.Store, plan ProjectInstallPlan, observedAt time.Time) error {
+	adapter := a.adapter
+	manifest, err := marshalProjectManifest(plan.Manifest)
 	if err != nil {
-		return ProjectInstallApplyResult{}, err
+		return err
 	}
-	if fresh.Observation != preview.Observation {
-		return ProjectInstallApplyResult{}, StalePlanError{Precondition: "project targets changed after preview"}
-	}
-	if len(fresh.Retirements) > 0 && !request.DestructiveCleanupApproved {
-		return ProjectInstallApplyResult{}, errors.New("project update retirement requires approval of the exact destructive-cleanup phase")
-	}
-	if fresh.Disposition == ProjectInstallConverged {
-		return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "no-op", Observation: fresh.Observation, Readiness: fresh.ExpectedReadiness, Conditions: cloneReadinessConditions(fresh.Conditions)}, nil
-	}
-	if fresh.Disposition != ProjectInstallPreviewable {
-		return ProjectInstallApplyResult{}, ProjectInstallNotActionableError{Disposition: fresh.Disposition}
-	}
-
-	manifest, err := marshalProjectManifest(fresh.Manifest)
+	lock, err := marshalProjectLock(plan.Lock)
 	if err != nil {
-		return ProjectInstallApplyResult{}, err
+		return err
 	}
-	notices := fresh.noticeContent
-	lock, err := marshalProjectLock(fresh.Lock)
-	if err != nil {
-		return ProjectInstallApplyResult{}, err
-	}
-	nonLock := make([]ProjectionAction, 0, len(fresh.actions)+2)
-	for _, action := range fresh.actions {
-		if _, relErr := RelativeProjectTarget(fresh.projectRoot, action.Target); relErr != nil {
-			return ProjectInstallApplyResult{}, relErr
+	nonLock := make([]ProjectionAction, 0, len(plan.actions)+2)
+	for _, action := range plan.actions {
+		if _, relErr := RelativeProjectTarget(plan.projectRoot, action.Target); relErr != nil {
+			return relErr
 		}
 		nonLock = append(nonLock, action)
 	}
-	manifestPath := filepath.Join(fresh.projectRoot, string(projectcontract.Manifest))
-	if matches, matchErr := contractFileMatches(f.contract, fresh.projectRoot, projectcontract.Manifest, manifest, 0o644); matchErr != nil {
-		return ProjectInstallApplyResult{}, matchErr
+	manifestPath := filepath.Join(plan.projectRoot, string(projectcontract.Manifest))
+	if matches, matchErr := contractFileMatches(contract, plan.projectRoot, projectcontract.Manifest, manifest, 0o644); matchErr != nil {
+		return matchErr
 	} else if !matches {
-		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifest), FileMode: 0o644, Precondition: contractFingerprint(f.contract, fresh.projectRoot, projectcontract.Manifest), Description: "write the project pack manifest"})
+		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:manifest", Kind: ActionProjectManifestFile, Target: manifestPath, Content: string(manifest), FileMode: 0o644, Precondition: contractFingerprint(contract, plan.projectRoot, projectcontract.Manifest), Description: "write the project pack manifest"})
 	}
-	if !fresh.noticeIntact {
-		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:notices", Kind: ActionProjectNoticesFile, Target: filepath.Join(fresh.projectRoot, string(projectcontract.Notices)), Content: notices, FileMode: fresh.noticeMode, Precondition: fresh.noticeBefore, Description: "merge the project Packy notice contribution"})
+	if !plan.noticeIntact {
+		nonLock = append(nonLock, ProjectionAction{ID: "project-contract:notices", Kind: ActionProjectNoticesFile, Target: filepath.Join(plan.projectRoot, string(projectcontract.Notices)), Content: plan.noticeContent, FileMode: plan.noticeMode, Precondition: plan.noticeBefore, Description: "merge the project Packy notice contribution"})
 	}
 	sort.SliceStable(nonLock, func(i, j int) bool { return nonLock[i].Target < nonLock[j].Target })
-	lockPath := filepath.Join(fresh.projectRoot, string(projectcontract.Lock))
-	lockAction := ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lock), FileMode: 0o644, Precondition: contractFingerprint(f.contract, fresh.projectRoot, projectcontract.Lock), Description: "publish the verified project pack lock"}
-	lockMatches, err := contractFileMatches(f.contract, fresh.projectRoot, projectcontract.Lock, lock, 0o644)
+	lockPath := filepath.Join(plan.projectRoot, string(projectcontract.Lock))
+	lockAction := ProjectionAction{ID: "project-contract:lock", Kind: ActionProjectLockFile, Target: lockPath, Content: string(lock), FileMode: 0o644, Precondition: contractFingerprint(contract, plan.projectRoot, projectcontract.Lock), Description: "publish the verified project pack lock"}
+	lockMatches, err := contractFileMatches(contract, plan.projectRoot, projectcontract.Lock, lock, 0o644)
 	if err != nil {
-		return ProjectInstallApplyResult{}, err
+		return err
 	}
 	writeLock := !lockMatches
 
@@ -123,59 +89,53 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if writeLock {
 		forward = append(forward, lockAction)
 	}
-	rollback, err := captureMutationRollback(fresh.projectRoot, f.contract, forward)
+	rollback, err := captureMutationRollback(plan.projectRoot, contract, forward)
 	if err != nil {
-		return ProjectInstallApplyResult{}, err
+		return err
 	}
 	commit, operation := "", "install"
 	if writeLock {
 		commit = lockPath
 	}
-	if fresh.updateRequest.PackID != "" {
+	if plan.updateRequest.PackID != "" {
 		operation = "update"
 	}
 	if err := rollback.plan(forward, commit); err != nil {
-		return ProjectInstallApplyResult{}, err
+		return err
 	}
-	if err := beginProjectApplyJournal(request.PackyHome, fresh.projectRoot, operation, fresh.Pack.ID, rollback); err != nil {
-		return ProjectInstallApplyResult{}, err
+	if err := beginProjectApplyJournal(a.packyHome, plan.projectRoot, operation, plan.Pack.ID, rollback); err != nil {
+		return err
 	}
-	fail := func(cause error) (ProjectInstallApplyResult, error) {
-		return ProjectInstallApplyResult{}, rollbackProjectMutation(ctx, request.Adapter, rollback, cause)
+	a.rollback = rollback
+	if actionErr := rollback.apply(ctx, adapter, nonLock); actionErr != nil {
+		return a.Restore(ctx, actionErr)
 	}
-	if actionErr := rollback.apply(ctx, request.Adapter, nonLock); actionErr != nil {
-		return fail(actionErr)
+	if err := verifyProjectInstallSurface(ctx, adapter, plan, observedAt); err != nil {
+		return a.Restore(ctx, err)
 	}
-	if err := verifyProjectInstallSurface(ctx, request.Adapter, fresh, f.observationTime()); err != nil {
-		return fail(err)
+	if err := verifyContractFile(contract, plan.projectRoot, projectcontract.Manifest, manifest, 0o644); err != nil {
+		return a.Restore(ctx, err)
 	}
-	if err := verifyContractFile(f.contract, fresh.projectRoot, projectcontract.Manifest, manifest, 0o644); err != nil {
-		return fail(err)
-	}
-	if err := verifyProjectNoticeContribution(f.contract, fresh); err != nil {
-		return fail(err)
+	if err := verifyProjectNoticeContribution(contract, plan); err != nil {
+		return a.Restore(ctx, err)
 	}
 	if writeLock {
-		if actionErr := rollback.apply(ctx, request.Adapter, []ProjectionAction{lockAction}); actionErr != nil {
-			return fail(actionErr)
+		if actionErr := rollback.apply(ctx, adapter, []ProjectionAction{lockAction}); actionErr != nil {
+			return a.Restore(ctx, actionErr)
 		}
 	}
-	var verified JSONProjectInstallPreview
-	if fresh.updateRequest.PackID != "" {
-		verified, err = f.PreviewProjectUpdate(ctx, fresh.updateRequest, request.Adapter)
-	} else {
-		verified, err = f.PreviewProjectInstall(ctx, freshRequest, request.Adapter)
-	}
-	if err != nil || verified.Disposition != ProjectInstallConverged {
-		if err == nil {
-			err = fmt.Errorf("%w: disposition=%s blockers=%v", ErrVerificationFailed, verified.Disposition, verified.Blockers)
-		}
-		return fail(err)
-	}
-	if err := removeProjectApplyJournal(rollback.journal); err != nil {
-		return ProjectInstallApplyResult{}, err
-	}
-	return ProjectInstallApplyResult{SchemaVersion: projectInstallApplySchemaVersion, Report: "project-install-apply", Status: "verified", Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: cloneReadinessConditions(verified.Conditions), Projections: len(verified.Projections)}, nil
+	return nil
+}
+
+// Restore rolls back what WriteInstall wrote and reports cause as a
+// ProjectMutationError whose rollback was verified.
+func (a *ProjectApply) Restore(ctx context.Context, cause error) error {
+	return rollbackProjectMutation(ctx, a.adapter, a.rollback, cause)
+}
+
+// Commit removes the journal of the verified Apply.
+func (a *ProjectApply) Commit() error {
+	return removeProjectApplyJournal(a.rollback.journal)
 }
 
 func rollbackProjectMutation(ctx context.Context, adapter SurfaceAdapter, rollback *mutationRollback, cause error) error {
@@ -217,7 +177,7 @@ func marshalProjectLock(proposal ProjectLockProposal) ([]byte, error) {
 	return append(data, '\n'), err
 }
 
-func renderProjectNoticeBlock(preview JSONProjectInstallPreview) string {
+func renderProjectNoticeBlock(preview ProjectInstallPlan) string {
 	var out strings.Builder
 	start, end := projectcontract.NoticeMarkers(preview.Pack.ID, string(preview.Surface))
 	fmt.Fprintf(&out, "%s\n", start)
@@ -237,7 +197,7 @@ func renderProjectNoticeBlock(preview JSONProjectInstallPreview) string {
 	return out.String()
 }
 
-func planProjectNotices(contract projectcontract.Store, preview JSONProjectInstallPreview, lockExists, allowMissingRestore bool, priorNoticeSHA256 string) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
+func planProjectNotices(contract projectcontract.Store, preview ProjectInstallPlan, lockExists, allowMissingRestore bool, priorNoticeSHA256 string) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
 	current, err := contract.Read(preview.projectRoot, projectcontract.Notices)
 	before, mode := "missing", uint32(0o644)
 	if err == nil {
@@ -282,7 +242,7 @@ func planProjectNotices(contract projectcontract.Store, preview JSONProjectInsta
 	return content, mode, before, true, nil, nil
 }
 
-func verifyProjectNoticeContribution(contract projectcontract.Store, preview JSONProjectInstallPreview) error {
+func verifyProjectNoticeContribution(contract projectcontract.Store, preview ProjectInstallPlan) error {
 	lockedNotice, found := projectNoticeReceiptProjection(preview.Lock.Receipts, preview.Pack.ID, preview.Surface)
 	if !found {
 		return fmt.Errorf("verify project notice contribution: %w", ErrVerificationFailed)
@@ -364,7 +324,7 @@ func findProjectLockProjection(lock ProjectLockProposal, resource ResourceIdenti
 	return ProjectProjectionPlan{}, false
 }
 
-func inspectProjectContract(contract projectcontract.Store, preview JSONProjectInstallPreview, existingLock ProjectLockProposal, lockExists, allowRefresh bool) (bool, []ProjectInstallBlocker, error) {
+func inspectProjectContract(contract projectcontract.Store, preview ProjectInstallPlan, existingLock ProjectLockProposal, lockExists, allowRefresh bool) (bool, []ProjectInstallBlocker, error) {
 	manifest, err := marshalProjectManifest(preview.Manifest)
 	if err != nil {
 		return false, nil, err
@@ -483,7 +443,7 @@ func projectLocksEqual(left, right ProjectLockProposal) bool {
 	return string(leftData) == string(rightData)
 }
 
-func verifyProjectInstallSurface(ctx context.Context, adapter SurfaceAdapter, preview JSONProjectInstallPreview, observedAt time.Time) error {
+func verifyProjectInstallSurface(ctx context.Context, adapter SurfaceAdapter, preview ProjectInstallPlan, observedAt time.Time) error {
 	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{Desired: preview.pack, ProjectRoot: preview.projectRoot, ObservedAt: observedAt})
 	if err != nil {
 		return err

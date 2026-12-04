@@ -2,7 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"strings"
 	"testing"
 
@@ -35,7 +34,7 @@ func TestIssue878ProjectPreviewDisclosesReviewedRoleTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var preview capabilitypack.JSONProjectInstallPreview
+	var preview projectInstallPreviewReport
 	if err := json.Unmarshal([]byte(output), &preview); err != nil {
 		t.Fatal(err)
 	}

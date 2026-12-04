@@ -8,6 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 type lifecycleWords struct {
@@ -190,7 +191,7 @@ func renderProjectStatusHeader(w io.Writer, status capabilitypack.JSONProjectPac
 	return err
 }
 
-func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun bool) error {
+func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, subject string, dryRun bool) error {
 	if report.Disposition == capabilitypack.ProjectInstallConverged && len(report.Blockers) == 0 {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
@@ -237,8 +238,8 @@ func renderProjectInstallSummary(cmd *cobra.Command, report capabilitypack.JSONP
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, result capabilitypack.ProjectInstallApplyResult, verb string, readiness bool) error {
-	if result.Status == "no-op" {
+func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, result projectinstall.Result, verb string, readiness bool) error {
+	if result.Status == projectinstall.NoOp {
 		return renderProjectNoChange(cmd, report.Pack, report.Surface, "installed")
 	}
 	var b strings.Builder

@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/localprojection"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 type crashPhase string
@@ -126,7 +127,7 @@ type journalHarness struct {
 	project           string
 	packyHome         string
 	contract          *lockContract
-	current, upgraded capabilitypack.Facade
+	current, upgraded capabilitypack.Catalog
 	currentAdapter    capabilitypack.SurfaceAdapter
 	upgradedAdapter   capabilitypack.SurfaceAdapter
 }
@@ -142,12 +143,12 @@ func newJournalHarness(t *testing.T) *journalHarness {
 	beta := testsupport.PortableAllSurfaces(journalBeta)
 	upgradedAlpha := alpha.WithVariantBytes(testsupport.SurfaceAgents, "SKILL.md", []byte("---\nname: guide\ndescription: Reviewed guide.\n---\n\nreviewed agents update\n")).Candidate()
 	h := &journalHarness{t: t, project: t.TempDir(), packyHome: filepath.Join(t.TempDir(), ".packy"), contract: &lockContract{Store: projectcontract.Files{}}}
-	h.current, h.currentAdapter = journalCatalog(t, h.contract, alpha, beta)
-	h.upgraded, h.upgradedAdapter = journalCatalog(t, h.contract, upgradedAlpha, beta)
+	h.current, h.currentAdapter = journalCatalog(t, alpha, beta)
+	h.upgraded, h.upgradedAdapter = journalCatalog(t, upgradedAlpha, beta)
 	return h
 }
 
-func journalCatalog(t *testing.T, contract projectcontract.Store, fixtures ...testsupport.Fixture) (capabilitypack.Facade, capabilitypack.SurfaceAdapter) {
+func journalCatalog(t *testing.T, fixtures ...testsupport.Fixture) (capabilitypack.Catalog, capabilitypack.SurfaceAdapter) {
 	t.Helper()
 	bundle := t.TempDir()
 	for _, fixture := range fixtures {
@@ -159,7 +160,7 @@ func journalCatalog(t *testing.T, contract projectcontract.Store, fixtures ...te
 	if err != nil {
 		t.Fatal(err)
 	}
-	return capabilitypack.NewFacade(catalog, capabilitypack.WithProjectContract(contract)), agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), "")
+	return catalog, agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), "")
 }
 
 func identityAdapter(adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
@@ -168,27 +169,29 @@ func identityAdapter(adapter capabilitypack.SurfaceAdapter) capabilitypack.Surfa
 
 func (h *journalHarness) install(packID string, wrap func(capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter) error {
 	adapter := wrap(h.currentAdapter)
-	preview, err := h.current.PreviewProjectInstall(context.Background(), capabilitypack.ProjectInstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: h.project, PackyHome: h.packyHome}, adapter)
+	deps := projectInstallDeps(h.current, h.contract, h.packyHome, adapter)
+	preview, err := projectinstall.Preview(context.Background(), deps, projectinstall.InstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: h.project})
 	if err != nil {
 		return err
 	}
 	if preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		h.t.Fatalf("install %s preview = %s blockers=%#v", packID, preview.Disposition, preview.Blockers)
 	}
-	_, err = h.current.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: h.packyHome, Adapter: adapter})
+	_, err = projectinstall.Apply(context.Background(), deps, preview, projectinstall.Approve(preview, false))
 	return err
 }
 
 func (h *journalHarness) update(packID string, wrap func(capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter) error {
 	adapter := wrap(h.upgradedAdapter)
-	preview, err := h.upgraded.PreviewProjectUpdate(context.Background(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: h.project, PackyHome: h.packyHome}, adapter)
+	deps := projectInstallDeps(h.upgraded, h.contract, h.packyHome, adapter)
+	preview, err := projectinstall.PreviewUpdate(context.Background(), deps, projectinstall.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: h.project})
 	if err != nil {
 		return err
 	}
 	if preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		h.t.Fatalf("update %s preview = %s blockers=%#v", packID, preview.Disposition, preview.Blockers)
 	}
-	_, err = h.upgraded.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: h.packyHome, Adapter: adapter, DestructiveCleanupApproved: true})
+	_, err = projectinstall.Apply(context.Background(), deps, preview, projectinstall.Approve(preview, true))
 	return err
 }
 

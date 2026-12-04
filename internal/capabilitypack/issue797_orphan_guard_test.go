@@ -4,7 +4,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/projectcontract"
@@ -42,9 +41,9 @@ func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.
 		t.Fatal(err)
 	}
 
-	_, err = facade.ApplyProjectInstall(context.Background(), ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter})
-	if err == nil || (!strings.Contains(err.Error(), "blocked") && !strings.Contains(err.Error(), "stale")) {
-		t.Fatalf("Apply accepted an orphan created after Preview: %v", err)
+	fresh, err := facade.RepreviewProjectInstall(context.Background(), preview, adapter)
+	if err != nil || fresh.Observation == preview.Observation || fresh.Disposition != ProjectInstallBlocked {
+		t.Fatalf("the Preview Apply confirms accepted an orphan created after Preview: %s, %v", fresh.Disposition, err)
 	}
 	if _, statErr := os.Stat(filepath.Join(project, "packy.json")); !os.IsNotExist(statErr) {
 		t.Fatalf("blocked Apply wrote the project manifest: %v", statErr)

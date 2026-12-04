@@ -1,7 +1,6 @@
 package capabilitypack
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
@@ -43,18 +42,6 @@ func TestIssue458ClassifiesSensitiveVersionChangesForFreshPersonalActivation(t *
 		if !strings.Contains(change.Detail, "fresh personal project activation") {
 			t.Fatalf("sensitive change omitted reactivation disclosure: %#v", change)
 		}
-	}
-}
-
-func TestIssue458RetirementRequiresSeparateDestructiveCleanupApproval(t *testing.T) {
-	preview := JSONProjectInstallPreview{
-		Disposition: ProjectInstallPreviewable,
-		Retirements: []ProjectProjectionPlan{{Resource: ResourceIdentity{Kind: "instruction", ID: "old"}}},
-		projectRoot: t.TempDir(),
-	}
-	_, err := (Facade{}).ApplyProjectInstall(context.Background(), ProjectInstallApplyRequest{Preview: preview, PackyHome: t.TempDir(), Adapter: &fakeSurfaceAdapter{}})
-	if err == nil || !strings.Contains(err.Error(), "destructive-cleanup") {
-		t.Fatalf("retirement approval error = %v", err)
 	}
 }
 

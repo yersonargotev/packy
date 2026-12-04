@@ -305,19 +305,19 @@ Invariants, checked on read and never repaired:
   aliases (`validateProjectInstallation`, `capabilitypack/project_status.go:959-1010`).
 - Every Packy-owned P and N block has a receipt with a matching digest. A
   target with no receipt is foreign (`capabilitypack/project_install.go:648-669`,
-  `capabilitypack/project_install_apply.go:404-414`).
+  `inspectProjectContract`).
 - M and L are canonical encodings at mode 0644
-  (`inspectProjectContract`, `capabilitypack/project_install_apply.go:391-458`).
+  (`inspectProjectContract`).
 - The selection copies in M, in L, and in the `packs.json` intent stay
   digest-equal after `canonicalSelection` (`capabilitypack/selection.go:49`).
   Only PRJ-2 breaks this.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| Absent | `packy install P --surface S` | no blockers, no foreign target | Installed | `capabilitypack/project_install.go:512-838`, `capabilitypack/project_install_apply.go:40-165` |
+| Absent | `packy install P --surface S` | no blockers, no foreign target | Installed | `capabilitypack/project_install.go:512-838`, `projectinstall.Apply` |
 | Installed | install another Pack | no collision, contract intact | Installed, M and L extended | `capabilitypack/project_install.go:592-601`, `:754-761` |
 | Installed | install P on a new surface | `allowRefresh` | Installed | `capabilitypack/project_install.go:815` |
-| Installed | install P with the same intent | contract and projections intact | Installed, no-op with no approval | `capabilitypack/project_install_apply.go:449-457` |
+| Installed | install P with the same intent | contract and projections intact | Installed, no-op with no approval | `inspectProjectContract`, `renderProjectNoOp` |
 | Installed | install P with another selection | surface intact | blocked with `installed_selection_differs` | `installedSelectionBlocker`, `capabilitypack/project_install.go:843` |
 | Installed | `packy update P --surface S --project` | destructive approval if resources retire | Installed at the new version | `capabilitypack/project_install.go:226-363` |
 | Drifted | `update --project --force` | drift is on owned targets | Installed | `capabilitypack/project_install.go:657-663` |
@@ -341,23 +341,23 @@ Persisted: the project files and the undo journal. The rollback copy is the
 `mutationRollback` that global Apply uses; a project Apply also plans each
 target's `written` fingerprint and writes the rollback to the journal before
 its first project write.
-`ApplyProjectInstall` (`capabilitypack/project_install_apply.go:40-179`)
-handles install and update. `ApplyProjectUninstall`
+`projectinstall.Apply` handles install and update through the
+`capabilitypack.ProjectApply` transaction. `ApplyProjectUninstall`
 (`capabilitypack/project_uninstall.go:517-599`) has the same shape. Its
 non-lock removals commit at `:575`, and the lock write or removal follows at
 `:581`.
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| Previewed | user approval | preview actionable or converged | GuardWait | `cli/pack.go:298-313` |
-| GuardWait | flock on the project root, polled every 5 ms | context not done, and no pending journal, else `project_apply_interrupted` | Revalidating | `capabilitypack/project_install_apply.go:51-58`, `acquireProjectInstallGuard`, `CheckInterruptedProjectApply` |
-| Revalidating | fresh preview, which takes the catalog lock | fresh observation equals previewed, else `StalePlanError` | Converged or Capturing | `capabilitypack/project_install_apply.go:60-86` |
+| Previewed | user approval | preview actionable or converged | GuardWait | `newPackInstallCommand`, `runProjectPackUpdate`, `tuiBackend.applyProject` |
+| GuardWait | flock on the project root, polled every 5 ms | context not done, and no pending journal, else `project_apply_interrupted` | Revalidating | `BeginProjectApply`, `acquireProjectInstallGuard`, `checkPendingProjectApply` |
+| Revalidating | fresh preview, which takes the catalog lock | fresh observation equals previewed, else `StalePlanError` | Converged or Capturing | `projectinstall.confirmUnchanged`, `RepreviewProjectInstall` |
 | Capturing | back up every forward target and plan its `written` fingerprint | - | Journaling | `captureMutationRollback`, `mutationRollback.plan` |
 | Journaling | write J: synced temporary file, rename, synced directory | - | NonLockApplying | `beginProjectApplyJournal` |
 | NonLockApplying | `ApplyProjections` of projections, then M and N through the `projectcontract.Store` | every target matches its planned fingerprint | Verifying | `mutationRollback.apply`, `mutationRollback.write` |
-| Verifying | inspect surface, M bytes, N block | - | LockPublishing | `capabilitypack/project_install_apply.go:149-157` |
-| LockPublishing | `projectcontract.Store` write or removal of L, the commit point | - | Reverifying | `capabilitypack/project_install_apply.go:158-162` |
-| Reverifying | fresh preview is converged | - | Done, J removed and its directory synced | `removeProjectApplyJournal` |
+| Verifying | inspect surface, M bytes, N block | - | LockPublishing | `ProjectApply.WriteInstall` |
+| LockPublishing | `projectcontract.Store` write or removal of L, the commit point | - | Reverifying | `ProjectApply.WriteInstall` |
+| Reverifying | fresh preview is converged | - | Done, J removed and its directory synced | `projectinstall.verify`, `ProjectApply.Commit`, `removeProjectApplyJournal` |
 | any of the above | error | - | rollback with a 30 s budget on an uncancellable context, L restored first in its own batch, J removed once the rollback verifies | `rollbackProjectMutation`, `mutationRollback.restore` |
 | Journaling to Reverifying | SIGKILL or power loss | - | Interrupted | J pending |
 | Interrupted | recovery under the guard | - | settle interrupted projection batches and discard a staged copy of M, N, or L, then committed (L matches `written`, J removed), conflict, or restore L first in its own batch, then every other changed target in one batch, and verify, then J removed | `RecoverProjectApply`, `mutationRollback.settle`, `.committed`, `.conflicts`, `.restore` |
@@ -378,7 +378,7 @@ uninstall at four crash phases, and
   project flock, and the sealed observation turns the second install into
   "reconciliation plan is stale". A re-run succeeds (confirmed by test).
 - Ctrl-C during a project apply runs the rollback on
-  `context.WithoutCancel` (`capabilitypack/project_install_apply.go:168`),
+  `context.WithoutCancel` (`mutationRollback.restore`),
   covered by `TestProjectMutationRollbackOutlivesCanceledRequest`.
 - The project guard is always taken before the catalog lock. Global Apply
   takes the catalog lock and then the state flock, and never the project guard.

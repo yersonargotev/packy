@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/reportredaction"
 	"github.com/yersonargotev/packy/internal/workstation"
 )
@@ -279,14 +280,12 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			facade := a.ProjectFacade(composition)
-			adapter := composition.InstallAdapter(capabilitypack.Surface(surface))
-			report, err := facade.PreviewProjectInstall(cmd.Context(), capabilitypack.ProjectInstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection, Aliases: aliases}, adapter)
+			deps := a.ProjectInstall(composition, snapshot)
+			report, err := projectinstall.Preview(cmd.Context(), deps, projectinstall.InstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Selection: selection, Aliases: aliases})
 			if err != nil {
 				return err
 			}
-			outputReport := report
-			outputReport.DryRun = dryRun
+			outputReport := newProjectInstallPreviewReport(report, dryRun)
 			defer func() { runErr = withPreview(runErr, outputReport) }()
 			if !jsonOutput {
 				if err := renderProjectInstallPreview(cmd, report, "Project install", dryRun, verbose); err != nil {
@@ -313,25 +312,26 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 			if !approved {
 				return approvalDeclined("project installation was not approved")
 			}
-			result, err := facade.ApplyProjectInstall(cmd.Context(), capabilitypack.ProjectInstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapter: adapter})
+			result, err := projectinstall.Apply(cmd.Context(), deps, report, projectinstall.Approve(report, false))
 			if err != nil {
 				return err
 			}
 			if jsonOutput {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectInstallApplyReport(result))
 			}
+			facade := a.ProjectFacade(composition)
 			if !verbose {
-				if err := renderProjectInstallResultSummary(cmd, report, result, "Installed", a.Candidate() == nil); err != nil || result.Status == "no-op" || a.Candidate() != nil {
+				if err := renderProjectInstallResultSummary(cmd, report, result, "Installed", a.Candidate() == nil); err != nil || result.Status == projectinstall.NoOp || a.Candidate() != nil {
 					return err
 				}
 				return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), report.Surface, snapshot), verbose)
 			}
-			if result.Status == "no-op" {
+			if result.Status == projectinstall.NoOp {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
 			} else {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified project installation")
 			}
-			if err != nil || jsonOutput || result.Status == "no-op" || len(args) == 0 || a.Candidate() != nil {
+			if err != nil || jsonOutput || result.Status == projectinstall.NoOp || len(args) == 0 || a.Candidate() != nil {
 				return err
 			}
 			if _, err = fmt.Fprintf(cmd.OutOrStdout(), "Readiness: configured=%s, authorized=%s, usable=%s\n", result.Readiness.Configured, result.Readiness.Authorized, result.Readiness.Usable); err != nil {
@@ -354,16 +354,11 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 	return cmd
 }
 
-func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, jsonOutput, verbose bool) error {
+func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, jsonOutput, verbose bool) error {
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectInstallApplyResult{
-			SchemaVersion: 2,
-			Report:        "project-install-apply",
-			Status:        "no-op",
-			Observation:   report.Observation,
-			Readiness:     report.ExpectedReadiness,
-			Conditions:    report.Conditions,
-		})
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectInstallApplyReport(projectinstall.Result{
+			Status: projectinstall.NoOp, Observation: report.Observation, Readiness: report.ExpectedReadiness, Conditions: report.Conditions,
+		}))
 	}
 	if !verbose {
 		return nil
@@ -372,7 +367,7 @@ func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectInst
 	return err
 }
 
-func offerProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, install capabilitypack.JSONProjectInstallPreview, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter, verbose bool) error {
+func offerProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, install capabilitypack.ProjectInstallPlan, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter, verbose bool) error {
 	if !capabilitypack.ProjectPackRequiresActivation(install.Lock, install.Pack.ID, install.Surface) {
 		return nil
 	}
@@ -409,7 +404,7 @@ func offerProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack
 	return approveAndApplyProjectActivation(cmd, a, facade, preview, adapter, false, verbose, "project installation succeeded but activation was cancelled")
 }
 
-func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectInstallPreview, subject string, dryRun, verbose bool) error {
+func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, subject string, dryRun, verbose bool) error {
 	if !verbose {
 		return renderProjectInstallSummary(cmd, report, subject, dryRun)
 	}
@@ -737,14 +732,12 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 	if err != nil {
 		return err
 	}
-	facade := a.ProjectFacade(composition)
-	adapter := composition.InstallAdapter(surface)
-	report, err := facade.PreviewProjectUpdate(cmd.Context(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection, Force: force}, adapter)
+	deps := a.ProjectInstall(composition, snapshot)
+	report, err := projectinstall.PreviewUpdate(cmd.Context(), deps, projectinstall.UpdateRequest{PackID: packID, Surface: surface, ProjectRoot: projectRoot, Selection: selection, Force: force})
 	if err != nil {
 		return err
 	}
-	outputReport := report
-	outputReport.DryRun = dryRun
+	outputReport := newProjectInstallPreviewReport(report, dryRun)
 	defer func() { runErr = withPreview(runErr, outputReport) }()
 	if !jsonOutput {
 		if err := renderProjectInstallPreview(cmd, report, "Project update", dryRun, verbose); err != nil {
@@ -778,12 +771,12 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 			return approvalDeclined("project update destructive-cleanup phase was not approved")
 		}
 	}
-	result, err := facade.ApplyProjectInstall(cmd.Context(), capabilitypack.ProjectInstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapter: adapter, DestructiveCleanupApproved: destructiveCleanupApproved})
+	result, err := projectinstall.Apply(cmd.Context(), deps, report, projectinstall.Approve(report, destructiveCleanupApproved))
 	if err != nil {
 		return err
 	}
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(result)
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectInstallApplyReport(result))
 	}
 	if !verbose {
 		err = renderProjectInstallResultSummary(cmd, report, result, "Updated", false)
@@ -793,7 +786,7 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 	if err != nil || a.Candidate() != nil {
 		return err
 	}
-	return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), surface, snapshot), verbose)
+	return offerProjectActivation(cmd, a, a.ProjectFacade(composition), report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), surface, snapshot), verbose)
 }
 
 func applyPackPlan(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {

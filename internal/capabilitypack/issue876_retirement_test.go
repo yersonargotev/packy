@@ -74,7 +74,7 @@ func TestIssue876RetiredPersonalStateBlocksProjectInstallAndApply(t *testing.T) 
 				t.Fatal(err)
 			}
 			if afterPreview {
-				_, err = facade.ApplyProjectInstall(context.Background(), ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter})
+				_, err = facade.RepreviewProjectInstall(context.Background(), preview, adapter)
 			} else {
 				_, err = facade.PreviewProjectInstall(context.Background(), request, adapter)
 			}

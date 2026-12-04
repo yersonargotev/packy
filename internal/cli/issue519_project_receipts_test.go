@@ -433,7 +433,7 @@ func TestIssue626ProjectNoticesUseOnlyTheSelectedSurfaceIntent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview Claude no-notice selection: %v\n%s", err, previewJSON)
 	}
-	var preview capabilitypack.JSONProjectInstallPreview
+	var preview projectInstallPreviewReport
 	if err := json.Unmarshal([]byte(previewJSON), &preview); err != nil {
 		t.Fatal(err)
 	}

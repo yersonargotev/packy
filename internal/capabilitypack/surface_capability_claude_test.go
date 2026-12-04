@@ -11,6 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 func claudePackResolver(packs map[string]capabilitypack.Pack) capabilitypack.IntentPackResolver {
@@ -47,7 +48,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if len(install.Lock.Receipts) != 1 || !containsClaudeGuide(install.Lock.Receipts[0].Resources) {
 				t.Fatalf("receipt resources = %#v", install.Lock.Receipts)
 			}
-			if _, err := facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: install, PackyHome: packyHome, Adapter: adapter}); err != nil {
+			if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(catalog, nil, packyHome, adapter), install, projectinstall.Approve(install, false)); err != nil {
 				t.Fatal(err)
 			}
 			assertClaudeCompositionProject(t, project, "Original workflow.\n")
@@ -65,7 +66,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("update = %#v, err=%v", update, err)
 			}
-			if _, err := updatedFacade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: update, PackyHome: packyHome, Adapter: updatedAdapter}); err != nil {
+			if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(updatedCatalog, nil, packyHome, updatedAdapter), update, projectinstall.Approve(update, false)); err != nil {
 				t.Fatal(err)
 			}
 			assertClaudeCompositionProject(t, project, "Updated workflow.\n")

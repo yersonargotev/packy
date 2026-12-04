@@ -20,9 +20,8 @@ import (
 )
 
 const (
-	ProjectInstallPreviewSchemaVersion = 6
-	projectManifestSchemaVersion       = 1
-	projectLockSchemaVersion           = 2
+	projectManifestSchemaVersion = 1
+	projectLockSchemaVersion     = 2
 )
 
 type ProjectInstallDisposition string
@@ -143,28 +142,28 @@ type ProjectProjectionPlan struct {
 	Args               []string          `json:"args,omitempty"`
 }
 
-type JSONProjectInstallPreview struct {
-	ResourceDefinitions []ResourceDefinition      `json:"resource_definitions"`
-	SchemaVersion       int                       `json:"schema_version"`
-	Report              string                    `json:"report"`
-	DryRun              bool                      `json:"dry_run"`
-	ProjectRoot         string                    `json:"project_root"`
-	Pack                ProjectManifestPack       `json:"pack"`
-	Catalog             *CatalogDisclosure        `json:"catalog,omitempty"`
-	Surface             Surface                   `json:"surface"`
-	Selection           ProjectSelectionPreview   `json:"selection"`
-	Manifest            ProjectContractProposal   `json:"manifest"`
-	Lock                ProjectLockProposal       `json:"lock"`
-	Notices             ProjectNoticesProposal    `json:"notices"`
-	Projections         []ProjectProjectionPlan   `json:"projections"`
-	Retirements         []ProjectProjectionPlan   `json:"retirements,omitempty"`
-	SensitiveChanges    []ProjectSensitiveChange  `json:"sensitive_changes,omitempty"`
-	Requirements        []string                  `json:"requirements"`
-	Blockers            []ProjectInstallBlocker   `json:"blockers"`
-	Disposition         ProjectInstallDisposition `json:"disposition"`
-	Observation         string                    `json:"observation"`
-	ExpectedReadiness   ReadinessStatus           `json:"expected_readiness"`
-	Conditions          []ReadinessCondition      `json:"conditions"`
+// ProjectInstallPlan is the Preview of one project install or update.
+// Observation seals it, so Apply proceeds only while the catalog and the
+// project still match the plan a person approved.
+type ProjectInstallPlan struct {
+	ResourceDefinitions []ResourceDefinition
+	ProjectRoot         string
+	Pack                ProjectManifestPack
+	Catalog             *CatalogDisclosure
+	Surface             Surface
+	Selection           ProjectSelectionPreview
+	Manifest            ProjectContractProposal
+	Lock                ProjectLockProposal
+	Notices             ProjectNoticesProposal
+	Projections         []ProjectProjectionPlan
+	Retirements         []ProjectProjectionPlan
+	SensitiveChanges    []ProjectSensitiveChange
+	Requirements        []string
+	Blockers            []ProjectInstallBlocker
+	Disposition         ProjectInstallDisposition
+	Observation         string
+	ExpectedReadiness   ReadinessStatus
+	Conditions          []ReadinessCondition
 	projectRoot         string
 	pack                Pack
 	actions             []ProjectionAction
@@ -186,84 +185,60 @@ func (ProjectInstallNotActionableError) FailureCode() failurecode.Code {
 	return failurecode.PlanBlocked
 }
 
-type ProjectInstallFreshness struct {
-	Disposition ProjectInstallDisposition `json:"disposition"`
-	Blockers    []ProjectInstallBlocker   `json:"blockers"`
-}
-
-func (f Facade) CheckProjectInstallFreshness(ctx context.Context, preview JSONProjectInstallPreview, adapter SurfaceAdapter) (ProjectInstallFreshness, error) {
-	if preview.projectRoot == "" {
-		return ProjectInstallFreshness{}, errors.New("project install preview no longer carries its sealed project root")
-	}
-	if preview.updateRequest.PackID != "" {
-		fresh, err := f.PreviewProjectUpdate(ctx, preview.updateRequest, adapter)
-		if err != nil {
-			return ProjectInstallFreshness{}, err
-		}
-		if fresh.Observation != preview.Observation {
-			return ProjectInstallFreshness{Disposition: ProjectInstallBlocked, Blockers: []ProjectInstallBlocker{{Code: "stale_observation", Detail: "project targets changed after the preview was created", Remediation: "run the update dry-run again to obtain a fresh preview"}}}, nil
-		}
-		return ProjectInstallFreshness{Disposition: preview.Disposition, Blockers: append([]ProjectInstallBlocker(nil), preview.Blockers...)}, nil
-	}
-	request := preview.request
-	if request.ProjectRoot == "" {
-		request = ProjectInstallRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot}
-	}
-	fresh, err := f.PreviewProjectInstall(ctx, request, adapter)
-	if err != nil {
-		return ProjectInstallFreshness{}, err
-	}
-	if fresh.Observation != preview.Observation {
-		return ProjectInstallFreshness{Disposition: ProjectInstallBlocked, Blockers: []ProjectInstallBlocker{{Code: "stale_observation", Detail: "project targets changed after the preview was created", Remediation: "run the install dry-run again to obtain a fresh preview"}}}, nil
-	}
-	return ProjectInstallFreshness{Disposition: preview.Disposition, Blockers: append([]ProjectInstallBlocker(nil), preview.Blockers...)}, nil
-}
-
-func (f Facade) PreviewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (JSONProjectInstallPreview, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (JSONProjectInstallPreview, error) {
+func (f Facade) PreviewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+	return withCatalogObservation(ctx, f, func(locked Facade) (ProjectInstallPlan, error) {
 		return locked.previewProjectInstall(ctx, request, adapter)
 	})
 }
 
 // PreviewProjectUpdate updates one project Pack surface to the current bundled
 // version, preserving its selected intent unless a replacement is supplied.
-func (f Facade) PreviewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (JSONProjectInstallPreview, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (JSONProjectInstallPreview, error) {
+func (f Facade) PreviewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+	return withCatalogObservation(ctx, f, func(locked Facade) (ProjectInstallPlan, error) {
 		return locked.previewProjectUpdate(ctx, request, adapter)
 	})
 }
 
-func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (JSONProjectInstallPreview, error) {
+// RepreviewProjectInstall previews the exact request of plan again against the
+// catalog and the project as they are now.
+func (f Facade) RepreviewProjectInstall(ctx context.Context, plan ProjectInstallPlan, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+	if plan.updateRequest.PackID != "" {
+		return f.PreviewProjectUpdate(ctx, plan.updateRequest, adapter)
+	}
+	return f.PreviewProjectInstall(ctx, plan.request, adapter)
+}
+
+func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	if request.ProjectRoot == "" || request.PackyHome == "" || request.PackID == "" || request.Surface == "" {
-		return JSONProjectInstallPreview{}, errors.New("project update requires the project root, Packy Home, Pack, and surface")
+		return ProjectInstallPlan{}, errors.New("project update requires the project root, Packy Home, Pack, and surface")
 	}
 	if request.Selection != nil {
 		selection, err := canonicalSelection(*request.Selection)
 		if err != nil {
-			return JSONProjectInstallPreview{}, err
+			return ProjectInstallPlan{}, err
 		}
 		request.Selection = &selection
 	}
 	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	prior, installed := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
 	if !installed {
-		return JSONProjectInstallPreview{}, fmt.Errorf("project does not declare capability Pack %q", request.PackID)
+		return ProjectInstallPlan{}, fmt.Errorf("project does not declare capability Pack %q", request.PackID)
 	}
 	if repository := projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface).Repository; repository != "" && !f.catalog.registers(repository) {
-		return JSONProjectInstallPreview{}, unregisteredCatalogError(request.PackID, repository)
+		return ProjectInstallPlan{}, unregisteredCatalogError(request.PackID, repository)
 	}
 	targetPack, err := f.resolveProjectPackUnlocked(request.PackID)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	if adapter == nil {
-		return JSONProjectInstallPreview{}, errors.New("project update requires the selected surface adapter")
+		return ProjectInstallPlan{}, errors.New("project update requires the selected surface adapter")
 	}
 	intents := projectSurfaceIntents(prior)
-	var report JSONProjectInstallPreview
+	var report ProjectInstallPlan
 	foundSurface := false
 	selectedVersion := ""
 	selectionChanged := false
@@ -287,13 +262,13 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 			manifestPack: target, update: true, force: request.Force,
 		}, adapter)
 		if previewErr != nil {
-			return JSONProjectInstallPreview{}, previewErr
+			return ProjectInstallPlan{}, previewErr
 		}
 		report = surfaceReport
 		foundSurface = true
 	}
 	if !foundSurface {
-		return JSONProjectInstallPreview{}, fmt.Errorf("project does not install capability Pack %q on %s", request.PackID, request.Surface)
+		return ProjectInstallPlan{}, fmt.Errorf("project does not install capability Pack %q on %s", request.PackID, request.Surface)
 	}
 	if selectedVersion == targetPack.Version && !selectionChanged {
 		report.updateRequest = request
@@ -301,18 +276,18 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 	}
 	report.Lock, err = hydrateProjectLock(report.Lock)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	combined, err := finalizeProjectSurfaceUpdate(f.contract, request.ProjectRoot, report.Pack, report)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	combined.updateRequest = request
 	combined.Surface = request.Surface
 	return f.addProjectUpdateRetirements(ctx, projectInstallationForPack(installation, prior.ID), combined, adapter)
 }
 
-func (f Facade) addProjectUpdateRetirements(ctx context.Context, prior ProjectInstallation, combined JSONProjectInstallPreview, adapter SurfaceAdapter) (JSONProjectInstallPreview, error) {
+func (f Facade) addProjectUpdateRetirements(ctx context.Context, prior ProjectInstallation, combined ProjectInstallPlan, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	desired := map[string]bool{}
 	for _, projection := range combined.Lock.Projections {
 		desired[string(projection.Surface)+"\x00"+projection.Resource.String()+"\x00"+filepath.Clean(projection.Target)] = true
@@ -322,16 +297,16 @@ func (f Facade) addProjectUpdateRetirements(ctx context.Context, prior ProjectIn
 	surface := combined.Surface
 	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ObservedAt: f.observationTime(), ProjectRoot: combined.projectRoot, ProjectInstallation: &prior, ProjectGoal: ProjectionAbsent})
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	for _, observed := range observation.Projections {
 		resource, err := ParseResourceIdentity(observed.ID)
 		if err != nil {
-			return JSONProjectInstallPreview{}, err
+			return ProjectInstallPlan{}, err
 		}
 		relativeTarget, err := RelativeProjectTarget(combined.projectRoot, observed.Action.Target)
 		if err != nil {
-			return JSONProjectInstallPreview{}, err
+			return ProjectInstallPlan{}, err
 		}
 		key := string(surface) + "\x00" + resource.String() + "\x00" + filepath.Clean(relativeTarget)
 		if desired[key] || projectProjectionRetainedByOtherSurface(combined.Lock, surface, resource, relativeTarget) {
@@ -381,10 +356,10 @@ func projectProjectionRetainedByOtherSurface(lock ProjectLockProposal, selected 
 	return false
 }
 
-func finalizeProjectSurfaceUpdate(contract projectcontract.Store, projectRoot string, target ProjectManifestPack, report JSONProjectInstallPreview) (JSONProjectInstallPreview, error) {
+func finalizeProjectSurfaceUpdate(contract projectcontract.Store, projectRoot string, target ProjectManifestPack, report ProjectInstallPlan) (ProjectInstallPlan, error) {
 	installation, err := LoadProjectInstallation(contract, projectRoot)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	combined := report
 	combined.Pack = target
@@ -396,14 +371,14 @@ func finalizeProjectSurfaceUpdate(contract projectcontract.Store, projectRoot st
 	combined.Requirements = sortedUnique(combined.Requirements)
 	manifestBytes, err := marshalProjectManifest(combined.Manifest)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	combined.Lock.ManifestSHA256 = fingerprintProjectBytes(manifestBytes)
 	combined.Lock.NoticesSHA256 = fingerprintProjectBytes([]byte(renderProjectNoticeBlock(combined)))
 	combined.SensitiveChanges = projectSensitiveChanges(installation.Lock, combined.Lock, combined.Surface)
 	combined.noticeContent, combined.noticeMode, combined.noticeBefore, combined.noticeIntact, combined.Blockers, err = planProjectSurfaceUpdateNotices(contract, combined, installation.Lock, combined.Blockers)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	combinedNoticeBlock := renderProjectNoticeBlock(combined)
 	combined.Lock.Receipts = replaceProjectNoticeReceiptProjection(combined.Lock.Receipts, target.ID, combined.Surface, combinedNoticeBlock, combined.noticeMode)
@@ -412,7 +387,7 @@ func finalizeProjectSurfaceUpdate(contract projectcontract.Store, projectRoot st
 	} else {
 		converged, contractBlockers, inspectErr := inspectProjectContract(contract, combined, installation.Lock, true, true)
 		if inspectErr != nil {
-			return JSONProjectInstallPreview{}, inspectErr
+			return ProjectInstallPlan{}, inspectErr
 		}
 		combined.Blockers = append(combined.Blockers, contractBlockers...)
 		if len(contractBlockers) > 0 {
@@ -490,7 +465,7 @@ func projectReceiptVersionChanged(prior, desired []installedPackReceipt, surface
 	return false
 }
 
-func planProjectSurfaceUpdateNotices(contract projectcontract.Store, preview JSONProjectInstallPreview, prior ProjectLockProposal, blockers []ProjectInstallBlocker) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
+func planProjectSurfaceUpdateNotices(contract projectcontract.Store, preview ProjectInstallPlan, prior ProjectLockProposal, blockers []ProjectInstallBlocker) (string, uint32, string, bool, []ProjectInstallBlocker, error) {
 	priorDigest := ""
 	if projection, found := projectNoticeReceiptProjection(prior.Receipts, preview.Pack.ID, preview.Surface); found {
 		priorDigest = projection.Digest
@@ -519,37 +494,37 @@ func coalesceProjectComposableActions(actions []ProjectionAction) []ProjectionAc
 	return result
 }
 
-func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (JSONProjectInstallPreview, error) {
+func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	if err := ValidateSurface(request.Surface); err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	if request.ProjectRoot == "" || request.PackyHome == "" {
-		return JSONProjectInstallPreview{}, errors.New("project root and Packy Home are required")
+		return ProjectInstallPlan{}, errors.New("project root and Packy Home are required")
 	}
 	pack, err := f.resolveProjectPackUnlocked(request.PackID)
 	if err != nil {
 		if lock, exists, lockErr := readExistingProjectLock(f.contract, request.ProjectRoot); lockErr == nil && exists {
 			for _, receipt := range lock.Receipts {
 				if repository := receipt.Pack.CatalogRef.Repository; receipt.Pack.ID == request.PackID && !f.catalog.registers(repository) {
-					return JSONProjectInstallPreview{}, unregisteredCatalogError(request.PackID, repository)
+					return ProjectInstallPlan{}, unregisteredCatalogError(request.PackID, repository)
 				}
 			}
 		}
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	if !projectSupportsSurface(pack.Surfaces, request.Surface) {
-		return JSONProjectInstallPreview{}, fmt.Errorf("capability pack %q does not support CLI surface %q", request.PackID, request.Surface)
+		return ProjectInstallPlan{}, fmt.Errorf("capability pack %q does not support CLI surface %q", request.PackID, request.Surface)
 	}
 	selection, err := canonicalSelection(request.Selection)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	selectedPack, err := selectProjectPackResources(pack, selection, request.Surface)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	if err := validateSelectedClient(selectedPack, selection, request.Surface, "project"); err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	intentPack := selectedPack
 	if request.Aliases == nil && !request.update {
@@ -557,21 +532,21 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	aliases := cloneAliases(request.Aliases)
 	if err := canonicalizeAliases(&aliases); err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	for _, alias := range aliases {
 		if !idPattern.MatchString(alias.Name) {
-			return JSONProjectInstallPreview{}, fmt.Errorf("project alias name %q is invalid", alias.Name)
+			return ProjectInstallPlan{}, fmt.Errorf("project alias name %q is invalid", alias.Name)
 		}
 	}
 	explicit := true
 	intent := ActivationIntent{PackID: pack.ID, Surface: request.Surface, Version: pack.Version, Active: true, Aliases: aliases, Selection: selection, Explicit: &explicit}
 	composition, err := f.composeProject(pack, ActivationState{Intent: intent, Intents: []ActivationIntent{intent}}, request.Surface, aliases)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	if len(composition.activations) != 1 || composition.activations[0].Pack.ID != pack.ID {
-		return JSONProjectInstallPreview{}, errors.New("project installation cannot resolve a cross-Pack dependency graph")
+		return ProjectInstallPlan{}, errors.New("project installation cannot resolve a cross-Pack dependency graph")
 	}
 	for _, alias := range aliases {
 		matched := false
@@ -579,7 +554,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			matched = matched || packHasAliasTarget(composedPack, alias, request.Surface)
 		}
 		if !matched {
-			return JSONProjectInstallPreview{}, fmt.Errorf("project alias %s:%s does not identify a resource in the resulting selected closure bound to %s", alias.Kind, alias.ID, request.Surface)
+			return ProjectInstallPlan{}, fmt.Errorf("project alias %s:%s does not identify a resource in the resulting selected closure bound to %s", alias.Kind, alias.ID, request.Surface)
 		}
 	}
 	selectedPack = composition.combinedPack()
@@ -587,7 +562,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	graph := mergeProjectResourceGraphs(ResourceGraph{Resources: []ResourceClosureFact{}}, ResourceGraphForSurface(pack, selection, request.Surface, false))
 	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ObservedAt: f.observationTime(), Desired: selectedPack, ProjectRoot: request.ProjectRoot})
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	projections := make([]ProjectProjectionPlan, 0, len(observation.Projections))
 	actions := make([]ProjectionAction, 0, len(observation.Projections))
@@ -626,7 +601,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	orphanBlockers, orphanErr := projectOrphanedActivationBlockers(request.PackyHome, request.ProjectRoot, pack.ID, existingInstallation, existingContract)
 	if orphanErr != nil {
-		return JSONProjectInstallPreview{}, orphanErr
+		return ProjectInstallPlan{}, orphanErr
 	}
 	blockers = append(blockers, orphanBlockers...)
 	for _, resource := range observation.Unrepresentable {
@@ -637,11 +612,11 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		projection.DesiredFingerprint = normalizeProjectProjectionFingerprint(projection.DesiredFingerprint)
 		resource, err := ParseResourceIdentity(projection.ID)
 		if err != nil {
-			return JSONProjectInstallPreview{}, fmt.Errorf("project projection identity: %w", err)
+			return ProjectInstallPlan{}, fmt.Errorf("project projection identity: %w", err)
 		}
 		target, err := RelativeProjectTarget(request.ProjectRoot, projection.Action.Target)
 		if err != nil {
-			return JSONProjectInstallPreview{}, err
+			return ProjectInstallPlan{}, err
 		}
 		if err := validateProjectTargetPath(request.ProjectRoot, projection.Action.Target); err != nil {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "unsafe_path", Resource: resource, Target: target, Detail: err.Error(), Remediation: "remove the unsafe link or non-directory project path before installation"})
@@ -714,7 +689,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		if resource.Kind == "notice" {
 			content, err := os.ReadFile(filepath.Join(resource.CatalogRootOr(""), resource.Source))
 			if err != nil {
-				return JSONProjectInstallPreview{}, fmt.Errorf("read selected notice %q: %w", resource.ID, err)
+				return ProjectInstallPlan{}, fmt.Errorf("read selected notice %q: %w", resource.ID, err)
 			}
 			notices = append(notices, ProjectNoticeContribution{Resource: ResourceIdentity{Kind: resource.Kind, ID: resource.ID}, License: resource.License, Attribution: resource.Attribution, text: string(content)})
 		}
@@ -736,7 +711,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			if !projectSupportsSurface(prior.Surfaces, request.Surface) {
 				manifestPack = withProjectSurfaceIntent(manifestPack, ProjectSurfaceIntent{Surface: request.Surface, Version: pack.Version, Selection: selection, Aliases: aliases})
 			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, f.contract, request.ProjectRoot, existingInstallation, prior, request.Surface, selection, f.observationTime()); err != nil {
-				return JSONProjectInstallPreview{}, err
+				return ProjectInstallPlan{}, err
 			}
 		}
 	}
@@ -784,10 +759,9 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		Projections: expectedProjectReadinessProjections(projections), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
 		Observation: observation.Readiness, Revision: observation.Revision, ObservedAt: f.observationTime(),
 	})
-	report := JSONProjectInstallPreview{
+	report := ProjectInstallPlan{
 		ResourceDefinitions: ResourceDefinitionsFor(selectedPack, request.Surface),
-		SchemaVersion:       ProjectInstallPreviewSchemaVersion, Report: "project-install-preview", DryRun: true,
-		ProjectRoot: "<project-root>", Pack: manifestPack, Catalog: f.catalog.Disclosure(pack.CatalogRef), Surface: request.Surface, projectRoot: request.ProjectRoot, pack: selectedPack, actions: actions, request: request,
+		ProjectRoot:         "<project-root>", Pack: manifestPack, Catalog: f.catalog.Disclosure(pack.CatalogRef), Surface: request.Surface, projectRoot: request.ProjectRoot, pack: selectedPack, actions: actions, request: request,
 		Selection:   ProjectSelectionPreview{Mode: selection.Mode, Resources: graph.Resources},
 		Manifest:    ProjectContractProposal{Path: "packy.json", SchemaVersion: projectManifestSchemaVersion, Packs: manifestPacks},
 		Lock:        ProjectLockProposal{Path: "packy.lock.json", SchemaVersion: projectLockSchemaVersion, ResourceGraph: graph, Bindings: lockBindings, Degradations: lockDegradations, Modes: lockModes, Sensitive: lockSensitive, Projections: lockProjections},
@@ -798,7 +772,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	report.Lock.Receipts = replaceProjectReceipt(existingLock.Receipts, projectReceipt(selectedPack, request.Surface, selection, aliases, ResourceGraphForSurface(pack, selection, request.Surface, false), projections))
 	manifestBytes, err := marshalProjectManifest(report.Manifest)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	report.Lock.ManifestSHA256 = fingerprintProjectBytes(manifestBytes)
 	report.Lock.NoticesSHA256 = fingerprintProjectBytes([]byte(renderProjectNoticeBlock(report)))
@@ -809,7 +783,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	noticeReplacementAllowed := request.update || !priorFound || !projectSupportsSurface(prior.Surfaces, request.Surface)
 	noticeContent, noticeMode, noticeBefore, noticeIntact, noticeBlockers, err := planProjectNotices(f.contract, report, lockExists, noticeReplacementAllowed, priorNoticeDigest)
 	if err != nil {
-		return JSONProjectInstallPreview{}, err
+		return ProjectInstallPlan{}, err
 	}
 	if !lockExists {
 		report.Lock.NoticesFileMode = noticeMode
@@ -829,7 +803,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		allowRefresh := request.update || existingContract && (!priorFound || !projectSupportsSurface(prior.Surfaces, request.Surface))
 		converged, contractBlockers, err := inspectProjectContract(f.contract, report, existingLock, lockExists, allowRefresh)
 		if err != nil {
-			return JSONProjectInstallPreview{}, err
+			return ProjectInstallPlan{}, err
 		}
 		report.Blockers = append(report.Blockers, contractBlockers...)
 		if len(contractBlockers) > 0 {
@@ -1670,13 +1644,43 @@ func mergeProjectProjections(existing, added, preview []ProjectProjectionPlan) (
 	return result, preview
 }
 
-func sealProjectInstallPreview(report JSONProjectInstallPreview, surfaceObservation string) string {
-	report.Observation = ""
-	report.ExpectedReadiness, report.Conditions = ReadinessStatus{}, nil
+// sealedProjectInstallPlan is the encoding an Observation seals. It keeps the
+// keys and constants of the version 6 project install preview report, so each
+// plan seals to the Observation that report has always shown.
+type sealedProjectInstallPlan struct {
+	ResourceDefinitions []ResourceDefinition      `json:"resource_definitions"`
+	SchemaVersion       int                       `json:"schema_version"`
+	Report              string                    `json:"report"`
+	DryRun              bool                      `json:"dry_run"`
+	ProjectRoot         string                    `json:"project_root"`
+	Pack                ProjectManifestPack       `json:"pack"`
+	Catalog             *CatalogDisclosure        `json:"catalog,omitempty"`
+	Surface             Surface                   `json:"surface"`
+	Selection           ProjectSelectionPreview   `json:"selection"`
+	Manifest            ProjectContractProposal   `json:"manifest"`
+	Lock                ProjectLockProposal       `json:"lock"`
+	Notices             ProjectNoticesProposal    `json:"notices"`
+	Projections         []ProjectProjectionPlan   `json:"projections"`
+	Retirements         []ProjectProjectionPlan   `json:"retirements,omitempty"`
+	SensitiveChanges    []ProjectSensitiveChange  `json:"sensitive_changes,omitempty"`
+	Requirements        []string                  `json:"requirements"`
+	Blockers            []ProjectInstallBlocker   `json:"blockers"`
+	Disposition         ProjectInstallDisposition `json:"disposition"`
+	Observation         string                    `json:"observation"`
+	ExpectedReadiness   ReadinessStatus           `json:"expected_readiness"`
+	Conditions          []ReadinessCondition      `json:"conditions"`
+}
+
+func sealProjectInstallPreview(plan ProjectInstallPlan, surfaceObservation string) string {
 	data, _ := json.Marshal(struct {
-		Report             JSONProjectInstallPreview
+		Report             sealedProjectInstallPlan
 		SurfaceObservation string
-	}{Report: report, SurfaceObservation: surfaceObservation})
+	}{Report: sealedProjectInstallPlan{
+		ResourceDefinitions: plan.ResourceDefinitions, SchemaVersion: 6, Report: "project-install-preview", DryRun: true,
+		ProjectRoot: plan.ProjectRoot, Pack: plan.Pack, Catalog: plan.Catalog, Surface: plan.Surface, Selection: plan.Selection,
+		Manifest: plan.Manifest, Lock: plan.Lock, Notices: plan.Notices, Projections: plan.Projections, Retirements: plan.Retirements,
+		SensitiveChanges: plan.SensitiveChanges, Requirements: plan.Requirements, Blockers: plan.Blockers, Disposition: plan.Disposition,
+	}, SurfaceObservation: surfaceObservation})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
