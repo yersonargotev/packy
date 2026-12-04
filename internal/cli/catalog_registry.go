@@ -340,7 +340,7 @@ func registeredIndex(registrations []catalogstore.Registration, repository catal
 }
 
 func currentProjectLockFromCatalog(a app.App, station workstation.Snapshot, repository string) ([]capabilitypack.ActivationIntent, error) {
-	projectRoot, err := currentProjectRoot(a, station)
+	projectRoot, err := a.ProjectRoot(station)
 	if errors.As(err, new(projectcontract.ProjectNotFoundError)) {
 		return nil, nil
 	}

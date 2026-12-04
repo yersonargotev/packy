@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/workstation"
@@ -129,6 +131,17 @@ func (a App) Now() time.Time { return a.options.Clock() }
 // ProjectContract reads and writes each Project Pack contract and finds the
 // Git worktree that holds it.
 func (a App) ProjectContract() projectcontract.Store { return a.options.ProjectContract }
+
+// ProjectRoot is the root of the Git worktree that holds the current
+// directory of snapshot. It fails with projectcontract.ProjectNotFoundError
+// outside one.
+func (a App) ProjectRoot(snapshot workstation.Snapshot) (string, error) {
+	cwd, err := snapshot.CurrentDirectory()
+	if err != nil {
+		return "", failurecode.Wrap(failurecode.ProjectUnavailable, fmt.Errorf("resolve current directory: %w", err))
+	}
+	return a.options.ProjectContract.Root(cwd)
+}
 
 // Receipts reads and writes the installed Pack receipts of packyHome.
 func (a App) Receipts(packyHome string) capabilitypack.ActivationStore {
