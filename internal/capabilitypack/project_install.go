@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/Masterminds/semver/v3"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -318,7 +319,7 @@ func (f Facade) addProjectUpdateRetirements(ctx context.Context, prior ProjectIn
 	var removals []ProjectionAction
 	seenRetirement := map[string]bool{}
 	surface := combined.Surface
-	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ProjectRoot: combined.projectRoot, ProjectInstallation: &prior, ProjectGoal: ProjectionAbsent})
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ObservedAt: f.observationTime(), ProjectRoot: combined.projectRoot, ProjectInstallation: &prior, ProjectGoal: ProjectionAbsent})
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -583,7 +584,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	selectedPack = composition.combinedPack()
 	compositionBlockers := projectCompositionBlockers(composition.blockers)
 	graph := mergeProjectResourceGraphs(ResourceGraph{Resources: []ResourceClosureFact{}}, ResourceGraphForSurface(pack, selection, request.Surface, false))
-	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{Desired: selectedPack, ProjectRoot: request.ProjectRoot})
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ObservedAt: f.observationTime(), Desired: selectedPack, ProjectRoot: request.ProjectRoot})
 	if err != nil {
 		return JSONProjectInstallPreview{}, err
 	}
@@ -733,7 +734,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			manifestPack = prior
 			if !projectSupportsSurface(prior.Surfaces, request.Surface) {
 				manifestPack = withProjectSurfaceIntent(manifestPack, ProjectSurfaceIntent{Surface: request.Surface, Version: pack.Version, Selection: selection, Aliases: aliases})
-			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, request.ProjectRoot, existingInstallation, prior, request.Surface, selection); err != nil {
+			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, request.ProjectRoot, existingInstallation, prior, request.Surface, selection, f.observationTime()); err != nil {
 				return JSONProjectInstallPreview{}, err
 			}
 		}
@@ -852,7 +853,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 // A selection change on an intact surface needs a previewed project update; it
 // is not drift. A surface whose contract or projections differ from its own
 // lock is left to the drift checks.
-func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, prior ProjectManifestPack, surface Surface, requested ResourceSelection) (*ProjectInstallBlocker, error) {
+func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, prior ProjectManifestPack, surface Surface, requested ResourceSelection, observedAt time.Time) (*ProjectInstallBlocker, error) {
 	var installed ResourceSelection
 	for _, intent := range projectSurfaceIntents(prior) {
 		if intent.Surface == surface {
@@ -863,7 +864,7 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, proj
 	if err != nil || digestJSON(installed) == digestJSON(requested) {
 		return nil, err
 	}
-	if intact, err := projectSurfaceIntact(ctx, adapter, projectRoot, installation, prior.ID, surface); err != nil || !intact {
+	if intact, err := projectSurfaceIntact(ctx, adapter, projectRoot, installation, prior.ID, surface, observedAt); err != nil || !intact {
 		return nil, err
 	}
 	// Suggest the union so following the remediation never retires an
@@ -896,7 +897,7 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, proj
 
 // The manifest and lock must be their own canonical encodings, and the
 // surface's notice contribution and projections must match their lock digests.
-func projectSurfaceIntact(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, packID string, surface Surface) (bool, error) {
+func projectSurfaceIntact(ctx context.Context, adapter SurfaceAdapter, projectRoot string, installation ProjectInstallation, packID string, surface Surface, observedAt time.Time) (bool, error) {
 	manifest, err := marshalProjectManifest(installation.Manifest)
 	if err != nil {
 		return false, err
@@ -911,7 +912,7 @@ func projectSurfaceIntact(ctx context.Context, adapter SurfaceAdapter, projectRo
 		return false, err
 	}
 	scoped := projectInstallationForPack(installation, packID)
-	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ProjectRoot: projectRoot, ProjectInstallation: &scoped, ProjectGoal: ProjectionPresent})
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{ProjectRoot: projectRoot, ProjectInstallation: &scoped, ProjectGoal: ProjectionPresent, ObservedAt: observedAt})
 	if err != nil {
 		return false, err
 	}

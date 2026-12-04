@@ -86,7 +86,7 @@ func TestIssue797FocusedProjectStatusIgnoresUnrelatedOrphan(t *testing.T) {
 
 	saveIssue797Orphan(t, packyHome, project, "unrelated", SurfaceClaude)
 
-	report, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{
+	report, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{ObservedAt: testObservedAt,
 		ProjectRoot: project, PackyHome: packyHome, PackID: installed.ID, Surface: SurfaceAgents,
 		Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter},
 	})
@@ -112,7 +112,7 @@ func TestIssue797OrphanFailsProjectStatusRequirements(t *testing.T) {
 		{name: "usable", requireUsable: true, wantRequirement: "usable"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			report, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{
+			report, err := InspectProjectStatus(context.Background(), ProjectStatusRequest{ObservedAt: testObservedAt,
 				ProjectRoot: project, PackyHome: packyHome, RequireInstalled: test.requireInstalled, RequireUsable: test.requireUsable,
 			})
 			if err != nil {

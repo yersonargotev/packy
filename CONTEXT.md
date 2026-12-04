@@ -274,6 +274,12 @@ evidence.
 The generated `packy.lock.json` containing one installed Pack receipt per Pack
 and surface, so it records the catalog of each Pack. It is committed with the project Pack manifest.
 
+### Project Pack contract
+
+The committed Pack intent and installed state of one Git worktree: its Project
+Pack manifest and Project Pack lock. Pack audit verifies it portably. Notices
+derive from it; an interrupted Apply's recovery state is not part of it.
+
 ### Pack ownership
 
 Packy's authority over an exact projected path established by an installed

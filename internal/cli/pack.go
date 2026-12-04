@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/agents"
@@ -59,7 +60,7 @@ func newPackUninstallCommand(opts Options, workstationResolver *workstation.Reso
 				return err
 			}
 			adapters := projectUninstallAdapters()
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force}, adapters)
+			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force, ObservedAt: opts.Clock()}, adapters)
 			if err != nil {
 				return err
 			}
@@ -891,7 +892,7 @@ func newPackActivateCommand(opts Options, workstationResolver *workstation.Resol
 				if err != nil {
 					return err
 				}
-				repositories, err := registeredCatalogRepositories(snapshot)
+				repositories, err := registeredCatalogRepositories(snapshot, opts.Clock)
 				if err != nil {
 					return err
 				}
@@ -1012,7 +1013,7 @@ func projectExecutableResolver(opts Options, snapshot workstation.Snapshot) capa
 }
 
 func projectStatusFacade(ctx context.Context, opts Options, snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
-	repositories, err := registeredCatalogRepositories(snapshot)
+	repositories, err := registeredCatalogRepositories(snapshot, opts.Clock)
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
@@ -1047,8 +1048,8 @@ func currentProjectRoot(snapshot workstation.Snapshot) (string, error) {
 	return capabilitypack.DiscoverProjectRoot(cwd)
 }
 
-func registeredCatalogRepositories(snapshot workstation.Snapshot) ([]string, error) {
-	registrations, err := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), nil).Registrations()
+func registeredCatalogRepositories(snapshot workstation.Snapshot, clock func() time.Time) ([]string, error) {
+	registrations, err := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), nil, clock).Registrations()
 	if err != nil {
 		return nil, err
 	}
@@ -1872,7 +1873,7 @@ func projectRequirementError(report capabilitypack.JSONProjectStatusReport, requ
 	return nil
 }
 
-func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
+func newProjectVerifyCommand(getwd func() (string, error), clock func() time.Time) *cobra.Command {
 	var jsonOutput bool
 	cmd := &cobra.Command{
 		Use:   "verify",
@@ -1891,7 +1892,7 @@ func newProjectVerifyCommand(getwd func() (string, error)) *cobra.Command {
 			report := capabilitypack.VerifyProject(cmd.Context(), projectRoot, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 				capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
 				capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
-			})
+			}, clock())
 			if jsonOutput {
 				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
 					return err

@@ -22,7 +22,7 @@ import (
 // have last changed for the check to be recorded. A file that changes twice
 // within one filesystem timestamp tick keeps its facts, so facts taken right
 // after a change cannot prove that no later change follows.
-var settleMargin = 2 * time.Second
+const settleMargin = 2 * time.Second
 
 // An integrity record lets a later invocation pass the Catalog Snapshot
 // integrity check of a retained snapshot without hashing and validating its
@@ -41,8 +41,9 @@ func integrityRecords(snapshots string) string {
 }
 
 // checkSnapshot runs the Catalog Snapshot integrity check of a retained
-// snapshot, served from its integrity record when the record still matches.
-func checkSnapshot(root string, repository Repository, commit string) (cataloglayout.CatalogSnapshotIndex, error) {
+// snapshot, served from its integrity record when the record still matches. It
+// records a passed check only when every file settled before now.
+func checkSnapshot(root string, repository Repository, commit string, now time.Time) (cataloglayout.CatalogSnapshotIndex, error) {
 	engine := executableIdentity()
 	if engine != "" {
 		if record, err := readIntegrityRecord(root); err == nil {
@@ -59,7 +60,7 @@ func checkSnapshot(root string, repository Repository, commit string) (catalogla
 	if engine != "" {
 		var err error
 		if paths, err = snapshotPaths(root); err == nil {
-			facts, settled, err = snapshotFacts(root, engine, paths, time.Now().Add(-settleMargin))
+			facts, settled, err = snapshotFacts(root, engine, paths, now.Add(-settleMargin))
 		}
 		settled = settled && err == nil
 	}

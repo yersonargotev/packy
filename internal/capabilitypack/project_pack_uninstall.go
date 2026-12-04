@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -20,6 +21,7 @@ type ProjectPackUninstallRequest struct {
 	PackyHome        string
 	UninstallAdapter SurfaceAdapter
 	RuntimeAdapter   SurfaceAdapter
+	ObservedAt       time.Time
 }
 
 type ProjectPackUninstallPreview struct {
@@ -76,7 +78,7 @@ func PreviewProjectPackUninstall(ctx context.Context, request ProjectPackUninsta
 	if err != nil {
 		return preview, err
 	}
-	preview.Uninstall, err = PreviewProjectUninstall(ctx, ProjectUninstallRequest{PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot}, map[Surface]SurfaceAdapter{request.Surface: request.UninstallAdapter})
+	preview.Uninstall, err = PreviewProjectUninstall(ctx, ProjectUninstallRequest{PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, ObservedAt: request.ObservedAt}, map[Surface]SurfaceAdapter{request.Surface: request.UninstallAdapter})
 	if err != nil {
 		return preview, err
 	}

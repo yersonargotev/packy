@@ -78,14 +78,14 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if err := os.WriteFile(agentPath, append(agentBytes, []byte("local drift\n")...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
+			blocked, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
 			if err != nil || blocked.Disposition != capabilitypack.ProjectInstallBlocked {
 				t.Fatalf("drifted uninstall = %#v, err=%v", blocked, err)
 			}
 			if err := os.WriteFile(agentPath, agentBytes, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			uninstall, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
+			uninstall, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
 			if err != nil || uninstall.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("uninstall = %#v, err=%v", uninstall, err)
 			}
@@ -238,7 +238,7 @@ func validClaudeGuideChain(chain []capabilitypack.ResourceIdentity) bool {
 
 func assertClaudeProjectVerified(t *testing.T, project, packyHome, packID string, adapter capabilitypack.SurfaceAdapter) {
 	t.Helper()
-	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ProjectRoot: project, PackID: packID, Surface: capabilitypack.SurfaceClaude, RequireInstalled: true, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}})
+	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: project, PackID: packID, Surface: capabilitypack.SurfaceClaude, RequireInstalled: true, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}})
 	if err != nil || len(status.Packs) != 1 || status.Packs[0].Installation != capabilitypack.ProjectInstallationInstalled {
 		t.Fatalf("status = %#v, err=%v", status, err)
 	}

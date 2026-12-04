@@ -24,7 +24,7 @@ func TestClaudeRetiredResourcesCannotUseSkillProjection(t *testing.T) {
 			layout := NewCanonicalLayout(filepath.Join(root, "home"))
 			adapter := NewSurfaceAdapter(root, layout, "", "", nil, nil)
 			pack := capabilitypack.Pack{ID: "retired", Resources: []capabilitypack.Resource{{Kind: kind, ID: "retired", Source: "source", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "retired"}}}}}
-			if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack}); err == nil {
+			if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack}); err == nil {
 				t.Fatal("retired resource accepted as a skill")
 			}
 			if _, err := os.Stat(layout.ConfigDir); !os.IsNotExist(err) {
@@ -50,7 +50,7 @@ func TestClaudeContentInspectionIgnoresUnrelatedRuntimeConfiguration(t *testing.
 	}
 	adapter := NewSurfaceAdapter(root, layout, "", "", nil, nil)
 	pack := capabilitypack.Pack{ID: "guide", Resources: []capabilitypack.Resource{{Kind: "instruction", ID: "guide", Source: "guide.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: "guide"}}}}}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestClaudeAgentDocumentRetainsSupportingAssetClosure(t *testing.T) {
 				{Kind: "agent", ID: "reviewer", Source: "reviewer.md", Requires: []string{"asset:support"}, Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "agent", Name: "reviewer", Capabilities: []capabilitypack.SurfaceCapability{{Type: capabilitypack.SurfaceCapabilityClaudeAgentDocument, ClaudeAgentDocument: &capabilitypack.ClaudeAgentDocumentCapability{Authority: capabilitypack.AgentAuthority{PermissionMode: "default"}}}}}}},
 				{Kind: "asset", ID: "support", Source: "support.md"},
 			}}
-			transition := capabilitypack.SurfaceTransition{Desired: pack}
+			transition := capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack}
 			if scope == "project" {
 				transition.ProjectRoot = t.TempDir()
 			}

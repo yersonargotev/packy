@@ -161,7 +161,7 @@ func (h *journalHarness) update(packID string, wrap func(capabilitypack.SurfaceA
 
 func (h *journalHarness) uninstall(packID string, wrap func(capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter) error {
 	adapters := offlineProjectUninstallAdapters()
-	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{PackID: packID, ProjectRoot: h.project}, adapters)
+	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, ProjectRoot: h.project}, adapters)
 	if err != nil {
 		return err
 	}
@@ -248,7 +248,7 @@ func diffProjectFiles(want, got map[string]string) []string {
 
 func (h *journalHarness) installedPacks() []string {
 	h.t.Helper()
-	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
+	status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
 	if err != nil {
 		h.t.Fatalf("project status: %v", err)
 	}
@@ -407,7 +407,7 @@ func TestProjectStatusReportsAnInterruptedApplyWithoutChangingFiles(t *testing.T
 	before := projectFiles(t, h.project)
 	journals := h.journals()
 
-	_, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
+	_, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{ObservedAt: testObservedAt, ProjectRoot: h.project, PackyHome: h.packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: h.currentAdapter}})
 	report := capabilitypack.JSONProjectFailureFor("status", "command", err)
 	if report.Error.Code != "project_apply_interrupted" || !strings.Contains(report.Error.Message, "interrupted") || !strings.Contains(report.Error.Message, capabilitypack.ProjectApplyInterruptedRemediation) {
 		t.Fatalf("status failure = %#v, want an interrupted install of %s", report.Error, journalBeta)

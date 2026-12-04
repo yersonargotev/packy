@@ -121,7 +121,7 @@ func NewRootCommand(opts Options) *cobra.Command {
 		newPackListCommand(opts, workstationResolver),
 		newPackShowCommand(opts, workstationResolver),
 		newSkillSearchCommand(opts, workstationResolver),
-		newProjectVerifyCommand(opts.Getwd),
+		newProjectVerifyCommand(opts.Getwd, opts.Clock),
 		newPackStatusCommand(opts, workstationResolver),
 		newControlledCheckCommand(opts, workstationResolver),
 		newPackInstallCommand(opts, workstationResolver),
@@ -416,7 +416,7 @@ func newCatalogStore(opts Options, snapshot workstation.Snapshot) *catalogstore.
 			return githubauth.Lookup(ctx, opts.Env.Getenv)
 		})
 	}
-	store := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), source)
+	store := catalogstore.New(catalogstore.DefaultDataRoot(snapshot.Home()), source, opts.Clock)
 	if opts.observeIntegrityCheck != nil {
 		store.ObserveIntegrityChecks(opts.observeIntegrityCheck)
 	}

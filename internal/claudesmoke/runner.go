@@ -1120,7 +1120,7 @@ func selectCatalogSnapshotFixture(ctx context.Context, layout sandboxLayout, env
 			{Name: "SHA256SUMS", SHA256: digest(checksum), Data: checksum},
 		},
 	}
-	if _, err := catalogstore.New(catalogstore.DefaultDataRoot(layout.Home), catalogSnapshotFixtureSource{release: release}).AcquireLatest(ctx, catalogstore.Official().Repository); err != nil {
+	if _, err := catalogstore.New(catalogstore.DefaultDataRoot(layout.Home), catalogSnapshotFixtureSource{release: release}, time.Now).AcquireLatest(ctx, catalogstore.Official().Repository); err != nil {
 		return fmt.Errorf("select disposable Catalog Snapshot fixture: %w", err)
 	}
 	return nil

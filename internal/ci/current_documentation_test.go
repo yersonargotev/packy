@@ -40,6 +40,7 @@ func TestCurrentDocumentationDescribesOnlyCurrentArchitecture(t *testing.T) {
 		filepath.Join(root, "docs", "adr", "0050-print-a-lifecycle-summary-by-default.md"),
 		filepath.Join(root, "docs", "adr", "0051-recover-interrupted-project-applies-with-an-undo-journal.md"),
 		filepath.Join(root, "docs", "adr", "0052-remember-passed-catalog-snapshot-integrity-checks.md"),
+		filepath.Join(root, "docs", "adr", "0053-organize-packy-by-use-case-slices.md"),
 	}
 	if strings.Join(adrs, "\n") != strings.Join(wantADR, "\n") {
 		t.Fatalf("current ADRs = %v, want %v", adrs, wantADR)

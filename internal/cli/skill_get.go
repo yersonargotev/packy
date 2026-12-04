@@ -61,7 +61,7 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 				}
 			} else {
 				packID, _, _ := strings.Cut(args[0], ":")
-				root, identity, err = packSnapshot(catalogstore.New(dataRoot, nil), packID, snapshotID)
+				root, identity, err = packSnapshot(catalogstore.New(dataRoot, nil, opts.Clock), packID, snapshotID)
 			}
 			if err != nil {
 				if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {

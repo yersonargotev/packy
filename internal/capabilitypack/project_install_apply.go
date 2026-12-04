@@ -146,7 +146,7 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 	if actionErr := rollback.apply(ctx, request.Adapter, nonLock); actionErr != nil {
 		return fail(actionErr)
 	}
-	if err := verifyProjectInstallSurface(ctx, request.Adapter, fresh); err != nil {
+	if err := verifyProjectInstallSurface(ctx, request.Adapter, fresh, f.observationTime()); err != nil {
 		return fail(err)
 	}
 	if err := verifyProjectRegularFile(filepath.Join(fresh.projectRoot, fresh.Manifest.Path), manifest, 0o644); err != nil {
@@ -512,15 +512,8 @@ func projectLocksEqual(left, right ProjectLockProposal) bool {
 	return string(leftData) == string(rightData)
 }
 
-func verifyProjectInstallSurface(ctx context.Context, adapter SurfaceAdapter, preview JSONProjectInstallPreview) error {
-	if preview.updateRequest.PackID != "" {
-		observation, err := inspectSurface(ctx, adapter, SurfaceTransition{Desired: preview.pack, ProjectRoot: preview.projectRoot})
-		if err != nil {
-			return err
-		}
-		return verifyProjectProjectionObservation(preview.projectRoot, preview.Projections, observation)
-	}
-	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{Desired: preview.pack, ProjectRoot: preview.projectRoot})
+func verifyProjectInstallSurface(ctx context.Context, adapter SurfaceAdapter, preview JSONProjectInstallPreview, observedAt time.Time) error {
+	observation, err := inspectSurface(ctx, adapter, SurfaceTransition{Desired: preview.pack, ProjectRoot: preview.projectRoot, ObservedAt: observedAt})
 	if err != nil {
 		return err
 	}

@@ -13,7 +13,7 @@ func TestProvidingFindsThePackInEveryRegisteredCatalog(t *testing.T) {
 	store := catalogstore.New(t.TempDir(), catalogSource{
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", strings.Repeat("b", 40), validManifest("tools", "1.0.0")),
-	})
+	}, testClock)
 	if _, err := store.AcquireLatest(context.Background(), official); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestProvidingRefusesASnapshotThatSeveralCatalogsRetain(t *testing.T) {
 		official.String(): validRelease(t, strings.Repeat("a", 40), validManifest("example", "1.2.3")),
 		"acme/packs":      catalogRelease(t, "acme/packs", "acme/packs", shared, validManifest("tools", "1.0.0")),
 	}
-	store := catalogstore.New(t.TempDir(), source)
+	store := catalogstore.New(t.TempDir(), source, testClock)
 	attested := catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}
 	acme, beta := mustRepository(t, "acme/packs"), mustRepository(t, "beta/packs")
 	if _, err := store.Register(context.Background(), catalogstore.Registration{Repository: acme, Trust: attested}); err != nil {

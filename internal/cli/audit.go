@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/audit"
@@ -41,7 +42,7 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 					Detail: "Packy's workstation context could not be inspected; ensure HOME, XDG_CONFIG_HOME, and the current directory are readable, then rerun packy audit",
 				}}}
 			}
-			project := observeAuditProject(cmd.Context(), resolver)
+			project := observeAuditProject(cmd.Context(), resolver, opts.Clock())
 			report := audit.Aggregate(health, project)
 			if jsonOutput {
 				err = json.NewEncoder(cmd.OutOrStdout()).Encode(report)
@@ -61,7 +62,7 @@ func newAuditCommand(opts Options, resolver *workstation.Resolver) *cobra.Comman
 	return cmd
 }
 
-func observeAuditProject(ctx context.Context, resolver *workstation.Resolver) audit.ProjectObservation {
+func observeAuditProject(ctx context.Context, resolver *workstation.Resolver, observedAt time.Time) audit.ProjectObservation {
 	snapshot, err := resolver.Resolve(workstation.Options{})
 	if err != nil {
 		return audit.ProjectObservation{State: audit.ProjectUnavailable, Detail: "the current project context is unavailable"}
@@ -95,7 +96,7 @@ func observeAuditProject(ctx context.Context, resolver *workstation.Resolver) au
 	verification := capabilitypack.VerifyProject(ctx, projectRoot, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceClaude: projectOfflineAdapter(capabilitypack.SurfaceClaude),
 		capabilitypack.SurfaceAgents: projectOfflineAdapter(capabilitypack.SurfaceAgents),
-	})
+	}, observedAt)
 	observation := audit.ProjectObservation{Summary: audit.VerificationSummary{
 		Packs: verification.Summary.Packs, Surfaces: verification.Summary.Surfaces,
 		Projections: verification.Summary.Projections, Verified: verification.Summary.Verified, Findings: verification.Summary.Findings,

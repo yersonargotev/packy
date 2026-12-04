@@ -66,7 +66,7 @@ func newPluginExportCommand(opts Options, resolver *workstation.Resolver) *cobra
 				root, err = opts.localCandidate.Resolve(cmd.Context(), identity.Commit)
 			}
 		} else {
-			root, identity, err = packSnapshot(catalogstore.New(catalogstore.DefaultDataRoot(station.Home()), nil), args[0], snapshotID)
+			root, identity, err = packSnapshot(catalogstore.New(catalogstore.DefaultDataRoot(station.Home()), nil, opts.Clock), args[0], snapshotID)
 		}
 		if err != nil {
 			if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {

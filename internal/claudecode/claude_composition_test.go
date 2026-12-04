@@ -120,7 +120,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	layout := NewCanonicalLayout(home)
 	empty := StaticOwnershipSnapshot(NewOwnershipSnapshot())
 	adapter := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-empty"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, empty)
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil || len(inspection.Projections) != 1 {
 		t.Fatalf("inspection=%+v err=%v", inspection, err)
 	}
@@ -138,7 +138,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	if got, err := localprojection.FingerprintExactTree(target); err != nil || got != projection.DesiredFingerprint {
 		t.Fatalf("installed tree=%q want=%q err=%v", got, projection.DesiredFingerprint, err)
 	}
-	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil || installed.Projections[0].ObservedFingerprint != installed.Projections[0].DesiredFingerprint {
 		t.Fatalf("identical inspection=%+v err=%v", installed, err)
 	}
@@ -146,7 +146,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 	record := compositeOwnershipRecord(t, installed.Projections[0], "synthetic-composite")
 	writeClaudeFixtureFile(t, bundle, "skills/example/notes.md", []byte("replacement"), 0o644)
 	owned := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state-owned"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(NewOwnershipSnapshot(record)))
-	replacement, err := owned.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	replacement, err := owned.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil || replacement.Projections[0].DesiredFingerprint == record.Fingerprint {
 		t.Fatalf("replacement inspection=%+v err=%v", replacement, err)
 	}
@@ -205,7 +205,7 @@ func TestClaudeCompositeSurfaceStagesReplacesPreservesAndRemovesExactOwnership(t
 		t.Fatalf("stale ownership was accepted: %v", applyErr)
 	}
 
-	removalInspection, err := owned.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Prior: pack, Desired: capabilitypack.Pack{}})
+	removalInspection, err := owned.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack, Desired: capabilitypack.Pack{}})
 	if err != nil || len(removalInspection.Projections) != 1 || removalInspection.Projections[0].Action.Mode != capabilitypack.ProjectionDeleteTarget {
 		t.Fatalf("removal inspection=%+v err=%v", removalInspection, err)
 	}

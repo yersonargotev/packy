@@ -525,7 +525,7 @@ func checkInvalidUnselectedPack(t *testing.T, binary string) {
 		release.Assets = append(release.Assets, catalogstore.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
 	}
 	opts := Options{Env: env, Getwd: func() (string, error) { return directory, nil }, CatalogSource: &catalogSourceFixture{release: release}}
-	store := catalogstore.New(catalogstore.DefaultDataRoot(env["HOME"]), nil)
+	store := catalogstore.New(catalogstore.DefaultDataRoot(env["HOME"]), nil, defaultClock)
 	before, err := store.Selected(catalogstore.Official().Repository)
 	if err != nil {
 		t.Fatal(err)

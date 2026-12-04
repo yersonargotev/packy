@@ -35,7 +35,7 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "helper"}}},
 		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "consumer"}}},
 	}}
-	migration, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Prior: legacy, Desired: pack})
+	migration, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: legacy, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		t.Fatalf("legacy projection was not retired: %+v", retired)
 	}
 
-	global, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	global, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}

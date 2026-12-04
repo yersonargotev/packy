@@ -40,7 +40,7 @@ func TestReceiptInspectionRequiresExactInstructionContributor(t *testing.T) {
 			if err := os.WriteFile(layout.InstructionsFile, []byte(document), 0600); err != nil {
 				t.Fatal(err)
 			}
-			report, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: []capabilitypack.ProjectionOwnership{owner}})
+			report, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: []capabilitypack.ProjectionOwnership{owner}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -79,14 +79,14 @@ func TestStatusObservationDoesNotResolveUnrelatedHistoricalMutationOwnership(t *
 	}
 	provider := NewCapabilityPackOwnershipProvider(ownershipStore{state}, ownershipPackResolver(map[string]capabilitypack.Pack{"older": {ID: "older", Version: "2.0.0"}, "other": current}), layout, t.TempDir())
 	adapter := NewSurfaceAdapter(home, layout, "", "", nil, provider)
-	observation, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservationOnly: true, Desired: current})
+	observation, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ObservationOnly: true, Desired: current})
 	if err != nil {
 		t.Fatalf("unrelated historical receipt blocked current Pack Status: %v", err)
 	}
 	if len(observation.Projections) != 1 || !observation.Projections[0].Exists || observation.Projections[0].ObservedFingerprint != observation.Projections[0].DesiredFingerprint {
 		t.Fatalf("exact current instruction reported false drift without mutation ownership: %+v", observation.Projections)
 	}
-	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: current}); err == nil || !strings.Contains(err.Error(), "no exact registered adapter contract") {
+	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: current}); err == nil || !strings.Contains(err.Error(), "no exact registered adapter contract") {
 		t.Fatalf("mutation inspection lost strict historical ownership guard: %v", err)
 	}
 }

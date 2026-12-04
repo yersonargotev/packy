@@ -11,7 +11,6 @@ import (
 	"sort"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/filelock"
@@ -359,7 +358,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 	}
 	result.Readiness = capabilitypack.ReadinessObservation{AuthorizationObserved: authorizationObserved, Authorized: authorized, UsabilityObserved: usabilityObserved, Usable: authorized && usable, OptionalAuthorities: optionalAuthorities, PendingHumanActions: pending, ControlledCheckSatisfies: checkSatisfies, Evidence: append([]string{"filesystem projections inspected; runtime use was not invoked"}, runtimeFacts...)}
 	result.RuntimeModeEvidence, err = capabilitypack.UnverifiedRuntimeModeEvidence(
-		readinessPack, time.Now().UTC(), result.Revision,
+		readinessPack, transition.ObservedAt, result.Revision,
 	)
 	return result, err
 }

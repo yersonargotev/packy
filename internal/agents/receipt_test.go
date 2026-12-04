@@ -19,7 +19,7 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 	}
 	adapter := NewSurfaceAdapter(bundle, filepath.Join(root, "skills"), filepath.Join(root, "roles"), "")
 	pack := capabilitypack.Pack{ID: "old", Resources: []capabilitypack.Resource{{Kind: "agent", ID: "guide", Source: "guide.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "agent", Name: "guide", ClientProjection: &capabilitypack.ClientProjection{Client: "codex", Scopes: []string{"global"}}}}}}}
-	observed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack, Client: "codex"})
+	observed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: "codex"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 	if err := os.RemoveAll(bundle); err != nil {
 		t.Fatal(err)
 	}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: owners})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: owners})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 	if err := os.WriteFile(target, []byte("changed\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	drifted, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: owners})
+	drifted, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: owners})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 	if err := os.Remove(target); err != nil {
 		t.Fatal(err)
 	}
-	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: owners})
+	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: owners})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,12 +95,12 @@ func TestReceiptInspectionRejectsInvalidOwnership(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			owner := valid
 			test.mutate(&owner)
-			if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: []capabilitypack.ProjectionOwnership{owner}}); err == nil {
+			if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: []capabilitypack.ProjectionOwnership{owner}}); err == nil {
 				t.Fatal("invalid receipt accepted")
 			}
 		})
 	}
-	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: []capabilitypack.ProjectionOwnership{valid, valid}}); err == nil {
+	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: []capabilitypack.ProjectionOwnership{valid, valid}}); err == nil {
 		t.Fatal("duplicate receipt accepted")
 	}
 	outside := filepath.Join(root, "outside")
@@ -113,7 +113,7 @@ func TestReceiptInspectionRejectsInvalidOwnership(t *testing.T) {
 	if err := os.Symlink(outside, target); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ReceiptOwnership: []capabilitypack.ProjectionOwnership{valid}}); err == nil {
+	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ReceiptOwnership: []capabilitypack.ProjectionOwnership{valid}}); err == nil {
 		t.Fatal("symlink file accepted")
 	}
 }

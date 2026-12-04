@@ -193,7 +193,7 @@ func TestSurfaceInspectionUsesExactProjectionIdentityDomainsAndObservedAuthoriza
 	a := NewSurfaceAdapterWithAuthorization(bundle, l, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(ownership), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation {
 		return AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
 	}))
-	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestSurfaceInspectionPropagatesSharedStoreClassificationErrors(t *testing.T
 			os.MkdirAll(l.ConfigDir, 0700)
 			tc.prepare()
 			a := NewSurfaceAdapter(bundle, l, "", "claude", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-			if _, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: tc.pack}); err == nil {
+			if _, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: tc.pack}); err == nil {
 				t.Fatal("classification error was treated as empty")
 			}
 		})
@@ -246,7 +246,7 @@ func TestAuthorizationKnownNegativeAndUnknownSemantics(t *testing.T) {
 	knownNegative := NewSurfaceAdapterWithAuthorization("", l, "", "claude", supported, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation {
 		return AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true, Disabled: true}
 	}))
-	inspection, err := knownNegative.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: capabilitypack.Pack{ID: "empty"}})
+	inspection, err := knownNegative.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestAuthorizationKnownNegativeAndUnknownSemantics(t *testing.T) {
 	unsupported := NewSurfaceAdapterWithAuthorization("", l, "", "", supported, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation {
 		return AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
 	}))
-	inspection, err = unsupported.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: capabilitypack.Pack{ID: "empty"}})
+	inspection, err = unsupported.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestAuthorizationKnownNegativeAndUnknownSemantics(t *testing.T) {
 		t.Fatalf("known unsupported=%+v", inspection.Readiness)
 	}
 	unknown := NewSurfaceAdapterWithAuthorization("", l, "", "claude", supported, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return AuthorizationObservation{PolicyObserved: true} }))
-	inspection, err = unknown.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: capabilitypack.Pack{ID: "empty"}})
+	inspection, err = unknown.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: capabilitypack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +443,7 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 	}}
 	layout := NewCanonicalLayout(home)
 	a := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state"), "", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +460,7 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 	if got, err := os.ReadFile(layout.InstructionsFile); err != nil || string(got) != content {
 		t.Fatalf("shared document write: err=%v\n%s", err, got)
 	}
-	removal, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Prior: pack, Desired: capabilitypack.Pack{ID: "empty"}})
+	removal, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack, Desired: capabilitypack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -485,7 +485,7 @@ func TestRenamedInstructionBindingKeepsItsContribution(t *testing.T) {
 		return capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{{Kind: "instruction", ID: "one", Source: "one.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: name}}}}}
 	}
 	a := NewSurfaceAdapter(bundle, NewCanonicalLayout(home), filepath.Join(home, "state"), "", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	update, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Prior: pack("before"), Desired: pack("after")})
+	update, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack("before"), Desired: pack("after")})
 	if err != nil {
 		t.Fatal(err)
 	}

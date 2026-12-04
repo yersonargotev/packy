@@ -17,7 +17,7 @@ func TestClaudeProjectUsesDeclaredCompositeSkillCapability(t *testing.T) {
 	project := t.TempDir()
 	adapter := NewSurfaceAdapter(bundle, NewCanonicalLayout(""), "", "", nil, nil)
 
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 		{Kind: "asset", ID: "checklist", Source: "assets/checklist.md"},
 	}}
 	adapter := NewSurfaceAdapter(bundle, NewCanonicalLayout(""), "", "", nil, nil)
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,10 +128,10 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 			tampered.Lock.Projections[i].Target = ".claude/other/checklist.md"
 		}
 	}
-	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ProjectRoot: project, ProjectInstallation: &tampered}); err == nil {
+	if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ProjectRoot: project, ProjectInstallation: &tampered}); err == nil {
 		t.Fatal("Claude locked inspection trusted a tampered asset target")
 	}
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ProjectRoot: project, ProjectInstallation: &installation, ProjectGoal: capabilitypack.ProjectionAbsent})
+	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ProjectRoot: project, ProjectInstallation: &installation, ProjectGoal: capabilitypack.ProjectionAbsent})
 	if err != nil {
 		t.Fatal(err)
 	}

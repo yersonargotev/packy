@@ -7,9 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 )
+
+// testObservedAt is the fixed injected-clock instant of test inspections.
+var testObservedAt = time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 
 func TestBindAdapterProvenancePreservesDetailedIdentityAndKeepsDeletePayloadClean(t *testing.T) {
 	inspection := capabilitypack.SurfaceInspection{Projections: []capabilitypack.ObservedProjection{{Goal: capabilitypack.ProjectionAbsent, AdapterProvenance: "sealed-composite-identity", Action: capabilitypack.ProjectionAction{Kind: ActionSkillTree, Mode: capabilitypack.ProjectionDeleteTarget}}}}
@@ -137,12 +141,12 @@ func TestCompleteRuntimeEvidenceDoesNotRequestMoreRuntimeEvidence(t *testing.T) 
 	}
 	auth := AuthorizationObservation{PolicyObserved: true, ToolPermissionObserved: true}
 	base := NewSurfaceAdapterWithAuthorization(home, layout, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(OwnershipSnapshot{}), AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return auth }))
-	first, err := base.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	first, err := base.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
 	evidence := []RuntimeEvidence{NewRuntimeEvidence(pack, first.Projections[0], "2.1.203", auth, "loading")}
-	complete, err := base.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{Desired: pack})
+	complete, err := base.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +156,33 @@ func TestCompleteRuntimeEvidenceDoesNotRequestMoreRuntimeEvidence(t *testing.T) 
 	for _, action := range complete.Readiness.PendingHumanActions {
 		if strings.Contains(action, "runtime evidence") {
 			t.Fatalf("unexpected runtime request: %v", complete.Readiness.PendingHumanActions)
+		}
+	}
+}
+
+func TestInspectionStampsRuntimeModeEvidenceAtTheTransitionObservationTime(t *testing.T) {
+	observedAt := time.Date(2026, time.December, 1, 9, 30, 15, 0, time.FixedZone("test", -5*60*60))
+	mode := capabilitypack.RuntimeMode{
+		ID: "primary", Role: capabilitypack.RuntimeModePrimary,
+		Requirements: []capabilitypack.RuntimeRequirement{{Kind: capabilitypack.RuntimeRequirementAuthentication, ID: "service"}},
+		Authorities:  []capabilitypack.RuntimeAuthority{{Kind: capabilitypack.RuntimeAuthoritySecretUse, Scope: capabilitypack.RuntimeScopeVercelAccount}},
+		Effects:      []capabilitypack.RuntimeEffect{}, Fallback: capabilitypack.RuntimeFallback{Kind: capabilitypack.RuntimeFallbackNone}, OnUnavailable: capabilitypack.RuntimeFailBeforeEffects,
+	}
+	pack := capabilitypack.Pack{ID: "p", Version: "1", Resources: []capabilitypack.Resource{{ID: "guide", RuntimeModes: []capabilitypack.RuntimeMode{mode}}}}
+	inspection, err := NewSurfaceAdapter("", NewCanonicalLayout(t.TempDir()), "", "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, StaticOwnershipSnapshot(OwnershipSnapshot{})).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: observedAt, Desired: pack})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inspection.RuntimeModeEvidence) != 1 {
+		t.Fatalf("runtime-mode evidence = %+v", inspection.RuntimeModeEvidence)
+	}
+	evidence := inspection.RuntimeModeEvidence[0].Evidence
+	if len(evidence.Requirements) != 1 || len(evidence.Authorities) != 1 {
+		t.Fatalf("runtime-mode evidence = %+v", evidence)
+	}
+	for _, got := range []string{evidence.Requirements[0].ObservedAt, evidence.Authorities[0].ObservedAt} {
+		if got != "2026-12-01T14:30:15Z" {
+			t.Fatalf("observed_at = %q, want the transition observation time 2026-12-01T14:30:15Z", got)
 		}
 	}
 }
