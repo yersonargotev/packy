@@ -17,6 +17,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
@@ -99,14 +100,14 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		currentPackIDs[detail.Pack.ID] = true
 	}
 	dashboard.Global.Packs = catalogPacksForTUI(details, nil, nil)
-	lifecycleFacade, lifecycleErr := b.app.ActivationFacade(ctx)
+	statusDeps, lifecycleErr := b.app.PackStatus(ctx)
 	if lifecycleErr != nil {
 		dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 			Cause:           fmt.Sprintf("compose global Pack status: %v", lifecycleErr),
 			AffectedActions: []string{"Global Pack status", "Pack lifecycle actions"},
 		})
 	} else {
-		globalStatus, statusErr := lifecycleFacade.Status(ctx, capabilitypack.StatusRequest{})
+		globalStatus, statusErr := packstatus.Status(ctx, statusDeps, capabilitypack.StatusRequest{})
 		if statusErr != nil {
 			dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 				Cause:           fmt.Sprintf("inspect global Pack status: %v", statusErr),
@@ -119,7 +120,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 				if currentPackIDs[packID] {
 					continue
 				}
-				shown, showErr := lifecycleFacade.Show(ctx, packID)
+				shown, showErr := packstatus.Show(ctx, statusDeps, packID)
 				if showErr != nil {
 					dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 						Cause: fmt.Sprintf("inspect retained Pack %s: %v", packID, showErr), AffectedActions: []string{"Global Pack status", "Pack lifecycle actions"},
@@ -153,19 +154,12 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		return dashboard, nil
 	}
 
-	request := capabilitypack.ProjectStatusRequest{
-		ProjectRoot: projectRoot,
-		PackyHome:   snapshot.PackyHome(),
-		Adapters:    b.app.ProjectStatusAdapters(ctx, snapshot),
-		Resolver:    b.app.ExecutableResolver(),
-	}
-	statusFacade := lifecycleFacade
 	if lifecycleErr != nil {
-		statusFacade, err = b.app.ProjectStatusFacade(ctx, snapshot)
+		statusDeps, err = b.app.ProjectPackStatus(ctx, snapshot)
 	}
 	var status capabilitypack.JSONProjectStatusReport
 	if err == nil {
-		status, err = statusFacade.InspectProjectStatus(ctx, request)
+		status, err = packstatus.ProjectStatus(ctx, statusDeps, packstatus.ProjectRequest{ProjectRoot: projectRoot})
 	}
 	var interrupted capabilitypack.ProjectApplyInterruptedError
 	if errors.As(err, &interrupted) {
