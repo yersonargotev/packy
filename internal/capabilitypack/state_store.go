@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+
+	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 // FileActivationStore keeps the installed Pack receipts of Packy Home in its
@@ -438,6 +440,39 @@ func atomicWriteState(path string, data []byte) error {
 	}
 	if err := os.Rename(tempPath, path); err != nil {
 		return fmt.Errorf("replace capability-pack state: %w", err)
+	}
+	return nil
+}
+
+func validateReceiptClient(receipt installedPackReceipt, scope string) error {
+	if receipt.Selection.Client != "" && receipt.Surface != SurfaceAgents {
+		return failurecode.Error{Code: failurecode.IncompatibleResource, Message: fmt.Sprintf("receipt client selection is unsupported on %s", receipt.Surface)}
+	}
+	if receipt.Selection.Client != "" && scope != "global" {
+		return failurecode.Error{Code: failurecode.IncompatibleResource, Message: "project receipt client selection is unsupported"}
+	}
+	roleSelected := false
+	for _, resource := range receipt.Resources {
+		if resource.Kind == "mcp_server" || resource.Kind == "command" || resource.Kind == "lifecycle" {
+			return failurecode.Error{Code: failurecode.IncompatibleResource, Message: fmt.Sprintf("retired %s receipt is unsupported", resource.Kind)}
+		}
+		if receipt.Surface != SurfaceAgents {
+			continue
+		}
+		switch resource.Kind {
+		case "agent":
+			roleSelected = true
+			if scope != "global" || receipt.Selection.Client != "codex" {
+				return failurecode.Error{Code: failurecode.IncompatibleResource, Message: "Agents role receipt requires explicit codex client at global scope"}
+			}
+		case "instruction":
+			if scope != "project" {
+				return failurecode.Error{Code: failurecode.IncompatibleResource, Message: "Agents instruction receipt is project-only"}
+			}
+		}
+	}
+	if receipt.Selection.Client != "" && !roleSelected {
+		return failurecode.Error{Code: failurecode.IncompatibleResource, Message: "receipt client selection requires an installed native role"}
 	}
 	return nil
 }

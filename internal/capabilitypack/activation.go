@@ -18,7 +18,6 @@ import (
 
 var (
 	ErrApprovalMismatch   = errors.New("approval does not match the exact plan")
-	ErrStalePlan          = errors.New("reconciliation plan is stale")
 	ErrVerificationFailed = errors.New("fresh verification did not match desired state")
 	ErrPlanNotActionable  = errors.New("lifecycle plan is not actionable")
 )
@@ -78,13 +77,6 @@ const (
 	ProjectionSettleTarget ProjectionActionMode = "settle-target"
 )
 
-type StalePlanError struct{ Precondition string }
-
-func (e StalePlanError) Error() string { return fmt.Sprintf("%s: %s", ErrStalePlan, e.Precondition) }
-func (e StalePlanError) Unwrap() error { return ErrStalePlan }
-
-func (StalePlanError) FailureCode() failurecode.Code { return failurecode.PlanStale }
-
 type ActivationRequest struct {
 	PackID    string
 	Surface   Surface
@@ -106,24 +98,6 @@ type DeactivationRequest struct {
 	Surface   Surface
 	Resources []ResourceIdentity
 	Force     bool
-}
-
-// ExecutableResolution is the immutable fact set used to choose an external
-// command. It intentionally contains no credentials or tool-owned data.
-type ExecutableResolution struct {
-	Tool                 string                `json:"tool"`
-	Available            bool                  `json:"available"`
-	Path                 string                `json:"path"`
-	ResolvedPath         string                `json:"resolved_path"`
-	Origin               string                `json:"origin"`
-	Version              string                `json:"version,omitempty"`
-	AcquisitionSupported bool                  `json:"acquisition_supported"`
-	AcquisitionCommand   string                `json:"acquisition_command,omitempty"`
-	AcquisitionArgs      []string              `json:"acquisition_args,omitempty"`
-	AcquisitionSource    string                `json:"acquisition_source,omitempty"`
-	AcquisitionVersion   string                `json:"acquisition_version,omitempty"`
-	Precondition         string                `json:"precondition"`
-	Capability           SurfaceCapabilityType `json:"-"`
 }
 
 type ExecutableAcquisition struct {
@@ -309,37 +283,6 @@ func (a controlledCheckSurfaceAdapter) controlledCheckDescriptor() ControlledChe
 	return a.describe()
 }
 
-type ActivationIntent struct {
-	PackID  string  `json:"pack_id"`
-	Surface Surface `json:"surface"`
-	Version string  `json:"version"`
-	CatalogRef
-	Active               bool                  `json:"active"`
-	Revision             int                   `json:"revision"`
-	ReadinessObligations []ReadinessObligation `json:"readiness_obligations"`
-	ExternalRequirements []string              `json:"external_requirements"`
-	Aliases              []SurfaceAlias        `json:"aliases"`
-	Selection            ResourceSelection     `json:"selection"`
-	Resources            []ResourceIdentity    `json:"resources,omitempty"`
-	Explicit             *bool                 `json:"explicit,omitempty"`
-}
-
-type SurfaceAlias struct {
-	Kind string `json:"kind"`
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
-type ProjectionOwnership struct {
-	ID           string  `json:"id"`
-	ProjectionID string  `json:"projection_id,omitempty"`
-	PhysicalID   string  `json:"-"`
-	Target       string  `json:"target,omitempty"`
-	Fingerprint  string  `json:"fingerprint"`
-	PackID       string  `json:"pack_id"`
-	Surface      Surface `json:"surface"`
-}
-
 type ProjectionActionError struct {
 	ID                           string
 	Err                          error
@@ -350,15 +293,6 @@ func (e ProjectionActionError) Error() string {
 	return fmt.Sprintf("apply projection %s: %v", e.ID, e.Err)
 }
 func (e ProjectionActionError) Unwrap() error { return e.Err }
-
-type ActivationState struct {
-	SchemaVersion    int                   `json:"schema_version"`
-	Intent           ActivationIntent      `json:"intent"`
-	Intents          []ActivationIntent    `json:"intents,omitempty"`
-	Ownership        []ProjectionOwnership `json:"ownership,omitempty"`
-	documentRevision int
-	snapshotManaged  bool
-}
 
 type ActivationStore interface {
 	LoadSnapshot(context.Context, Surface) (ActivationState, error)
@@ -1856,12 +1790,6 @@ func externalEffectActions(phases []PlanPhase) []ProjectionAction {
 	return phaseActions(phases, ConsentExecutableExternal)
 }
 
-func cloneOwnership(values []ProjectionOwnership) []ProjectionOwnership {
-	result := append([]ProjectionOwnership(nil), values...)
-	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
-	return result
-}
-
 func intentForPack(state ActivationState, packID string, surface Surface) (ActivationIntent, bool) {
 	for _, intent := range activeIntents(state) {
 		if intent.PackID == packID && intent.Surface == surface {
@@ -2207,24 +2135,6 @@ func receiptPermitsRemoval(owner ProjectionOwnership, projection ObservedProject
 	return owner.Fingerprint == projection.ObservedFingerprint || force && receiptTargetMatches(owner, projection)
 }
 
-func cloneActivationState(state ActivationState) ActivationState {
-	state.Intent.Aliases = cloneAliases(state.Intent.Aliases)
-	state.Intent.Selection = cloneSelection(state.Intent.Selection)
-	state.Intent.Resources = append([]ResourceIdentity(nil), state.Intent.Resources...)
-	state.Intent.ReadinessObligations = append([]ReadinessObligation(nil), state.Intent.ReadinessObligations...)
-	state.Intent.ExternalRequirements = append([]string{}, state.Intent.ExternalRequirements...)
-	state.Ownership = append([]ProjectionOwnership(nil), state.Ownership...)
-	state.Intents = append([]ActivationIntent(nil), state.Intents...)
-	for i := range state.Intents {
-		state.Intents[i].Aliases = cloneAliases(state.Intents[i].Aliases)
-		state.Intents[i].Selection = cloneSelection(state.Intents[i].Selection)
-		state.Intents[i].Resources = append([]ResourceIdentity(nil), state.Intents[i].Resources...)
-		state.Intents[i].ReadinessObligations = append([]ReadinessObligation(nil), state.Intents[i].ReadinessObligations...)
-		state.Intents[i].ExternalRequirements = append([]string{}, state.Intents[i].ExternalRequirements...)
-	}
-	return state
-}
-
 func packResourceIdentities(pack Pack) []ResourceIdentity {
 	resources := make([]ResourceIdentity, 0, len(pack.Resources))
 	for _, resource := range pack.Resources {
@@ -2232,13 +2142,6 @@ func packResourceIdentities(pack Pack) []ResourceIdentity {
 	}
 	sort.Slice(resources, func(i, j int) bool { return resources[i].String() < resources[j].String() })
 	return resources
-}
-
-func cloneAliases(aliases []SurfaceAlias) []SurfaceAlias {
-	if aliases == nil {
-		return nil
-	}
-	return append([]SurfaceAlias{}, aliases...)
 }
 
 func requestedAliases(pack Pack, surface Surface, supplied []SurfaceAlias, state ActivationState, operation Operation) ([]SurfaceAlias, error) {

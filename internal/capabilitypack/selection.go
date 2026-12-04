@@ -362,3 +362,10 @@ func resourceSelectionFacts(pack Pack, selection ResourceSelection, surface Surf
 	sort.Slice(result, func(i, j int) bool { return result[i].Resource.String() < result[j].Resource.String() })
 	return result
 }
+
+type ResourceSelectionStatus struct {
+	Resource        ResourceIdentity
+	Selected        bool
+	Role            ResourceRole
+	DependencyChain []ResourceIdentity
+}

@@ -44,35 +44,12 @@ const (
 	PackLifecycleInactiveClean PackLifecycleState = "inactive-clean"
 )
 
-type ProjectionHealth string
-
-const (
-	ProjectionVerified  ProjectionHealth = "verified"
-	ProjectionMissing   ProjectionHealth = "missing"
-	ProjectionDrifted   ProjectionHealth = "drifted"
-	ProjectionAmbiguous ProjectionHealth = "ambiguous"
-	ProjectionUnmanaged ProjectionHealth = "unmanaged"
-)
-
-type ProjectionStatus struct {
-	ID, Target, ObservedFingerprint, DesiredFingerprint string
-	Health                                              ProjectionHealth
-	Owner                                               string
-}
-
 type ProjectionSummary struct {
 	Verified, Missing, Drifted, Ambiguous, Unmanaged int
 }
 
 func (s ProjectionSummary) requiresReconciliation() bool {
 	return s.Missing > 0 || s.Drifted > 0 || s.Ambiguous > 0 || s.Unmanaged > 0
-}
-
-type ResourceSelectionStatus struct {
-	Resource        ResourceIdentity
-	Selected        bool
-	Role            ResourceRole
-	DependencyChain []ResourceIdentity
 }
 
 type ResourceStatus struct {
@@ -83,37 +60,6 @@ type ResourceStatus struct {
 	Conditions      []ReadinessCondition
 	Projections     ProjectionSummary
 	Blockers        []string
-}
-
-// ReadinessObservation is fresh host-owned evidence. Observed distinguishes a
-// negative observation from an adapter that cannot inspect that dimension.
-type ReadinessObservation struct {
-	SkillDiscovery           []SkillDiscoveryFact
-	AuthorizationObserved    bool
-	Authorized               bool
-	UsabilityObserved        bool
-	Usable                   bool
-	OptionalAuthorities      []OptionalAuthorityObservation
-	PendingHumanActions      []string
-	ControlledCheckSatisfies []string
-	Evidence                 []string
-}
-
-type OptionalAuthorityState string
-
-const (
-	OptionalAuthorityAvailable   OptionalAuthorityState = "available"
-	OptionalAuthorityUnavailable OptionalAuthorityState = "unavailable"
-	OptionalAuthorityUnknown     OptionalAuthorityState = "unknown"
-)
-
-// OptionalAuthorityObservation reports invocation-time authority separately
-// from the required configured/authorized/usable readiness dimensions.
-type OptionalAuthorityObservation struct {
-	ModeID    string
-	Authority string
-	State     OptionalAuthorityState
-	Fallback  string
 }
 
 // UnknownOptionalAuthorities returns one explicit unknown observation for every

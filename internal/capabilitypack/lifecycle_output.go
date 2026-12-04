@@ -1,34 +1,12 @@
 package capabilitypack
 
 import (
-	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 
 	"github.com/yersonargotev/packy/internal/platform/reportredaction"
 )
-
-type ResourceRole string
-
-const (
-	ResourceRoleRoot       ResourceRole = "root"
-	ResourceRoleDependency ResourceRole = "dependency"
-	ResourceRoleAsset      ResourceRole = "asset"
-	ResourceRoleNotice     ResourceRole = "notice"
-	ResourceRoleUnselected ResourceRole = "unselected"
-)
-
-// ResourceClosureFact is the canonical portable explanation of why a resource
-// participates in an operation. DependencyChain runs from an explicit root to
-// Resource and is empty only for unselected inventory.
-type ResourceClosureFact struct {
-	Resource        ResourceIdentity   `json:"resource"`
-	Role            ResourceRole       `json:"role"`
-	DependencyChain []ResourceIdentity `json:"dependency_chain"`
-	Requires        []ResourceIdentity `json:"requires"`
-	Notices         []ResourceIdentity `json:"notices"`
-}
 
 // SensitiveEffectOrigin binds manifest-declared authority and effect facts to
 // the exact selected resource and root-to-resource dependency chain that
@@ -53,20 +31,6 @@ type RuntimeEffectOrigin struct {
 	ModeID string            `json:"mode_id"`
 	Kind   RuntimeEffectKind `json:"kind"`
 	Scope  RuntimeScope      `json:"scope,omitempty"`
-}
-
-type ResourceGraph struct {
-	Resources []ResourceClosureFact `json:"resources"`
-}
-
-func (graph ResourceGraph) MarshalJSON() ([]byte, error) {
-	resources := graph.Resources
-	if resources == nil {
-		resources = []ResourceClosureFact{}
-	}
-	return json.Marshal(struct {
-		Resources []ResourceClosureFact `json:"resources"`
-	}{Resources: resources})
 }
 
 // LifecycleContract is the canonical, host-neutral description rendered by
@@ -106,19 +70,6 @@ const (
 	CompatibilityDegraded Compatibility = "degraded"
 	CompatibilityBlocked  Compatibility = "blocked"
 )
-
-type LifecycleBinding struct {
-	ClientProjection *ClientProjection `json:"client_projection,omitempty"`
-	Surface          Surface           `json:"surface,omitempty"`
-	Kind             string            `json:"kind"`
-	ID               string            `json:"id"`
-	Projection       string            `json:"projection"`
-	Name             string            `json:"name"`
-	Invocation       string            `json:"invocation"`
-	Mode             string            `json:"mode"`
-	Degradation      string            `json:"degradation,omitempty"`
-	Sharing          string            `json:"sharing"`
-}
 
 // LifecycleContractFor derives the complete portable contract for one
 // surface. Every slice is allocated so JSON preserves [] rather than null.
@@ -445,26 +396,6 @@ func sensitiveEffectOriginsForComposition(packs []Pack, activations []PlannedAct
 	return origins
 }
 
-func resourceIdentities(values []string) []ResourceIdentity {
-	result := make([]ResourceIdentity, 0, len(values))
-	for _, value := range values {
-		if identity, err := ParseResourceIdentity(value); err == nil {
-			result = append(result, identity)
-		}
-	}
-	sort.Slice(result, func(i, j int) bool { return result[i].String() < result[j].String() })
-	return result
-}
-
-func identityChainLess(a, b []ResourceIdentity) bool {
-	for i := 0; i < len(a) && i < len(b); i++ {
-		if a[i].String() != b[i].String() {
-			return a[i].String() < b[i].String()
-		}
-	}
-	return len(a) < len(b)
-}
-
 func compatibilityFor(pack Pack, surface Surface) Compatibility {
 	result := CompatibilityComplete
 	resources := make(map[string]Resource, len(pack.Resources))
@@ -542,19 +473,6 @@ func (p ReconciliationPlan) LifecycleContract() LifecycleContract {
 		contract.Compatibility = CompatibilityBlocked
 	}
 	return contract
-}
-
-func sortedUnique(values []string) []string {
-	set := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		set[value] = struct{}{}
-	}
-	result := make([]string, 0, len(set))
-	for value := range set {
-		result = append(result, value)
-	}
-	sort.Strings(result)
-	return result
 }
 
 // DocumentRevision is the revision of the installed Pack receipt document

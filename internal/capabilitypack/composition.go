@@ -1,9 +1,6 @@
 package capabilitypack
 
-import "sort"
-
 type ActivationRole string
-type BlockerKind string
 
 const (
 	ActivationRequested        ActivationRole = "requested"
@@ -11,32 +8,12 @@ const (
 	ActivationRequired         ActivationRole = "required"
 	ActivationExplicitRequired ActivationRole = "explicit-required"
 	ActivationInactive         ActivationRole = "inactive"
-
-	BlockerIncompatibleContribution BlockerKind = "incompatible-contribution"
-	BlockerOwnership                BlockerKind = "ownership"
-	BlockerGlobalRequirement        BlockerKind = "global-requirement"
-	BlockerAlias                    BlockerKind = "alias"
-	BlockerSharing                  BlockerKind = "sharing"
-	BlockerCompatibility            BlockerKind = "compatibility"
-	BlockerHostDiscovery            BlockerKind = "host-discovery"
-	BlockerResourceConflict         BlockerKind = "resource-conflict"
-	BlockerSelectionUnavailable     BlockerKind = "selection-unavailable"
-	BlockerTargetCollision          BlockerKind = "target-collision"
 )
 
 type PlannedActivation struct {
 	Pack      Pack
 	Role      ActivationRole
 	Selection ResourceSelection
-}
-
-type PlanBlocker struct {
-	Kind        BlockerKind `json:"kind"`
-	Subject     string      `json:"subject"`
-	Detail      string      `json:"detail"`
-	Remediation string      `json:"remediation"`
-	// RemediationCommand is the exact packy command that resolves the blocker.
-	RemediationCommand string `json:"remediation_command,omitempty"`
 }
 
 type composition struct {
@@ -136,43 +113,4 @@ func packHasAliasTarget(pack Pack, alias SurfaceAlias, surface Surface) bool {
 		}
 	}
 	return false
-}
-
-func (b PlanBlocker) detailWithRemediation() string {
-	return b.Detail + "; " + b.Remediation
-}
-
-func sortBlockers(values []PlanBlocker) {
-	sort.Slice(values, func(i, j int) bool {
-		if values[i].Kind != values[j].Kind {
-			return values[i].Kind < values[j].Kind
-		}
-		if values[i].Subject != values[j].Subject {
-			return values[i].Subject < values[j].Subject
-		}
-		if values[i].Detail != values[j].Detail {
-			return values[i].Detail < values[j].Detail
-		}
-		return values[i].Remediation < values[j].Remediation
-	})
-}
-
-func activeIntents(state ActivationState) []ActivationIntent {
-	values := append([]ActivationIntent(nil), state.Intents...)
-	if len(values) == 0 && state.Intent.PackID != "" {
-		values = append(values, state.Intent)
-	}
-	result := values[:0]
-	for _, intent := range values {
-		if intent.Active {
-			result = append(result, intent)
-		}
-	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].Surface != result[j].Surface {
-			return result[i].Surface < result[j].Surface
-		}
-		return result[i].PackID < result[j].PackID
-	})
-	return result
 }

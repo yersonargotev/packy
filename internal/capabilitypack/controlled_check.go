@@ -27,14 +27,6 @@ const (
 	ControlledCheckProject ControlledCheckScope = "project"
 )
 
-type ControlledCheckState string
-
-const (
-	ControlledCheckUnknown ControlledCheckState = "unknown"
-	ControlledCheckCurrent ControlledCheckState = "current"
-	ControlledCheckStale   ControlledCheckState = "stale"
-)
-
 // ControlledCheckDescriptor comes from a surface adapter. Its values are
 // facts, not probes: Packy never runs a controlled check on the user's behalf.
 type ControlledCheckDescriptor struct {
@@ -53,13 +45,6 @@ type ControlledCheckIdentity struct {
 	ProjectionRevision string               `json:"projection_revision"`
 	AdapterVersion     string               `json:"adapter_version"`
 	HostVersion        string               `json:"host_version"`
-}
-
-type ControlledCheckStatus struct {
-	State            ControlledCheckState `json:"state"`
-	Result           ReadinessValue       `json:"result,omitempty"`
-	ObservedAt       string               `json:"observed_at,omitempty"`
-	ValidityIdentity string               `json:"validity_identity"`
 }
 
 // ControlledCheckPreview is the exact human operation that may be recorded.
@@ -289,15 +274,6 @@ func (f engine) projectControlledCheckIdentity(ctx context.Context, request Cont
 	resources := projectReceiptResources(installation.Lock, request.PackID, request.Surface)
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
 	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckProject, digest, resources, observation, descriptor), descriptor.Instructions, nil
-}
-
-func containsSurface(values []Surface, target Surface) bool {
-	for _, value := range values {
-		if value == target {
-			return true
-		}
-	}
-	return false
 }
 
 func controlledCheckIdentityFor(pack Pack, surface Surface, scope ControlledCheckScope, projectDigest string, resources []ResourceIdentity, observation SurfaceInspection, descriptor ControlledCheckDescriptor) ControlledCheckIdentity {

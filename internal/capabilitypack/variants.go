@@ -390,3 +390,12 @@ func resourceForSurfaceValidation(resource Resource, surface Surface) Resource {
 	resource.Bindings, resource.SurfaceExclusions = bindings, exclusions
 	return resource
 }
+
+func containsSurface(values []Surface, target Surface) bool {
+	for _, value := range values {
+		if value == target {
+			return true
+		}
+	}
+	return false
+}
