@@ -124,21 +124,6 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 	}
 }
 
-type memoryActivationStore struct {
-	state    capabilitypack.ActivationState
-	revision int
-}
-
-func (s *memoryActivationStore) LoadSnapshot(context.Context, capabilitypack.Surface) (capabilitypack.ActivationState, error) {
-	return s.state, nil
-}
-
-func (s *memoryActivationStore) SaveSnapshot(_ context.Context, _ capabilitypack.Surface, _ int, state capabilitypack.ActivationState) (int, error) {
-	s.revision++
-	s.state = state
-	return s.revision, nil
-}
-
 func approvalsFor(t *testing.T, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan) []capabilitypack.ApprovalReceipt {
 	t.Helper()
 	var approvals []capabilitypack.ApprovalReceipt
