@@ -186,39 +186,6 @@ func (ProjectInstallNotActionableError) FailureCode() failurecode.Code {
 	return failurecode.PlanBlocked
 }
 
-type ProjectInstallFreshness struct {
-	Disposition ProjectInstallDisposition `json:"disposition"`
-	Blockers    []ProjectInstallBlocker   `json:"blockers"`
-}
-
-func (f Facade) CheckProjectInstallFreshness(ctx context.Context, preview JSONProjectInstallPreview, adapter SurfaceAdapter) (ProjectInstallFreshness, error) {
-	if preview.projectRoot == "" {
-		return ProjectInstallFreshness{}, errors.New("project install preview no longer carries its sealed project root")
-	}
-	if preview.updateRequest.PackID != "" {
-		fresh, err := f.PreviewProjectUpdate(ctx, preview.updateRequest, adapter)
-		if err != nil {
-			return ProjectInstallFreshness{}, err
-		}
-		if fresh.Observation != preview.Observation {
-			return ProjectInstallFreshness{Disposition: ProjectInstallBlocked, Blockers: []ProjectInstallBlocker{{Code: "stale_observation", Detail: "project targets changed after the preview was created", Remediation: "run the update dry-run again to obtain a fresh preview"}}}, nil
-		}
-		return ProjectInstallFreshness{Disposition: preview.Disposition, Blockers: append([]ProjectInstallBlocker(nil), preview.Blockers...)}, nil
-	}
-	request := preview.request
-	if request.ProjectRoot == "" {
-		request = ProjectInstallRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot}
-	}
-	fresh, err := f.PreviewProjectInstall(ctx, request, adapter)
-	if err != nil {
-		return ProjectInstallFreshness{}, err
-	}
-	if fresh.Observation != preview.Observation {
-		return ProjectInstallFreshness{Disposition: ProjectInstallBlocked, Blockers: []ProjectInstallBlocker{{Code: "stale_observation", Detail: "project targets changed after the preview was created", Remediation: "run the install dry-run again to obtain a fresh preview"}}}, nil
-	}
-	return ProjectInstallFreshness{Disposition: preview.Disposition, Blockers: append([]ProjectInstallBlocker(nil), preview.Blockers...)}, nil
-}
-
 func (f Facade) PreviewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (JSONProjectInstallPreview, error) {
 	return withCatalogObservation(ctx, f, func(locked Facade) (JSONProjectInstallPreview, error) {
 		return locked.previewProjectInstall(ctx, request, adapter)

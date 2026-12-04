@@ -63,9 +63,6 @@ func (f Facade) ApplyProjectInstall(ctx context.Context, request ProjectInstallA
 		preview.updateRequest.PackyHome = request.PackyHome
 		fresh, err = f.PreviewProjectUpdate(ctx, preview.updateRequest, request.Adapter)
 	} else {
-		if freshRequest.ProjectRoot == "" {
-			freshRequest = ProjectInstallRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot}
-		}
 		freshRequest.PackyHome = request.PackyHome
 		fresh, err = f.PreviewProjectInstall(ctx, freshRequest, request.Adapter)
 	}

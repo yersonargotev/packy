@@ -82,8 +82,4 @@ func TestProjectInstallPreviewDisclosesAndSealsCatalogTrust(t *testing.T) {
 	if attestedPreview.Observation == accessControlledPreview.Observation {
 		t.Fatal("the project install preview seal does not change with the catalog trust policy")
 	}
-	freshness, err := accessControlled.CheckProjectInstallFreshness(ctx, attestedPreview, adapter)
-	if err != nil || freshness.Disposition != ProjectInstallBlocked || len(freshness.Blockers) != 1 || freshness.Blockers[0].Code != "stale_observation" {
-		t.Fatalf("freshness after the catalog trust policy changed = %+v, %v", freshness, err)
-	}
 }

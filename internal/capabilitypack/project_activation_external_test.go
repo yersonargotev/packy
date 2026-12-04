@@ -78,12 +78,12 @@ func TestProjectUpdateFreshnessReplaysTheExactSurfaceUpdate(t *testing.T) {
 	if preview.Pack.Version != fixture.candidate.CurrentVersion() {
 		t.Fatalf("updated fixture version = %q, want candidate %q", preview.Pack.Version, fixture.candidate.CurrentVersion())
 	}
-	freshness, err := updatedFacade.CheckProjectInstallFreshness(context.Background(), preview, updatedAdapter)
+	again, err := updatedFacade.PreviewProjectUpdate(context.Background(), capabilitypack.ProjectUpdateRequest{PackID: fixture.packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: fixture.project, PackyHome: fixture.packyHome}, updatedAdapter)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if freshness.Disposition != capabilitypack.ProjectInstallPreviewable || len(freshness.Blockers) != 0 {
-		t.Fatalf("unchanged surface update freshness = %#v", freshness)
+	if again.Observation != preview.Observation || again.Disposition != capabilitypack.ProjectInstallPreviewable || len(again.Blockers) != 0 {
+		t.Fatalf("unchanged surface update preview = %s %#v; want the sealed preview", again.Disposition, again.Blockers)
 	}
 }
 
