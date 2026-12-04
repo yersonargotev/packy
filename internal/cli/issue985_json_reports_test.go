@@ -215,7 +215,7 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 				t.Fatalf("%v --json: status=%d stderr=%q stdout=%s", test.args, status, stderr, stdout)
 			}
 			document := issue985Document(t, stdout, "controlled-check-preview.schema.json")
-			var preview capabilitypack.ControlledCheckPreview
+			var preview controlledCheckReport
 			if err := json.Unmarshal([]byte(document), &preview); err != nil {
 				t.Fatal(err)
 			}

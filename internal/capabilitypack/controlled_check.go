@@ -18,10 +18,7 @@ import (
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
-const (
-	controlledCheckSchemaVersion       = 1
-	controlledCheckReportSchemaVersion = 1
-)
+const controlledCheckSchemaVersion = 1
 
 type ControlledCheckScope string
 
@@ -69,35 +66,19 @@ type ControlledCheckStatus struct {
 // The private request prevents callers from synthesizing a preview at Record
 // time; Record recomputes it and rejects an identity that has changed.
 type ControlledCheckPreview struct {
-	SchemaVersion      int                   `json:"schema_version"`
-	Report             string                `json:"report"`
-	Pack               string                `json:"pack"`
-	PackVersion        string                `json:"pack_version"`
-	Surface            Surface               `json:"surface"`
-	Scope              ControlledCheckScope  `json:"scope"`
-	ProjectDigest      string                `json:"project_digest,omitempty"`
-	Resources          []ResourceIdentity    `json:"resources"`
-	ProjectionRevision string                `json:"projection_revision"`
-	AdapterVersion     string                `json:"adapter_version"`
-	HostVersion        string                `json:"host_version"`
-	Instructions       []string              `json:"instructions"`
-	ValidityIdentity   string                `json:"validity_identity"`
-	CurrentEvidence    ControlledCheckStatus `json:"current_evidence"`
+	Pack               string
+	PackVersion        string
+	Surface            Surface
+	Scope              ControlledCheckScope
+	ProjectDigest      string
+	Resources          []ResourceIdentity
+	ProjectionRevision string
+	AdapterVersion     string
+	HostVersion        string
+	Instructions       []string
+	ValidityIdentity   string
+	CurrentEvidence    ControlledCheckStatus
 	request            ControlledCheckRequest
-}
-
-// ControlledCheckRecord is the controlled-check-record report: the preview a
-// person approved and the evidence recorded for it.
-type ControlledCheckRecord struct {
-	ControlledCheckPreview
-	RecordedEvidence ControlledCheckStatus `json:"recorded_evidence"`
-}
-
-// ControlledCheckRecordFor reports the evidence RecordControlledCheck returned
-// for preview.
-func ControlledCheckRecordFor(preview ControlledCheckPreview, recorded ControlledCheckStatus) ControlledCheckRecord {
-	preview.Report = "controlled-check-record"
-	return ControlledCheckRecord{ControlledCheckPreview: preview, RecordedEvidence: recorded}
 }
 
 type ControlledCheckRequest struct {
@@ -197,7 +178,7 @@ func (p ControlledCheckPreview) identity() ControlledCheckIdentity {
 }
 
 func controlledCheckPreview(identity ControlledCheckIdentity, instructions []string, current ControlledCheckStatus, request ControlledCheckRequest) ControlledCheckPreview {
-	return ControlledCheckPreview{SchemaVersion: controlledCheckReportSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
+	return ControlledCheckPreview{Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
 }
 
 func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {

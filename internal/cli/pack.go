@@ -1400,14 +1400,15 @@ approval prompt then go to stderr.`,
 			if err != nil {
 				return err
 			}
+			report := newControlledCheckReport(preview)
 			if dryRun && jsonOutput {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(preview)
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(report)
 			}
 			human := cmd.OutOrStdout()
 			if jsonOutput {
 				human = cmd.ErrOrStderr()
 			}
-			if err := renderControlledCheckPreview(human, preview, dryRun); err != nil {
+			if err := renderControlledCheckPreview(human, report, dryRun); err != nil {
 				return err
 			}
 			if dryRun {
@@ -1430,7 +1431,7 @@ approval prompt then go to stderr.`,
 				return err
 			}
 			if jsonOutput {
-				return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ControlledCheckRecordFor(preview, evidence))
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(newControlledCheckRecordReport(preview, evidence))
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "Recorded %s controlled runtime evidence at %s\n", result, evidence.ObservedAt)
 			return err
@@ -1447,7 +1448,7 @@ approval prompt then go to stderr.`,
 	return cmd
 }
 
-func renderControlledCheckPreview(w io.Writer, preview capabilitypack.ControlledCheckPreview, dryRun bool) error {
+func renderControlledCheckPreview(w io.Writer, preview controlledCheckReport, dryRun bool) error {
 	if _, err := fmt.Fprintf(w, "%s\nPack: %s %s\nSurface: %s\nScope: %s\nSelected resource closure: %s\nProjection revision: %s\nAdapter version: %s\nObservable host version: %s\nValidity identity: %s\nExisting evidence: %s\n", previewHeader("Controlled runtime check", dryRun), preview.Pack, preview.PackVersion, preview.Surface, preview.Scope, renderIdentityChain(preview.Resources), preview.ProjectionRevision, preview.AdapterVersion, preview.HostVersion, preview.ValidityIdentity, preview.CurrentEvidence.State); err != nil {
 		return err
 	}

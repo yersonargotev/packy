@@ -119,7 +119,7 @@ func TestIssue1015ProjectCheckResultJSONRecordsOneProjectReport(t *testing.T) {
 	if terminal.calls != 1 || strings.Contains(stdout, terminal.prompts[0]) || strings.Contains(stdout, "Controlled runtime check preview") || !strings.Contains(stderr, terminal.prompts[0]) || !strings.Contains(stderr, "Controlled runtime check preview") {
 		t.Fatalf("approval prompt and preview must go to stderr only\nstdout:\n%s\nstderr:\n%s", stdout, stderr)
 	}
-	var record capabilitypack.ControlledCheckRecord
+	var record controlledCheckRecordReport
 	if err := json.Unmarshal([]byte(issue985Document(t, stdout, "controlled-check-record.schema.json")), &record); err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestIssue1015ProjectCheckResultJSONRecordsOneProjectReport(t *testing.T) {
 	if status != 0 || stderr != "" {
 		t.Fatalf("dry run: status=%d stderr=%q stdout=%s", status, stderr, stdout)
 	}
-	var preview capabilitypack.ControlledCheckPreview
+	var preview controlledCheckReport
 	if err := json.Unmarshal([]byte(issue985Document(t, stdout, "controlled-check-preview.schema.json")), &preview); err != nil {
 		t.Fatal(err)
 	}
