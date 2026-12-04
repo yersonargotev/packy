@@ -14,11 +14,11 @@ func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 	root := t.TempDir()
 	writeAgentsTemplateSkill(t, root, "helper", "---\nname: helper\n---\nhelper\n")
 	writeAgentsTemplateSkill(t, root, "consumer", "---\nname: consumer # keep\n---\nUse {{packy.skill:helper}}; keep $helper.\n")
-	pack := capabilitypack.ResolvePackForSurface(agentsTemplatePack(root), capabilitypack.SurfaceAgents)
+	p := capabilitypack.ResolvePackForSurface(agentsTemplatePack(root), capabilitypack.SurfaceAgents)
 	skills := filepath.Join(root, "home", "skills")
 	adapter := NewSurfaceAdapter(root, skills, filepath.Join(root, "home", "AGENTS.md"), "")
 
-	inspection, err := adapter.inspectDesired(context.Background(), pack, nil)
+	inspection, err := adapter.inspectDesired(context.Background(), p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,7 @@ func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 	if applyErr := adapter.ApplyProjections(context.Background(), []capabilitypack.ProjectionAction{inspection.Projections[0].Action, inspection.Projections[1].Action}); applyErr != nil {
 		t.Fatal(applyErr)
 	}
-	converged, err := adapter.inspectDesired(context.Background(), pack, nil)
+	converged, err := adapter.inspectDesired(context.Background(), p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 		}
 	}
 
-	project, err := adapter.inspectProject(context.Background(), pack, filepath.Join(root, "project"))
+	project, err := adapter.inspectProject(context.Background(), p, filepath.Join(root, "project"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestSkillTemplateRendersExactGlobalAndProjectTrees(t *testing.T) {
 		t.Fatalf("project template action = %+v", projectConsumer.Action)
 	}
 
-	removal, err := adapter.inspectPriorTransition(context.Background(), pack, capabilitypack.Pack{ID: "fixture"}, nil)
+	removal, err := adapter.inspectPriorTransition(context.Background(), p, capabilitypack.Pack{ID: "fixture"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

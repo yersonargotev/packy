@@ -14,7 +14,7 @@ import (
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 
-func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.Pack, projectRoot string) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) inspectProject(_ context.Context, p capabilitypack.Pack, projectRoot string) (capabilitypack.SurfaceInspection, error) {
 	var projections []capabilitypack.ObservedProjection
 	var unrepresentable []capabilitypack.UnrepresentableResource
 	instructionPath := filepath.Join(projectRoot, "CLAUDE.md")
@@ -23,13 +23,13 @@ func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.P
 		return capabilitypack.SurfaceInspection{}, err
 	}
 	instructionDocument := append([]byte(nil), instructionOriginal...)
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		identity := capabilitypack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}
 		if resource.Kind == "notice" {
 			continue
 		}
 		binding, bound := claudeBinding(resource)
-		projection, represented, projectErr := a.claudeProjectProjection(pack, resource, binding, bound, projectRoot, instructionPath, &instructionDocument)
+		projection, represented, projectErr := a.claudeProjectProjection(p, resource, binding, bound, projectRoot, instructionPath, &instructionDocument)
 		if projectErr != nil {
 			return capabilitypack.SurfaceInspection{}, projectErr
 		}
@@ -48,18 +48,18 @@ func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.P
 		}
 	}
 	sort.Slice(projections, func(i, j int) bool { return projections[i].ID < projections[j].ID })
-	evidence, err := capabilitypack.UnverifiedRuntimeModeEvidence(pack, time.Unix(0, 0).UTC(), "project-install-preview")
+	evidence, err := capabilitypack.UnverifiedRuntimeModeEvidence(p, time.Unix(0, 0).UTC(), "project-install-preview")
 	if err != nil {
 		return capabilitypack.SurfaceInspection{}, err
 	}
 	return capabilitypack.SurfaceInspection{
 		Revision:    localprojection.FingerprintBytes([]byte(projectRoot + "\x00" + string(instructionOriginal))),
 		Projections: projections, Unrepresentable: unrepresentable,
-		Readiness: capabilitypack.ReadinessObservation{OptionalAuthorities: capabilitypack.UnknownOptionalAuthorities(pack)}, RuntimeModeEvidence: evidence,
+		Readiness: capabilitypack.ReadinessObservation{OptionalAuthorities: capabilitypack.UnknownOptionalAuthorities(p)}, RuntimeModeEvidence: evidence,
 	}, nil
 }
 
-func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, bound bool, projectRoot, instructionPath string, instructionDocument *[]byte) (capabilitypack.ObservedProjection, bool, error) {
+func (a *SurfaceAdapter) claudeProjectProjection(p capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, bound bool, projectRoot, instructionPath string, instructionDocument *[]byte) (capabilitypack.ObservedProjection, bool, error) {
 	identity := capabilitypack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}
 	regular := func(kind capabilitypack.ProjectionActionKind, target, content string) (capabilitypack.ObservedProjection, bool, error) {
 		observed, exists, err := localprojection.FingerprintPath(target)
@@ -74,15 +74,15 @@ func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resou
 		if !bound || binding.Projection != "skill" || resource.Source == "" {
 			return capabilitypack.ObservedProjection{}, false, nil
 		}
-		if err := capabilitypack.ValidateClaudeSkillAssetClosure(pack, resource, a.catalogRoot); err != nil {
+		if err := capabilitypack.ValidateClaudeSkillAssetClosure(p, resource, a.catalogRoot); err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
 		}
 		if _, composite := resource.SurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilityClaudeCompositeSkill); composite {
-			return a.claudeProjectCompositeProjection(pack, resource, binding, projectRoot)
+			return a.claudeProjectCompositeProjection(p, resource, binding, projectRoot)
 		}
 		source := filepath.Join(resource.CatalogRootOr(a.catalogRoot), resource.Source)
 		if resource.RendersSkillTree(capabilitypack.SurfaceClaude) {
-			files, desired, err := localprojection.RenderSkillTemplate(source, resource.ID, capabilitypack.SkillTemplateNames(pack, capabilitypack.SurfaceClaude), 0o755)
+			files, desired, err := localprojection.RenderSkillTemplate(source, resource.ID, capabilitypack.SkillTemplateNames(p, capabilitypack.SurfaceClaude), 0o755)
 			if err != nil {
 				return capabilitypack.ObservedProjection{}, false, fmt.Errorf("render %s source: %w", identity, err)
 			}
@@ -114,14 +114,14 @@ func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resou
 			return capabilitypack.ObservedProjection{}, false, err
 		}
 		if _, hasAgentDocument := resource.SurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilityClaudeAgentDocument); hasAgentDocument {
-			content, err = renderClaudeAgentDocument(pack, resource, binding, content)
+			content, err = renderClaudeAgentDocument(p, resource, binding, content)
 		} else if len(resource.Tools) > 0 || len(resource.Permissions) > 0 {
 			err = fmt.Errorf("Claude agent %s is missing explicit authority translations", resource.ID)
 		}
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
 		}
-		content, err = a.embedConsumerAssets(pack, resource, content)
+		content, err = a.embedConsumerAssets(p, resource, content)
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
 		}
@@ -143,7 +143,7 @@ func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resou
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
 		}
-		contributor := instructionContributorID(pack.ID, resource.ID)
+		contributor := instructionContributorID(p.ID, resource.ID)
 		merged, err := UpsertInstructionContribution(string(*instructionDocument), InstructionContribution{ContributorID: contributor, Content: string(content)})
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, false, err
@@ -157,9 +157,9 @@ func (a *SurfaceAdapter) claudeProjectProjection(pack capabilitypack.Pack, resou
 	}
 }
 
-func (a *SurfaceAdapter) claudeProjectCompositeProjection(pack capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, projectRoot string) (capabilitypack.ObservedProjection, bool, error) {
+func (a *SurfaceAdapter) claudeProjectCompositeProjection(p capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, projectRoot string) (capabilitypack.ObservedProjection, bool, error) {
 	identity := capabilitypack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}
-	composite, err := claudeCompositeSkill(pack, resource, binding, a.catalogRoot)
+	composite, err := claudeCompositeSkill(p, resource, binding, a.catalogRoot)
 	if err != nil {
 		return capabilitypack.ObservedProjection{}, false, err
 	}
@@ -180,7 +180,7 @@ func (a *SurfaceAdapter) claudeProjectCompositeProjection(pack capabilitypack.Pa
 	return capabilitypack.ObservedProjection{ID: identity.String(), Goal: capabilitypack.ProjectionPresent, Exists: exists, ObservedFingerprint: observed, DesiredFingerprint: fingerprint, AdapterProvenance: "claude-project/v1/composite-skill", Action: action}, true, nil
 }
 
-func (a *SurfaceAdapter) inspectLockedProject(ctx context.Context, projectRoot string, pack capabilitypack.ProjectManifestPack, lock capabilitypack.ProjectLockProposal, goal capabilitypack.ProjectionGoal, inspectionScope capabilitypack.ProjectInspectionScope) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) inspectLockedProject(ctx context.Context, projectRoot string, p capabilitypack.ProjectManifestPack, lock capabilitypack.ProjectLockProposal, goal capabilitypack.ProjectionGoal, inspectionScope capabilitypack.ProjectInspectionScope) (capabilitypack.SurfaceInspection, error) {
 	if goal == "" {
 		goal = capabilitypack.ProjectionPresent
 	}
@@ -201,7 +201,7 @@ func (a *SurfaceAdapter) inspectLockedProject(ctx context.Context, projectRoot s
 	instructionDocument := string(instructionOriginal)
 	instructionPrecondition := projectFileFingerprint(instructionTarget)
 	for _, locked := range lock.Projections {
-		if locked.OwnerPack != pack.ID || locked.Surface != capabilitypack.SurfaceClaude {
+		if locked.OwnerPack != p.ID || locked.Surface != capabilitypack.SurfaceClaude {
 			continue
 		}
 		binding := bindings[locked.Resource]
@@ -223,7 +223,7 @@ func (a *SurfaceAdapter) inspectLockedProject(ctx context.Context, projectRoot s
 			observed, exists, err = claudeProjectTreeFingerprint(target)
 		case "instruction":
 			action.Kind = capabilitypack.ActionClaudeProjectInstruction
-			contribution := instructionContributorID(pack.ID, locked.Resource.ID)
+			contribution := instructionContributorID(p.ID, locked.Resource.ID)
 			observed, exists = observeInstructionContribution(target, contribution)
 			if goal == capabilitypack.ProjectionAbsent && exists {
 				action.Content, err = RemoveInstructionContribution(instructionDocument, contribution)

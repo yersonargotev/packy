@@ -85,10 +85,10 @@ func TestIssue457ClaudeProjectInstallUsesNativeDeclarativeSurfaces(t *testing.T)
 
 func TestIssue457ClaudeProjectDryRunDoesNotChangeGlobalActivation(t *testing.T) {
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	pack := testsupport.CapabilityRich("project-claude-preview")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	synthetic := testsupport.CapabilityRich("project-claude-preview")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 	opts, home := fixture.options, fixture.home
-	packID := pack.Manifest().ID
+	packID := synthetic.Manifest().ID
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	opts.Getwd = func() (string, error) { return project, nil }

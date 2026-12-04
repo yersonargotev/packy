@@ -42,14 +42,14 @@ type ownershipStore struct {
 
 func ownershipPackResolver(packs map[string]capabilitypack.Pack) capabilitypack.IntentPackResolver {
 	return func(_ context.Context, id, version string, _ capabilitypack.CatalogRef) (capabilitypack.Pack, error) {
-		pack, ok := packs[id+"@"+version]
+		p, ok := packs[id+"@"+version]
 		if !ok {
-			pack, ok = packs[id]
+			p, ok = packs[id]
 		}
-		if !ok || pack.Version != version {
+		if !ok || p.Version != version {
 			return capabilitypack.Pack{}, fmt.Errorf("Pack %s@%s is unavailable", id, version)
 		}
-		return pack, nil
+		return p, nil
 	}
 }
 

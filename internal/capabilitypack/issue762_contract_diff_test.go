@@ -101,15 +101,15 @@ func TestIssue762ActivationAndDeactivationKeepCompleteContractDiffs(t *testing.T
 }
 
 func TestIssue762CustomSelectionDoesNotIncludeUnselectedOrUnrelatedResources(t *testing.T) {
-	pack := Pack{ID: "contract-fixture", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{
+	p := Pack{ID: "contract-fixture", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{
 		{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")},
 		{Kind: "skill", ID: "unused", Source: "unused", Bindings: testCapabilityBindings("unused")},
 	}}
 	selection := ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}
-	intent := ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Selection: selection, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}
+	intent := ActivationIntent{PackID: p.ID, Version: p.Version, Surface: SurfaceAgents, Active: true, Selection: selection, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}
 	unrelated := ActivationIntent{PackID: "unrelated", Version: "1.0.0", Surface: SurfaceAgents, Active: true, Selection: ResourceSelection{Mode: SelectionAll}, Resources: []ResourceIdentity{{Kind: "skill", ID: "other"}}}
-	deps, _, _ := updateFixture([]Pack{pack}, ActivationState{Intent: intent, Intents: []ActivationIntent{intent, unrelated}})
-	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	deps, _, _ := updateFixture([]Pack{p}, ActivationState{Intent: intent, Intents: []ActivationIntent{intent, unrelated}})
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: p.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,11 +126,11 @@ func issue762UpdateFixture(installedVersion string) Deps {
 }
 
 func issue762UpdateFixtureWithStore(installedVersion string) (Deps, *fakeActivationStore) {
-	pack := Pack{ID: "contract-fixture", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
+	p := Pack{ID: "contract-fixture", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
 	explicit := true
-	intent := ActivationIntent{PackID: pack.ID, Version: installedVersion, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}, Explicit: &explicit}
-	state := ActivationState{SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true, Ownership: []ProjectionOwnership{{ID: "path:/tmp/contract-guide", ProjectionID: "skill:guide", Target: "/tmp/contract-guide", Fingerprint: "exact", PackID: pack.ID, Surface: SurfaceAgents}}}
+	intent := ActivationIntent{PackID: p.ID, Version: installedVersion, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}, Explicit: &explicit}
+	state := ActivationState{SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true, Ownership: []ProjectionOwnership{{ID: "path:/tmp/contract-guide", ProjectionID: "skill:guide", Target: "/tmp/contract-guide", Fingerprint: "exact", PackID: p.ID, Surface: SurfaceAgents}}}
 	observation := SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{ID: "skill:guide", ProjectionKey: "path:/tmp/contract-guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/contract-guide", ProjectionKey: "path:/tmp/contract-guide"}}}}
-	deps, _, store := updateFixture([]Pack{pack}, state, observation)
+	deps, _, store := updateFixture([]Pack{p}, state, observation)
 	return deps, store
 }

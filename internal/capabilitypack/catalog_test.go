@@ -122,14 +122,14 @@ func TestUpdateLooksOnlyInTheReceiptCatalog(t *testing.T) {
 	if _, err := store.SaveSnapshot(ctx, SurfaceAgents, 0, ActivationState{Intent: intent, Intents: []ActivationIntent{intent}}); err != nil {
 		t.Fatal(err)
 	}
-	pack := Pack{ID: "app", Version: "2.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
+	p := Pack{ID: "app", Version: "2.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
 	resolveSnapshot := func(_ context.Context, ref CatalogRef) (string, error) {
 		if ref != acme {
 			return "", errors.New("unknown snapshot")
 		}
 		return retainedRoot, nil
 	}
-	deps := Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: official}, {Ref: acmeCurrent}}, Packs: []Pack{pack}, ResolveSnapshot: resolveSnapshot}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+	deps := Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: official}, {Ref: acmeCurrent}}, Packs: []Pack{p}, ResolveSnapshot: resolveSnapshot}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 
 	_, err := PreviewUpdate(ctx, deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err == nil || !strings.Contains(err.Error(), "installed from catalog acme/packs, and updates look only in that catalog") || !strings.Contains(err.Error(), "packy deactivate app --surface agents") {
@@ -156,8 +156,8 @@ func TestActivationRefusesAReceiptWithoutACatalog(t *testing.T) {
 	if _, err := store.SaveSnapshot(ctx, SurfaceAgents, 0, ActivationState{Intent: intent, Intents: []ActivationIntent{intent}}); err != nil {
 		t.Fatal(err)
 	}
-	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
-	deps := Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: official}}, Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+	p := Pack{ID: "app", Version: "1.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
+	deps := Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: official}}, Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 	if _, err := Preview(ctx, deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "names no catalog") {
 		t.Fatalf("activate over a receipt without a catalog = %v", err)
 	}

@@ -83,13 +83,13 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 			return capabilitypack.SurfaceInspection{}, fmt.Errorf("observe Claude ownership: %w", err)
 		}
 	}
-	pack := transition.Desired
-	templateNames := capabilitypack.SkillTemplateNames(pack, capabilitypack.SurfaceClaude)
+	desiredPack := transition.Desired
+	templateNames := capabilitypack.SkillTemplateNames(desiredPack, capabilitypack.SurfaceClaude)
 	var result capabilitypack.SurfaceInspection
 	revision := []string{}
 	var instructionDocument, instructionOriginal []byte
 	var instructionLoaded bool
-	for _, r := range pack.Resources {
+	for _, r := range desiredPack.Resources {
 		b, ok := claudeBinding(r)
 		if !ok {
 			continue
@@ -97,10 +97,10 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 		if r.Kind != b.Projection || (r.Kind != "skill" && r.Kind != "instruction" && r.Kind != "agent") {
 			return result, fmt.Errorf("unsupported Claude %s projection for %s:%s", b.Projection, r.Kind, r.ID)
 		}
-		id := claudeProjectionID(pack.ID, r, b)
+		id := claudeProjectionID(desiredPack.ID, r, b)
 		switch b.Projection {
 		case "skill":
-			if err := capabilitypack.ValidateClaudeSkillAssetClosure(pack, r, a.catalogRoot); err != nil {
+			if err := capabilitypack.ValidateClaudeSkillAssetClosure(desiredPack, r, a.catalogRoot); err != nil {
 				return result, err
 			}
 			if r.RendersSkillTree(capabilitypack.SurfaceClaude) {
@@ -120,8 +120,8 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 				revision = append(revision, id+observed)
 				continue
 			}
-			if isClaudeCompositeProjection(pack, r, b) {
-				composite, err := claudeCompositeSkill(pack, r, b, a.catalogRoot)
+			if isClaudeCompositeProjection(desiredPack, r, b) {
+				composite, err := claudeCompositeSkill(desiredPack, r, b, a.catalogRoot)
 				if err != nil {
 					return result, err
 				}
@@ -183,7 +183,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 				instructionDocument = append([]byte(nil), instructionOriginal...)
 				instructionLoaded = true
 			}
-			contributor := instructionContributorID(pack.ID, r.ID)
+			contributor := instructionContributorID(desiredPack.ID, r.ID)
 			merged, err := UpsertInstructionContribution(string(instructionDocument), InstructionContribution{ContributorID: contributor, Content: string(content)})
 			if err != nil {
 				return result, err
@@ -208,12 +208,12 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 			}
 			_, hasAgentDocument := r.SurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilityClaudeAgentDocument)
 			if hasAgentDocument {
-				content, err = renderClaudeAgentDocument(pack, r, b, content)
+				content, err = renderClaudeAgentDocument(desiredPack, r, b, content)
 				if err != nil {
 					return result, err
 				}
 			}
-			content, err = a.embedConsumerAssets(pack, r, content)
+			content, err = a.embedConsumerAssets(desiredPack, r, content)
 			if err != nil {
 				return result, err
 			}
@@ -328,7 +328,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 	if a.authorization != nil {
 		auth = a.authorization.ObserveAuthorization(ctx)
 	}
-	readinessPack := pack
+	readinessPack := desiredPack
 	if readinessPack.ID == "" {
 		readinessPack = transition.Prior
 	}
@@ -351,7 +351,7 @@ func (a *SurfaceAdapter) InspectSurface(ctx context.Context, transition capabili
 	if !configured {
 		pending = append(pending, "converge every exact desired Claude Code projection")
 	}
-	usable, usabilityObserved, runtimeFacts := a.runtimeReadiness(ctx, pack, result.Projections, version, auth)
+	usable, usabilityObserved, runtimeFacts := a.runtimeReadiness(ctx, desiredPack, result.Projections, version, auth)
 	if !usabilityObserved {
 		pending = append(pending, runtimeEvidenceAction)
 		checkSatisfies = append(checkSatisfies, runtimeEvidenceAction)
@@ -412,8 +412,8 @@ func resourceProjectionRetained(pack capabilitypack.Pack, prior capabilitypack.R
 	}
 	return false
 }
-func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypack.Resource, b capabilitypack.Binding, ownership OwnershipSnapshot) (capabilitypack.ObservedProjection, string, error) {
-	id := claudeProjectionID(pack.ID, r, b)
+func (a *SurfaceAdapter) inspectRemoval(p capabilitypack.Pack, r capabilitypack.Resource, b capabilitypack.Binding, ownership OwnershipSnapshot) (capabilitypack.ObservedProjection, string, error) {
+	id := claudeProjectionID(p.ID, r, b)
 	switch b.Projection {
 	case "skill":
 		if r.RendersSkillTree(capabilitypack.SurfaceClaude) {
@@ -421,8 +421,8 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 			fp, exists, err := localprojection.ObserveExactTree(target)
 			return capabilitypack.ObservedProjection{ID: id, Goal: capabilitypack.ProjectionAbsent, Exists: exists, ObservedFingerprint: fp, Action: capabilitypack.ProjectionAction{ID: id, Kind: capabilitypack.ActionSkillTree, Target: target, Mode: capabilitypack.ProjectionDeleteTarget, Description: "remove exact Claude skill template " + b.Name}}, id + fp, err
 		}
-		if isClaudeCompositeProjection(pack, r, b) {
-			composite, err := claudeCompositeSkill(pack, r, b, a.catalogRoot)
+		if isClaudeCompositeProjection(p, r, b) {
+			composite, err := claudeCompositeSkill(p, r, b, a.catalogRoot)
 			if err != nil {
 				return capabilitypack.ObservedProjection{}, "", err
 			}
@@ -446,7 +446,7 @@ func (a *SurfaceAdapter) inspectRemoval(pack capabilitypack.Pack, r capabilitypa
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, "", err
 		}
-		contributor := instructionContributorID(pack.ID, r.ID)
+		contributor := instructionContributorID(p.ID, r.ID)
 		merged, err := RemoveInstructionContribution(string(current), contributor)
 		if err != nil {
 			return capabilitypack.ObservedProjection{}, "", err

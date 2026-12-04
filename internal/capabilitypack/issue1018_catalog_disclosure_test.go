@@ -11,10 +11,10 @@ import (
 func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 	ctx := context.Background()
 	ref := testAcmeRef("c")
-	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: ref, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
+	p := Pack{ID: "app", Version: "1.0.0", CatalogRef: ref, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
 	store := NewFileActivationStore(filepath.Join(t.TempDir(), "packs.json"))
 	deps := func(trust string) Deps {
-		return Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: testCatalogRef("a"), Trust: "attested"}, {Ref: ref, Trust: trust}}, Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+		return Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: testCatalogRef("a"), Trust: "attested"}, {Ref: ref, Trust: trust}}, Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 	}
 	attested, accessControlled := deps("attested"), deps("access-controlled")
 	attestedPlan, err := Preview(ctx, attested, ActivationRequest{PackID: "app", Surface: SurfaceAgents})
@@ -56,21 +56,21 @@ func TestProjectInstallPreviewDisclosesAndSealsCatalogTrust(t *testing.T) {
 	ctx := context.Background()
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	ref := testAcmeRef("c")
-	pack := Pack{
+	p := Pack{
 		ID: "app", Version: "1.0.0", CatalogRef: ref, Surfaces: []Surface{SurfaceAgents},
 		ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &fakeSurfaceAdapter{}
 	preview := func(deps Deps) ProjectInstallPlan {
 		t.Helper()
-		report, err := PreviewProjectInstall(ctx, deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+		report, err := PreviewProjectInstall(ctx, deps, ProjectInstallRequest{PackID: p.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 		if err != nil || report.Disposition != ProjectInstallPreviewable {
 			t.Fatalf("project install preview = %#v, %v", report, err)
 		}
 		return report
 	}
 	deps := func(trust string) Deps {
-		return Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: ref, Trust: trust}}, Packs: []Pack{pack}}}
+		return Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: ref, Trust: trust}}, Packs: []Pack{p}}}
 	}
 	attested, accessControlled := deps("attested"), deps("access-controlled")
 	attestedPreview, accessControlledPreview := preview(attested), preview(accessControlled)

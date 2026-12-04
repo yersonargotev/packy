@@ -185,18 +185,18 @@ func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	pack, err := f.Catalog.CatalogMetadata(request.PackID)
+	p, err := f.Catalog.CatalogMetadata(request.PackID)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	intent, ok := intentForPack(state, pack.ID, request.Surface)
+	intent, ok := intentForPack(state, p.ID, request.Surface)
 	if !ok {
-		return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not active on %s; run packy activate %s --surface %s first", pack.ID, request.Surface, pack.ID, request.Surface)}
+		return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not active on %s; run packy activate %s --surface %s first", p.ID, request.Surface, p.ID, request.Surface)}
 	}
 	if request.Selection.Client != "" && request.Selection.Client != intent.Selection.Client {
 		return ControlledCheckIdentity{}, nil, errors.New("requested client does not match the installed native role selection")
 	}
-	pack, err = f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+	p, err = f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -211,17 +211,17 @@ func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if adapter == nil {
 		return ControlledCheckIdentity{}, nil, fmt.Errorf("no activation adapter configured for CLI surface %q", request.Surface)
 	}
-	selectedPack, err := SelectPackResourcesForSurface(pack, selection, request.Surface)
+	selectedPack, err := SelectPackResourcesForSurface(p, selection, request.Surface)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
 	if err := validateSelectedClient(selectedPack, selection, request.Surface, "global"); err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	resources := controlledCheckResources(ResourceGraphForSurface(pack, selection, request.Surface, false))
+	resources := controlledCheckResources(ResourceGraphForSurface(p, selection, request.Surface, false))
 	for _, root := range request.Selection.Roots {
 		if !slices.Contains(resources, root) {
-			return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("resource %s is not in the active selection of capability pack %q on %s; check covers only the installed closure", root, pack.ID, request.Surface)}
+			return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("resource %s is not in the active selection of capability pack %q on %s; check covers only the installed closure", root, p.ID, request.Surface)}
 		}
 	}
 	relevantPack, err := f.statusEvidencePack(selectedPack, request.Surface, intent.Aliases)
@@ -233,7 +233,7 @@ func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledC
 		return ControlledCheckIdentity{}, nil, err
 	}
 	descriptor := normalizedControlledCheckDescriptor(request.Surface, observation.ControlledCheck)
-	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation, descriptor), descriptor.Instructions, nil
+	return controlledCheckIdentityFor(p, request.Surface, ControlledCheckGlobal, "", resources, observation, descriptor), descriptor.Instructions, nil
 }
 
 func (f engine) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {

@@ -7,7 +7,7 @@ import (
 )
 
 func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjections(t *testing.T) {
-	pack := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents, SurfaceClaude}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
+	p := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents, SurfaceClaude}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	agents := ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceAgents, Active: false, Revision: 2, Selection: selection}
 	claude := ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: selection}
@@ -31,7 +31,7 @@ func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjection
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ActivationState{Intent: agents, Intents: []ActivationIntent{agents, claude}, Ownership: tc.ownership, SnapshotManaged: true}
-			deps, _, _ := deactivationFixture([]Pack{pack}, state, desired, missing)
+			deps, _, _ := deactivationFixture([]Pack{p}, state, desired, missing)
 
 			report, err := Status(context.Background(), deps, StatusRequest{PackID: "app", Surface: SurfaceAgents})
 			if err != nil {

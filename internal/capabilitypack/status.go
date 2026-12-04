@@ -379,7 +379,7 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 		return state, err
 	}
 	if request.PackID != "" {
-		pack, current := f.Catalog.CatalogMetadataIfPresent(request.PackID)
+		p, current := f.Catalog.CatalogMetadataIfPresent(request.PackID)
 		if !current {
 			found := false
 			for _, surface := range statusSurfaces() {
@@ -394,7 +394,7 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 				if !installed || !intent.Active {
 					continue
 				}
-				pack, err = f.Catalog.ResolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+				p, err = f.Catalog.ResolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, err
 				}
@@ -404,10 +404,10 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 			if !found {
 				return StatusReport{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)}
 			}
-			currentPacks[pack.ID] = false
-			knownPacks[pack.ID] = true
+			currentPacks[p.ID] = false
+			knownPacks[p.ID] = true
 		}
-		packs = []Pack{pack}
+		packs = []Pack{p}
 	} else {
 		if request.Surface != "" {
 			if err := ValidateSurface(request.Surface); err != nil {
@@ -546,35 +546,35 @@ func (f engine) statusEntryWithState(ctx context.Context, pack Pack, surface Sur
 	return f.statusEntryWithStateAt(ctx, pack, surface, state, "")
 }
 
-func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface Surface, state ActivationState, packyHome string) (StatusEntry, error) {
+func (f engine) statusEntryWithStateAt(ctx context.Context, p Pack, surface Surface, state ActivationState, packyHome string) (StatusEntry, error) {
 	adapter := f.Adapters[surface]
 	if adapter == nil {
 		return StatusEntry{}, fmt.Errorf("no activation adapter configured for CLI surface %q", surface)
 	}
-	entry := StatusEntry{Pack: pack, Surface: surface, HistoricalEvidence: HistoricalEvidenceStatus{Available: true}}
+	entry := StatusEntry{Pack: p, Surface: surface, HistoricalEvidence: HistoricalEvidenceStatus{Available: true}}
 	var err error
 	var evidencePack Pack
 	var aliases []SurfaceAlias
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
-	if intent, ok := intentForPack(state, pack.ID, surface); ok {
+	if intent, ok := intentForPack(state, p.ID, surface); ok {
 		aliases = intent.Aliases
 		selection, err = CanonicalSelection(intent.Selection)
 		if err != nil {
 			return StatusEntry{}, err
 		}
-		entry.Contract = LifecycleContractFor(pack, surface, intent.Aliases)
+		entry.Contract = LifecycleContractFor(p, surface, intent.Aliases)
 		entry.Intent = IntentStatus{Active: intent.Active, Revision: intent.Revision, Version: intent.Version, Selection: selection, Resources: append([]ResourceIdentity{}, intent.Resources...)}
 		entry.ActivationRole = ActivationExplicit
 		entry.IntentPresent = true
-		entry.UpdateAvailable = intent.Version != pack.Version
+		entry.UpdateAvailable = intent.Version != p.Version
 		if entry.UpdateAvailable {
-			evidencePack, err = f.Catalog.ResolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
+			evidencePack, err = f.Catalog.ResolveIntentPackAt(ctx, p.ID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return f.receiptStatusEntry(ctx, entry, intent, state, adapter)
 			}
 			entry.Contract = LifecycleContractFor(evidencePack, surface, intent.Aliases)
 		}
-		contractPack := pack
+		contractPack := p
 		if evidencePack.ID != "" {
 			contractPack = evidencePack
 		}
@@ -582,16 +582,16 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 			return StatusEntry{}, fmt.Errorf("installed receipt surface %q is absent from matching catalog Pack %s@%s", surface, contractPack.ID, contractPack.Version)
 		}
 		if evidencePack.ID == "" {
-			evidencePack, err = f.Catalog.ResolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
+			evidencePack, err = f.Catalog.ResolveIntentPackAt(ctx, p.ID, intent.Version, intent.CatalogRef)
 		}
 		if err != nil {
 			return StatusEntry{}, err
 		}
-	} else if evidencePack, err = f.Catalog.Show(ctx, pack.ID); err != nil {
+	} else if evidencePack, err = f.Catalog.Show(ctx, p.ID); err != nil {
 		return StatusEntry{}, err
 	}
 	if entry.Contract.AuthorityDisclosure == "" {
-		entry.Contract = LifecycleContractFor(pack, surface, nil)
+		entry.Contract = LifecycleContractFor(p, surface, nil)
 	}
 	if entry.Intent.Active {
 		entry.Contract.ResourceDefinitions = DefinitionsInGraph(entry.Contract.ResourceDefinitions, ResourceGraphForSurface(evidencePack, selection, surface, false))
@@ -651,7 +651,7 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	if !entry.Intent.Active {
 		projections = existingProjections(projections)
 	}
-	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(pack.ID, projections, state.Ownership, surfaceComposition)
+	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(p.ID, projections, state.Ownership, surfaceComposition)
 	entry.UpdateActionAvailable = slices.Contains(entry.Pack.Surfaces, surface) && (entry.UpdateAvailable || entry.Intent.Active && entry.Projections.requiresReconciliation())
 	entry.RuntimeModes = CloneRuntimeModeResults(observation.RuntimeModeResults)
 	for _, detail := range entry.ProjectionDetails {
@@ -766,8 +766,8 @@ func addProjectionHealth(summary *ProjectionSummary, health ProjectionHealth) {
 
 // statusEvidencePack excludes unrelated active packs while retaining the
 // requested pack's dependency closure and its recorded surface aliases.
-func (f engine) statusEvidencePack(pack Pack, surface Surface, aliases []SurfaceAlias) (Pack, error) {
-	composition, err := f.composeProject(pack, ActivationState{}, surface, aliases)
+func (f engine) statusEvidencePack(p Pack, surface Surface, aliases []SurfaceAlias) (Pack, error) {
+	composition, err := f.composeProject(p, ActivationState{}, surface, aliases)
 	if err != nil {
 		return Pack{}, err
 	}

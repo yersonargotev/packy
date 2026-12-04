@@ -398,7 +398,7 @@ func validateManifest(manifest Manifest, projectRoot string) error {
 	if err := validateOrigins(manifest.Origins); err != nil {
 		return fmt.Errorf("invalid Pack manifest: %w", err)
 	}
-	pack := capabilitypack.Pack{
+	p := capabilitypack.Pack{
 		ID: manifest.ID, Version: manifest.Version, Description: manifest.Description,
 		Selectable: manifest.Selectable, Surfaces: manifest.Surfaces,
 		ReadinessObligations: manifest.ReadinessObligations,
@@ -406,7 +406,7 @@ func validateManifest(manifest Manifest, projectRoot string) error {
 		Resources:            make([]capabilitypack.Resource, 0, len(manifest.Resources)),
 	}
 	for _, resource := range manifest.Resources {
-		pack.Resources = append(pack.Resources, capabilitypack.Resource{
+		p.Resources = append(p.Resources, capabilitypack.Resource{
 			PluginExports: resource.PluginExports,
 			OnDemand:      resource.OnDemand,
 			Kind:          resource.Kind, ID: resource.ID, Source: resource.Source,
@@ -419,7 +419,7 @@ func validateManifest(manifest Manifest, projectRoot string) error {
 			RequiresTools: []string{},
 		})
 	}
-	if err := capabilitypack.ValidateProjectPack(pack, projectRoot); err != nil {
+	if err := capabilitypack.ValidateProjectPack(p, projectRoot); err != nil {
 		return fmt.Errorf("invalid Pack manifest: %w", err)
 	}
 	return validateManagedResources(manifest)

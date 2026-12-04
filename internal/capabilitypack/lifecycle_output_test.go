@@ -9,14 +9,14 @@ import (
 )
 
 func TestResourceGraphForExplainsRootDependencyAssetNoticeAndUnselected(t *testing.T) {
-	pack := Pack{Resources: []Resource{
+	p := Pack{Resources: []Resource{
 		{Kind: "skill", ID: "other"},
 		{Kind: "skill", ID: "root", Requires: []string{"command:helper"}, Notices: []string{"notice:terms"}},
 		{Kind: "command", ID: "helper", Requires: []string{"asset:script"}},
 		{Kind: "asset", ID: "script"},
 		{Kind: "notice", ID: "terms"},
 	}}
-	graph := ResourceGraphFor(pack, ResourceSelection{
+	graph := ResourceGraphFor(p, ResourceSelection{
 		Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "root"}},
 	}, true)
 	got := map[string]ResourceClosureFact{}
@@ -39,11 +39,11 @@ func TestResourceGraphForExplainsRootDependencyAssetNoticeAndUnselected(t *testi
 }
 
 func TestResourceGraphForAllTreatsEveryOperationalResourceAsSelectableRoot(t *testing.T) {
-	pack := Pack{Resources: []Resource{
+	p := Pack{Resources: []Resource{
 		{Kind: "command", ID: "consumer", Requires: []string{"skill:shared"}},
 		{Kind: "skill", ID: "shared"},
 	}}
-	graph := ResourceGraphFor(pack, ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, true)
+	graph := ResourceGraphFor(p, ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, true)
 	for _, fact := range graph.Resources {
 		if fact.Resource.Kind != "asset" && fact.Resource.Kind != "notice" &&
 			(fact.Role != ResourceRoleRoot || len(fact.DependencyChain) != 1) {
@@ -53,7 +53,7 @@ func TestResourceGraphForAllTreatsEveryOperationalResourceAsSelectableRoot(t *te
 }
 
 func TestSensitiveEffectOriginsIncludeOnlySurfaceCapabilityDependencies(t *testing.T) {
-	pack := Pack{ID: "synthetic", Resources: []Resource{
+	p := Pack{ID: "synthetic", Resources: []Resource{
 		{Kind: "agent", ID: "reviewer", Permissions: []string{"network"}, Requires: []string{}},
 		{Kind: "skill", ID: "workflow", Requires: []string{}, Bindings: []Binding{{
 			Surface: SurfaceClaude,
@@ -67,21 +67,21 @@ func TestSensitiveEffectOriginsIncludeOnlySurfaceCapabilityDependencies(t *testi
 		}}},
 	}}
 	selection := ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "workflow"}}}
-	activation := []PlannedActivation{{Pack: pack, Role: ActivationRequested, Selection: selection}}
+	activation := []PlannedActivation{{Pack: p, Role: ActivationRequested, Selection: selection}}
 
-	claude := sensitiveEffectOriginsForComposition([]Pack{pack}, activation, nil, pack.ID, selection, SurfaceClaude)
+	claude := sensitiveEffectOriginsForComposition([]Pack{p}, activation, nil, p.ID, selection, SurfaceClaude)
 	if len(claude) != 1 || claude[0].Resource != (ResourceIdentity{Kind: "agent", ID: "reviewer"}) ||
 		!reflect.DeepEqual(claude[0].DependencyChain, []ResourceIdentity{{Kind: "skill", ID: "workflow"}, {Kind: "agent", ID: "reviewer"}}) ||
 		!reflect.DeepEqual(claude[0].PromptAuthorities, []string{"network"}) {
 		t.Fatalf("Claude sensitive effects = %#v", claude)
 	}
-	if agents := sensitiveEffectOriginsForComposition([]Pack{pack}, activation, nil, pack.ID, selection, SurfaceAgents); len(agents) != 0 {
+	if agents := sensitiveEffectOriginsForComposition([]Pack{p}, activation, nil, p.ID, selection, SurfaceAgents); len(agents) != 0 {
 		t.Fatalf("Agents sensitive effects = %#v", agents)
 	}
 }
 
 func TestLifecycleContractForIsCanonicalAndSurfaceScoped(t *testing.T) {
-	pack := Pack{ID: "lifecycle-fixture", Version: "1.0.0",
+	p := Pack{ID: "lifecycle-fixture", Version: "1.0.0",
 		Resources: []Resource{
 			{Kind: "agent", ID: "reviewer", Permissions: []string{"network", "filesystem", "network"}, Bindings: []Binding{
 				{Surface: SurfaceClaude, Projection: "agent", Name: "fixture-reviewer", Invocation: "@fixture-reviewer", Mode: "native", Sharing: "exclusive"},
@@ -90,7 +90,7 @@ func TestLifecycleContractForIsCanonicalAndSurfaceScoped(t *testing.T) {
 			{Kind: "skill", ID: "run", Permissions: []string{"process"}, Bindings: []Binding{{Surface: SurfaceAgents, Projection: "skill", Name: "run", Invocation: "$run", Mode: "native", Sharing: "shared"}}},
 		}, Contract: Contract{OptionalModes: []OptionalMode{{ID: "deploy", Authorities: []string{"write", "network"}, Fallback: "prompt"}}}}
 	aliases := []SurfaceAlias{{Kind: "skill", ID: "run", Name: "z"}, {Kind: "agent", ID: "reviewer", Name: "a"}}
-	got := LifecycleContractFor(pack, SurfaceAgents, aliases)
+	got := LifecycleContractFor(p, SurfaceAgents, aliases)
 	if got.Counts != (ResourceCounts{Agents: 1, Skills: 1}) {
 		t.Fatalf("counts = %#v", got.Counts)
 	}
@@ -158,11 +158,11 @@ func TestLifecycleCompatibilityIsIndependentFromReadinessAndIntent(t *testing.T)
 }
 
 func TestLifecycleCompatibilityBlocksExcludedDependencyAndRendersSurfaceExclusion(t *testing.T) {
-	pack := Pack{Resources: []Resource{
+	p := Pack{Resources: []Resource{
 		{Kind: "instruction", ID: "guide", Requires: []string{"lifecycle:memory"}, Bindings: []Binding{{Surface: SurfaceClaude, Mode: "native"}}},
 		{Kind: "lifecycle", ID: "memory", SurfaceExclusions: []SurfaceExclusion{{Surface: SurfaceClaude, Mode: "optional", Code: "generic-lifecycle-unsupported", Reason: "requires an explicit typed hook"}}},
 	}}
-	contract := LifecycleContractFor(pack, SurfaceClaude, nil)
+	contract := LifecycleContractFor(p, SurfaceClaude, nil)
 	if contract.Compatibility != CompatibilityBlocked {
 		t.Fatalf("compatibility = %s", contract.Compatibility)
 	}
@@ -170,8 +170,8 @@ func TestLifecycleCompatibilityBlocksExcludedDependencyAndRendersSurfaceExclusio
 		t.Fatalf("exclusions = %#v", contract.Exclusions)
 	}
 
-	pack.Resources[0].Requires = []string{}
-	if got := LifecycleContractFor(pack, SurfaceClaude, nil).Compatibility; got != CompatibilityDegraded {
+	p.Resources[0].Requires = []string{}
+	if got := LifecycleContractFor(p, SurfaceClaude, nil).Compatibility; got != CompatibilityDegraded {
 		t.Fatalf("independent optional exclusion = %s", got)
 	}
 }

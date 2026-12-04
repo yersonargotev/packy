@@ -12,8 +12,8 @@ import (
 
 func TestIssue877GlobalReceiptRejectsClientWithoutNativeRole(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "packs.json")
-	receipt := []byte(`{"schema_version":2,"revision":1,"receipts":[{"pack":{"id":"shared","version":"1.0.0"},"surface":"agents","selection":{"mode":"all","roots":[],"client":"codex"},"resources":[{"kind":"skill","id":"guide"}],"projections":[]}]}`)
-	if err := os.WriteFile(path, receipt, 0600); err != nil {
+	document := []byte(`{"schema_version":2,"revision":1,"receipts":[{"pack":{"id":"shared","version":"1.0.0"},"surface":"agents","selection":{"mode":"all","roots":[],"client":"codex"},"resources":[{"kind":"skill","id":"guide"}],"projections":[]}]}`)
+	if err := os.WriteFile(path, document, 0600); err != nil {
 		t.Fatal(err)
 	}
 	_, err := capabilitypack.NewFileActivationStore(path).LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
@@ -21,7 +21,7 @@ func TestIssue877GlobalReceiptRejectsClientWithoutNativeRole(t *testing.T) {
 		t.Fatalf("receipt assigned an unselected runtime client: %v", err)
 	}
 	got, err := os.ReadFile(path)
-	if err != nil || string(got) != string(receipt) {
+	if err != nil || string(got) != string(document) {
 		t.Fatalf("rejected receipt changed: %q %v", got, err)
 	}
 }

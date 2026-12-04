@@ -14,10 +14,10 @@ import (
 )
 
 func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *testing.T) {
-	pack := testsupport.PortableAllSurfaces("project-preview")
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	synthetic := testsupport.PortableAllSurfaces("project-preview")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic)
 	opts, home := fixture.options, fixture.home
-	manifest := pack.Manifest()
+	manifest := synthetic.Manifest()
 	observedAt := time.Date(2026, time.August, 11, 3, 30, 0, 0, time.UTC)
 	opts.Clock = func() time.Time { return observedAt }
 	runner := opts.Runner.(*fakeRunner)
@@ -46,7 +46,7 @@ func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *
 			notices++
 		}
 	}
-	if report.SchemaVersion != projectInstallPreviewSchemaVersion || report.Report != "project-install-preview" || !report.DryRun || report.ProjectRoot != "<project-root>" || report.Pack.ID != manifest.ID || report.Pack.Version != pack.CurrentVersion() || report.Surface != capabilitypack.SurfaceAgents || report.Selection.Mode != capabilitypack.SelectionAll || len(report.Selection.Resources) != len(manifest.Resources) || len(report.Projections) == 0 || report.Manifest.Path != "packy.json" || report.Lock.SchemaVersion != 2 || len(report.Lock.Receipts) != 1 || report.Notices.Path != "PACKY-NOTICES.md" || len(report.Notices.Contributions) != notices || len(report.Blockers) != 0 || report.Disposition != capabilitypack.ProjectInstallPreviewable || report.ExpectedReadiness.Configured != capabilitypack.ReadinessTrue || report.ExpectedReadiness.Usable != capabilitypack.ReadinessUnknown || len(report.Conditions) == 0 {
+	if report.SchemaVersion != projectInstallPreviewSchemaVersion || report.Report != "project-install-preview" || !report.DryRun || report.ProjectRoot != "<project-root>" || report.Pack.ID != manifest.ID || report.Pack.Version != synthetic.CurrentVersion() || report.Surface != capabilitypack.SurfaceAgents || report.Selection.Mode != capabilitypack.SelectionAll || len(report.Selection.Resources) != len(manifest.Resources) || len(report.Projections) == 0 || report.Manifest.Path != "packy.json" || report.Lock.SchemaVersion != 2 || len(report.Lock.Receipts) != 1 || report.Notices.Path != "PACKY-NOTICES.md" || len(report.Notices.Contributions) != notices || len(report.Blockers) != 0 || report.Disposition != capabilitypack.ProjectInstallPreviewable || report.ExpectedReadiness.Configured != capabilitypack.ReadinessTrue || report.ExpectedReadiness.Usable != capabilitypack.ReadinessUnknown || len(report.Conditions) == 0 {
 		t.Fatalf("incomplete JSON preview: %#v", report)
 	}
 
@@ -55,10 +55,10 @@ func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *
 		t.Fatalf("human preview: %v\n%s", err, human)
 	}
 	for _, want := range []string{
-		"Project install dry-run", "Project root: <project-root>", "Pack: " + manifest.ID + " " + pack.CurrentVersion(), "Surface: agents",
+		"Project install dry-run", "Project root: <project-root>", "Pack: " + manifest.ID + " " + synthetic.CurrentVersion(), "Surface: agents",
 		fmt.Sprintf("Selection: all (%d resources)", len(manifest.Resources)), "Manifest: packy.json", "Lock: packy.lock.json",
 		fmt.Sprintf("Notices: PACKY-NOTICES.md (%d contributions)", notices), report.Projections[0].Target,
-		"Reviewed Pack: " + manifest.ID + "@" + pack.CurrentVersion(), fmt.Sprintf("Lock receipt: %d resources, %d projections", len(report.Selection.Resources), len(report.Projections)),
+		"Reviewed Pack: " + manifest.ID + "@" + synthetic.CurrentVersion(), fmt.Sprintf("Lock receipt: %d resources, %d projections", len(report.Selection.Resources), len(report.Projections)),
 		"Requirements: none", "Expected readiness: configured=true, authorized=unknown, usable=unknown", "Readiness condition:", "Blockers: none", "Disposition: previewable",
 	} {
 		if !strings.Contains(human, want) {

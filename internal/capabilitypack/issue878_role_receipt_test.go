@@ -48,28 +48,28 @@ func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalCompositio
 	if err != nil {
 		t.Fatal(err)
 	}
-	pack := catalog.List()[0]
+	p := catalog.List()[0]
 	home, project := t.TempDir(), t.TempDir()
 	layout := claude.NewCanonicalLayout(home)
 	store := capabilitypack.NewMemoryActivationStore()
-	ownership := claude.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{pack.ID: pack}), layout, bundle)
+	ownership := claude.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{p.ID: p}), layout, bundle)
 	adapter := claude.NewSurfaceAdapter(bundle, layout, "", "", nil, ownership)
 	deps := capabilitypack.Deps{Catalog: catalog, Receipts: store, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}}
-	global, err := capabilitypack.Preview(ctx, deps, capabilitypack.ActivationRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude})
+	global, err := capabilitypack.Preview(ctx, deps, capabilitypack.ActivationRequest{PackID: p.ID, Surface: capabilitypack.SurfaceClaude})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if result, err := capabilitypack.Apply(ctx, deps, capabilitypack.ApplyRequest{Plan: global, Approvals: approvalsFor(t, deps, global)}); err != nil || !result.Verified {
 		t.Fatalf("global activation: %+v %v", result, err)
 	}
-	install, err := capabilitypack.PreviewProjectInstall(ctx, deps, capabilitypack.ProjectInstallRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home}, adapter)
+	install, err := capabilitypack.PreviewProjectInstall(ctx, deps, capabilitypack.ProjectInstallRequest{PackID: p.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home}, adapter)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := projectinstall.Apply(ctx, projectInstallDeps(catalog, nil, home, adapter), install, projectinstall.Approve(install, false)); err != nil {
 		t.Fatal(err)
 	}
-	preview, err := capabilitypack.PreviewProjectActivation(ctx, deps, capabilitypack.ProjectActivationRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home, Adapter: adapter})
+	preview, err := capabilitypack.PreviewProjectActivation(ctx, deps, capabilitypack.ProjectActivationRequest{PackID: p.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home, Adapter: adapter})
 	if err != nil || preview.Disposition != capabilitypack.ProjectActivationInheritedGlobal {
 		t.Fatalf("identical reviewed global/project role conflicts: %+v %v", preview, err)
 	}
@@ -95,7 +95,7 @@ func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalCompositio
 	if err := os.WriteFile(lockPath, data, 0644); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := capabilitypack.PreviewProjectActivation(ctx, deps, capabilitypack.ProjectActivationRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home, Adapter: adapter})
+	changed, err := capabilitypack.PreviewProjectActivation(ctx, deps, capabilitypack.ProjectActivationRequest{PackID: p.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home, Adapter: adapter})
 	if err == nil && changed.Disposition != capabilitypack.ProjectActivationBlocked {
 		t.Fatalf("different reviewed scopes inherited global consent: %+v", changed)
 	}

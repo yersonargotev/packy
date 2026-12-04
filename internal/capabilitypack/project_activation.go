@@ -124,18 +124,18 @@ func PreviewProjectActivation(ctx context.Context, deps Deps, request ProjectAct
 	if err != nil {
 		return report, err
 	}
-	pack, installed := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
-	if !installed || !projectSupportsSurface(pack.Surfaces, request.Surface) {
+	p, installed := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
+	if !installed || !projectSupportsSurface(p.Surfaces, request.Surface) {
 		return report, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not installed for CLI surface %q", request.PackID, request.Surface)}
 	}
-	orphanBlockers, err := projectOrphanedActivationBlockers(request.PackyHome, request.ProjectRoot, pack.ID, installation, true)
+	orphanBlockers, err := projectOrphanedActivationBlockers(request.PackyHome, request.ProjectRoot, p.ID, installation, true)
 	if err != nil {
 		return report, err
 	}
 	if len(orphanBlockers) > 0 {
 		return report, errors.New(orphanBlockers[0].Detail + "; " + orphanBlockers[0].Remediation)
 	}
-	pack.CatalogRef = projectReceiptCatalogRef(installation.Lock, pack.ID, request.Surface)
+	p.CatalogRef = projectReceiptCatalogRef(installation.Lock, p.ID, request.Surface)
 	status, err := ProjectStatus(ctx, deps, ProjectStatusRequest{ProjectRoot: request.ProjectRoot, PackID: request.PackID, Surface: request.Surface, PackyHome: request.PackyHome, RequireInstalled: true, Adapters: map[Surface]SurfaceAdapter{request.Surface: request.Adapter}, Resolver: f.Tools})
 	if err != nil {
 		return report, err
@@ -147,7 +147,7 @@ func PreviewProjectActivation(ctx context.Context, deps Deps, request ProjectAct
 	if err != nil {
 		return report, err
 	}
-	scopedInstallation := projectInstallationForPack(installation, pack.ID)
+	scopedInstallation := projectInstallationForPack(installation, p.ID)
 	observation, err := inspectSurface(ctx, request.Adapter, SurfaceTransition{ObservedAt: f.observationTime(), ProjectRoot: request.ProjectRoot, ProjectInstallation: &scopedInstallation, ProjectGoal: ProjectionPresent})
 	if err != nil {
 		return report, err
@@ -156,7 +156,7 @@ func PreviewProjectActivation(ctx context.Context, deps Deps, request ProjectAct
 		return report, errors.New(blockers[0].DetailWithRemediation())
 	}
 	categories := projectActivationCategories(scopedInstallation.Lock, request.Surface)
-	report.Pack, report.Surface, report.RuntimeEffects = pack, request.Surface, status.Packs[0].RuntimeEffects
+	report.Pack, report.Surface, report.RuntimeEffects = p, request.Surface, status.Packs[0].RuntimeEffects
 	report.ExpectedReadiness, report.Conditions = status.Packs[0].Readiness, CloneReadinessConditions(status.Packs[0].Conditions)
 	if status.Packs[0].Runtime == ProjectRuntimeBlocked {
 		report.Categories, report.RuntimeRequired, report.Disposition = categories, len(categories) != 0, ProjectActivationBlocked
@@ -176,7 +176,7 @@ func PreviewProjectActivation(ctx context.Context, deps Deps, request ProjectAct
 		return report, nil
 	}
 	state := document.State
-	if exists && status.Packs[0].Runtime == ProjectRuntimeActive && state.Active && state.PackID == pack.ID && state.Version == pack.Version && state.Surface == request.Surface && state.SensitiveLockIdentity == report.SensitiveLockIdentity {
+	if exists && status.Packs[0].Runtime == ProjectRuntimeActive && state.Active && state.PackID == p.ID && state.Version == p.Version && state.Surface == request.Surface && state.SensitiveLockIdentity == report.SensitiveLockIdentity {
 		report.Disposition = ProjectActivationConverged
 	} else {
 		report.Disposition = ProjectActivationPreviewable
@@ -271,9 +271,9 @@ func projectActivationCategories(lock ProjectLockProposal, surface Surface) []Pr
 
 // projectSensitiveDisclosures records every non-declarative concern in the
 // portable project lock while the full selected pack is still available.
-func projectSensitiveDisclosures(pack Pack, surface Surface) []ProjectSensitiveDisclosure {
+func projectSensitiveDisclosures(p Pack, surface Surface) []ProjectSensitiveDisclosure {
 	values := []ProjectSensitiveDisclosure{}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		identity := ResourceIdentity{Kind: resource.Kind, ID: resource.ID}
 		for _, tool := range resource.RequiresTools {
 			values = append(values, ProjectSensitiveDisclosure{Category: ProjectActivationExternalRequirements, Surface: surface, Resource: identity, Detail: "tool:" + tool})
@@ -299,8 +299,8 @@ func projectSensitiveDisclosures(pack Pack, surface Surface) []ProjectSensitiveD
 			}
 		}
 	}
-	for _, tool := range pack.Requires.Tools {
-		values = append(values, ProjectSensitiveDisclosure{Category: ProjectActivationExternalRequirements, Surface: surface, Resource: ResourceIdentity{Kind: "pack", ID: pack.ID}, Detail: "tool:" + tool})
+	for _, tool := range p.Requires.Tools {
+		values = append(values, ProjectSensitiveDisclosure{Category: ProjectActivationExternalRequirements, Surface: surface, Resource: ResourceIdentity{Kind: "pack", ID: p.ID}, Detail: "tool:" + tool})
 	}
 	return deduplicateProjectSensitiveDisclosures(values)
 }
@@ -566,9 +566,9 @@ func ProjectLockFromCatalog(contract projectcontract.Store, projectRoot, reposit
 		return nil, err
 	}
 	var locked []ActivationIntent
-	for _, receipt := range lock.Receipts {
-		if receipt.Pack.CatalogRef.Repository == repository {
-			locked = append(locked, ActivationIntent{PackID: receipt.Pack.ID, Surface: receipt.Surface, Version: receipt.Pack.Version, CatalogRef: receipt.Pack.CatalogRef})
+	for _, installed := range lock.Receipts {
+		if installed.Pack.CatalogRef.Repository == repository {
+			locked = append(locked, ActivationIntent{PackID: installed.Pack.ID, Surface: installed.Surface, Version: installed.Pack.Version, CatalogRef: installed.Pack.CatalogRef})
 		}
 	}
 	return locked, nil

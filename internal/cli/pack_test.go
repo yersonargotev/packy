@@ -191,10 +191,10 @@ func TestPackVerbHelpUsesFlatCommandPaths(t *testing.T) {
 
 func TestControlledRuntimeCheckIsExplicitPersonalEvidenceAndSatisfiesStrictStatus(t *testing.T) {
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	pack := testsupport.CapabilityRich("controlled-runtime")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	synthetic := testsupport.CapabilityRich("controlled-runtime")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 	opts, home := fixture.options, fixture.home
-	packID := pack.Manifest().ID
+	packID := synthetic.Manifest().ID
 	resourceID := "skill:helper"
 	layout := resolvePackTestLayout(t, opts.Env)
 	catalogRoot := opts.CatalogRoot
@@ -382,9 +382,9 @@ func (f *fakeTerminal) Approve(_ io.Reader, out io.Writer, prompt string) (bool,
 
 func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	pack := testsupport.CapabilityRich("selective-lifecycle")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
-	opts, home, packID := fixture.options, fixture.home, pack.Manifest().ID
+	synthetic := testsupport.CapabilityRich("selective-lifecycle")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
+	opts, home, packID := fixture.options, fixture.home, synthetic.Manifest().ID
 	resourceID := "skill:helper"
 
 	before := snapshotTree(t, home)
@@ -478,7 +478,7 @@ func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 		t.Fatalf("remaining helper projection was removed: %v", err)
 	}
 	repeated, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents", "--resource", "agent:reviewer")
-	if want := "The requested resources of " + packID + " " + pack.Manifest().Version + " on agents are already inactive; no changes\n"; err != nil || repeated != want {
+	if want := "The requested resources of " + packID + " " + synthetic.Manifest().Version + " on agents are already inactive; no changes\n"; err != nil || repeated != want {
 		t.Fatalf("repeated resource-scoped deactivation: err=%v\ngot  %q\nwant %q", err, repeated, want)
 	}
 	if out, err := executeCommand(t, NewRootCommand(opts), "deactivate", packID, "--surface", "agents"); err != nil {

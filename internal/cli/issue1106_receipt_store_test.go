@@ -12,24 +12,24 @@ import (
 )
 
 func TestIssue1106GlobalLifecycleKeepsReceiptsInTheInjectedStore(t *testing.T) {
-	pack := testsupport.SkillVariants("issue1106-pack")
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	synthetic := testsupport.SkillVariants("issue1106-pack")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic)
 	receipts := capabilitypack.NewMemoryActivationStore()
 	fixture.options.Receipts = receipts
 	layout := newCLITestFixture(t, fixture.options)
 
-	if output, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "agents"); err != nil {
+	if output, err := executeCommand(t, NewRootCommand(fixture.options), "activate", synthetic.ID(), "--surface", "agents"); err != nil {
 		t.Fatalf("activate: %v\n%s", err, output)
 	}
 	state, err := receipts.LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)
-	if err != nil || len(state.Intents) != 1 || state.Intents[0].PackID != pack.ID() || len(state.Ownership) == 0 {
+	if err != nil || len(state.Intents) != 1 || state.Intents[0].PackID != synthetic.ID() || len(state.Ownership) == 0 {
 		t.Fatalf("injected receipts after activation = %+v, %v", state, err)
 	}
 	if _, err := os.Stat(layout.packState.File()); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("activation wrote Packy Home receipts on disk: %v", err)
 	}
 
-	if output, err := executeCommand(t, NewRootCommand(fixture.options), "deactivate", pack.ID(), "--surface", "agents"); err != nil {
+	if output, err := executeCommand(t, NewRootCommand(fixture.options), "deactivate", synthetic.ID(), "--surface", "agents"); err != nil {
 		t.Fatalf("deactivate: %v\n%s", err, output)
 	}
 	state, err = receipts.LoadSnapshot(context.Background(), capabilitypack.SurfaceAgents)

@@ -102,10 +102,10 @@ func TestIssue1053StatusTableShowsProjectInstallations(t *testing.T) {
 }
 
 func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
-	pack := testsupport.CapabilityRich("scope-runtime")
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	synthetic := testsupport.CapabilityRich("scope-runtime")
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic)
 	project, _ := fixture.options.Getwd()
-	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "install", synthetic.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("install: %v\n%s", err, out)
 	}
 	installation, err := capabilitypack.LoadProjectInstallation(projectcontract.Files{}, project)
@@ -122,7 +122,7 @@ func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", pack.ID(), "--surface", "claude", "--project"); err != nil {
+	if out, err := executeCommand(t, NewRootCommand(fixture.options), "activate", synthetic.ID(), "--surface", "claude", "--project"); err != nil {
 		t.Fatalf("activate --project: %v\n%s", err, out)
 	}
 	for _, name := range []string{"packy.json", "packy.lock.json"} {

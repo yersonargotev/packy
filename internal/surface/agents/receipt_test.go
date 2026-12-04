@@ -18,8 +18,8 @@ func TestReceiptInspectionPreservesAppliedEvidenceWithoutHistoricalSource(t *tes
 		t.Fatal(err)
 	}
 	adapter := NewSurfaceAdapter(bundle, filepath.Join(root, "skills"), filepath.Join(root, "roles"), "")
-	pack := capabilitypack.Pack{ID: "old", Resources: []capabilitypack.Resource{{Kind: "agent", ID: "guide", Source: "guide.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "agent", Name: "guide", ClientProjection: &capabilitypack.ClientProjection{Client: "codex", Scopes: []string{"global"}}}}}}}
-	observed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: "codex"})
+	desired := capabilitypack.Pack{ID: "old", Resources: []capabilitypack.Resource{{Kind: "agent", ID: "guide", Source: "guide.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceAgents, Projection: "agent", Name: "guide", ClientProjection: &capabilitypack.ClientProjection{Client: "codex", Scopes: []string{"global"}}}}}}}
+	observed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: desired, Client: "codex"})
 	if err != nil {
 		t.Fatal(err)
 	}

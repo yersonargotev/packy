@@ -23,7 +23,7 @@ type collisionRemediation struct {
 // absolute projection target. It prefers a free <pack>-<id> alias for every
 // colliding resource; otherwise it selects every root except the colliding
 // ones. It returns false when neither form resolves the collisions.
-func newCollisionRemediation(verb string, pack Pack, surface Surface, selection ResourceSelection, aliases []SurfaceAlias, colliding map[ResourceIdentity]string) (collisionRemediation, bool) {
+func newCollisionRemediation(verb string, p Pack, surface Surface, selection ResourceSelection, aliases []SurfaceAlias, colliding map[ResourceIdentity]string) (collisionRemediation, bool) {
 	if len(colliding) == 0 {
 		return collisionRemediation{}, false
 	}
@@ -32,8 +32,8 @@ func newCollisionRemediation(verb string, pack Pack, surface Surface, selection 
 		resources = append(resources, resource)
 	}
 	sort.Slice(resources, func(i, j int) bool { return resources[i].String() < resources[j].String() })
-	command := fmt.Sprintf("packy %s %s --surface %s", verb, pack.ID, surface)
-	if added, ok := freeCollisionAliases(pack, surface, resources, colliding); ok {
+	command := fmt.Sprintf("packy %s %s --surface %s", verb, p.ID, surface)
+	if added, ok := freeCollisionAliases(p, surface, resources, colliding); ok {
 		byIdentity := map[string]SurfaceAlias{}
 		for _, alias := range aliases {
 			byIdentity[alias.Kind+":"+alias.ID] = alias
@@ -58,7 +58,7 @@ func newCollisionRemediation(verb string, pack Pack, surface Surface, selection 
 	}
 	roots := []ResourceIdentity{}
 	excluded := map[ResourceIdentity]bool{}
-	for _, fact := range ResourceGraphForSurface(pack, selection, surface, false).Resources {
+	for _, fact := range ResourceGraphForSurface(p, selection, surface, false).Resources {
 		if fact.Role != ResourceRoleRoot {
 			continue
 		}
@@ -84,9 +84,9 @@ func newCollisionRemediation(verb string, pack Pack, surface Surface, selection 
 
 // freeCollisionAliases returns a <pack>-<id> alias for every colliding skill
 // or agent whose renamed sibling target does not exist.
-func freeCollisionAliases(pack Pack, surface Surface, resources []ResourceIdentity, colliding map[ResourceIdentity]string) ([]SurfaceAlias, bool) {
+func freeCollisionAliases(p Pack, surface Surface, resources []ResourceIdentity, colliding map[ResourceIdentity]string) ([]SurfaceAlias, bool) {
 	taken := map[string]bool{}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		for _, binding := range resource.Bindings {
 			if binding.Surface == surface {
 				taken[resource.Kind+":"+binding.Name] = true
@@ -95,7 +95,7 @@ func freeCollisionAliases(pack Pack, surface Surface, resources []ResourceIdenti
 	}
 	aliases := make([]SurfaceAlias, 0, len(resources))
 	for _, resource := range resources {
-		name := pack.ID + "-" + resource.ID
+		name := p.ID + "-" + resource.ID
 		if (resource.Kind != "skill" && resource.Kind != "agent") || len(name) > 64 || !IdPattern.MatchString(name) || taken[resource.Kind+":"+name] {
 			return nil, false
 		}
@@ -145,9 +145,9 @@ func recordedProjectAliases(contract projectcontract.Store, projectRoot, packID 
 
 // collisionResourceForTarget finds the selected resource whose binding on
 // surface projects to target's basename.
-func collisionResourceForTarget(pack Pack, surface Surface, target string) (ResourceIdentity, bool) {
+func collisionResourceForTarget(p Pack, surface Surface, target string) (ResourceIdentity, bool) {
 	base := filepath.Base(target)
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		if resource.Kind != "skill" && resource.Kind != "agent" {
 			continue
 		}

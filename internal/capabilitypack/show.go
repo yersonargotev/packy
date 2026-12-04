@@ -64,9 +64,9 @@ type ShowDecisionSummary struct {
 // DecisionSummary derives inspection guidance from the same catalog, intent,
 // and selection-validity facts that own lifecycle policy.
 func (report ShowReport) DecisionSummary() ShowDecisionSummary {
-	pack := report.Detail.Pack
+	p := report.Detail.Pack
 	risks := make([]string, 0)
-	requiresTools := append([]string(nil), pack.Requires.Tools...)
+	requiresTools := append([]string(nil), p.Requires.Tools...)
 	sort.Strings(requiresTools)
 	if len(requiresTools) > 0 {
 		risks = append(risks, "requires global tools "+strings.Join(requiresTools, ", "))
@@ -91,11 +91,11 @@ func (report ShowReport) DecisionSummary() ShowDecisionSummary {
 	for _, surface := range report.Surfaces {
 		intent := surface.Intent
 		switch {
-		case intent.Present && intent.Active && intent.Version != pack.Version && report.LifecycleAvailability.CatalogUpdateAvailable && slices.Contains(pack.Surfaces, surface.Surface):
-			changes = append(changes, fmt.Sprintf("update %s from %s to %s", surface.Surface, intent.Version, pack.Version))
+		case intent.Present && intent.Active && intent.Version != p.Version && report.LifecycleAvailability.CatalogUpdateAvailable && slices.Contains(p.Surfaces, surface.Surface):
+			changes = append(changes, fmt.Sprintf("update %s from %s to %s", surface.Surface, intent.Version, p.Version))
 		case intent.Present && intent.Active:
 			changes = append(changes, fmt.Sprintf("keep %s at %s", surface.Surface, intent.Version))
-		case intent.Present && report.LifecycleAvailability.FreshActivationAvailable && slices.Contains(pack.Surfaces, surface.Surface) && surface.Contract.SelectionValidity.All.Available:
+		case intent.Present && report.LifecycleAvailability.FreshActivationAvailable && slices.Contains(p.Surfaces, surface.Surface) && surface.Contract.SelectionValidity.All.Available:
 			changes = append(changes, fmt.Sprintf("activate inactive %s intent at %s", surface.Surface, intent.Version))
 		case intent.Present:
 			changes = append(changes, fmt.Sprintf("no activation is available for inactive %s intent", surface.Surface))
@@ -104,7 +104,7 @@ func (report ShowReport) DecisionSummary() ShowDecisionSummary {
 	if len(changes) == 0 {
 		available := make([]Surface, 0, len(report.Surfaces))
 		for _, surface := range report.Surfaces {
-			if report.LifecycleAvailability.FreshActivationAvailable && slices.Contains(pack.Surfaces, surface.Surface) && surface.Contract.SelectionValidity.All.Available {
+			if report.LifecycleAvailability.FreshActivationAvailable && slices.Contains(p.Surfaces, surface.Surface) && surface.Contract.SelectionValidity.All.Available {
 				available = append(available, surface.Surface)
 			}
 		}
@@ -124,20 +124,20 @@ func (report ShowReport) DecisionSummary() ShowDecisionSummary {
 	nextCommand := "packy list"
 	for _, surface := range report.Surfaces {
 		if surface.Intent.Present && surface.Intent.Active &&
-			surface.Intent.Version != pack.Version && report.LifecycleAvailability.CatalogUpdateAvailable && slices.Contains(pack.Surfaces, surface.Surface) {
-			nextCommand = fmt.Sprintf("packy update %s --surface %s --dry-run", pack.ID, surface.Surface)
+			surface.Intent.Version != p.Version && report.LifecycleAvailability.CatalogUpdateAvailable && slices.Contains(p.Surfaces, surface.Surface) {
+			nextCommand = fmt.Sprintf("packy update %s --surface %s --dry-run", p.ID, surface.Surface)
 			return ShowDecisionSummary{WhatWillChange: strings.Join(changes, "; "), Risks: risks, NextCommand: nextCommand}
 		}
 	}
 	for _, surface := range report.Surfaces {
 		if surface.Intent.Present && surface.Intent.Active {
-			nextCommand = fmt.Sprintf("packy status %s --surface %s", pack.ID, surface.Surface)
+			nextCommand = fmt.Sprintf("packy status %s --surface %s", p.ID, surface.Surface)
 			return ShowDecisionSummary{WhatWillChange: strings.Join(changes, "; "), Risks: risks, NextCommand: nextCommand}
 		}
 	}
 	for _, surface := range report.Surfaces {
-		if report.LifecycleAvailability.FreshActivationAvailable && slices.Contains(pack.Surfaces, surface.Surface) && surface.Contract.SelectionValidity.All.Available {
-			nextCommand = fmt.Sprintf("packy activate %s --surface %s --dry-run", pack.ID, surface.Surface)
+		if report.LifecycleAvailability.FreshActivationAvailable && slices.Contains(p.Surfaces, surface.Surface) && surface.Contract.SelectionValidity.All.Available {
+			nextCommand = fmt.Sprintf("packy activate %s --surface %s --dry-run", p.ID, surface.Surface)
 			break
 		}
 	}
@@ -183,30 +183,30 @@ func (f engine) show(ctx context.Context, id string) (ShowReport, error) {
 		return ShowReport{}, err
 	}
 
-	pack := detail.Pack
+	p := detail.Pack
 	report := ShowReport{
 		CatalogState:      "current",
-		Catalog:           f.Catalog.Disclosure(pack.CatalogRef),
+		Catalog:           f.Catalog.Disclosure(p.CatalogRef),
 		Detail:            detail,
-		CatalogIdentity:   packCatalogIdentity(pack),
-		ResourceCounts:    pack.ResourceCounts(),
+		CatalogIdentity:   packCatalogIdentity(p),
+		ResourceCounts:    p.ResourceCounts(),
 		ResourceInventory: detail.ResourceInventory,
-		ResourceGraph:     ResourceGraphFor(pack, ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, true),
+		ResourceGraph:     ResourceGraphFor(p, ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, true),
 		LifecycleAvailability: ShowLifecycleAvailability{
 			FreshActivationAvailable: current,
 			CatalogUpdateAvailable:   current,
 			LifecycleVerbsAvailable:  true,
 			AutomaticDowngrade:       false,
 		},
-		Surfaces: make([]ShowSurfaceReport, 0, len(pack.Surfaces)),
+		Surfaces: make([]ShowSurfaceReport, 0, len(p.Surfaces)),
 	}
 	if !current {
 		report.CatalogState = "retained"
 	}
 	surfaceIntents := make(map[Surface]ActivationIntent)
 	surfacePacks := make(map[Surface]Pack)
-	surfaceSet := make(map[Surface]bool, len(pack.Surfaces))
-	for _, surface := range pack.Surfaces {
+	surfaceSet := make(map[Surface]bool, len(p.Surfaces))
+	for _, surface := range p.Surfaces {
 		surfaceSet[surface] = true
 	}
 	for _, surface := range statusSurfaces() {
@@ -214,7 +214,7 @@ func (f engine) show(ctx context.Context, id string) (ShowReport, error) {
 		if err != nil {
 			return ShowReport{}, fmt.Errorf("load %s surface intent: %w", surface, err)
 		}
-		intent, present := intentForPack(state, pack.ID, surface)
+		intent, present := intentForPack(state, p.ID, surface)
 		if !present {
 			continue
 		}
@@ -239,7 +239,7 @@ func (f engine) show(ctx context.Context, id string) (ShowReport, error) {
 		if present {
 			aliases = canonicalShowAliases(intent.Aliases)
 		}
-		contractPack := pack
+		contractPack := p
 		if retained, ok := surfacePacks[surface]; ok {
 			contractPack = retained
 		}
@@ -277,11 +277,11 @@ func (f engine) showDetailForLifecycle(ctx context.Context, id string) (CatalogD
 		if !installed || !intent.Active {
 			continue
 		}
-		pack, err := f.Catalog.ResolveIntentPackAt(ctx, id, intent.Version, intent.CatalogRef)
+		p, err := f.Catalog.ResolveIntentPackAt(ctx, id, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return CatalogDetail{}, false, err
 		}
-		return CatalogDetailFor(pack), false, nil
+		return CatalogDetailFor(p), false, nil
 	}
 	return CatalogDetail{}, false, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", id)}
 }

@@ -437,13 +437,13 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 	bindings := func(name string) []capabilitypack.Binding {
 		return []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: name}}
 	}
-	pack := capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{
+	p := capabilitypack.Pack{ID: "p", Resources: []capabilitypack.Resource{
 		{Kind: "instruction", ID: "one", Source: "one.md", Bindings: bindings("one")},
 		{Kind: "instruction", ID: "two", Source: "two.md", Bindings: bindings("two")},
 	}}
 	layout := NewCanonicalLayout(home)
 	a := NewSurfaceAdapter(bundle, layout, filepath.Join(home, "state"), "", &recordingRunner{}, StaticOwnershipSnapshot(OwnershipSnapshot{}))
-	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	inspection, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -460,7 +460,7 @@ func TestSurfaceAdapterAggregatesMultipleInstructionContributionsIntoOneSealedDo
 	if got, err := os.ReadFile(layout.InstructionsFile); err != nil || string(got) != content {
 		t.Fatalf("shared document write: err=%v\n%s", err, got)
 	}
-	removal, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack, Desired: capabilitypack.Pack{ID: "empty"}})
+	removal, err := a.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: p, Desired: capabilitypack.Pack{ID: "empty"}})
 	if err != nil {
 		t.Fatal(err)
 	}

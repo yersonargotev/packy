@@ -8,7 +8,7 @@ import (
 )
 
 func TestEvaluateRuntimeModesTriStateStaleFallbackAndDeterminism(t *testing.T) {
-	pack := runtimeTestPack()
+	p := runtimeTestPack()
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	records := []RuntimeModeEvidence{
 		runtimeTestEvidence("skill", "fallback", nil, nil),
@@ -20,11 +20,11 @@ func TestEvaluateRuntimeModesTriStateStaleFallbackAndDeterminism(t *testing.T) {
 			[]RuntimeAuthorityObservation{runtimeAuthorityObservation(ObservationUnverified, ObservationReasonObserverError, now)}),
 	}
 
-	first, err := EvaluateRuntimeModes(pack, records, now, time.Hour)
+	first, err := EvaluateRuntimeModes(p, records, now, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := EvaluateRuntimeModes(pack, records, now, time.Hour)
+	second, err := EvaluateRuntimeModes(p, records, now, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestEvaluateRuntimeModesTriStateStaleFallbackAndDeterminism(t *testing.T) {
 	staleRecords[1] = runtimeTestEvidence("skill", "primary",
 		[]RuntimeRequirementObservation{runtimeRequirementObservation(ObservationAvailable, now.Add(-2*time.Hour))},
 		[]RuntimeAuthorityObservation{runtimeAuthorityObservation(ObservationAvailable, ObservationReasonVerified, now)})
-	stale, err := EvaluateRuntimeModes(pack, staleRecords, now, time.Hour)
+	stale, err := EvaluateRuntimeModes(p, staleRecords, now, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestEvaluateRuntimeModesTriStateStaleFallbackAndDeterminism(t *testing.T) {
 	futureRecords[1] = runtimeTestEvidence("skill", "primary",
 		[]RuntimeRequirementObservation{runtimeRequirementObservation(ObservationAvailable, now.Add(time.Minute))},
 		[]RuntimeAuthorityObservation{runtimeAuthorityObservation(ObservationAvailable, ObservationReasonVerified, now)})
-	future, err := EvaluateRuntimeModes(pack, futureRecords, now, time.Hour)
+	future, err := EvaluateRuntimeModes(p, futureRecords, now, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestEvaluateRuntimeModesTriStateStaleFallbackAndDeterminism(t *testing.T) {
 }
 
 func TestEvaluateRuntimeModesRequiresExactCoverageAndSecretSafeDiagnostics(t *testing.T) {
-	pack := runtimeTestPack()
+	p := runtimeTestPack()
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.UTC)
 	valid := []RuntimeModeEvidence{
 		runtimeTestEvidence("skill", "fallback", nil, nil),
@@ -91,7 +91,7 @@ func TestEvaluateRuntimeModesRequiresExactCoverageAndSecretSafeDiagnostics(t *te
 	cases["mismatch"] = mismatch
 	for name, records := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := EvaluateRuntimeModes(pack, records, now, time.Hour)
+			_, err := EvaluateRuntimeModes(p, records, now, time.Hour)
 			if err == nil {
 				t.Fatal("expected rejection")
 			}
@@ -142,12 +142,12 @@ func runtimeAuthorityObservation(state ObservationState, reason ObservationReaso
 
 func TestUnverifiedRuntimeModeEvidenceBuildsExactPortableSkeleton(t *testing.T) {
 	now := time.Date(2026, 7, 25, 12, 0, 0, 0, time.FixedZone("test", -5*60*60))
-	pack := runtimeTestPack()
-	records, err := UnverifiedRuntimeModeEvidence(pack, now, "adapter-v1")
+	p := runtimeTestPack()
+	records, err := UnverifiedRuntimeModeEvidence(p, now, "adapter-v1")
 	if err != nil {
 		t.Fatal(err)
 	}
-	results, err := EvaluateRuntimeModes(pack, records, now.UTC(), time.Minute)
+	results, err := EvaluateRuntimeModes(p, records, now.UTC(), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,22 +177,22 @@ func TestUnverifiedRuntimeModeEvidenceBuildsExactPortableSkeleton(t *testing.T) 
 
 func TestRuntimeModeFingerprintIgnoresFreshTimestampButSealsSemanticChanges(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
-	pack := runtimeTestPack()
-	firstEvidence, _ := UnverifiedRuntimeModeEvidence(pack, now, "adapter-v1")
-	secondEvidence, _ := UnverifiedRuntimeModeEvidence(pack, now.Add(time.Second), "adapter-v1")
-	first, err := EvaluateRuntimeModes(pack, firstEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
+	p := runtimeTestPack()
+	firstEvidence, _ := UnverifiedRuntimeModeEvidence(p, now, "adapter-v1")
+	secondEvidence, _ := UnverifiedRuntimeModeEvidence(p, now.Add(time.Second), "adapter-v1")
+	first, err := EvaluateRuntimeModes(p, firstEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := EvaluateRuntimeModes(pack, secondEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
+	second, err := EvaluateRuntimeModes(p, secondEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if digestJSON(runtimeModeFingerprints(first)) != digestJSON(runtimeModeFingerprints(second)) {
 		t.Fatal("fresh timestamp alone changed sealed runtime semantics")
 	}
-	changedEvidence, _ := UnverifiedRuntimeModeEvidence(pack, now.Add(time.Second), "adapter-v2")
-	changed, err := EvaluateRuntimeModes(pack, changedEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
+	changedEvidence, _ := UnverifiedRuntimeModeEvidence(p, now.Add(time.Second), "adapter-v2")
+	changed, err := EvaluateRuntimeModes(p, changedEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
 	if err != nil {
 		t.Fatal(err)
 	}

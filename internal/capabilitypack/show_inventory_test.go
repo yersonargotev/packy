@@ -7,7 +7,7 @@ import (
 )
 
 func TestShowReturnsCanonicalDescriptiveResourceInventory(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID:          "example",
 		Version:     "1.0.0",
 		Description: "Example Pack",
@@ -18,9 +18,9 @@ func TestShowReturnsCanonicalDescriptiveResourceInventory(t *testing.T) {
 			{Kind: "asset", ID: "rubric", Description: "Provides the review rubric."},
 		},
 	}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}, Entries: []CatalogEntry{{ID: pack.ID}}}, Receipts: &fakeActivationStore{}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}, Entries: []CatalogEntry{{ID: p.ID}}}, Receipts: &fakeActivationStore{}}
 
-	report, err := Show(context.Background(), deps, pack.ID)
+	report, err := Show(context.Background(), deps, p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

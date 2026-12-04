@@ -120,12 +120,12 @@ func TestProjectActivationDocumentsAreSurfaceScoped(t *testing.T) {
 }
 
 func TestProjectSensitiveDisclosuresIncludeEveryResourceToolRequirement(t *testing.T) {
-	pack := Pack{Resources: []Resource{
+	p := Pack{Resources: []Resource{
 		{Kind: "skill", ID: "helper", RequiresTools: []string{"helper-cli"}},
 		{Kind: "agent", ID: "reviewer", RequiresTools: []string{"review-cli"}},
 	}}
 
-	disclosures := projectSensitiveDisclosures(pack, SurfaceAgents)
+	disclosures := projectSensitiveDisclosures(p, SurfaceAgents)
 	want := []ProjectSensitiveDisclosure{
 		{Category: ProjectActivationExternalRequirements, Surface: SurfaceAgents, Resource: ResourceIdentity{Kind: "agent", ID: "reviewer"}, Detail: "tool:review-cli"},
 		{Category: ProjectActivationExternalRequirements, Surface: SurfaceAgents, Resource: ResourceIdentity{Kind: "skill", ID: "helper"}, Detail: "tool:helper-cli"},
@@ -141,7 +141,7 @@ func TestProjectSensitiveDisclosuresIncludeEveryResourceToolRequirement(t *testi
 }
 
 func TestProjectSensitiveDisclosuresIncludeUnmatchedPackToolRequirement(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID:       "helper-pack",
 		Requires: Requirements{Tools: []string{"pack-cli"}},
 		Resources: []Resource{
@@ -149,7 +149,7 @@ func TestProjectSensitiveDisclosuresIncludeUnmatchedPackToolRequirement(t *testi
 		},
 	}
 
-	disclosures := projectSensitiveDisclosures(pack, SurfaceAgents)
+	disclosures := projectSensitiveDisclosures(p, SurfaceAgents)
 	want := ProjectSensitiveDisclosure{
 		Category: ProjectActivationExternalRequirements,
 		Surface:  SurfaceAgents,

@@ -1017,30 +1017,30 @@ func healthForTUI(report setuphealth.Report) tui.Health {
 func catalogPacksForTUI(details []capabilitypack.CatalogDetail, statuses map[string]map[string]tui.SurfaceStatus, withdrawn map[string]bool) []tui.Pack {
 	result := make([]tui.Pack, 0, len(details))
 	for _, detail := range details {
-		pack := detail.Pack
+		p := detail.Pack
 		view := tui.Pack{
-			ID: pack.ID, Version: pack.Version, Description: pack.Description,
-			Catalog:      pack.CatalogRef.Repository,
+			ID: p.ID, Version: p.Version, Description: p.Description,
+			Catalog:      p.CatalogRef.Repository,
 			CatalogState: "current",
-			Requirements: append([]string(nil), pack.Requires.Tools...),
+			Requirements: append([]string(nil), p.Requires.Tools...),
 			Resources:    resourcesForTUI(detail),
-			Exclusions:   exclusionsForTUI(pack),
+			Exclusions:   exclusionsForTUI(p),
 		}
-		if withdrawn[pack.ID] {
+		if withdrawn[p.ID] {
 			view.CatalogState = "retained"
 		}
 		for _, surface := range capabilitypack.SupportedSurfaces() {
-			supported := !withdrawn[pack.ID] && slices.Contains(pack.Surfaces, surface)
+			supported := !withdrawn[p.ID] && slices.Contains(p.Surfaces, surface)
 			status := tui.SurfaceStatus{Name: string(surface), Supported: supported}
 			if supported {
 				status.Configured, status.Authorized, status.Usable = "no", "no", "no"
 				view.Surfaces = append(view.Surfaces, string(surface))
 			}
-			if observed, ok := statuses[pack.ID][string(surface)]; ok {
+			if observed, ok := statuses[p.ID][string(surface)]; ok {
 				status = observed
 				status.Supported = supported
 				if status.Installation != "" && status.InstalledVersion != "" {
-					status.UpdateAvailable = capabilitypack.ProjectUpdateAvailable(capabilitypack.ProjectInstallationState(status.Installation), status.InstalledVersion, pack.Version)
+					status.UpdateAvailable = capabilitypack.ProjectUpdateAvailable(capabilitypack.ProjectInstallationState(status.Installation), status.InstalledVersion, p.Version)
 				}
 			}
 			view.SurfaceStatuses = append(view.SurfaceStatuses, status)

@@ -26,11 +26,11 @@ func TestIssue876RetiredSurfaceAndCapabilityAreRejected(t *testing.T) {
 
 func TestIssue876RetiredReceiptContractsFailClosed(t *testing.T) {
 	retired := Surface("opencode")
-	receipt := InstalledPackReceipt{Pack: InstalledPackIdentity{ID: "reviewed", Version: "1.0.0"}, Surface: retired}
-	if _, err := ActivationDocumentFromReceipts(InstalledReceiptDocument{SchemaVersion: 1, Receipts: []InstalledPackReceipt{receipt}}); err == nil || !strings.Contains(err.Error(), "unsupported CLI surface") {
+	installed := InstalledPackReceipt{Pack: InstalledPackIdentity{ID: "reviewed", Version: "1.0.0"}, Surface: retired}
+	if _, err := ActivationDocumentFromReceipts(InstalledReceiptDocument{SchemaVersion: 1, Receipts: []InstalledPackReceipt{installed}}); err == nil || !strings.Contains(err.Error(), "unsupported CLI surface") {
 		t.Fatalf("global receipt: %v", err)
 	}
-	if err := validateProjectReceipts([]InstalledPackReceipt{receipt}); err == nil || !strings.Contains(err.Error(), "unsupported CLI surface") {
+	if err := validateProjectReceipts([]InstalledPackReceipt{installed}); err == nil || !strings.Contains(err.Error(), "unsupported CLI surface") {
 		t.Fatalf("project receipt: %v", err)
 	}
 	store := NewFileActivationStore(filepath.Join(t.TempDir(), "state", "packs.json"))
@@ -46,27 +46,27 @@ func TestIssue876RetiredPersonalStateBlocksProjectInstallAndApply(t *testing.T) 
 	for _, afterPreview := range []bool{false, true} {
 		t.Run(fmt.Sprint("after-preview=", afterPreview), func(t *testing.T) {
 			project, packyHome := t.TempDir(), t.TempDir()
-			pack := Pack{ID: "orphan-race", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}}}
+			p := Pack{ID: "orphan-race", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}}}
 			adapter := &fakeSurfaceAdapter{}
-			deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}}
-			request := ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}
+			deps := Deps{Catalog: Catalog{Packs: []Pack{p}}}
+			request := ProjectInstallRequest{PackID: p.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}
 			preview, err := PreviewProjectInstall(context.Background(), deps, request, adapter)
 			if err != nil || preview.Disposition != ProjectInstallPreviewable {
 				t.Fatalf("initial preview: %v %+v", err, preview)
 			}
 			// Model an old binary's valid receipt without asking the current writer to accept it.
-			saveIssue797Orphan(t, packyHome, project, pack.ID, SurfaceAgents)
+			saveIssue797Orphan(t, packyHome, project, p.ID, SurfaceAgents)
 			directory, err := projectActivationDirectory(packyHome, project)
 			if err != nil {
 				t.Fatal(err)
 			}
-			oldPath := filepath.Join(directory, projectActivationStateFile(pack.ID, SurfaceAgents))
+			oldPath := filepath.Join(directory, projectActivationStateFile(p.ID, SurfaceAgents))
 			data, err := os.ReadFile(oldPath)
 			if err != nil {
 				t.Fatal(err)
 			}
 			data = []byte(strings.ReplaceAll(string(data), `"agents"`, `"opencode"`))
-			retiredPath := filepath.Join(directory, projectActivationStateFile(pack.ID, Surface("opencode")))
+			retiredPath := filepath.Join(directory, projectActivationStateFile(p.ID, Surface("opencode")))
 			if err := os.WriteFile(retiredPath, data, 0600); err != nil {
 				t.Fatal(err)
 			}

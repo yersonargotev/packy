@@ -78,12 +78,12 @@ func TestClaudeProjectAdapterPreservesInstructionsAndForeignConfiguration(t *tes
 	if err := os.WriteFile(filepath.Join(project, ".mcp.json"), []byte("{\n  \"foreign\": true\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	pack := capabilitypack.Pack{ID: "portable", Resources: []capabilitypack.Resource{
+	p := capabilitypack.Pack{ID: "portable", Resources: []capabilitypack.Resource{
 		{Kind: "instruction", ID: "memory", Source: "instructions/memory.md", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "instruction", Name: "memory"}}},
 		{Kind: "asset", ID: "checklist", Source: "assets/checklist.md"},
 	}}
 	adapter := NewSurfaceAdapter(bundle, NewCanonicalLayout(""), "", "", nil, nil)
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, ProjectRoot: project})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}

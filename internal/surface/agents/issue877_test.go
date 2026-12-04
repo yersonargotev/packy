@@ -12,25 +12,25 @@ import (
 
 func TestRequiredCodexRoleNeedsExplicitClientAndSupportedScope(t *testing.T) {
 	root := t.TempDir()
-	pack := reviewedRolePack(t, root)
+	p := reviewedRolePack(t, root)
 	roles := filepath.Join(root, "home", ".codex", "agents")
 	adapter := NewSurfaceAdapter(root, filepath.Join(root, "home", ".agents", "skills"), roles, "")
 	for _, client := range []string{"", "claude"} {
-		if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: client}); err == nil {
+		if _, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, Client: client}); err == nil {
 			t.Fatalf("accepted client %q", client)
 		}
 		if _, err := os.Stat(filepath.Dir(roles)); !os.IsNotExist(err) {
 			t.Fatalf("failed preview mutated client state: %v", err)
 		}
 	}
-	project, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: "codex", ProjectRoot: filepath.Join(root, "project")})
+	project, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, Client: "codex", ProjectRoot: filepath.Join(root, "project")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(project.Unrepresentable) != 1 || len(project.Projections) != 0 {
 		t.Fatalf("unsupported project role: %+v", project)
 	}
-	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack, Client: "codex"})
+	inspection, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p, Client: "codex"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestRequiredCodexRoleNeedsExplicitClientAndSupportedScope(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(roles), "config.toml")); !os.IsNotExist(err) {
 		t.Fatalf("role configured runtime: %v", err)
 	}
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ResidualOwnership: []capabilitypack.ProjectionOwnership{{ID: role.ID, Target: role.Action.Target, Surface: capabilitypack.SurfaceAgents, PackID: pack.ID, Fingerprint: role.DesiredFingerprint}}})
+	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, ResidualOwnership: []capabilitypack.ProjectionOwnership{{ID: role.ID, Target: role.Action.Target, Surface: capabilitypack.SurfaceAgents, PackID: p.ID, Fingerprint: role.DesiredFingerprint}}})
 	if err != nil {
 		t.Fatal(err)
 	}

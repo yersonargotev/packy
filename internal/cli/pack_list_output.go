@@ -31,11 +31,11 @@ func packListDocument(packs []capabilitypack.Pack) packListJSON {
 		return strings.Compare(a.ID, b.ID)
 	})
 	entries := make([]packListEntryJSON, 0, len(ordered))
-	for _, pack := range ordered {
-		surfaces := append([]capabilitypack.Surface{}, pack.Surfaces...)
+	for _, p := range ordered {
+		surfaces := append([]capabilitypack.Surface{}, p.Surfaces...)
 		slices.Sort(surfaces)
 		entries = append(entries, packListEntryJSON{
-			ID: pack.ID, Version: pack.Version, Description: pack.Description, Surfaces: surfaces, Catalog: pack.CatalogRef.Repository,
+			ID: p.ID, Version: p.Version, Description: p.Description, Surfaces: surfaces, Catalog: p.CatalogRef.Repository,
 		})
 	}
 	return packListJSON{SchemaVersion: packListJSONSchemaVersion, Report: "pack-list", Packs: entries}

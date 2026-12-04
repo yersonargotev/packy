@@ -67,7 +67,7 @@ func (a *syntheticRequirementAdapter) ApplyProjections(_ context.Context, _ []Pr
 }
 
 func TestStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID:                   "app",
 		Version:              "1.0.0",
 		Surfaces:             []Surface{SurfaceAgents},
@@ -79,8 +79,8 @@ func TestStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T) {
 		Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	state := ActivationState{
-		Intent:    ActivationIntent{PackID: pack.ID, Surface: SurfaceAgents, Version: pack.Version, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}},
-		Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}},
+		Intent:    ActivationIntent{PackID: p.ID, Surface: SurfaceAgents, Version: p.Version, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}},
+		Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: p.ID, Surface: SurfaceAgents, Fingerprint: "exact"}},
 	}
 	observation := SurfaceInspection{
 		Revision: "agents-observation-v1",
@@ -95,9 +95,9 @@ func TestStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T) {
 		},
 	}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
-	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: p.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T) {
 		if condition.Type != expected.typeName || condition.Dimension != expected.dimension || condition.Value != expected.value || condition.Reason != expected.reason {
 			t.Fatalf("condition[%d] = %#v", i, condition)
 		}
-		if condition.Scope.Pack != pack.ID || condition.Scope.Surface != SurfaceAgents || condition.Scope.Kind != ReadinessScopeGlobal || condition.Message == "" || condition.Freshness.ObservedAt == "" || condition.Freshness.ValidityIdentity == "" {
+		if condition.Scope.Pack != p.ID || condition.Scope.Surface != SurfaceAgents || condition.Scope.Kind != ReadinessScopeGlobal || condition.Message == "" || condition.Freshness.ObservedAt == "" || condition.Freshness.ValidityIdentity == "" {
 			t.Fatalf("condition[%d] is incomplete: %#v", i, condition)
 		}
 	}
@@ -212,7 +212,7 @@ func TestProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
 	var baseline ReadinessStatus
 	for index, identity := range []struct{ pack, resource string }{{"alpha", "guide"}, {"beta", "coordinate"}} {
 		root := t.TempDir()
-		pack := Pack{
+		p := Pack{
 			ID: identity.pack, Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 			ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization},
 			Requires:             Requirements{Tools: []string{}},
@@ -224,7 +224,7 @@ func TestProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
 		adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{
 			Revision: "synthetic-v1", Projections: []ObservedProjection{{ID: projectionID, Goal: ProjectionPresent, DesiredFingerprint: "exact", Action: ProjectionAction{ID: projectionID, Target: filepath.Join(root, ".agents", "skills", identity.resource), PreviewOnly: true}}},
 		}}}
-		preview, err := PreviewProjectInstall(context.Background(), Deps{Catalog: Catalog{Packs: []Pack{pack}}}, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: root, PackyHome: filepath.Join(root, ".packy-test"), Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+		preview, err := PreviewProjectInstall(context.Background(), Deps{Catalog: Catalog{Packs: []Pack{p}}}, ProjectInstallRequest{PackID: p.ID, Surface: SurfaceAgents, ProjectRoot: root, PackyHome: filepath.Join(root, ".packy-test"), Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -240,7 +240,7 @@ func TestProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
 }
 
 func TestStatusDerivesExternalRequirementConditionFromExistingRequirement(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 		ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization},
 		Requires:             Requirements{Tools: []string{"helper"}},
@@ -248,15 +248,15 @@ func TestStatusDerivesExternalRequirementConditionFromExistingRequirement(t *tes
 		Contract:             Contract{OptionalModes: []OptionalMode{}},
 	}
 	state := ActivationState{
-		Intent:    ActivationIntent{PackID: pack.ID, Surface: SurfaceAgents, Version: pack.Version, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}},
-		Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}},
+		Intent:    ActivationIntent{PackID: p.ID, Surface: SurfaceAgents, Version: p.Version, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}},
+		Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: p.ID, Surface: SurfaceAgents, Fingerprint: "exact"}},
 	}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{
 		Revision: "agents-v1", Projections: []ObservedProjection{{ID: "skill:guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/guide"}}},
 	}}}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: readinessResolver{}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: readinessResolver{}}
 
-	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: p.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -290,22 +290,22 @@ func TestStatusObservesDifferentlyNamedExternalRequirementsWithoutToolDispatch(t
 		{tool: "synthetic-missing", wantValue: ReadinessFalse, wantReason: ReasonRequirementMissing, wantUsable: false},
 	} {
 		t.Run(scenario.tool, func(t *testing.T) {
-			pack := Pack{
+			p := Pack{
 				ID: "synthetic-pack", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 				Requires:  Requirements{Tools: []string{scenario.tool}},
 				Resources: []Resource{{Kind: "skill", ID: "guide", Description: "Guide", Requires: []string{}, Conflicts: []string{}, Bindings: testCapabilityBindings("guide"), SurfaceExclusions: []SurfaceExclusion{}}},
 				Contract:  Contract{OptionalModes: []OptionalMode{}},
 			}
 			state := ActivationState{
-				Intent:    ActivationIntent{PackID: pack.ID, Surface: SurfaceAgents, Version: pack.Version, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}},
-				Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}},
+				Intent:    ActivationIntent{PackID: p.ID, Surface: SurfaceAgents, Version: p.Version, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}},
+				Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: p.ID, Surface: SurfaceAgents, Fingerprint: "exact"}},
 			}
 			adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{Revision: "agents-v1", Projections: []ObservedProjection{{ID: "skill:guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/guide"}}}}}}
 			resolver := &recordingReadinessResolver{paths: map[string]string{scenario.tool: scenario.path}}
 			store := &fakeActivationStore{state: state}
-			deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: resolver}
+			deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: resolver}
 
-			report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+			report, err := Status(context.Background(), deps, StatusRequest{PackID: p.ID, Surface: SurfaceAgents, RequireUsable: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -334,15 +334,15 @@ func TestStatusObservesDifferentlyNamedExternalRequirementsWithoutToolDispatch(t
 func TestExecutableAcquisitionRequiresExplicitReviewedCapability(t *testing.T) {
 	resolver := &recordingReadinessResolver{paths: map[string]string{}}
 	acquirer := &recordingAcquirer{}
-	pack := Pack{
+	p := Pack{
 		ID: "acquisition", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 		Requires: Requirements{Tools: []string{"engram"}}, Contract: Contract{OptionalModes: []OptionalMode{}},
 		Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Description: "Guide", Requires: []string{}, Conflicts: []string{}, Bindings: []Binding{{Surface: SurfaceAgents, Projection: "skill", Name: "guide", Invocation: "guide", Mode: "native", Sharing: "exclusive", Capabilities: []SurfaceCapability{{Type: SurfaceCapabilityExternalExecutableAcquisition, ExternalExecutableAcquisition: &ExternalExecutableAcquisitionCapability{Tool: "engram"}}}}}, SurfaceExclusions: []SurfaceExclusion{}}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: resolver, Acquirers: map[SurfaceCapabilityType]ExecutableAcquirer{SurfaceCapabilityExternalExecutableAcquisition: acquirer}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: resolver, Acquirers: map[SurfaceCapabilityType]ExecutableAcquirer{SurfaceCapabilityExternalExecutableAcquisition: acquirer}}
 
-	missing, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	missing, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestExecutableAcquisitionRequiresExplicitReviewedCapability(t *testing.T) {
 	}
 
 	resolver.paths["engram"] = "/opt/reviewed/engram"
-	available, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	available, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -436,7 +436,7 @@ func TestSyntheticExternalRequirementsDrivePreviewApplyStatusAndMissingGate(t *t
 
 func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
-	pack := Pack{
+	p := Pack{
 		ID: "synthetic-project", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 		ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization},
 		Requires:             Requirements{Tools: []string{"project-helper"}},
@@ -445,8 +445,8 @@ func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 	}
 	adapter := &syntheticRequirementAdapter{target: filepath.Join(project, ".agents", "skills", "guide")}
 	resolver := &recordingReadinessResolver{paths: map[string]string{"project-helper": "/tmp/project-helper"}}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Tools: resolver}
-	install, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Tools: resolver}
+	install, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{PackID: p.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +471,7 @@ func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter.applied = true
-	preview, err := PreviewProjectActivation(context.Background(), deps, ProjectActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Adapter: adapter})
+	preview, err := PreviewProjectActivation(context.Background(), deps, ProjectActivationRequest{PackID: p.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Adapter: adapter})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +487,7 @@ func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 }
 
 func TestControlledCheckEvidenceInfersOnlyUnobservedAuthorization(t *testing.T) {
-	pack := Pack{ID: "app", Version: "1.0.0", ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization}}
+	p := Pack{ID: "app", Version: "1.0.0", ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization}}
 	check := func(state ControlledCheckState, result ReadinessValue) ControlledCheckStatus {
 		return ControlledCheckStatus{State: state, Result: result, ObservedAt: "2026-11-29T00:00:00Z", ValidityIdentity: "check-v1"}
 	}
@@ -508,7 +508,7 @@ func TestControlledCheckEvidenceInfersOnlyUnobservedAuthorization(t *testing.T) 
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			status, conditions := EvaluateReadiness(ReadinessEvaluation{
-				Pack: pack, Surface: SurfaceAgents, Scope: ReadinessScopeGlobal, Revision: "synthetic-v1",
+				Pack: p, Surface: SurfaceAgents, Scope: ReadinessScopeGlobal, Revision: "synthetic-v1",
 				Projections: []ProjectionStatus{{ID: "skill:guide", Health: ProjectionVerified}},
 				Observation: test.observation, ControlledCheck: &test.check,
 			})

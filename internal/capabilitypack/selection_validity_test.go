@@ -8,7 +8,7 @@ import (
 )
 
 func TestShowExplainsPerSurfaceRootAndAllSelectability(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID:       "app",
 		Version:  "1.0.0",
 		Surfaces: []Surface{SurfaceAgents},
@@ -32,7 +32,7 @@ func TestShowExplainsPerSurfaceRootAndAllSelectability(t *testing.T) {
 			},
 		},
 	}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}, Entries: []CatalogEntry{{ID: "app"}}}, Receipts: &fakeActivationStore{}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}, Entries: []CatalogEntry{{ID: "app"}}}, Receipts: &fakeActivationStore{}}
 
 	report, err := Show(context.Background(), deps, "app")
 	if err != nil {
@@ -66,7 +66,7 @@ func TestShowExplainsPerSurfaceRootAndAllSelectability(t *testing.T) {
 }
 
 func TestExternalExecutableAcquisitionIsSelectedOnlyWithItsDeclaringResourceClosure(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID: "portable", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Requires: Requirements{Tools: []string{"engram"}},
 		Resources: []Resource{
 			{Kind: "skill", ID: "memory", Requires: []string{}, Bindings: []Binding{{Surface: SurfaceAgents, Capabilities: []SurfaceCapability{{Type: SurfaceCapabilityExternalExecutableAcquisition, ExternalExecutableAcquisition: &ExternalExecutableAcquisitionCapability{Tool: "engram"}}}}}, SurfaceExclusions: []SurfaceExclusion{}},
@@ -74,16 +74,16 @@ func TestExternalExecutableAcquisitionIsSelectedOnlyWithItsDeclaringResourceClos
 		},
 	}
 	resolver := &recordingReadinessResolver{paths: map[string]string{}}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}, Tools: resolver, Acquirers: map[SurfaceCapabilityType]ExecutableAcquirer{SurfaceCapabilityExternalExecutableAcquisition: &recordingAcquirer{}}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}, Tools: resolver, Acquirers: map[SurfaceCapabilityType]ExecutableAcquirer{SurfaceCapabilityExternalExecutableAcquisition: &recordingAcquirer{}}}
 
-	plain, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "plain"}}}})
+	plain, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "plain"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if planHasAction(plain, "external:engram:acquire") {
 		t.Fatal("unselected acquisition entered the plan")
 	}
-	selected, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "memory"}}}})
+	selected, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "memory"}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func planHasAction(plan ReconciliationPlan, id string) bool {
 }
 
 func TestConflictingSelectionBlocksWithRolesChainsAndNoMutation(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID:       "app",
 		Version:  "1.0.0",
 		Surfaces: []Surface{SurfaceAgents},
@@ -129,7 +129,7 @@ func TestConflictingSelectionBlocksWithRolesChainsAndNoMutation(t *testing.T) {
 	}
 	store := &fakeActivationStore{}
 	adapter := &fakeSurfaceAdapter{}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 	plan, err := Preview(context.Background(), deps, ActivationRequest{
 		PackID: "app", Surface: SurfaceAgents,
 		Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{
@@ -170,7 +170,7 @@ func TestConflictingSelectionBlocksWithRolesChainsAndNoMutation(t *testing.T) {
 
 func TestAddingConflictingRootPreservesActiveCustomIntent(t *testing.T) {
 	current := ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "left"}}}
-	pack := Pack{
+	p := Pack{
 		ID:       "app",
 		Version:  "1.0.0",
 		Surfaces: []Surface{SurfaceAgents},
@@ -192,7 +192,7 @@ func TestAddingConflictingRootPreservesActiveCustomIntent(t *testing.T) {
 		},
 	}
 	store := &fakeActivationStore{state: before}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 
 	plan, err := Preview(context.Background(), deps, ActivationRequest{
 		PackID: "app", Surface: SurfaceAgents,
@@ -210,7 +210,7 @@ func TestAddingConflictingRootPreservesActiveCustomIntent(t *testing.T) {
 }
 
 func TestAllOmitsOptionalSurfaceExclusionsWhileCustomRootBlocks(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID:       "app",
 		Version:  "1.0.0",
 		Surfaces: []Surface{SurfaceAgents},
@@ -228,7 +228,7 @@ func TestAllOmitsOptionalSurfaceExclusionsWhileCustomRootBlocks(t *testing.T) {
 		},
 	}
 	allAdapter := &fakeSurfaceAdapter{}
-	allDeps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: allAdapter}}
+	allDeps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: allAdapter}}
 	allPlan, err := Preview(context.Background(), allDeps, ActivationRequest{
 		PackID: "app", Surface: SurfaceAgents,
 		Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}},
@@ -250,7 +250,7 @@ func TestAllOmitsOptionalSurfaceExclusionsWhileCustomRootBlocks(t *testing.T) {
 	}
 
 	customStore := &fakeActivationStore{}
-	customDeps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: customStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+	customDeps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: customStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 	customPlan, err := Preview(context.Background(), customDeps, ActivationRequest{
 		PackID: "app", Surface: SurfaceAgents,
 		Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "optional"}}},

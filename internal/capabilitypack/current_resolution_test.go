@@ -255,8 +255,8 @@ func TestActivationRefusesAReceiptFromAnotherCatalog(t *testing.T) {
 	if _, err := store.SaveSnapshot(ctx, SurfaceAgents, 0, ActivationState{Intent: intent, Intents: []ActivationIntent{intent}}); err != nil {
 		t.Fatal(err)
 	}
-	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
-	deps := Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: official}}, Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+	p := Pack{ID: "app", Version: "1.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
+	deps := Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: official}}, Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 
 	if _, err := Preview(ctx, deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "installed from catalog someone/catalog") {
 		t.Fatalf("activate over a receipt from another catalog = %v", err)

@@ -9,17 +9,17 @@ import (
 
 // validateSelectedClient runs before any surface observation or mutation. A
 // required native role cannot be silently dropped from the selected closure.
-func validateSelectedClient(pack Pack, selection ResourceSelection, surface Surface, scope string) error {
+func validateSelectedClient(p Pack, selection ResourceSelection, surface Surface, scope string) error {
 	if selection.Client != "" && surface != SurfaceAgents {
 		return failurecode.Error{Code: failurecode.UnsupportedSurface, Message: fmt.Sprintf("client selection %q is unsupported on %s", selection.Client, surface)}
 	}
 	if selection.Client != "" && scope != "global" {
 		return failurecode.Error{Code: failurecode.InvalidArguments, Message: "client selection is supported only for reviewed native roles at global scope"}
 	}
-	if selection.Client != "" && !hasSelectedRole(pack, surface) {
+	if selection.Client != "" && !hasSelectedRole(p, surface) {
 		return failurecode.Error{Code: failurecode.InvalidArguments, Message: "client selection requires a selected reviewed native role; shared skills do not target a runtime client"}
 	}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		for _, binding := range resource.Bindings {
 			if binding.Surface != surface {
 				continue
@@ -51,11 +51,11 @@ func validateSelectedClient(pack Pack, selection ResourceSelection, surface Surf
 	return nil
 }
 
-func hasSelectedRole(pack Pack, surface Surface) bool {
+func hasSelectedRole(p Pack, surface Surface) bool {
 	if surface != SurfaceAgents {
 		return false
 	}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		if resource.Kind == "agent" && ResourceHasSurfaceBinding(resource, surface) {
 			return true
 		}

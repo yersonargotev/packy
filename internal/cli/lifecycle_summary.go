@@ -76,8 +76,8 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 		fmt.Fprintf(&b, " (baseline unavailable: %s)", diff.UnavailableReason)
 	}
 	b.WriteString("\n")
-	if readiness := plan.Readiness(); readiness != (capabilitypack.ReadinessStatus{}) {
-		fmt.Fprintf(&b, "Expected readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(readiness.Configured), readinessValue(readiness.Authorized), readinessValue(readiness.Usable))
+	if status := plan.Readiness(); status != (capabilitypack.ReadinessStatus{}) {
+		fmt.Fprintf(&b, "Expected readiness: configured=%s, authorized=%s, usable=%s\n", readinessValue(status.Configured), readinessValue(status.Authorized), readinessValue(status.Usable))
 	}
 	if err := writePlanBlockers(&b, plan.Blockers()); err != nil {
 		return err

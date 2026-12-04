@@ -18,10 +18,10 @@ func issue452InstallArgs(packID string) []string {
 
 func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp(t *testing.T) {
 	terminal := &fakeTerminal{interactive: true, approve: true, echo: true}
-	pack := testsupport.CapabilityRich("project-install")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	synthetic := testsupport.CapabilityRich("project-install")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 	opts, home := fixture.options, fixture.home
-	manifestPack := pack.Manifest()
+	manifestPack := synthetic.Manifest()
 	project := filepath.Join(t.TempDir(), "project")
 	nested := filepath.Join(project, "one", "two")
 	if err := os.MkdirAll(nested, 0o700); err != nil {
@@ -71,7 +71,7 @@ func TestIssue452SyntheticAgentsProjectInstallMutatesRecoverablyAndRepeatsAsNoOp
 	if err := json.Unmarshal(manifestData, &manifest); err != nil {
 		t.Fatalf("decode manifest: %v\n%s", err, manifestData)
 	}
-	if manifest.SchemaVersion != 1 || manifest.MinimumPackyCapability != "" || len(manifest.Packs) != 1 || manifest.Packs[0].ID != manifestPack.ID || len(manifest.Packs[0].SurfaceIntents) != 1 || manifest.Packs[0].SurfaceIntents[0].Version != pack.CurrentVersion() || manifest.Packs[0].SurfaceIntents[0].Surface != capabilitypack.SurfaceAgents {
+	if manifest.SchemaVersion != 1 || manifest.MinimumPackyCapability != "" || len(manifest.Packs) != 1 || manifest.Packs[0].ID != manifestPack.ID || len(manifest.Packs[0].SurfaceIntents) != 1 || manifest.Packs[0].SurfaceIntents[0].Version != synthetic.CurrentVersion() || manifest.Packs[0].SurfaceIntents[0].Surface != capabilitypack.SurfaceAgents {
 		t.Fatalf("manifest = %#v", manifest)
 	}
 

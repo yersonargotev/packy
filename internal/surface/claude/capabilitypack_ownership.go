@@ -49,15 +49,15 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 	records := []OwnershipRecord{}
 	recorded := map[string]bool{}
 	for _, intent := range intents {
-		pack, err := o.resolve(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+		p, err := o.resolve(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return OwnershipSnapshot{}, fmt.Errorf("Claude ownership intent %s@%s has no exact registered adapter contract: %w", intent.PackID, intent.Version, err)
 		}
-		if pack.Version != intent.Version {
+		if p.Version != intent.Version {
 			return OwnershipSnapshot{}, fmt.Errorf("Claude ownership intent %s@%s has no exact registered adapter contract", intent.PackID, intent.Version)
 		}
-		pack = capabilitypack.ResolvePackForSurface(pack, capabilitypack.SurfaceClaude)
-		for _, portableResource := range pack.Resources {
+		p = capabilitypack.ResolvePackForSurface(p, capabilitypack.SurfaceClaude)
+		for _, portableResource := range p.Resources {
 			resource := capabilitypack.ResourceWithSurfaceAlias(portableResource, intent.Aliases, capabilitypack.SurfaceClaude)
 			if resource.Kind != "skill" && resource.Kind != "instruction" && resource.Kind != "agent" {
 				continue
@@ -87,8 +87,8 @@ func (o CapabilityPackOwnershipProvider) ObserveOwnership(ctx context.Context) (
 			record := OwnershipRecord{StateOwner: "capabilitypack", ContributorID: owner.PackID, ID: id, Fingerprint: owner.Fingerprint, Contributors: contributors, DeletionAuthorized: true}
 			if resource.RendersSkillTree(capabilitypack.SurfaceClaude) {
 				record.Kind, record.Target = string(capabilitypack.ActionSkillTree), filepath.Join(o.layout.SkillsDir, name)
-			} else if isClaudeCompositeProjection(pack, resource, *binding) {
-				composite, err := claudeCompositeSkill(pack, resource, *binding, o.catalogRoot)
+			} else if isClaudeCompositeProjection(p, resource, *binding) {
+				composite, err := claudeCompositeSkill(p, resource, *binding, o.catalogRoot)
 				if err != nil {
 					return OwnershipSnapshot{}, err
 				}
@@ -148,9 +148,9 @@ func activeClaudeIntents(state capabilitypack.ActivationState) []capabilitypack.
 	return result
 }
 
-func dependencyAssets(pack capabilitypack.Pack, consumer capabilitypack.Resource) []capabilitypack.Resource {
+func dependencyAssets(p capabilitypack.Pack, consumer capabilitypack.Resource) []capabilitypack.Resource {
 	resources := map[string]capabilitypack.Resource{}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		resources[resource.Kind+":"+resource.ID] = resource
 	}
 	seen := map[string]bool{}

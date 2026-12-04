@@ -16,10 +16,10 @@ func TestIssue460ProjectRuntimeUsesOneVocabularyOnClaude(t *testing.T) {
 	for _, surface := range []capabilitypack.Surface{capabilitypack.SurfaceClaude} {
 		t.Run(string(surface), func(t *testing.T) {
 			terminal := &fakeTerminal{interactive: true, approve: true}
-			pack := testsupport.CapabilityRich("project-runtime-" + string(surface))
-			fixture := newSyntheticCLIFixture(t, terminal, pack)
+			synthetic := testsupport.CapabilityRich("project-runtime-" + string(surface))
+			fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 			opts, home := fixture.options, fixture.home
-			packID := pack.Manifest().ID
+			packID := synthetic.Manifest().ID
 			project := t.TempDir()
 			writeTestGitWorktree(t, project)
 			opts.Getwd = func() (string, error) { return project, nil }

@@ -6,7 +6,7 @@ import (
 )
 
 func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
-	pack := Pack{
+	p := Pack{
 		ID: "issue761-no-op", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 		Resources: []Resource{{
 			Kind: "skill", ID: "guide", Source: "guide", Description: "Synthetic guide",
@@ -16,7 +16,7 @@ func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	}
 	explicit := true
 	intent := ActivationIntent{
-		PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1,
+		PackID: p.ID, Version: p.Version, Surface: SurfaceAgents, Active: true, Revision: 1,
 		Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}},
 		Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}, Explicit: &explicit,
 	}
@@ -24,7 +24,7 @@ func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
 		SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{{
 			ID: "path:/tmp/issue761-guide", ProjectionID: "skill:guide", Target: "/tmp/issue761-guide", Fingerprint: "exact",
-			PackID: pack.ID, Surface: SurfaceAgents,
+			PackID: p.ID, Surface: SurfaceAgents,
 		}},
 	}
 	observation := SurfaceInspection{Revision: "agents-v1", Projections: []ObservedProjection{{
@@ -33,9 +33,9 @@ func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
-	plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}

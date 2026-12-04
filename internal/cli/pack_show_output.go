@@ -71,7 +71,7 @@ type packShowJSON struct {
 }
 
 func packShowDocument(report capabilitypack.ShowReport) packShowJSON {
-	pack := report.Detail.Pack
+	p := report.Detail.Pack
 	surfaces := append([]capabilitypack.Surface(nil), report.Detail.Pack.Surfaces...)
 	contracts := make([]packShowSurfaceJSON, 0, len(report.Surfaces))
 	for _, surface := range report.Surfaces {
@@ -86,14 +86,14 @@ func packShowDocument(report capabilitypack.ShowReport) packShowJSON {
 	}
 	return packShowJSON{
 		SchemaVersion: packShowJSONSchemaVersion, Report: "pack-show", CatalogState: report.CatalogState, Catalog: report.Catalog,
-		ID: pack.ID, Version: pack.Version, Description: pack.Description,
+		ID: p.ID, Version: p.Version, Description: p.Description,
 		CatalogIdentity: packShowCatalogIdentityJSON{
 			PackID: report.CatalogIdentity.PackID, Version: report.CatalogIdentity.Version,
 			SchemaVersion: report.CatalogIdentity.SchemaVersion, Limitation: report.CatalogIdentity.Limitation,
 		},
 		Surfaces: surfaces,
 		Requires: packShowRequirementsJSON{
-			Tools: sortedStrings(pack.Requires.Tools),
+			Tools: sortedStrings(p.Requires.Tools),
 		},
 		ResourceCounts:    report.ResourceCounts,
 		ResourceInventory: report.ResourceInventory,

@@ -79,14 +79,14 @@ func BuildCatalogSnapshot(ctx context.Context, projectRoot string, validation Ca
 
 	packs := make([]capabilitypack.Pack, 0, len(validation.Packs))
 	for _, validated := range validation.Packs {
-		pack, err := capabilitypack.ValidatePackContent(projectRoot, validated.Manifest.ID)
+		p, err := capabilitypack.ValidatePackContent(projectRoot, validated.Manifest.ID)
 		if err != nil {
 			return CatalogSnapshotResult{}, err
 		}
-		if err := capabilitypack.ValidateClaudeSkillAssetClosures(pack, filepath.Join(projectRoot, "packs", pack.ID)); err != nil {
+		if err := capabilitypack.ValidateClaudeSkillAssetClosures(p, filepath.Join(projectRoot, "packs", p.ID)); err != nil {
 			return CatalogSnapshotResult{}, err
 		}
-		packs = append(packs, pack)
+		packs = append(packs, p)
 	}
 	if err := capabilitypack.ValidateOnDemandCatalog(packs); err != nil {
 		return CatalogSnapshotResult{}, fmt.Errorf("build Catalog Snapshot on-demand contracts: %w", err)

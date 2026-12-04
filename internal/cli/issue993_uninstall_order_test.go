@@ -24,9 +24,9 @@ type issue993Project struct {
 func activateIssue993Project(t *testing.T) issue993Project {
 	t.Helper()
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	pack := testsupport.CapabilityRich("uninstall-order")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
-	p := issue993Project{options: fixture.options, terminal: terminal, home: fixture.home, project: t.TempDir(), packID: pack.Manifest().ID}
+	synthetic := testsupport.CapabilityRich("uninstall-order")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
+	p := issue993Project{options: fixture.options, terminal: terminal, home: fixture.home, project: t.TempDir(), packID: synthetic.Manifest().ID}
 	writeTestGitWorktree(t, p.project)
 	p.options.Getwd = func() (string, error) { return p.project, nil }
 	if out, err := p.run(t, "install", p.packID, "--surface", "claude", "--resource", "skill:helper"); err != nil {

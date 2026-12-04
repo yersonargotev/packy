@@ -55,8 +55,8 @@ func TestIssue876RetiredDiscoveryRootsDoNotBlockRemainingSurfaces(t *testing.T) 
 }
 
 func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
-	pack := testsupport.SkillVariants("coexist", testsupport.SurfaceAgents)
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
+	synthetic := testsupport.SkillVariants("coexist", testsupport.SurfaceAgents)
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic)
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	opts := fixture.options
@@ -65,7 +65,7 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: pack.ID(), Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: synthetic.ID(), Surface: capabilitypack.SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 	if before != snapshotTree(t, fixture.home) {
 		t.Fatal("stale plan mutated user content")
 	}
-	out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "agents")
+	out, err := executeCommand(t, NewRootCommand(opts), "activate", synthetic.ID(), "--surface", "agents")
 	if err == nil || !strings.Contains(out, "foreign-directory") {
 		t.Fatalf("frontmatter name collision was missed: %v\n%s", err, out)
 	}

@@ -25,7 +25,7 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		}
 	}
 	capability := capabilitypack.SurfaceCapability{Type: capabilitypack.SurfaceCapabilitySkillTemplate, SkillTemplate: &capabilitypack.SkillTemplateCapability{Naming: capabilitypack.SkillTemplateNamingPack}}
-	pack := capabilitypack.ResolvePackForSurface(capabilitypack.Pack{ID: "fixture", Resources: []capabilitypack.Resource{
+	p := capabilitypack.ResolvePackForSurface(capabilitypack.Pack{ID: "fixture", Resources: []capabilitypack.Resource{
 		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "helper", Capabilities: []capabilitypack.SurfaceCapability{capability}}}},
 		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "consumer", Capabilities: []capabilitypack.SurfaceCapability{capability}}}},
 	}}, capabilitypack.SurfaceClaude)
@@ -35,7 +35,7 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		{Kind: "skill", ID: "helper", Source: "helper", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "helper"}}},
 		{Kind: "skill", ID: "consumer", Source: "consumer", Bindings: []capabilitypack.Binding{{Surface: capabilitypack.SurfaceClaude, Projection: "skill", Name: "consumer"}}},
 	}}
-	migration, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: legacy, Desired: pack})
+	migration, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: legacy, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +44,7 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		t.Fatalf("legacy projection was not retired: %+v", retired)
 	}
 
-	global, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	global, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestSkillTemplateRendersGlobalAndProjectTrees(t *testing.T) {
 		t.Fatalf("materialized template = %q err=%v", body, err)
 	}
 
-	project, err := adapter.inspectProject(context.Background(), pack, filepath.Join(root, "project"))
+	project, err := adapter.inspectProject(context.Background(), p, filepath.Join(root, "project"))
 	if err != nil {
 		t.Fatal(err)
 	}

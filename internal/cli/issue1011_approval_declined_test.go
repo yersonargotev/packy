@@ -51,8 +51,8 @@ func issue1011ProjectInstalled(t *testing.T, pack testsupport.Fixture, installAr
 // declares a personal activation consent that is not yet given.
 func issue1011ProjectActivationPending(t *testing.T) (app.Options, *fakeTerminal, string) {
 	t.Helper()
-	pack := testsupport.CapabilityRich("issue1011")
-	opts, terminal := issue1011ProjectInstalled(t, pack, "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper")
+	fixture := testsupport.CapabilityRich("issue1011")
+	opts, terminal := issue1011ProjectInstalled(t, fixture, "install", fixture.ID(), "--surface", "claude", "--resource", "skill:helper")
 	project, err := opts.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +72,7 @@ func issue1011ProjectActivationPending(t *testing.T) (app.Options, *fakeTerminal
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return opts, terminal, pack.ID()
+	return opts, terminal, fixture.ID()
 }
 
 func issue1011ProjectActivated(t *testing.T) (app.Options, *fakeTerminal, string) {

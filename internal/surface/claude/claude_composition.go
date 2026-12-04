@@ -47,7 +47,7 @@ type compositeSkill struct {
 
 type compositeSkillBuilder func(capabilitypack.Pack, capabilitypack.Resource, capabilitypack.Binding, string) (compositeSkill, error)
 
-func claudeCompositeSkillBuilder(pack capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding) compositeSkillBuilder {
+func claudeCompositeSkillBuilder(p capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding) compositeSkillBuilder {
 	if binding.Surface != capabilitypack.SurfaceClaude || binding.Projection != "skill" {
 		return nil
 	}
@@ -67,7 +67,7 @@ func claudeCompositeSkill(pack capabilitypack.Pack, resource capabilitypack.Reso
 
 // composeClaudeSkill is a pure translation: it reads selected Pack bytes but
 // never interprets or executes skill content.
-func composeClaudeSkill(pack capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, catalogRoot string) (compositeSkill, error) {
+func composeClaudeSkill(p capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, catalogRoot string) (compositeSkill, error) {
 	capability, ok := resource.SurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilityClaudeCompositeSkill)
 	if !ok || capability.ClaudeCompositeSkill == nil {
 		return compositeSkill{}, errors.New("resource does not declare Claude composite skill capability")
@@ -87,7 +87,7 @@ func composeClaudeSkill(pack capabilitypack.Pack, resource capabilitypack.Resour
 		return compositeSkill{}, err
 	}
 	for _, reference := range capability.ClaudeCompositeSkill.References {
-		asset, err := uniqueResource(pack, reference.Kind, reference.ID)
+		asset, err := uniqueResource(p, reference.Kind, reference.ID)
 		if err != nil {
 			return compositeSkill{}, err
 		}
@@ -117,7 +117,7 @@ func composeClaudeSkill(pack capabilitypack.Pack, resource capabilitypack.Resour
 		PackID, Version string
 		Resource        capabilitypack.Resource
 		Binding         capabilitypack.Binding
-	}{pack.ID, pack.Version, resource, binding})
+	}{p.ID, p.Version, resource, binding})
 	if err != nil {
 		return compositeSkill{}, err
 	}
@@ -126,7 +126,7 @@ func composeClaudeSkill(pack capabilitypack.Pack, resource capabilitypack.Resour
 		return compositeSkill{}, err
 	}
 	result := compositeSkill{Files: files, TreeFingerprint: treeFP, SourceFingerprint: sourceFP, DefinitionFingerprint: localprojection.FingerprintBytes(definition)}
-	result.Ownership = compositeOwnership{PackID: pack.ID, PackVersion: pack.Version, PortableKind: resource.Kind, PortableID: resource.ID, EffectiveName: binding.Name, TargetType: "claude-personal-skill", SourceFingerprint: result.SourceFingerprint, TreeFingerprint: result.TreeFingerprint, DefinitionFingerprint: result.DefinitionFingerprint}
+	result.Ownership = compositeOwnership{PackID: p.ID, PackVersion: p.Version, PortableKind: resource.Kind, PortableID: resource.ID, EffectiveName: binding.Name, TargetType: "claude-personal-skill", SourceFingerprint: result.SourceFingerprint, TreeFingerprint: result.TreeFingerprint, DefinitionFingerprint: result.DefinitionFingerprint}
 	return result, nil
 }
 
@@ -212,14 +212,14 @@ func sourceFingerprint(path string) (string, error) {
 	return localprojection.FingerprintBytes(b), nil
 }
 
-func uniqueResource(pack capabilitypack.Pack, kind, id string) (capabilitypack.Resource, error) {
+func uniqueResource(p capabilitypack.Pack, kind, id string) (capabilitypack.Resource, error) {
 	var found *capabilitypack.Resource
-	for i := range pack.Resources {
-		if pack.Resources[i].Kind == kind && pack.Resources[i].ID == id {
+	for i := range p.Resources {
+		if p.Resources[i].Kind == kind && p.Resources[i].ID == id {
 			if found != nil {
 				return capabilitypack.Resource{}, fmt.Errorf("duplicate Claude dependency %s:%s", kind, id)
 			}
-			r := pack.Resources[i]
+			r := p.Resources[i]
 			found = &r
 		}
 	}

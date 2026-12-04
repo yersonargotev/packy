@@ -73,12 +73,12 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		return Result{}, failure(failurecode.PreparationFailed, "resolve Packy data root: %v", err)
 	}
 	parts := strings.Split(qualified, ":")
-	pack, err := capabilitypack.ValidatePackContent(snapshotRoot, parts[0])
+	p, err := capabilitypack.ValidatePackContent(snapshotRoot, parts[0])
 	if err != nil {
 		return Result{}, failure(failurecode.UnknownSkill, "cannot obtain %s from snapshot %s; run `packy show %s --surface %s`: %v", qualified, snapshotID, parts[0], surface, err)
 	}
-	if !pack.Selectable {
-		return Result{}, failure(failurecode.UnknownSkill, "Pack %s is not selectable in this Catalog Snapshot; run `packy list` for available Packs", pack.ID)
+	if !p.Selectable {
+		return Result{}, failure(failurecode.UnknownSkill, "Pack %s is not selectable in this Catalog Snapshot; run `packy list` for available Packs", p.ID)
 	}
 
 	// Load every Pack from the same retained snapshot. Native file dependencies
@@ -95,7 +95,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		}
 		packs = append(packs, loaded)
 	}
-	effectiveRoot := capabilitypack.ResolvePackForSurface(pack, surface)
+	effectiveRoot := capabilitypack.ResolvePackForSurface(p, surface)
 	var rootSkill *capabilitypack.Resource
 	for i := range effectiveRoot.Resources {
 		if effectiveRoot.Resources[i].Kind == "skill" && effectiveRoot.Resources[i].ID == parts[1] {
@@ -104,7 +104,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		}
 	}
 	if rootSkill == nil {
-		return Result{}, failure(failurecode.UnknownSkill, "unknown skill %s; run `packy show %s --surface %s`", qualified, pack.ID, surface)
+		return Result{}, failure(failurecode.UnknownSkill, "unknown skill %s; run `packy show %s --surface %s`", qualified, p.ID, surface)
 	}
 	supported := false
 	for _, binding := range rootSkill.Bindings {
@@ -139,7 +139,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 		}
 	}
 	slices.SortFunc(files, func(a, b layout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
-	destination, err := preparationPath(dataRoot, snapshotRoot, ref, surface, pack.ID, skill.Resource.ID)
+	destination, err := preparationPath(dataRoot, snapshotRoot, ref, surface, p.ID, skill.Resource.ID)
 	if err != nil {
 		return Result{}, failure(failurecode.PreparationFailed, "prepare owned resource directory: %v", err)
 	}

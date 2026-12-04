@@ -19,7 +19,7 @@ func TestIssue817ApprovedActivationPreservesUnaliasedContract(t *testing.T) {
 				name += "/original"
 			}
 			t.Run(name, func(t *testing.T) {
-				deps, adapter, store, pack := issue817ActivationFixture(t)
+				deps, adapter, store, p := issue817ActivationFixture(t)
 				selection := ResourceSelection{Mode: mode}
 				if mode == SelectionCustom {
 					selection.Roots = []ResourceIdentity{{Kind: "skill", ID: "guide"}}
@@ -30,7 +30,7 @@ func TestIssue817ApprovedActivationPreservesUnaliasedContract(t *testing.T) {
 					aliases = []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}}
 					expected = "renamed"
 				}
-				plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: selection, Aliases: aliases})
+				plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Selection: selection, Aliases: aliases})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -38,11 +38,11 @@ func TestIssue817ApprovedActivationPreservesUnaliasedContract(t *testing.T) {
 				if err != nil || !result.Verified {
 					t.Fatalf("approved activation: verified=%v err=%v", result.Verified, err)
 				}
-				if !reflect.DeepEqual(plan.Pack(), pack) {
+				if !reflect.DeepEqual(plan.Pack(), p) {
 					t.Fatalf("sealed contract changed: %#v", plan.Pack())
 				}
-				current, err := deps.Catalog.Show(context.Background(), pack.ID)
-				if err != nil || !reflect.DeepEqual(current, pack) {
+				current, err := deps.Catalog.Show(context.Background(), p.ID)
+				if err != nil || !reflect.DeepEqual(current, p) {
 					t.Fatalf("catalog contract changed: %#v err=%v", current, err)
 				}
 				if len(adapter.actions) != 1 || filepath.Base(adapter.actions[0].Target) != expected {
@@ -59,8 +59,8 @@ func TestIssue817ApprovedActivationPreservesUnaliasedContract(t *testing.T) {
 func TestIssue817AliasedActivationRejectsRealFreshnessChanges(t *testing.T) {
 	for _, change := range []string{"catalog", "state"} {
 		t.Run(change, func(t *testing.T) {
-			deps, adapter, store, pack := issue817ActivationFixture(t)
-			plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Aliases: []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}}})
+			deps, adapter, store, p := issue817ActivationFixture(t)
+			plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: p.ID, Surface: SurfaceAgents, Aliases: []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -82,22 +82,22 @@ func TestIssue817AliasedActivationRejectsRealFreshnessChanges(t *testing.T) {
 }
 
 func TestIssue817LifecycleContractAliasesDoNotMutatePack(t *testing.T) {
-	_, _, _, pack := issue817ActivationFixture(t)
-	original := ClonePack(pack)
-	contract := LifecycleContractFor(pack, SurfaceAgents, []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}})
+	_, _, _, p := issue817ActivationFixture(t)
+	original := ClonePack(p)
+	contract := LifecycleContractFor(p, SurfaceAgents, []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}})
 	if len(contract.Bindings) != 1 || contract.Bindings[0].Name != "renamed" {
 		t.Fatalf("aliased contract = %#v", contract.Bindings)
 	}
-	if !reflect.DeepEqual(pack, original) {
-		t.Fatalf("lifecycle presentation mutated catalog contract: %#v", pack)
+	if !reflect.DeepEqual(p, original) {
+		t.Fatalf("lifecycle presentation mutated catalog contract: %#v", p)
 	}
 }
 
 func issue817ActivationFixture(t *testing.T) (Deps, *fakeSurfaceAdapter, *fakeActivationStore, Pack) {
 	t.Helper()
 	root := t.TempDir()
-	pack := Pack{ID: "contract-fixture", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
-	deps, adapter, store := updateFixture([]Pack{ClonePack(pack)}, ActivationState{})
+	p := Pack{ID: "contract-fixture", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
+	deps, adapter, store := updateFixture([]Pack{ClonePack(p)}, ActivationState{})
 	adapter.inspect = func(transition SurfaceTransition) SurfaceInspection {
 		target := filepath.Join(root, transition.Desired.Resources[0].Bindings[0].Name)
 		observed := "missing"
@@ -106,5 +106,5 @@ func issue817ActivationFixture(t *testing.T) (Deps, *fakeSurfaceAdapter, *fakeAc
 		}
 		return SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{ID: "skill:guide", ProjectionKey: "path:" + target, Exists: observed == "exact", ObservedFingerprint: observed, DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: target, ProjectionKey: "path:" + target}}}}
 	}
-	return deps, adapter, store, pack
+	return deps, adapter, store, p
 }

@@ -38,8 +38,8 @@ func TestIssue518FailedApplicationDoesNotReplaceInstalledReceipt(t *testing.T) {
 		Action: ProjectionAction{ID: "skill:guide", Target: target, Content: "new", Description: "write guide", AdapterProvenance: "test-adapter/v1"},
 	}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation, observation}, applyErr: errors.New("disk full")}
-	pack := Pack{ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	p := Pack{ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 	plan, err := PreviewUpdate(ctx, deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
@@ -78,7 +78,7 @@ func TestIssue518UpdateRetiresOnlyRequestedPackProjectionMissingFromCurrentPack(
 			},
 		},
 	}
-	pack := Pack{
+	p := Pack{
 		ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents},
 		Resources: []Resource{{Kind: "skill", ID: "new-guide", Source: "new-guide", Bindings: testCapabilityBindings("new-guide")}},
 	}
@@ -99,7 +99,7 @@ func TestIssue518UpdateRetiresOnlyRequestedPackProjectionMissingFromCurrentPack(
 		return SurfaceInspection{Revision: "host", Projections: projections}
 	}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
 	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
@@ -127,7 +127,7 @@ func TestIssue518UpdateRequiresForceToRetireDriftedResidualProjection(t *testing
 			PackID: "app", Surface: SurfaceAgents,
 		}},
 	}
-	pack := Pack{
+	p := Pack{
 		ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents},
 		Resources: []Resource{{Kind: "skill", ID: "new-guide", Source: "new-guide", Bindings: testCapabilityBindings("new-guide")}},
 	}
@@ -142,7 +142,7 @@ func TestIssue518UpdateRequiresForceToRetireDriftedResidualProjection(t *testing
 		}, ProjectionDeleteTarget, "", "remove old guide"),
 	}}
 
-	ordinary, _, _ := updateFixture([]Pack{pack}, state, observation)
+	ordinary, _, _ := updateFixture([]Pack{p}, state, observation)
 	ordinaryPlan, err := PreviewUpdate(context.Background(), ordinary, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestIssue518UpdateRequiresForceToRetireDriftedResidualProjection(t *testing
 		t.Fatalf("ordinary drift plan: disposition=%s blockers=%#v phases=%#v", ordinaryPlan.Disposition(), ordinaryPlan.Blockers(), ordinaryPlan.Phases())
 	}
 
-	forced, _, _ := updateFixture([]Pack{pack}, state, observation)
+	forced, _, _ := updateFixture([]Pack{p}, state, observation)
 	forcedPlan, err := PreviewUpdate(context.Background(), forced, UpdateRequest{PackID: "app", Surface: SurfaceAgents, Force: true})
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +163,7 @@ func TestIssue518UpdateRequiresForceToRetireDriftedResidualProjection(t *testing
 
 func TestIssue518DistinctResourcesTargetingOnePathBlockBeforeMutation(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "shared.md")
-	pack := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{
+	p := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{
 		{Kind: "skill", ID: "one", Source: "one.md"},
 		{Kind: "skill", ID: "two", Source: "two.md"},
 	}}
@@ -173,7 +173,7 @@ func TestIssue518DistinctResourcesTargetingOnePathBlockBeforeMutation(t *testing
 	}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	store := &fakeActivationStore{}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
 	plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
@@ -186,11 +186,11 @@ func TestIssue518DistinctResourcesTargetingOnePathBlockBeforeMutation(t *testing
 		t.Fatalf("target collision mutated state: actions=%+v saves=%d", adapter.actions, len(store.saves))
 	}
 
-	intent := ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
+	intent := ActivationIntent{PackID: p.ID, Version: p.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
 	deactivationStore := &fakeActivationStore{state: ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true}}
 	deactivationAdapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
-	deactivationDeps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: deactivationStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: deactivationAdapter}}
-	deactivationPlan, err := PreviewDeactivate(context.Background(), deactivationDeps, DeactivationRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	deactivationDeps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: deactivationStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: deactivationAdapter}}
+	deactivationPlan, err := PreviewDeactivate(context.Background(), deactivationDeps, DeactivationRequest{PackID: p.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestIssue518DistinctResourcesTargetingOnePathBlockBeforeMutation(t *testing
 
 func TestIssue518ForceUpdateIsLimitedToReceiptOwnedTargets(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "guide.md")
-	pack := Pack{ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
+	p := Pack{ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
 	state := ActivationState{
 		Intent: ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}},
 		Ownership: []ProjectionOwnership{{
@@ -216,7 +216,7 @@ func TestIssue518ForceUpdateIsLimitedToReceiptOwnedTargets(t *testing.T) {
 		Action: ProjectionAction{ID: "skill:guide", Target: target, Content: "catalog-current", Description: "write guide", AdapterProvenance: "test-adapter/v1"},
 	}}}
 
-	ordinary, _, _ := updateFixture([]Pack{pack}, state, drifted)
+	ordinary, _, _ := updateFixture([]Pack{p}, state, drifted)
 	ordinaryPlan, err := PreviewUpdate(context.Background(), ordinary, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
@@ -225,7 +225,7 @@ func TestIssue518ForceUpdateIsLimitedToReceiptOwnedTargets(t *testing.T) {
 		t.Fatalf("ordinary drift was writable: disposition=%s phases=%+v", ordinaryPlan.Disposition(), ordinaryPlan.Phases())
 	}
 
-	forced, _, _ := updateFixture([]Pack{pack}, state, drifted)
+	forced, _, _ := updateFixture([]Pack{p}, state, drifted)
 	forcedPlan, err := PreviewUpdate(context.Background(), forced, UpdateRequest{PackID: "app", Surface: SurfaceAgents, Force: true})
 	if err != nil {
 		t.Fatal(err)
@@ -237,7 +237,7 @@ func TestIssue518ForceUpdateIsLimitedToReceiptOwnedTargets(t *testing.T) {
 	foreignObservation := drifted
 	foreignObservation.Projections = append([]ObservedProjection(nil), drifted.Projections...)
 	foreignObservation.Projections[0].Action.Target = filepath.Join(t.TempDir(), "foreign.md")
-	foreign, _, _ := updateFixture([]Pack{pack}, state, foreignObservation)
+	foreign, _, _ := updateFixture([]Pack{p}, state, foreignObservation)
 	foreignPlan, err := PreviewUpdate(context.Background(), foreign, UpdateRequest{PackID: "app", Surface: SurfaceAgents, Force: true})
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestIssue518ForceUpdateIsLimitedToReceiptOwnedTargets(t *testing.T) {
 
 func TestIssue518ForceDeactivationIsLimitedToReceiptOwnedTargets(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "guide")
-	pack := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
+	p := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
 	state := ActivationState{
 		Intent: ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}},
 		Ownership: []ProjectionOwnership{{
@@ -264,7 +264,7 @@ func TestIssue518ForceDeactivationIsLimitedToReceiptOwnedTargets(t *testing.T) {
 		Action: ProjectionAction{ID: "skill:guide", Target: target, Description: "remove guide", AdapterProvenance: "test-adapter/v1"},
 	}}}
 
-	ordinary, _, _ := deactivationFixture([]Pack{pack}, state, drifted)
+	ordinary, _, _ := deactivationFixture([]Pack{p}, state, drifted)
 	ordinaryPlan, err := PreviewDeactivate(context.Background(), ordinary, DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
@@ -273,7 +273,7 @@ func TestIssue518ForceDeactivationIsLimitedToReceiptOwnedTargets(t *testing.T) {
 		t.Fatalf("ordinary drift was removable: disposition=%s phases=%+v", ordinaryPlan.Disposition(), ordinaryPlan.Phases())
 	}
 
-	forced, _, _ := deactivationFixture([]Pack{pack}, state, drifted)
+	forced, _, _ := deactivationFixture([]Pack{p}, state, drifted)
 	forcedPlan, err := PreviewDeactivate(context.Background(), forced, DeactivationRequest{PackID: "app", Surface: SurfaceAgents, Force: true})
 	if err != nil {
 		t.Fatal(err)
@@ -285,7 +285,7 @@ func TestIssue518ForceDeactivationIsLimitedToReceiptOwnedTargets(t *testing.T) {
 	foreignObservation := drifted
 	foreignObservation.Projections = append([]ObservedProjection(nil), drifted.Projections...)
 	foreignObservation.Projections[0].Action.Target = filepath.Join(t.TempDir(), "foreign")
-	foreign, _, _ := deactivationFixture([]Pack{pack}, state, foreignObservation)
+	foreign, _, _ := deactivationFixture([]Pack{p}, state, foreignObservation)
 	foreignPlan, err := PreviewDeactivate(context.Background(), foreign, DeactivationRequest{PackID: "app", Surface: SurfaceAgents, Force: true})
 	if err != nil {
 		t.Fatal(err)

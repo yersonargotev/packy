@@ -863,21 +863,21 @@ func (f engine) preview(ctx context.Context, request ActivationRequest, operatio
 	var beforeIntentFacts []ActivationIntent
 	var previousPack Pack
 	var ownedBeforeUpdate func(ObservedProjection, string) bool
-	pack := composition.combinedPack()
-	resolutions, err := f.resolveExecutables(ctx, pack, request.Surface, operation == OperationActivate || operation == OperationUpdate)
+	p := composition.combinedPack()
+	resolutions, err := f.resolveExecutables(ctx, p, request.Surface, operation == OperationActivate || operation == OperationUpdate)
 	if err != nil {
 		return ReconciliationPlan{}, err
 	}
-	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, selection.Client, operation, previousPack, pack, state.Ownership, resolutions, f.observationTime()))
+	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, selection.Client, operation, previousPack, p, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
-		return ReconciliationPlan{}, fmt.Errorf("inspect activation of pack %q on %s: %w", pack.ID, request.Surface, err)
+		return ReconciliationPlan{}, fmt.Errorf("inspect activation of pack %q on %s: %w", p.ID, request.Surface, err)
 	}
 	targetCollisionBlockers := distinctResourceTargetCollisions(observation.Projections)
 	composition.blockers = append(composition.blockers, targetCollisionBlockers...)
 	composition.blockers = append(composition.blockers, SkillDiscoveryBlockers(observation.SkillDiscovery)...)
 	colliding, collisionSubjects := map[ResourceIdentity]string{}, map[string]bool{}
 	for _, fact := range observation.SkillDiscovery {
-		if resource, ok := collisionResourceForTarget(pack, request.Surface, fact.Target); ok {
+		if resource, ok := collisionResourceForTarget(p, request.Surface, fact.Target); ok {
 			colliding[resource] = fact.Target
 		}
 	}
@@ -910,7 +910,7 @@ func (f engine) preview(ctx context.Context, request ActivationRequest, operatio
 				detail := fmt.Sprintf("%s; preserving existing %s content at %s", reason, request.Surface, projection.Action.Target)
 				if requestedActive && drifted {
 					remediation = fmt.Sprintf("run `packy update %s --surface %s --force` to replace it with the Pack's content", request.PackID, request.Surface)
-				} else if resource, ok := collisionResourceForTarget(pack, request.Surface, projection.Action.Target); ok {
+				} else if resource, ok := collisionResourceForTarget(p, request.Surface, projection.Action.Target); ok {
 					colliding[resource] = projection.Action.Target
 					collisionSubjects[projection.ID] = true
 				}
@@ -929,7 +929,7 @@ func (f engine) preview(ctx context.Context, request ActivationRequest, operatio
 			}
 		} else if blocker, ok := adoptionBlocker(state.Ownership, projection, composition, operation); ok {
 			if owner, owned := projectionOwner(state.Ownership, projection, composition); owned && owner.PackID != requested.ID {
-				if resource, found := collisionResourceForTarget(pack, request.Surface, projection.Action.Target); found {
+				if resource, found := collisionResourceForTarget(p, request.Surface, projection.Action.Target); found {
 					colliding[resource] = projection.Action.Target
 					collisionSubjects[projection.ID] = true
 				}
@@ -940,7 +940,7 @@ func (f engine) preview(ctx context.Context, request ActivationRequest, operatio
 	sort.Slice(actions, func(i, j int) bool { return actions[i].ID < actions[j].ID })
 	sort.Slice(executableAdapterActions, func(i, j int) bool { return executableAdapterActions[i].ID < executableAdapterActions[j].ID })
 	sort.Slice(destructiveActions, func(i, j int) bool { return destructiveActions[i].ID < destructiveActions[j].ID })
-	externalActions, externalBlockers := f.externalPlan(operation, pack, request.Surface, state, resolutions)
+	externalActions, externalBlockers := f.externalPlan(operation, p, request.Surface, state, resolutions)
 	externalActions = append(executableAdapterActions, externalActions...)
 	composition.blockers = append(composition.blockers, externalBlockers...)
 	if len(targetCollisionBlockers) > 0 {
@@ -1000,7 +1000,7 @@ func (f engine) preview(ctx context.Context, request ActivationRequest, operatio
 	}
 	sort.Strings(pendingHumanActions)
 	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.DocumentRevision, oldVersion: oldVersion, aliases: CloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: CloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: CloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, contractBaselineFacts: contractBaselineFacts, force: force, catalog: f.Catalog.Disclosure(requested.CatalogRef)}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		plan.portable = append(plan.portable, PortableOutcome{Kind: resource.Kind, ID: resource.ID})
 	}
 	sort.Slice(plan.portable, func(i, j int) bool {
@@ -1132,7 +1132,7 @@ func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 	if err != nil {
 		return ApplyResult{}, err
 	}
-	pack, adapter, state := preflight.pack, preflight.adapter, preflight.state
+	p, adapter, state := preflight.pack, preflight.adapter, preflight.state
 	_, combined, resolutions := preflight.composition, preflight.combined, preflight.resolutions
 	if hasExternalCommand(request.Plan.phases) && f.Executor == nil {
 		return ApplyResult{}, fmt.Errorf("external effects are not configured")
@@ -1146,12 +1146,12 @@ func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			previousByID[intent.PackID] = intent
 		}
 		activeTarget := request.Plan.operation != OperationDeactivate || request.Plan.partialSelection
-		targetVersion := pack.Version
+		targetVersion := p.Version
 		if request.Plan.operation == OperationDeactivate && request.Plan.oldVersion != "" {
 			targetVersion = request.Plan.oldVersion
 		}
 		explicit := true
-		state.Intent = ActivationIntent{PackID: pack.ID, Surface: request.Plan.surface, Version: targetVersion, CatalogRef: pack.CatalogRef, Active: activeTarget, Revision: state.Intent.Revision + 1, ReadinessObligations: append([]ReadinessObligation(nil), pack.ReadinessObligations...), ExternalRequirements: append([]string{}, pack.Requires.Tools...), Aliases: CloneAliases(request.Plan.aliases), Selection: request.Plan.selection, Resources: packResourceIdentities(pack), Explicit: &explicit}
+		state.Intent = ActivationIntent{PackID: p.ID, Surface: request.Plan.surface, Version: targetVersion, CatalogRef: p.CatalogRef, Active: activeTarget, Revision: state.Intent.Revision + 1, ReadinessObligations: append([]ReadinessObligation(nil), p.ReadinessObligations...), ExternalRequirements: append([]string{}, p.Requires.Tools...), Aliases: CloneAliases(request.Plan.aliases), Selection: request.Plan.selection, Resources: packResourceIdentities(p), Explicit: &explicit}
 		byID := map[string]ActivationIntent{}
 		for _, intent := range previousIntents {
 			byID[intent.PackID] = intent
@@ -1159,7 +1159,7 @@ func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		for _, activation := range request.Plan.activations {
 			previous, previouslyActive := previousByID[activation.Pack.ID]
 			aliases := previous.Aliases
-			if activation.Pack.ID == pack.ID {
+			if activation.Pack.ID == p.ID {
 				aliases = request.Plan.aliases
 			}
 			activationSelection := activation.Selection
@@ -1169,14 +1169,14 @@ func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 				explicitFact = previous.Explicit
 			}
 			byID[activation.Pack.ID] = ActivationIntent{PackID: activation.Pack.ID, Surface: request.Plan.surface, Version: activation.Pack.Version, CatalogRef: activation.Pack.CatalogRef, Active: true, Revision: state.Intent.Revision, ReadinessObligations: append([]ReadinessObligation(nil), activation.Pack.ReadinessObligations...), ExternalRequirements: append([]string{}, activation.Pack.Requires.Tools...), Aliases: CloneAliases(aliases), Selection: activationSelection, Resources: packResourceIdentities(activation.Pack), Explicit: explicitFact}
-			if activation.Pack.ID == pack.ID {
+			if activation.Pack.ID == p.ID {
 				byID[activation.Pack.ID] = state.Intent
 			}
 		}
 		if request.Plan.operation == OperationDeactivate {
-			byID[pack.ID] = state.Intent
+			byID[p.ID] = state.Intent
 			for id, candidate := range byID {
-				if id == pack.ID || !candidate.Active || intentIsExplicit(candidate) {
+				if id == p.ID || !candidate.Active || intentIsExplicit(candidate) {
 					continue
 				}
 				candidate.Active = false
@@ -1213,7 +1213,7 @@ func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			return fail(ReportSafeError(err, &request.Plan))
 		}
 	}
-	prior := priorCombinedPack(request.Plan, pack)
+	prior := priorCombinedPack(request.Plan, p)
 	verified, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Plan.surface, request.Plan.transitionClient(), request.Plan.operation, prior, combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return fail(ReportSafeError(err, &request.Plan))
@@ -1484,21 +1484,21 @@ func priorCombinedPack(plan ReconciliationPlan, requested Pack) Pack {
 }
 
 func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (planPreflight, error) {
-	pack, adapter, state, err := f.activationInputsForOperation(ctx, ActivationRequest{PackID: plan.pack.ID, Surface: plan.surface, Selection: plan.selection}, plan.operation)
+	p, adapter, state, err := f.activationInputsForOperation(ctx, ActivationRequest{PackID: plan.pack.ID, Surface: plan.surface, Selection: plan.selection}, plan.operation)
 	if err != nil {
 		return planPreflight{}, err
 	}
 	if state.DocumentRevision != plan.documentRevision {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("capability-pack state revision changed from %d to %d after Preview; rerun %s to preview a fresh plan", plan.documentRevision, state.DocumentRevision, plan.operation)}
 	}
-	pack, err = SelectPackResourcesForSurface(pack, plan.selection, plan.surface)
+	p, err = SelectPackResourcesForSurface(p, plan.selection, plan.surface)
 	if err != nil {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("resource selection became invalid after Preview: %v; rerun %s to preview a fresh plan", err, plan.operation)}
 	}
-	if digestJSON(pack) != digestJSON(plan.pack) {
+	if digestJSON(p) != digestJSON(plan.pack) {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog-current pack changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
-	if plan.operation != OperationDeactivate && digestJSON(f.Catalog.Disclosure(pack.CatalogRef)) != digestJSON(plan.catalog) {
+	if plan.operation != OperationDeactivate && digestJSON(f.Catalog.Disclosure(p.CatalogRef)) != digestJSON(plan.catalog) {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog trust policy changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
 	loadedIntentRevision := state.Intent.Revision
@@ -1522,7 +1522,7 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	if plan.operation == OperationDeactivate {
 		intent, ok := intentForPack(state, plan.pack.ID, plan.surface)
 		if ok && intent.Version != "" {
-			pack, err = f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+			p, err = f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("historical artifact changed after Preview: %v; rerun deactivate to preview a fresh plan", err)}
 			}
@@ -1541,7 +1541,7 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	}
 	var current composition
 	if plan.operation == OperationDeactivate && plan.partialSelection {
-		previousPack, previousErr := SelectPackResourcesForSurface(pack, plan.previousSelection, plan.surface)
+		previousPack, previousErr := SelectPackResourcesForSurface(p, plan.previousSelection, plan.surface)
 		if previousErr != nil {
 			return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("previous resource selection changed after Preview: %v; rerun deactivate to preview a fresh plan", previousErr)}
 		}
@@ -1550,16 +1550,16 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 			return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("previous resource composition changed after Preview; rerun deactivate to preview a fresh plan")}
 		}
 		state = stateWithSelection(stateWithAliases(CloneActivationState(state), plan.pack.ID, plan.surface, plan.pack.Version, plan.aliases), plan.pack.ID, plan.surface, plan.pack.Version, plan.selection)
-		current, err = f.compose(pack, state, plan.surface, true)
+		current, err = f.compose(p, state, plan.surface, true)
 	} else {
 		useRequestedIntent := plan.operation == OperationDeactivate
-		current, err = f.compose(pack, state, plan.surface, useRequestedIntent)
+		current, err = f.compose(p, state, plan.surface, useRequestedIntent)
 	}
 	if err != nil {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog or historical artifact changed after Preview: %v; rerun %s to preview a fresh plan", err, plan.operation)}
 	}
 	if plan.operation == OperationUpdate && len(plan.beforeCompositionFacts) > 0 {
-		before, beforeErr := f.compose(pack, state, plan.surface, true)
+		before, beforeErr := f.compose(p, state, plan.surface, true)
 		if beforeErr != nil || digestJSON(before.packs) != digestJSON(plan.beforeCompositionFacts) {
 			return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("historical update comparison changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 		}
@@ -1571,7 +1571,7 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 			}
 		} else {
 			before := current
-			target := f.composeWithout(pack, state, plan.surface)
+			target := f.composeWithout(p, state, plan.surface)
 			if digestJSON(before.packs) != digestJSON(plan.beforeCompositionFacts) {
 				return planPreflight{}, StalePlanError{Precondition: "active Pack composition changed after Preview; rerun deactivate to preview a fresh plan"}
 			}
@@ -1588,7 +1588,7 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	combined := current.combinedPack()
 	resolutionPack := combined
 	if plan.operation == OperationDeactivate {
-		resolutionPack = priorCombinedPack(plan, pack)
+		resolutionPack = priorCombinedPack(plan, p)
 	}
 	resolutions, err := f.resolveExecutables(ctx, resolutionPack, plan.surface, plan.operation == OperationActivate || plan.operation == OperationUpdate)
 	if err != nil {
@@ -1597,7 +1597,7 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	if !sameResolutions(plan.resolutions, resolutions) {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("executable resolution changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
-	before := priorCombinedPack(plan, pack)
+	before := priorCombinedPack(plan, p)
 	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(plan.surface, plan.transitionClient(), plan.operation, before, combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return planPreflight{}, err
@@ -1610,11 +1610,11 @@ func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	}
 	// Historical deactivation inspection needs the complete source Pack above,
 	// but the retained receipt must describe only the exact selected closure.
-	pack, err = SelectPackResourcesForSurface(pack, plan.selection, plan.surface)
+	p, err = SelectPackResourcesForSurface(p, plan.selection, plan.surface)
 	if err != nil {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("selected resource closure changed after Preview: %v", err)}
 	}
-	return planPreflight{pack: pack, adapter: adapter, state: state, composition: current, combined: combined, resolutions: resolutions}, nil
+	return planPreflight{pack: p, adapter: adapter, state: state, composition: current, combined: combined, resolutions: resolutions}, nil
 }
 
 func (f engine) activationInputsForOperation(ctx context.Context, request ActivationRequest, operation Operation) (Pack, SurfaceAdapter, ActivationState, error) {
@@ -1634,30 +1634,30 @@ func (f engine) activationInputsForOperation(ctx context.Context, request Activa
 	}
 	intent, hasIntent := intentForPack(state, request.PackID, request.Surface)
 	if operation == OperationDeactivate && hasIntent {
-		pack, err := f.Catalog.ResolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+		p, err := f.Catalog.ResolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return Pack{}, nil, ActivationState{}, err
 		}
-		return pack, adapter, state, nil
+		return p, adapter, state, nil
 	}
-	pack, current := f.Catalog.CatalogMetadataIfPresent(request.PackID)
+	p, current := f.Catalog.CatalogMetadataIfPresent(request.PackID)
 	if !current {
 		return Pack{}, nil, ActivationState{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)}
 	}
 	if hasIntent && intent.Active && f.Catalog.Bound() && intent.CatalogRef == (CatalogRef{}) {
 		return Pack{}, nil, ActivationState{}, UnboundReceiptError(request.PackID)
 	}
-	if hasIntent && intent.Active && intent.CatalogRef.Repository != "" && pack.CatalogRef.Repository != "" && intent.CatalogRef.Repository != pack.CatalogRef.Repository {
-		return Pack{}, nil, ActivationState{}, crossCatalogError(operation, request.PackID, request.Surface, intent.CatalogRef.Repository, pack.CatalogRef.Repository)
+	if hasIntent && intent.Active && intent.CatalogRef.Repository != "" && p.CatalogRef.Repository != "" && intent.CatalogRef.Repository != p.CatalogRef.Repository {
+		return Pack{}, nil, ActivationState{}, crossCatalogError(operation, request.PackID, request.Surface, intent.CatalogRef.Repository, p.CatalogRef.Repository)
 	}
-	if operation == OperationActivate && hasIntent && intent.Active && intent.Version != pack.Version {
-		return Pack{}, nil, ActivationState{}, fmt.Errorf("capability pack %q is active at %s on %s; use explicit pack update to target catalog current %s", request.PackID, intent.Version, request.Surface, pack.Version)
+	if operation == OperationActivate && hasIntent && intent.Active && intent.Version != p.Version {
+		return Pack{}, nil, ActivationState{}, fmt.Errorf("capability pack %q is active at %s on %s; use explicit pack update to target catalog current %s", request.PackID, intent.Version, request.Surface, p.Version)
 	}
-	pack, err = f.Catalog.Show(ctx, request.PackID)
+	p, err = f.Catalog.Show(ctx, request.PackID)
 	if err != nil {
 		return Pack{}, nil, ActivationState{}, err
 	}
-	return pack, adapter, state, nil
+	return p, adapter, state, nil
 }
 
 // crossCatalogError explains how to move a Pack ID to the catalog that now
@@ -2135,18 +2135,18 @@ func receiptPermitsRemoval(owner ProjectionOwnership, projection ObservedProject
 	return owner.Fingerprint == projection.ObservedFingerprint || force && receiptTargetMatches(owner, projection)
 }
 
-func packResourceIdentities(pack Pack) []ResourceIdentity {
-	resources := make([]ResourceIdentity, 0, len(pack.Resources))
-	for _, resource := range pack.Resources {
+func packResourceIdentities(p Pack) []ResourceIdentity {
+	resources := make([]ResourceIdentity, 0, len(p.Resources))
+	for _, resource := range p.Resources {
 		resources = append(resources, ResourceIdentity{Kind: resource.Kind, ID: resource.ID})
 	}
 	sort.Slice(resources, func(i, j int) bool { return resources[i].String() < resources[j].String() })
 	return resources
 }
 
-func requestedAliases(pack Pack, surface Surface, supplied []SurfaceAlias, state ActivationState, operation Operation) ([]SurfaceAlias, error) {
+func requestedAliases(p Pack, surface Surface, supplied []SurfaceAlias, state ActivationState, operation Operation) ([]SurfaceAlias, error) {
 	if supplied == nil {
-		if intent, ok := intentForPack(state, pack.ID, surface); ok {
+		if intent, ok := intentForPack(state, p.ID, surface); ok {
 			if operation != OperationActivate || intent.Active {
 				return CloneAliases(intent.Aliases), nil
 			}
@@ -2160,8 +2160,8 @@ func requestedAliases(pack Pack, surface Surface, supplied []SurfaceAlias, state
 		if !IdPattern.MatchString(alias.Name) {
 			return nil, fmt.Errorf("activation alias name %q is invalid", alias.Name)
 		}
-		if !packHasAliasTarget(pack, alias, surface) {
-			return nil, fmt.Errorf("activation alias %s:%s does not identify a resource in the resulting selected closure bound to %s in pack %q", alias.Kind, alias.ID, surface, pack.ID)
+		if !packHasAliasTarget(p, alias, surface) {
+			return nil, fmt.Errorf("activation alias %s:%s does not identify a resource in the resulting selected closure bound to %s in pack %q", alias.Kind, alias.ID, surface, p.ID)
 		}
 	}
 	return aliases, nil
@@ -2224,7 +2224,7 @@ func stateWithSelection(state ActivationState, packID string, surface Surface, v
 	return state
 }
 
-func (f engine) externalPlan(operation Operation, pack Pack, surface Surface, state ActivationState, resolutions []ExecutableResolution) ([]ProjectionAction, []PlanBlocker) {
+func (f engine) externalPlan(operation Operation, p Pack, surface Surface, state ActivationState, resolutions []ExecutableResolution) ([]ProjectionAction, []PlanBlocker) {
 	var actions []ProjectionAction
 	var blockers []PlanBlocker
 	for _, resolution := range resolutions {
@@ -2234,7 +2234,7 @@ func (f engine) externalPlan(operation Operation, pack Pack, surface Surface, st
 				continue
 			}
 			if operation != OperationActivate && operation != OperationUpdate {
-				blockers = append(blockers, PlanBlocker{Kind: BlockerGlobalRequirement, Subject: resolution.Tool, Detail: "executable acquisition requires an explicit activation or update", Remediation: fmt.Sprintf("preview `packy activate %s --surface %s` or `packy update %s --surface %s` to acquire %s, or install it on PATH", pack.ID, surface, pack.ID, surface, resolution.Tool)})
+				blockers = append(blockers, PlanBlocker{Kind: BlockerGlobalRequirement, Subject: resolution.Tool, Detail: "executable acquisition requires an explicit activation or update", Remediation: fmt.Sprintf("preview `packy activate %s --surface %s` or `packy update %s --surface %s` to acquire %s, or install it on PATH", p.ID, surface, p.ID, surface, resolution.Tool)})
 				continue
 			}
 			if !resolution.AcquisitionSupported || strings.TrimSpace(resolution.AcquisitionCommand) == "" {

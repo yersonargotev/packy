@@ -118,12 +118,12 @@ func (a *SurfaceAdapter) inspectReadiness(_ context.Context, pack capabilitypack
 	return capabilitypack.ReadinessObservation{OptionalAuthorities: capabilitypack.UnknownOptionalAuthorities(pack), PendingHumanActions: observation.PendingHumanActions, Evidence: []string{"Agents filesystem projections inspected; client authorization and runtime loading are not observed"}}, nil
 }
 
-func (a *SurfaceAdapter) inspectDesired(_ context.Context, pack capabilitypack.Pack, resolutions []capabilitypack.ExecutableResolution) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) inspectDesired(_ context.Context, p capabilitypack.Pack, resolutions []capabilitypack.ExecutableResolution) (capabilitypack.SurfaceInspection, error) {
 	var projections []capabilitypack.ObservedProjection
 	var unrepresentable []capabilitypack.UnrepresentableResource
 	var revisionParts []string
-	templateNames := capabilitypack.SkillTemplateNames(pack, capabilitypack.SurfaceAgents)
-	for _, resource := range pack.Resources {
+	templateNames := capabilitypack.SkillTemplateNames(p, capabilitypack.SurfaceAgents)
+	for _, resource := range p.Resources {
 		switch resource.Kind {
 		case "skill":
 			source := filepath.Join(resource.CatalogRootOr(a.catalogRoot), filepath.Clean(resource.Source))

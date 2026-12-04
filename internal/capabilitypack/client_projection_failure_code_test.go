@@ -12,7 +12,7 @@ func TestClientValidationErrorsDeclareFailureCodes(t *testing.T) {
 	unreviewedRole := Resource{Kind: "agent", ID: "reviewer", Bindings: []Binding{{Surface: SurfaceAgents, Projection: "agent", Name: "reviewer"}}}
 	instruction := Resource{Kind: "instruction", ID: "guide", Bindings: []Binding{{Surface: SurfaceAgents, Projection: "instruction", Name: "guide"}}}
 	skill := Resource{Kind: "skill", ID: "review", Bindings: []Binding{{Surface: SurfaceAgents, Projection: "skill", Name: "review"}}}
-	pack := func(resources ...Resource) Pack { return Pack{ID: "workflow", Version: "1.0.0", Resources: resources} }
+	p := func(resources ...Resource) Pack { return Pack{ID: "workflow", Version: "1.0.0", Resources: resources} }
 	for name, test := range map[string]struct {
 		pack    Pack
 		client  string
@@ -20,14 +20,14 @@ func TestClientValidationErrorsDeclareFailureCodes(t *testing.T) {
 		scope   string
 		want    failurecode.Code
 	}{
-		"client on claude":             {pack(claudeRole), "claude", SurfaceClaude, "global", failurecode.UnsupportedSurface},
-		"client at project scope":      {pack(codexRole), "codex", SurfaceAgents, "project", failurecode.InvalidArguments},
-		"client without a native role": {pack(skill), "codex", SurfaceAgents, "global", failurecode.InvalidArguments},
-		"global instructions":          {pack(instruction), "", SurfaceAgents, "global", failurecode.IncompatibleResource},
-		"unreviewed role projection":   {pack(unreviewedRole), "codex", SurfaceAgents, "global", failurecode.IncompatibleResource},
-		"claude role scope":            {pack(claudeRole), "", SurfaceClaude, "global", failurecode.IncompatibleResource},
-		"project codex role":           {pack(codexRole), "", SurfaceAgents, "project", failurecode.IncompatibleResource},
-		"codex role without client":    {pack(codexRole), "", SurfaceAgents, "global", failurecode.IncompatibleResource},
+		"client on claude":             {p(claudeRole), "claude", SurfaceClaude, "global", failurecode.UnsupportedSurface},
+		"client at project scope":      {p(codexRole), "codex", SurfaceAgents, "project", failurecode.InvalidArguments},
+		"client without a native role": {p(skill), "codex", SurfaceAgents, "global", failurecode.InvalidArguments},
+		"global instructions":          {p(instruction), "", SurfaceAgents, "global", failurecode.IncompatibleResource},
+		"unreviewed role projection":   {p(unreviewedRole), "codex", SurfaceAgents, "global", failurecode.IncompatibleResource},
+		"claude role scope":            {p(claudeRole), "", SurfaceClaude, "global", failurecode.IncompatibleResource},
+		"project codex role":           {p(codexRole), "", SurfaceAgents, "project", failurecode.IncompatibleResource},
+		"codex role without client":    {p(codexRole), "", SurfaceAgents, "global", failurecode.IncompatibleResource},
 	} {
 		t.Run(name, func(t *testing.T) {
 			err := validateSelectedClient(test.pack, ResourceSelection{Mode: SelectionAll, Client: test.client}, test.surface, test.scope)

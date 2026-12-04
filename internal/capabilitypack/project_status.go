@@ -375,17 +375,17 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 	}
 	actualManifest, readErr := request.Contract.Read(request.ProjectRoot, projectcontract.Manifest)
 	manifestHealthy := readErr == nil && string(actualManifest) == string(manifestBytes)
-	for _, pack := range installation.Manifest.Packs {
-		packLock := projectLockForPack(installation.Lock, pack.ID)
-		for _, surface := range pack.Surfaces {
-			surfacePack := pack
-			for _, intent := range projectSurfaceIntents(pack) {
+	for _, p := range installation.Manifest.Packs {
+		packLock := projectLockForPack(installation.Lock, p.ID)
+		for _, surface := range p.Surfaces {
+			surfacePack := p
+			for _, intent := range projectSurfaceIntents(p) {
 				if intent.Surface == surface {
 					surfacePack.Version = intent.Version
 					break
 				}
 			}
-			if request.PackID != "" && request.PackID != pack.ID {
+			if request.PackID != "" && request.PackID != p.ID {
 				continue
 			}
 			if request.Surface != "" && request.Surface != surface {
@@ -395,12 +395,12 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 			if adapter == nil {
 				return report, fmt.Errorf("project installation inspection does not support CLI surface %q", surface)
 			}
-			repair := projectRepairCommand(pack.ID, surface)
+			repair := projectRepairCommand(p.ID, surface)
 			contractHealthy, contractBlockers, inspectErr := inspectOfflineProjectFiles(request.Contract, request.ProjectRoot, installation, repair)
 			if inspectErr != nil {
 				return report, inspectErr
 			}
-			scopedInstallation := projectInstallationForPack(installation, pack.ID)
+			scopedInstallation := projectInstallationForPack(installation, p.ID)
 			readinessPack := projectReadinessPack(packLock, surface, surfacePack)
 			resolutions, unobservedRequirements := observeProjectRequirements(ctx, readinessPack.Requires.Tools, request.Resolver)
 			observation, inspectErr := inspectSurface(ctx, adapter, SurfaceTransition{
@@ -409,7 +409,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 			if inspectErr != nil {
 				return report, inspectErr
 			}
-			projections, inspectErr := projectProjectionStatusesFromObservation(request.ProjectRoot, installation.Lock, observation, surface, pack.ID, request.InspectionScope)
+			projections, inspectErr := projectProjectionStatusesFromObservation(request.ProjectRoot, installation.Lock, observation, surface, p.ID, request.InspectionScope)
 			if inspectErr != nil {
 				return report, inspectErr
 			}
@@ -420,7 +420,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 					blockers = append(blockers, ProjectInstallBlocker{Code: "external_requirement_missing", Detail: "required executable " + resolution.Tool + " is missing", Remediation: "install the required executable and rerun project status"})
 				}
 			}
-			noticeHealthy, noticeBlockers, inspectErr := inspectProjectNoticeFile(request.Contract, request.ProjectRoot, installation, pack.ID, surface)
+			noticeHealthy, noticeBlockers, inspectErr := inspectProjectNoticeFile(request.Contract, request.ProjectRoot, installation, p.ID, surface)
 			if inspectErr != nil {
 				return report, inspectErr
 			}
@@ -454,13 +454,13 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 				if digestErr != nil {
 					return report, digestErr
 				}
-				identity := controlledCheckIdentityFor(readinessPack, surface, ControlledCheckProject, projectDigest, projectReceiptResources(installation.Lock, pack.ID, surface), observation, normalizedControlledCheckDescriptor(surface, observation.ControlledCheck))
+				identity := controlledCheckIdentityFor(readinessPack, surface, ControlledCheckProject, projectDigest, projectReceiptResources(installation.Lock, p.ID, surface), observation, normalizedControlledCheckDescriptor(surface, observation.ControlledCheck))
 				controlledCheck, inspectErr = NewFileControlledCheckStore(request.PackyHome).Status(ctx, identity)
 				if inspectErr != nil {
 					return report, inspectErr
 				}
 			}
-			readiness, conditions := EvaluateReadiness(ReadinessEvaluation{
+			readinessStatus, conditions := EvaluateReadiness(ReadinessEvaluation{
 				Pack: readinessPack, Surface: surface, Scope: ReadinessScopeProject,
 				Projections: projectReadinessProjections(projections, state), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements, Observation: observation.Readiness, Revision: observation.Revision, ObservedAt: request.ObservedAt,
 				ControlledCheck: &controlledCheck,
@@ -470,14 +470,14 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 			if runtimeRequired {
 				runtime, effects = projectPersonalRuntimeStatus(ctx, adapter, request.PackyHome, request.ProjectRoot, surfacePack, surface, state, packLock, categories)
 			}
-			status := ProjectPackStatus{Pack: surfacePack, Surface: surface, Installation: state, Runtime: runtime, RuntimeRequired: runtimeRequired, RuntimeEffects: effects, Readiness: readiness, Conditions: conditions, Projections: projections, Blockers: blockers, PendingHumanActions: append([]string{}, observation.Readiness.PendingHumanActions...), Evidence: append([]string{}, observation.Readiness.Evidence...), ControlledCheck: controlledCheck, ControlledCheckActionAvailable: ControlledCheckActionAvailable(readiness, conditions), RequirementSatisfied: true, readinessObservation: observation.Readiness, readinessRevision: observation.Revision, controlledCheckObservation: SurfaceInspection{Projections: observation.Projections, SkillDiscovery: observation.SkillDiscovery, ControlledCheck: observation.ControlledCheck}}
+			status := ProjectPackStatus{Pack: surfacePack, Surface: surface, Installation: state, Runtime: runtime, RuntimeRequired: runtimeRequired, RuntimeEffects: effects, Readiness: readinessStatus, Conditions: conditions, Projections: projections, Blockers: blockers, PendingHumanActions: append([]string{}, observation.Readiness.PendingHumanActions...), Evidence: append([]string{}, observation.Readiness.Evidence...), ControlledCheck: controlledCheck, ControlledCheckActionAvailable: ControlledCheckActionAvailable(readinessStatus, conditions), RequirementSatisfied: true, readinessObservation: observation.Readiness, readinessRevision: observation.Revision, controlledCheckObservation: SurfaceInspection{Projections: observation.Projections, SkillDiscovery: observation.SkillDiscovery, ControlledCheck: observation.ControlledCheck}}
 			switch runtime {
 			case ProjectRuntimePending, ProjectRuntimeStale:
 				if runtimeRequired {
-					status.PendingHumanActions = append(status.PendingHumanActions, fmt.Sprintf("packy activate %s --surface %s --project", pack.ID, surface))
+					status.PendingHumanActions = append(status.PendingHumanActions, fmt.Sprintf("packy activate %s --surface %s --project", p.ID, surface))
 				}
 			case ProjectRuntimeBlocked:
-				status.PendingHumanActions = append(status.PendingHumanActions, fmt.Sprintf("packy deactivate %s --surface %s --project", pack.ID, surface))
+				status.PendingHumanActions = append(status.PendingHumanActions, fmt.Sprintf("packy deactivate %s --surface %s --project", p.ID, surface))
 			}
 			for _, action := range []string{unsafeProjectTargetRepair(repair), repair} {
 				if slices.ContainsFunc(blockers, func(blocker ProjectInstallBlocker) bool { return blocker.Remediation == action }) {
@@ -492,7 +492,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 			}
 			if request.RequireUsable {
 				status.Requirement = "usable"
-				status.RequirementSatisfied = state == ProjectInstallationInstalled && readiness.SatisfiesUsable() && (!runtimeRequired || runtime == ProjectRuntimeActive)
+				status.RequirementSatisfied = state == ProjectInstallationInstalled && readinessStatus.SatisfiesUsable() && (!runtimeRequired || runtime == ProjectRuntimeActive)
 			}
 			report.Packs = append(report.Packs, status)
 		}
@@ -654,7 +654,7 @@ func ProjectStatus(ctx context.Context, deps Deps, request ProjectStatusRequest)
 	catalogAvailable := make(map[string]bool, len(report.Packs))
 	for i := range report.Packs {
 		status := &report.Packs[i]
-		var pack Pack
+		var p Pack
 		ref := status.Pack.CatalogRef
 		if status.Pack.Version != "" {
 			if installationErr == nil {
@@ -666,9 +666,9 @@ func ProjectStatus(ctx context.Context, deps Deps, request ProjectStatusRequest)
 			if !f.catalogRegistered(ref.Repository) {
 				return report, NewUnregisteredCatalogError(status.Pack.ID, ref.Repository)
 			}
-			pack, err = f.Catalog.ResolveIntentPackAt(ctx, status.Pack.ID, status.Pack.Version, ref)
+			p, err = f.Catalog.ResolveIntentPackAt(ctx, status.Pack.ID, status.Pack.Version, ref)
 		} else {
-			pack, err = f.Catalog.Show(ctx, status.Pack.ID)
+			p, err = f.Catalog.Show(ctx, status.Pack.ID)
 		}
 		if err != nil {
 			// The installed receipt remains authoritative when the reviewed
@@ -682,7 +682,7 @@ func ProjectStatus(ctx context.Context, deps Deps, request ProjectStatusRequest)
 			if digestErr != nil {
 				return report, digestErr
 			}
-			identity := controlledCheckIdentityFor(pack, status.Surface, ControlledCheckProject, digest, projectReceiptResources(installation.Lock, status.Pack.ID, status.Surface), status.controlledCheckObservation, normalizedControlledCheckDescriptor(status.Surface, status.controlledCheckObservation.ControlledCheck))
+			identity := controlledCheckIdentityFor(p, status.Surface, ControlledCheckProject, digest, projectReceiptResources(installation.Lock, status.Pack.ID, status.Surface), status.controlledCheckObservation, normalizedControlledCheckDescriptor(status.Surface, status.controlledCheckObservation.ControlledCheck))
 			status.ControlledCheck, err = store.Status(ctx, identity)
 			if err != nil {
 				return report, err
@@ -690,18 +690,18 @@ func ProjectStatus(ctx context.Context, deps Deps, request ProjectStatusRequest)
 		} else {
 			status.ControlledCheck = ControlledCheckStatus{State: ControlledCheckUnknown}
 		}
-		resolutions, resolveErr := f.resolveExecutables(ctx, pack, status.Surface, false)
+		resolutions, resolveErr := f.resolveExecutables(ctx, p, status.Surface, false)
 		unobservedRequirements := []string{}
 		if resolveErr != nil {
 			status.Blockers = append(status.Blockers, ProjectInstallBlocker{
 				Code: "external_requirement_unobservable", Detail: resolveErr.Error(),
 				Remediation: "configure executable inspection and rerun project status",
 			})
-			unobservedRequirements = append(unobservedRequirements, pack.Requires.Tools...)
+			unobservedRequirements = append(unobservedRequirements, p.Requires.Tools...)
 			resolutions = nil
 		}
 		status.Readiness, status.Conditions = EvaluateReadiness(ReadinessEvaluation{
-			Pack: pack, Surface: status.Surface, Scope: ReadinessScopeProject,
+			Pack: p, Surface: status.Surface, Scope: ReadinessScopeProject,
 			Projections: projectReadinessProjections(status.Projections, status.Installation), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
 			Observation: status.readinessObservation, Revision: status.readinessRevision, ObservedAt: request.ObservedAt, ControlledCheck: &status.ControlledCheck,
 		})
@@ -958,39 +958,39 @@ func projectContractMissing(contract projectcontract.Store, projectRoot string) 
 	return !manifest.Exists, !lock.Exists, nil
 }
 
-func validateProjectManifestPack(pack ProjectManifestPack) error {
-	if !IdPattern.MatchString(pack.ID) || len(pack.SurfaceIntents) == 0 {
+func validateProjectManifestPack(p ProjectManifestPack) error {
+	if !IdPattern.MatchString(p.ID) || len(p.SurfaceIntents) == 0 {
 		return errors.New("project manifest Pack must use a valid ID and surface intents")
 	}
-	if len(pack.Surfaces) == 0 || digestJSON(pack.Surfaces) != digestJSON(sortedProjectSurfaces(pack.Surfaces)) {
+	if len(p.Surfaces) == 0 || digestJSON(p.Surfaces) != digestJSON(sortedProjectSurfaces(p.Surfaces)) {
 		return errors.New("project manifest surfaces are empty, duplicated, or unsorted")
 	}
-	for _, surface := range pack.Surfaces {
+	for _, surface := range p.Surfaces {
 		if err := ValidateSurface(surface); err != nil {
 			return err
 		}
 	}
-	selection, err := CanonicalSelection(pack.Selection)
-	if err != nil || digestJSON(selection) != digestJSON(pack.Selection) || pack.Selection.Roots == nil || pack.Aliases == nil {
+	selection, err := CanonicalSelection(p.Selection)
+	if err != nil || digestJSON(selection) != digestJSON(p.Selection) || p.Selection.Roots == nil || p.Aliases == nil {
 		return errors.New("project manifest selection and aliases are incomplete or non-canonical")
 	}
-	aliases := CloneAliases(pack.Aliases)
-	if err := CanonicalizeAliases(&aliases); err != nil || digestJSON(aliases) != digestJSON(pack.Aliases) {
+	aliases := CloneAliases(p.Aliases)
+	if err := CanonicalizeAliases(&aliases); err != nil || digestJSON(aliases) != digestJSON(p.Aliases) {
 		return errors.New("project manifest aliases are invalid or non-canonical")
 	}
-	if len(pack.SurfaceIntents) != len(pack.Surfaces) {
+	if len(p.SurfaceIntents) != len(p.Surfaces) {
 		return errors.New("project manifest surface intents do not exactly cover installed surfaces")
 	}
-	for i, intent := range pack.SurfaceIntents {
+	for i, intent := range p.SurfaceIntents {
 		canonical, selectionErr := CanonicalSelection(intent.Selection)
 		intentAliases := CloneAliases(intent.Aliases)
 		aliasErr := CanonicalizeAliases(&intentAliases)
-		if intent.Surface != pack.Surfaces[i] || !SemverPattern.MatchString(intent.Version) || intent.Selection.Roots == nil || intent.Aliases == nil || selectionErr != nil || aliasErr != nil || digestJSON(canonical) != digestJSON(intent.Selection) || digestJSON(intentAliases) != digestJSON(intent.Aliases) {
+		if intent.Surface != p.Surfaces[i] || !SemverPattern.MatchString(intent.Version) || intent.Selection.Roots == nil || intent.Aliases == nil || selectionErr != nil || aliasErr != nil || digestJSON(canonical) != digestJSON(intent.Selection) || digestJSON(intentAliases) != digestJSON(intent.Aliases) {
 			return errors.New("project manifest surface intents are incomplete or non-canonical")
 		}
 	}
-	derived := deriveProjectManifestPack(ProjectManifestPack{ID: pack.ID, SurfaceIntents: pack.SurfaceIntents})
-	if derived.Version != pack.Version || digestJSON(derived.Surfaces) != digestJSON(pack.Surfaces) || digestJSON(derived.Selection) != digestJSON(pack.Selection) || digestJSON(derived.Aliases) != digestJSON(pack.Aliases) {
+	derived := deriveProjectManifestPack(ProjectManifestPack{ID: p.ID, SurfaceIntents: p.SurfaceIntents})
+	if derived.Version != p.Version || digestJSON(derived.Surfaces) != digestJSON(p.Surfaces) || digestJSON(derived.Selection) != digestJSON(p.Selection) || digestJSON(derived.Aliases) != digestJSON(p.Aliases) {
 		return errors.New("project manifest aggregate view does not match surface intents")
 	}
 	return nil
@@ -1021,23 +1021,23 @@ func validateProjectInstallation(manifest ProjectContractProposal, lock ProjectL
 	}
 	receiptSelections := map[string]ResourceSelection{}
 	receiptSurfaces := map[string]map[Surface]bool{}
-	for _, receipt := range lock.Receipts {
-		direct, found := manifestPacks[receipt.Pack.ID]
-		if !found || !projectSupportsSurface(direct.Surfaces, receipt.Surface) {
+	for _, installed := range lock.Receipts {
+		direct, found := manifestPacks[installed.Pack.ID]
+		if !found || !projectSupportsSurface(direct.Surfaces, installed.Surface) {
 			return errors.New("project receipt identity does not match direct manifest intent")
 		}
 		intents := projectSurfaceIntents(direct)
 		matchedIntent := false
 		for _, intent := range intents {
-			if intent.Surface != receipt.Surface {
+			if intent.Surface != installed.Surface {
 				continue
 			}
-			if intent.Version != receipt.Pack.Version {
+			if intent.Version != installed.Pack.Version {
 				return errors.New("project receipt version does not match manifest surface intent")
 			}
-			receiptAliases := CloneAliases(receipt.Aliases)
+			receiptAliases := CloneAliases(installed.Aliases)
 			_ = CanonicalizeAliases(&receiptAliases)
-			if digestJSON(intent.Selection) != digestJSON(receipt.Selection) || digestJSON(intent.Aliases) != digestJSON(receiptAliases) {
+			if digestJSON(intent.Selection) != digestJSON(installed.Selection) || digestJSON(intent.Aliases) != digestJSON(receiptAliases) {
 				return errors.New("project receipt selection or aliases do not match manifest intent")
 			}
 			matchedIntent = true
@@ -1046,13 +1046,13 @@ func validateProjectInstallation(manifest ProjectContractProposal, lock ProjectL
 		if !matchedIntent {
 			return errors.New("project receipt surface has no direct manifest intent")
 		}
-		if receiptSurfaces[receipt.Pack.ID] == nil {
-			receiptSurfaces[receipt.Pack.ID] = map[Surface]bool{}
-			receiptSelections[receipt.Pack.ID] = CloneSelection(receipt.Selection)
+		if receiptSurfaces[installed.Pack.ID] == nil {
+			receiptSurfaces[installed.Pack.ID] = map[Surface]bool{}
+			receiptSelections[installed.Pack.ID] = CloneSelection(installed.Selection)
 		} else {
-			receiptSelections[receipt.Pack.ID] = mergeProjectReceiptSelections(receiptSelections[receipt.Pack.ID], receipt.Selection)
+			receiptSelections[installed.Pack.ID] = mergeProjectReceiptSelections(receiptSelections[installed.Pack.ID], installed.Selection)
 		}
-		receiptSurfaces[receipt.Pack.ID][receipt.Surface] = true
+		receiptSurfaces[installed.Pack.ID][installed.Surface] = true
 	}
 	for _, direct := range manifest.Packs {
 		if len(receiptSurfaces[direct.ID]) != len(direct.Surfaces) || digestJSON(receiptSelections[direct.ID]) != digestJSON(direct.Selection) {

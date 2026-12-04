@@ -27,15 +27,15 @@ type issue977Check struct {
 func newIssue977Check(t *testing.T) issue977Check {
 	t.Helper()
 	terminal := &fakeTerminal{interactive: true, approve: true, echo: true}
-	pack := testsupport.CapabilityRich("issue977")
-	fixture := newSyntheticCLIFixture(t, terminal, pack)
+	synthetic := testsupport.CapabilityRich("issue977")
+	fixture := newSyntheticCLIFixture(t, terminal, synthetic)
 	opts := fixture.options
 	layout := resolvePackTestLayout(t, opts.Env)
 	opts.SurfaceAdapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: &controlledCheckHostAdapter{
 		delegate:    agents.NewSurfaceAdapter(opts.CatalogRoot, layout.skills.Root(), layout.agents.RolesDir(), ""),
 		hostVersion: "agents/v1",
 	}}
-	packID := pack.Manifest().ID
+	packID := synthetic.Manifest().ID
 	if out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "agents", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("activate: %v\n%s", err, out)
 	}

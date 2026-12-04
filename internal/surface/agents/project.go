@@ -14,8 +14,8 @@ import (
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 
-func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.Pack, projectRoot string) (capabilitypack.SurfaceInspection, error) {
-	projections := make([]capabilitypack.ObservedProjection, 0, len(pack.Resources))
+func (a *SurfaceAdapter) inspectProject(_ context.Context, p capabilitypack.Pack, projectRoot string) (capabilitypack.SurfaceInspection, error) {
+	projections := make([]capabilitypack.ObservedProjection, 0, len(p.Resources))
 	unrepresentable := make([]capabilitypack.UnrepresentableResource, 0)
 	instructionTarget := filepath.Join(projectRoot, "AGENTS.md")
 	instructionBytes, instructionErr := os.ReadFile(instructionTarget)
@@ -24,11 +24,11 @@ func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.P
 	}
 	instructionDocument := string(instructionBytes)
 	instructionPrecondition := "missing"
-	templateNames := capabilitypack.SkillTemplateNames(pack, capabilitypack.SurfaceAgents)
+	templateNames := capabilitypack.SkillTemplateNames(p, capabilitypack.SurfaceAgents)
 	if instructionErr == nil {
 		instructionPrecondition = localprojection.FingerprintBytes(instructionBytes)
 	}
-	for _, resource := range pack.Resources {
+	for _, resource := range p.Resources {
 		identity := capabilitypack.ResourceIdentity{Kind: resource.Kind, ID: resource.ID}
 		if resource.Kind == "notice" {
 			continue
@@ -109,13 +109,13 @@ func (a *SurfaceAdapter) inspectProject(_ context.Context, pack capabilitypack.P
 		}
 	}
 	sort.Slice(projections, func(i, j int) bool { return projections[i].ID < projections[j].ID })
-	evidence, err := capabilitypack.UnverifiedRuntimeModeEvidence(pack, time.Unix(0, 0).UTC(), "project-install-preview")
+	evidence, err := capabilitypack.UnverifiedRuntimeModeEvidence(p, time.Unix(0, 0).UTC(), "project-install-preview")
 	if err != nil {
 		return capabilitypack.SurfaceInspection{}, err
 	}
 	return capabilitypack.SurfaceInspection{
 		Revision: localprojection.FingerprintBytes([]byte(projectRoot)), Projections: projections, Unrepresentable: unrepresentable,
-		Readiness: capabilitypack.ReadinessObservation{OptionalAuthorities: capabilitypack.UnknownOptionalAuthorities(pack)}, RuntimeModeEvidence: evidence,
+		Readiness: capabilitypack.ReadinessObservation{OptionalAuthorities: capabilitypack.UnknownOptionalAuthorities(p)}, RuntimeModeEvidence: evidence,
 	}, nil
 }
 
@@ -160,7 +160,7 @@ func projectInstructionMarkers(id string) (string, string) {
 
 // inspectLockedProject validates and translates a supported committed project
 // lock without consulting Packy's catalog or original source trees.
-func (a *SurfaceAdapter) inspectLockedProject(projectRoot string, pack capabilitypack.ProjectManifestPack, lock capabilitypack.ProjectLockProposal, goal capabilitypack.ProjectionGoal, inspectionScope capabilitypack.ProjectInspectionScope) (capabilitypack.SurfaceInspection, error) {
+func (a *SurfaceAdapter) inspectLockedProject(projectRoot string, p capabilitypack.ProjectManifestPack, lock capabilitypack.ProjectLockProposal, goal capabilitypack.ProjectionGoal, inspectionScope capabilitypack.ProjectInspectionScope) (capabilitypack.SurfaceInspection, error) {
 	if goal == "" {
 		goal = capabilitypack.ProjectionPresent
 	}
@@ -174,7 +174,7 @@ func (a *SurfaceAdapter) inspectLockedProject(projectRoot string, pack capabilit
 	projections := make([]capabilitypack.ObservedProjection, 0, len(lock.Projections))
 	var revision []string
 	for _, projection := range lock.Projections {
-		if projection.OwnerPack != pack.ID || projection.Surface != capabilitypack.SurfaceAgents {
+		if projection.OwnerPack != p.ID || projection.Surface != capabilitypack.SurfaceAgents {
 			continue
 		}
 		expected := ""

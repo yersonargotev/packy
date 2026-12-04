@@ -9,15 +9,15 @@ import (
 
 func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *testing.T) {
 	target := "/tmp/issue855-guide"
-	pack := Pack{ID: "issue855", Version: "2.0.0", Surfaces: []Surface{SurfaceClaude}, Resources: []Resource{{
+	p := Pack{ID: "issue855", Version: "2.0.0", Surfaces: []Surface{SurfaceClaude}, Resources: []Resource{{
 		Kind: "skill", ID: "guide", Source: "guide", Bindings: []Binding{{Surface: SurfaceClaude, Projection: "skill", Name: "guide"}},
 	}}}
-	intent := ActivationIntent{PackID: pack.ID, Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
+	intent := ActivationIntent{PackID: p.ID, Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
 	state := ActivationState{
 		Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{{
 			ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "same-tree",
-			PackID: pack.ID, Surface: SurfaceClaude,
+			PackID: p.ID, Surface: SurfaceClaude,
 		}},
 	}
 	projection := ObservedProjection{
@@ -32,9 +32,9 @@ func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *te
 		{Revision: "source-b", Projections: []ObservedProjection{converged}},
 	}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
 
-	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: p.ID, Surface: SurfaceClaude})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,13 +57,13 @@ func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *te
 
 func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.T) {
 	target := "/tmp/issue855-stale-guide"
-	pack := Pack{ID: "issue855-stale", Version: "2.0.0", Surfaces: []Surface{SurfaceClaude}, Resources: []Resource{{
+	p := Pack{ID: "issue855-stale", Version: "2.0.0", Surfaces: []Surface{SurfaceClaude}, Resources: []Resource{{
 		Kind: "skill", ID: "guide", Source: "guide", Bindings: []Binding{{Surface: SurfaceClaude, Projection: "skill", Name: "guide"}},
 	}}}
-	intent := ActivationIntent{PackID: pack.ID, Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
+	intent := ActivationIntent{PackID: p.ID, Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
 	state := ActivationState{
 		Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
-		Ownership: []ProjectionOwnership{{ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "same-tree", PackID: pack.ID, Surface: SurfaceClaude}},
+		Ownership: []ProjectionOwnership{{ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "same-tree", PackID: p.ID, Surface: SurfaceClaude}},
 	}
 	projection := ObservedProjection{
 		ID: "skill:guide", ProjectionKey: "path:" + target, Exists: true, ObservedFingerprint: "same-tree", DesiredFingerprint: "same-tree", NeedsReconciliation: true,
@@ -71,8 +71,8 @@ func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.
 	}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{Revision: "source-a", Projections: []ObservedProjection{projection}}}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
-	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: p.ID, Surface: SurfaceClaude})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.
 
 func TestIssue855NonContentReconciliationIsReportedAsOwnedDrift(t *testing.T) {
 	target := "/tmp/issue855-status-guide"
-	pack := Pack{ID: "issue855-status", Version: "2.0.0"}
+	p := Pack{ID: "issue855-status", Version: "2.0.0"}
 	projection := ObservedProjection{
 		ID: "skill:guide", ProjectionKey: "path:" + target, Exists: true,
 		ObservedFingerprint: "same-tree", DesiredFingerprint: "same-tree", NeedsReconciliation: true,
@@ -97,9 +97,9 @@ func TestIssue855NonContentReconciliationIsReportedAsOwnedDrift(t *testing.T) {
 	}
 	owners := []ProjectionOwnership{{
 		ID: "path:" + target, ProjectionID: projection.ID, Target: target, Fingerprint: "same-tree",
-		PackID: pack.ID, Surface: SurfaceClaude,
+		PackID: p.ID, Surface: SurfaceClaude,
 	}}
-	projections, summary := deriveProjectionStatus(pack.ID, []ObservedProjection{projection}, owners, composition{requested: pack, surface: SurfaceClaude})
+	projections, summary := deriveProjectionStatus(p.ID, []ObservedProjection{projection}, owners, composition{requested: p, surface: SurfaceClaude})
 	if len(projections) != 1 || projections[0].Health != ProjectionDrifted || projections[0].Owner != "packy" || summary.Drifted != 1 || summary.Verified != 0 {
 		t.Fatalf("status treated pending identity reconciliation as converged: projections=%+v summary=%+v", projections, summary)
 	}

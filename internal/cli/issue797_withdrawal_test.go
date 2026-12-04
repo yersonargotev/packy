@@ -365,12 +365,12 @@ func TestIssue797WithdrawnShowKeepsExactContractIdentityPerSurface(t *testing.T)
 }
 
 func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
-	pack := testsupport.CapabilityRich("withdrawn-composition")
+	synthetic := testsupport.CapabilityRich("withdrawn-composition")
 	remaining := testsupport.PortableAllSurfaces("composition-current")
 	retainedSnapshot := strings.Repeat("4", 40)
 	currentSnapshot := strings.Repeat("5", 40)
-	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, pack, remaining)}
-	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack, remaining)
+	source := &catalogSourceFixture{release: catalogReleaseFixture(t, retainedSnapshot, synthetic, remaining)}
+	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, synthetic, remaining)
 	opts := fixture.options
 	env := app.MapEnv{}
 	for key, value := range opts.Env.(app.MapEnv) {
@@ -385,7 +385,7 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	writeTestGitWorktree(t, project)
 	opts.Getwd = func() (string, error) { return project, nil }
 
-	for _, command := range [][]string{{"init"}, {"install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"}} {
+	for _, command := range [][]string{{"init"}, {"install", synthetic.ID(), "--surface", "claude", "--resource", "skill:helper"}} {
 		if out, err := executeCommand(t, NewRootCommand(opts), command...); err != nil {
 			t.Fatalf("%v: %v\n%s", command, err, out)
 		}
@@ -405,14 +405,14 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(project, "packy.lock.json"), append(lock, '\n'), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := executeCommand(t, NewRootCommand(opts), "activate", pack.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
+	if out, err := executeCommand(t, NewRootCommand(opts), "activate", synthetic.ID(), "--surface", "claude", "--resource", "skill:helper"); err != nil {
 		t.Fatalf("activate global Pack: %v\n%s", err, out)
 	}
 	source.release = catalogReleaseFixture(t, currentSnapshot, remaining)
 	if out, err := executeCommand(t, NewRootCommand(opts), "catalog", "refresh"); err != nil {
 		t.Fatalf("withdraw Pack: %v\n%s", err, out)
 	}
-	out, err := executeCommand(t, NewRootCommand(opts), "status", pack.ID(), "--surface", "claude", "--project", "--json")
+	out, err := executeCommand(t, NewRootCommand(opts), "status", synthetic.ID(), "--surface", "claude", "--project", "--json")
 	if err != nil {
 		t.Fatalf("compose retained global and project receipts: %v\n%s", err, out)
 	}
@@ -420,7 +420,7 @@ func TestIssue797ProjectStatusComposesRetainedGlobalSnapshot(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatal(err)
 	}
-	if len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationInstalled || len(report.Packs[0].RuntimeEffects) != 1 || report.Packs[0].RuntimeEffects[0].GlobalVersion != pack.CurrentVersion() {
+	if len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationInstalled || len(report.Packs[0].RuntimeEffects) != 1 || report.Packs[0].RuntimeEffects[0].GlobalVersion != synthetic.CurrentVersion() {
 		t.Fatalf("retained project composition = %#v", report.Packs)
 	}
 }

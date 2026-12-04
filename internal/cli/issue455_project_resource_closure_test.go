@@ -12,9 +12,9 @@ import (
 )
 
 func TestIssue455ProjectInstallPersistsExplicitRootsAndAliases(t *testing.T) {
-	pack := testsupport.CapabilityRich("project-closure")
-	opts := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack).options
-	packID := pack.Manifest().ID
+	fixture := testsupport.CapabilityRich("project-closure")
+	opts := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, fixture).options
+	packID := fixture.Manifest().ID
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	opts.Getwd = func() (string, error) { return project, nil }

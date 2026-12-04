@@ -11,14 +11,14 @@ import (
 
 func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.T) {
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
-	pack := Pack{
+	p := Pack{
 		ID: "orphan-race", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents, SurfaceClaude},
 		ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{p}}}
 	preview, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{
-		PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
+		PackID: p.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)
 	if err != nil || preview.Disposition != ProjectInstallPreviewable {
 		t.Fatalf("initial project install preview = %#v, %v", preview, err)
@@ -31,7 +31,7 @@ func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.
 	resource := ResourceIdentity{Kind: "instruction", ID: "guidance"}
 	detail := ProjectSensitiveDisclosure{Category: ProjectActivationTrust, Surface: SurfaceClaude, Resource: resource, Detail: "project-trust"}
 	state := projectActivationState{
-		SchemaVersion: projectActivationDocumentSchemaVersion, PackID: pack.ID, Version: pack.Version, Surface: SurfaceClaude,
+		SchemaVersion: projectActivationDocumentSchemaVersion, PackID: p.ID, Version: p.Version, Surface: SurfaceClaude,
 		ProjectRootDigest: rootDigest, SensitiveLockIdentity: "orphan-lock", Active: true,
 	}
 	if err := saveProjectActivationRecords(packyHome, project, state,

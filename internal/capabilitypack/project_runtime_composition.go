@@ -13,7 +13,7 @@ type projectRuntimeComposition struct {
 }
 
 func (f engine) composeProjectRuntime(ctx context.Context, installation ProjectInstallation, surface Surface) (projectRuntimeComposition, error) {
-	pack := installation.Manifest.Packs[0]
+	p := installation.Manifest.Packs[0]
 	categories := projectActivationCategories(installation.Lock, surface)
 	result := projectRuntimeComposition{effects: pendingProjectRuntimeEffects(categories)}
 	if len(result.effects) == 0 || f.Receipts == nil {
@@ -23,7 +23,7 @@ func (f engine) composeProjectRuntime(ctx context.Context, installation ProjectI
 	if err != nil {
 		return result, fmt.Errorf("load global activation for project runtime composition: %w", err)
 	}
-	intent, active := intentForPack(state, pack.ID, surface)
+	intent, active := intentForPack(state, p.ID, surface)
 	if !active || !intent.Active {
 		return result, nil
 	}
@@ -54,9 +54,9 @@ func (f engine) composeProjectRuntime(ctx context.Context, installation ProjectI
 			continue
 		}
 		effect.GlobalVersion = intent.Version
-		if intent.Version != pack.Version {
+		if intent.Version != p.Version {
 			effect.Coverage = ProjectRuntimeCoverageConflict
-			effect.Conflict = fmt.Sprintf("global %s@%s and project %s@%s select %s with different exact contracts", intent.PackID, intent.Version, pack.ID, pack.Version, effect.Resource)
+			effect.Conflict = fmt.Sprintf("global %s@%s and project %s@%s select %s with different exact contracts", intent.PackID, intent.Version, p.ID, p.Version, effect.Resource)
 			conflicts = append(conflicts, effect.Conflict)
 			continue
 		}

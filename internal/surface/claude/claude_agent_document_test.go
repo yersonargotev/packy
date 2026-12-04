@@ -157,7 +157,7 @@ func TestOptionalAuthorityReadinessIsCompleteCanonicalAndSeparate(t *testing.T) 
 }
 
 func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChanges(t *testing.T) {
-	pack := capabilitypack.Pack{
+	p := capabilitypack.Pack{
 		ID: "addy", Version: "1.1.0",
 		Resources: []capabilitypack.Resource{{
 			Kind: "agent", ID: "code-reviewer",
@@ -180,9 +180,9 @@ func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChan
 			ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityUnavailable,
 		}},
 	}
-	evidence := NewRuntimeEvidence(pack, projection, "2.1.203", auth, "loading")
+	evidence := NewRuntimeEvidence(p, projection, "2.1.203", auth, "loading")
 	adapter := (&SurfaceAdapter{}).WithRuntimeEvidence(staticRuntimeEvidence([]RuntimeEvidence{evidence}))
-	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), pack, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); !usable || !observed {
+	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), p, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); !usable || !observed {
 		t.Fatal("matching runtime evidence was not accepted")
 	}
 	tests := []struct {
@@ -208,7 +208,7 @@ func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChan
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if usable, observed, _ := adapter.runtimeReadiness(context.Background(), pack, []capabilitypack.ObservedProjection{test.projection}, VersionObservation{Version: "2.1.203"}, test.auth); usable || observed {
+			if usable, observed, _ := adapter.runtimeReadiness(context.Background(), p, []capabilitypack.ObservedProjection{test.projection}, VersionObservation{Version: "2.1.203"}, test.auth); usable || observed {
 				t.Fatal("stale runtime evidence remained valid")
 			}
 		})
@@ -217,11 +217,11 @@ func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChan
 	changedAuthority.OptionalAuthorities = []OptionalAuthorityAvailability{{
 		ModeID: "browser-network", Authority: "browser", State: capabilitypack.OptionalAuthorityAvailable,
 	}}
-	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), pack, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, changedAuthority); !usable || !observed {
+	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), p, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, changedAuthority); !usable || !observed {
 		t.Fatal("optional-authority availability incorrectly invalidated required readiness evidence")
 	}
-	renamed := pack
-	renamed.Resources = append([]capabilitypack.Resource(nil), pack.Resources...)
+	renamed := p
+	renamed.Resources = append([]capabilitypack.Resource(nil), p.Resources...)
 	renamed.Resources[0].ID = "portable-reviewer"
 	if usable, observed, _ := adapter.runtimeReadiness(context.Background(), renamed, []capabilitypack.ObservedProjection{projection}, VersionObservation{Version: "2.1.203"}, auth); usable || observed {
 		t.Fatal("portable resource identity change did not invalidate runtime evidence")
@@ -229,10 +229,10 @@ func TestRuntimeEvidenceInvalidatesOnHostPrecedencePolicyAndPortableIdentityChan
 }
 
 func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
-	bundle, pack := claudeCompositeFixture(t)
-	pack.ID = "synthetic-agents"
-	pack.Resources[0].ID = "using-agent-skills"
-	pack.Resources[0].Bindings[0].Name = "using-agent-skills"
+	bundle, p := claudeCompositeFixture(t)
+	p.ID = "synthetic-agents"
+	p.Resources[0].ID = "using-agent-skills"
+	p.Resources[0].Bindings[0].Name = "using-agent-skills"
 	authority := codeReviewerAuthority()
 	agent := capabilitypack.Resource{
 		Kind: "agent", ID: "code-reviewer", Description: "Portable catalog description",
@@ -247,8 +247,8 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 			}},
 		}},
 	}
-	pack.Resources = append(pack.Resources, agent)
-	pack.Contract.OptionalModes = []capabilitypack.OptionalMode{{
+	p.Resources = append(p.Resources, agent)
+	p.Contract.OptionalModes = []capabilitypack.OptionalMode{{
 		ID: "browser-network", Authorities: []string{"browser", "network"}, Fallback: "static evidence-only analysis",
 	}}
 	source := []byte("---\nname: code-reviewer\ndescription: Review changes exactly\n---\n\n# Code reviewer\n\nPreserve this body.\n")
@@ -267,7 +267,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 	}
 	adapter := NewSurfaceAdapterWithAuthorization(bundle, layout, filepath.Join(home, "state"), "claude", &recordingRunner{result: Result{Stdout: "2.1.203"}}, provider, AuthorizationObserverFunc(func(context.Context) AuthorizationObservation { return auth }))
 
-	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	missing, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -319,7 +319,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		}
 	}
 	ownership = NewOwnershipSnapshot(records...)
-	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	installed, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,9 +328,9 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		if projection.ObservedFingerprint != projection.DesiredFingerprint {
 			t.Fatalf("projection did not verify: %#v", projection)
 		}
-		evidence = append(evidence, NewRuntimeEvidence(pack, projection, "2.1.203", auth, "loading"))
+		evidence = append(evidence, NewRuntimeEvidence(p, projection, "2.1.203", auth, "loading"))
 	}
-	ready, err := adapter.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: pack})
+	ready, err := adapter.WithRuntimeEvidence(staticRuntimeEvidence(evidence)).InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Desired: p})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestClaudeAgentDocumentCapabilityWorksForSyntheticPack(t *testing.T) {
 		t.Fatalf("installed agent = %q err=%v", agentBytes, err)
 	}
 
-	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: pack})
+	removal, err := adapter.InspectSurface(context.Background(), capabilitypack.SurfaceTransition{ObservedAt: testObservedAt, Prior: p})
 	if err != nil {
 		t.Fatal(err)
 	}

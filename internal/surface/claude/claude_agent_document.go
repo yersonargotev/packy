@@ -72,7 +72,7 @@ func decodeClaudeAgentScalar(raw string) (string, error) {
 	return raw, nil
 }
 
-func renderClaudeAgentDocument(pack capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, source []byte) ([]byte, error) {
+func renderClaudeAgentDocument(p capabilitypack.Pack, resource capabilitypack.Resource, binding capabilitypack.Binding, source []byte) ([]byte, error) {
 	capability, ok := resource.SurfaceCapability(capabilitypack.SurfaceClaude, capabilitypack.SurfaceCapabilityClaudeAgentDocument)
 	if !ok || capability.ClaudeAgentDocument == nil {
 		return nil, fmt.Errorf("Claude agent %s does not declare an agent document capability", resource.ID)
@@ -84,7 +84,7 @@ func renderClaudeAgentDocument(pack capabilitypack.Pack, resource capabilitypack
 	if decoded.Name != resource.ID {
 		return nil, fmt.Errorf("Claude agent source name %q does not match portable name %q", decoded.Name, resource.ID)
 	}
-	dependencies, err := claudeAgentSkillDependencies(pack, resource, capability.ClaudeAgentDocument.Skills)
+	dependencies, err := claudeAgentSkillDependencies(p, resource, capability.ClaudeAgentDocument.Skills)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +124,7 @@ func renderClaudeAgentDocument(pack capabilitypack.Pack, resource capabilitypack
 	return out.Bytes(), nil
 }
 
-func claudeAgentSkillDependencies(pack capabilitypack.Pack, agent capabilitypack.Resource, requested []capabilitypack.ResourceIdentity) ([]string, error) {
+func claudeAgentSkillDependencies(p capabilitypack.Pack, agent capabilitypack.Resource, requested []capabilitypack.ResourceIdentity) ([]string, error) {
 	result := make([]string, 0, len(requested))
 	for _, dependency := range requested {
 		identity := dependency.Kind + ":" + dependency.ID
@@ -135,7 +135,7 @@ func claudeAgentSkillDependencies(pack capabilitypack.Pack, agent capabilitypack
 		if !required {
 			return nil, fmt.Errorf("Claude agent %s does not require declared skill %s", agent.ID, identity)
 		}
-		resource, err := uniqueResource(pack, dependency.Kind, dependency.ID)
+		resource, err := uniqueResource(p, dependency.Kind, dependency.ID)
 		if err != nil {
 			return nil, err
 		}

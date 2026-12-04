@@ -55,20 +55,20 @@ func TestValidatePackContentAcceptsCurrentManifest(t *testing.T) {
 	bundle := t.TempDir()
 	packDir := writeCurrentPackFixture(t, bundle, "example-pack")
 
-	pack, err := ValidatePackContent(bundle, packDir)
+	p, err := ValidatePackContent(bundle, packDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pack.ID != "example-pack" || pack.Version != "1.0.0" || pack.Description != "Example Pack" || !pack.Selectable {
-		t.Fatalf("pack = %#v", pack)
+	if p.ID != "example-pack" || p.Version != "1.0.0" || p.Description != "Example Pack" || !p.Selectable {
+		t.Fatalf("pack = %#v", p)
 	}
-	if len(pack.Requires.Tools) != 1 || pack.Requires.Tools[0] != "example-tool" {
-		t.Fatalf("external requirements = %#v", pack.Requires.Tools)
+	if len(p.Requires.Tools) != 1 || p.Requires.Tools[0] != "example-tool" {
+		t.Fatalf("external requirements = %#v", p.Requires.Tools)
 	}
-	if got, want := pack.ReadinessObligations, []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization}; !reflect.DeepEqual(got, want) {
+	if got, want := p.ReadinessObligations, []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("readiness obligations = %#v, want %#v", got, want)
 	}
-	if got, want := pack.Resources[0].Bindings[0].Capabilities, []SurfaceCapability{{Type: SurfaceCapabilityProjectInstruction, ProjectInstruction: &ProjectInstructionCapability{ID: "guide", Source: "instructions/guide.md"}}}; !reflect.DeepEqual(got, want) {
+	if got, want := p.Resources[0].Bindings[0].Capabilities, []SurfaceCapability{{Type: SurfaceCapabilityProjectInstruction, ProjectInstruction: &ProjectInstructionCapability{ID: "guide", Source: "instructions/guide.md"}}}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("surface capabilities = %#v, want %#v", got, want)
 	}
 }
