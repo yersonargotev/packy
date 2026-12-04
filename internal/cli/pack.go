@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/reportredaction"
@@ -65,7 +66,8 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			}
 			outputReport := newProjectUninstallPreviewReport(report, dryRun)
 			defer func() { runErr = withPreview(runErr, outputReport) }()
-			deactivations, err := previewProjectUninstallDeactivations(cmd, a, snapshot, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
+			personal := a.ProjectDeactivation(snapshot)
+			deactivations, err := previewProjectUninstallDeactivations(cmd, personal, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
 			if err != nil {
 				return err
 			}
@@ -84,10 +86,12 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			if err := approver.ready(); err != nil {
 				return err
 			}
-			for _, deactivation := range deactivations {
-				if err := approveProjectDeactivation(approver, deactivation); err != nil {
+			consents := make([]projectactivation.Consent, 0, len(deactivations))
+			for _, plan := range deactivations {
+				if err := approveProjectDeactivation(approver, plan); err != nil {
 					return err
 				}
+				consents = append(consents, projectactivation.ApproveDeactivate(plan))
 			}
 			prompt := fmt.Sprintf("Approve project surface uninstall for exact preview %s?", report.Observation)
 			if report.Scope == capabilitypack.ProjectUninstallPack {
@@ -114,13 +118,13 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 					return err
 				}
 			}
-			for _, deactivation := range deactivations {
-				deactivated, err := capabilitypack.ApplyProjectDeactivationAfterUninstall(cmd.Context(), deactivation)
+			for i, plan := range deactivations {
+				deactivated, err := projectactivation.ApplyDeactivateAfterUninstall(cmd.Context(), personal, plan, consents[i])
 				if err != nil {
-					return fmt.Errorf("project uninstall verified, but personal project deactivation on %s is still pending: %w", deactivation.Surface, err)
+					return fmt.Errorf("project uninstall verified, but personal project deactivation on %s is still pending: %w", plan.Surface, err)
 				}
 				if !jsonOutput {
-					if err := renderProjectDeactivationResult(cmd, deactivation, deactivated, false, verbose); err != nil {
+					if err := renderProjectDeactivationResult(cmd, plan, deactivated, false, verbose); err != nil {
 						return err
 					}
 				}
@@ -149,12 +153,10 @@ func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.Projec
 	return err
 }
 
-func previewProjectUninstallDeactivations(cmd *cobra.Command, a app.App, snapshot workstation.Snapshot, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
+func previewProjectUninstallDeactivations(cmd *cobra.Command, deps projectactivation.Deps, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
 	var deactivations []capabilitypack.JSONProjectDeactivationPreview
 	for _, projectSurface := range surfaces {
-		preview, previewErr := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{
-			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome(),
-		})
+		preview, previewErr := projectactivation.PreviewDeactivate(cmd.Context(), deps, projectactivation.Request{PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot})
 		if previewErr != nil {
 			return nil, previewErr
 		}
@@ -318,12 +320,11 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 			if jsonOutput {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectInstallApplyReport(result))
 			}
-			facade := a.ProjectFacade(composition)
 			if !verbose {
 				if err := renderProjectInstallResultSummary(cmd, report, result, "Installed", a.Candidate() == nil); err != nil || result.Status == projectinstall.NoOp || a.Candidate() != nil {
 					return err
 				}
-				return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), report.Surface, snapshot), verbose)
+				return offerProjectActivation(cmd, a, composition, snapshot, report, projectRoot, verbose)
 			}
 			if result.Status == projectinstall.NoOp {
 				_, err = fmt.Fprintln(cmd.OutOrStdout(), "Verified no-op: the exact project installation is already present")
@@ -339,7 +340,7 @@ func newPackInstallCommand(a app.App) *cobra.Command {
 			if err = renderReadinessConditions(cmd.OutOrStdout(), result.Conditions); err != nil {
 				return err
 			}
-			return offerProjectActivation(cmd, a, facade, report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), report.Surface, snapshot), verbose)
+			return offerProjectActivation(cmd, a, composition, snapshot, report, projectRoot, verbose)
 		},
 	}
 	cmd.Flags().StringVar(&client, "client", "", "Explicit custom-agent client (codex; global scope only)")
@@ -366,13 +367,12 @@ func renderProjectNoOp(cmd *cobra.Command, report capabilitypack.ProjectInstallP
 	return err
 }
 
-func offerProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, install capabilitypack.ProjectInstallPlan, projectRoot, packyHome string, adapter capabilitypack.SurfaceAdapter, verbose bool) error {
+func offerProjectActivation(cmd *cobra.Command, a app.App, composition app.Composition, snapshot workstation.Snapshot, install capabilitypack.ProjectInstallPlan, projectRoot string, verbose bool) error {
 	if !capabilitypack.ProjectPackRequiresActivation(install.Lock, install.Pack.ID, install.Surface) {
 		return nil
 	}
-	preview, err := facade.PreviewProjectActivation(cmd.Context(), capabilitypack.ProjectActivationRequest{
-		PackID: install.Pack.ID, Surface: install.Surface, ProjectRoot: projectRoot, PackyHome: packyHome, Adapter: adapter,
-	})
+	deps := a.ProjectActivation(cmd.Context(), composition, snapshot)
+	preview, err := projectactivation.Preview(cmd.Context(), deps, projectactivation.Request{PackID: install.Pack.ID, Surface: install.Surface, ProjectRoot: projectRoot})
 	if err != nil {
 		return err
 	}
@@ -400,7 +400,7 @@ func offerProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack
 		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Project installation remains installed; activate later with `packy activate %s --surface %s --project`\n", preview.Pack.ID, preview.Surface)
 		return err
 	}
-	return approveAndApplyProjectActivation(cmd, a, facade, preview, adapter, false, verbose, "project installation succeeded but activation was cancelled")
+	return approveAndApplyProjectActivation(cmd, a, deps, preview, false, verbose, "project installation succeeded but activation was cancelled")
 }
 
 func renderProjectInstallPreview(cmd *cobra.Command, report capabilitypack.ProjectInstallPlan, subject string, dryRun, verbose bool) error {
@@ -506,7 +506,8 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			preview, err := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome()})
+			deps := a.ProjectDeactivation(snapshot)
+			preview, err := projectactivation.PreviewDeactivate(cmd.Context(), deps, projectactivation.Request{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot})
 			if err != nil {
 				return err
 			}
@@ -524,7 +525,7 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if dryRun || preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 				return encodeJSONWhen(cmd, jsonOutput, outputPreview)
 			}
-			return approveAndApplyProjectDeactivation(cmd, a, preview, jsonOutput, verbose)
+			return approveAndApplyProjectDeactivation(cmd, a, deps, preview, jsonOutput, verbose)
 		}
 		resources := make([]capabilitypack.ResourceIdentity, 0, len(resourceValues))
 		for _, value := range resourceValues {
@@ -576,7 +577,7 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 	return nil
 }
 
-func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, preview capabilitypack.JSONProjectDeactivationPreview, jsonOutput, verbose bool) error {
+func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.JSONProjectDeactivationPreview, jsonOutput, verbose bool) error {
 	approver := newApprover(cmd, a.Terminal())
 	if err := approver.ready(); err != nil {
 		return err
@@ -584,7 +585,7 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, preview c
 	if err := approveProjectDeactivation(approver, preview); err != nil {
 		return err
 	}
-	result, err := capabilitypack.ApplyProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationApplyRequest{Preview: preview, DestructiveCleanupApproved: true})
+	result, err := projectactivation.ApplyDeactivate(cmd.Context(), deps, preview, projectactivation.ApproveDeactivate(preview))
 	if err != nil {
 		return err
 	}
@@ -784,7 +785,7 @@ func runProjectPackUpdate(cmd *cobra.Command, a app.App, packID string, surface 
 	if err != nil || a.Candidate() != nil {
 		return err
 	}
-	return offerProjectActivation(cmd, a, a.ProjectFacade(composition), report, projectRoot, snapshot.PackyHome(), a.ProjectRuntimeAdapter(cmd.Context(), surface, snapshot), verbose)
+	return offerProjectActivation(cmd, a, composition, snapshot, report, projectRoot, verbose)
 }
 
 func applyPackPlan(cmd *cobra.Command, a app.App, deps packactivation.Deps, plan capabilitypack.ReconciliationPlan, dryRun, jsonOutput, verbose bool) error {
@@ -877,27 +878,11 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				facade, err := a.ProjectActivationFacade(snapshot)
+				deps, err := a.ProjectActivationOf(cmd.Context(), snapshot, args[0], capabilitypack.Surface(surface))
 				if err != nil {
 					return err
 				}
-				store := a.Receipts(snapshot.PackyHome())
-				global := capabilitypack.ObserveActiveIntents(cmd.Context(), store)
-				globalRelevant := slices.Contains(global.FailedSurfaces, capabilitypack.Surface(surface))
-				for _, intent := range global.Intents {
-					globalRelevant = globalRelevant || intent.PackID == args[0] && intent.Surface == capabilitypack.Surface(surface)
-				}
-				if globalRelevant {
-					facade, err = a.ActivationFacade(cmd.Context())
-					if err != nil {
-						return err
-					}
-				}
-				adapter := a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
-				preview, err := facade.PreviewProjectActivation(cmd.Context(), capabilitypack.ProjectActivationRequest{
-					PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot,
-					PackyHome: snapshot.PackyHome(), Adapter: adapter,
-				})
+				preview, err := projectactivation.Preview(cmd.Context(), deps, projectactivation.Request{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot})
 				if err != nil {
 					return err
 				}
@@ -915,7 +900,7 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 				if err := newApprover(cmd, a.Terminal()).ready(); err != nil {
 					return err
 				}
-				return approveAndApplyProjectActivation(cmd, a, facade, preview, adapter, jsonOutput, verbose, "project activation cancelled")
+				return approveAndApplyProjectActivation(cmd, a, deps, preview, jsonOutput, verbose, "project activation cancelled")
 			}
 			aliases, err := parseSurfaceAliases(aliasValues)
 			if err != nil {
@@ -973,9 +958,9 @@ func currentProjectRoot(a app.App, snapshot workstation.Snapshot) (string, error
 	return a.ProjectContract().Root(cwd)
 }
 
-func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, preview capabilitypack.JSONProjectActivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool, cancellation string) error {
+func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, deps projectactivation.Deps, preview capabilitypack.JSONProjectActivationPreview, jsonOutput, verbose bool, cancellation string) error {
 	approver := newApprover(cmd, a.Terminal())
-	approvals := make([]capabilitypack.ProjectActivationApproval, 0, len(preview.Categories))
+	categories := make([]capabilitypack.ProjectActivationCategory, 0, len(preview.Categories))
 	for _, category := range preview.Categories {
 		approved, err := approver.approve(fmt.Sprintf("Approve project %s for exact activation %s?", category.Kind, preview.Digest))
 		if err != nil {
@@ -984,9 +969,13 @@ func approveAndApplyProjectActivation(cmd *cobra.Command, a app.App, facade capa
 		if !approved {
 			return approvalDeclined("%s; %s was not approved", cancellation, category.Kind)
 		}
-		approvals = append(approvals, facade.ApproveProjectActivation(preview, category.Kind))
+		categories = append(categories, category.Kind)
 	}
-	result, err := facade.ApplyProjectActivation(cmd.Context(), capabilitypack.ProjectActivationApplyRequest{Preview: preview, Approvals: approvals, Adapter: adapter})
+	consent, err := projectactivation.Approve(preview, categories)
+	if err != nil {
+		return err
+	}
+	result, err := projectactivation.Apply(cmd.Context(), deps, preview, consent)
 	if err != nil {
 		return err
 	}

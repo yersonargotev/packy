@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
@@ -125,14 +127,48 @@ func (a App) ProjectUninstall(snapshot workstation.Snapshot) projectinstall.Deps
 	return projectinstall.Deps{Contract: a.options.ProjectContract, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: ProjectOfflineAdapters()}
 }
 
-// ProjectActivationFacade inspects project receipts against the registered
-// catalogs without loading any Catalog Snapshot or global activation state.
-func (a App) ProjectActivationFacade(snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
+// ProjectActivation is the dependencies of personal project activation over
+// composition's catalog and Packy Home receipts, with snapshot's Packy Home.
+func (a App) ProjectActivation(ctx context.Context, composition Composition, snapshot workstation.Snapshot) projectactivation.Deps {
+	return projectactivation.Deps{
+		Catalog: composition.Catalog, Contract: a.options.ProjectContract, Receipts: a.Receipts(composition.packyHome),
+		Tools: composition.tools, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.ProjectStatusAdapters(ctx, snapshot),
+	}
+}
+
+// ProjectActivationOf is the dependencies of the personal project activation
+// of packID on surface. It loads the Catalog Snapshots only when a global
+// activation of that Pack surface, or unreadable global state of surface, can
+// compose with the project runtime. Otherwise it inspects project receipts
+// against the registered catalogs.
+func (a App) ProjectActivationOf(ctx context.Context, snapshot workstation.Snapshot, packID string, surface capabilitypack.Surface) (projectactivation.Deps, error) {
 	repositories, err := a.registeredCatalogRepositories(snapshot)
 	if err != nil {
-		return capabilitypack.Facade{}, err
+		return projectactivation.Deps{}, err
 	}
-	return capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithClock(a.options.Clock), capabilitypack.WithProjectContract(a.options.ProjectContract), capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil)), nil
+	global := capabilitypack.ObserveActiveIntents(ctx, a.Receipts(snapshot.PackyHome()))
+	relevant := slices.Contains(global.FailedSurfaces, surface)
+	for _, intent := range global.Intents {
+		relevant = relevant || intent.PackID == packID && intent.Surface == surface
+	}
+	if relevant {
+		composition, err := a.Compose(ctx)
+		if err != nil {
+			return projectactivation.Deps{}, err
+		}
+		return a.ProjectActivation(ctx, composition, snapshot), nil
+	}
+	return projectactivation.Deps{
+		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Tools: a.ExecutableResolver(),
+		Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.ProjectStatusAdapters(ctx, snapshot),
+	}, nil
+}
+
+// ProjectDeactivation is the dependencies of personal project deactivation
+// with snapshot's Packy Home. Deactivation removes what Packy Home records, so
+// it needs no catalog or surface.
+func (a App) ProjectDeactivation(snapshot workstation.Snapshot) projectactivation.Deps {
+	return projectactivation.Deps{Contract: a.options.ProjectContract, Clock: a.options.Clock, PackyHome: snapshot.PackyHome()}
 }
 
 // ProjectStatusFacade inspects project status with the global activation

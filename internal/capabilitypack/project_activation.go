@@ -222,10 +222,6 @@ func ProjectPackRequiresActivation(lock ProjectLockProposal, packID string, surf
 	return len(projectActivationCategories(projectLockForPack(lock, packID), surface)) > 0
 }
 
-func (f Facade) ApproveProjectActivation(preview JSONProjectActivationPreview, category ProjectActivationCategory) ProjectActivationApproval {
-	return ProjectActivationApproval{Category: category, Digest: preview.Digest}
-}
-
 func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActivationApplyRequest) (ProjectActivationApplyResult, error) {
 	preview := request.Preview
 	if preview.projectRoot == "" || preview.packyHome == "" || request.Adapter == nil {
