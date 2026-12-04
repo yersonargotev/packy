@@ -51,7 +51,7 @@ func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalCompositio
 	pack := catalog.List()[0]
 	home, project := t.TempDir(), t.TempDir()
 	layout := claudecode.NewCanonicalLayout(home)
-	store := &memoryActivationStore{}
+	store := capabilitypack.NewMemoryActivationStore()
 	ownership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{pack.ID: pack}), layout, bundle)
 	adapter := claudecode.NewSurfaceAdapter(bundle, layout, "", "", nil, ownership)
 	facade := capabilitypack.NewFacade(catalog, capabilitypack.WithActivation(store, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}))

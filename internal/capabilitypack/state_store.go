@@ -3,6 +3,7 @@ package capabilitypack
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,9 +13,18 @@ import (
 	"syscall"
 )
 
+// FileActivationStore keeps the installed Pack receipts of Packy Home in its
+// packs.json file.
 type FileActivationStore struct {
 	path string
 	mu   sync.Mutex
+}
+
+// MemoryActivationStore keeps the installed Pack receipt document in memory,
+// encoded exactly as FileActivationStore writes it to packs.json.
+type MemoryActivationStore struct {
+	mu       sync.Mutex
+	document []byte
 }
 
 type activationDocument struct {
@@ -65,6 +75,10 @@ func NewFileActivationStore(path string) *FileActivationStore {
 	return &FileActivationStore{path: path}
 }
 
+func NewMemoryActivationStore() *MemoryActivationStore {
+	return &MemoryActivationStore{}
+}
+
 func (s *FileActivationStore) LoadSnapshot(_ context.Context, surface Surface) (ActivationState, error) {
 	if err := ValidateSurface(surface); err != nil {
 		return ActivationState{}, err
@@ -79,10 +93,6 @@ func (s *FileActivationStore) LoadSnapshot(_ context.Context, surface Surface) (
 }
 
 func (s *FileActivationStore) SaveSnapshot(_ context.Context, surface Surface, expectedDocumentRevision int, state ActivationState) (int, error) {
-	return s.save(surface, expectedDocumentRevision, state.Intent.Revision, state, true)
-}
-
-func (s *FileActivationStore) save(surface Surface, expectedDocumentRevision, expectedIntentRevision int, state ActivationState, compareDocument bool) (int, error) {
 	if err := ValidateSurface(surface); err != nil {
 		return 0, err
 	}
@@ -104,17 +114,80 @@ func (s *FileActivationStore) save(surface Surface, expectedDocumentRevision, ex
 	if err != nil {
 		return 0, err
 	}
-	if compareDocument && document.Revision != expectedDocumentRevision {
-		return document.Revision, StalePlanError{Precondition: fmt.Sprintf("capability-pack state revision changed from %d to %d before persistence; rerun activation to preview a fresh plan", expectedDocumentRevision, document.Revision)}
+	data, revision, err := saveSnapshot(document, surface, expectedDocumentRevision, state)
+	if err != nil {
+		return revision, err
 	}
-	current := activationForSurface(document, surface)
-	if !compareDocument && current.Intent.Revision != expectedIntentRevision {
-		return document.Revision, StalePlanError{Precondition: fmt.Sprintf("activation intent revision changed from %d to %d before persistence; rerun activation to preview a fresh plan", expectedIntentRevision, current.Intent.Revision)}
+	if err := atomicWriteState(s.path, data); err != nil {
+		return revision, err
+	}
+	return revision, nil
+}
+
+func (s *FileActivationStore) load() (activationDocument, error) {
+	data, err := os.ReadFile(s.path)
+	if os.IsNotExist(err) {
+		return activationDocument{}, nil
+	}
+	if err != nil {
+		return activationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.path, err)
+	}
+	document, err := decodeReceiptDocument(data)
+	if err != nil {
+		return activationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.path, err)
+	}
+	return document, nil
+}
+
+func (s *MemoryActivationStore) LoadSnapshot(_ context.Context, surface Surface) (ActivationState, error) {
+	if err := ValidateSurface(surface); err != nil {
+		return ActivationState{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	document, err := s.load()
+	if err != nil {
+		return ActivationState{}, err
+	}
+	return snapshotStateForSurface(document, surface), nil
+}
+
+func (s *MemoryActivationStore) SaveSnapshot(_ context.Context, surface Surface, expectedDocumentRevision int, state ActivationState) (int, error) {
+	if err := ValidateSurface(surface); err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	document, err := s.load()
+	if err != nil {
+		return 0, err
+	}
+	data, revision, err := saveSnapshot(document, surface, expectedDocumentRevision, state)
+	if err != nil {
+		return revision, err
+	}
+	s.document = data
+	return revision, nil
+}
+
+func (s *MemoryActivationStore) load() (activationDocument, error) {
+	if s.document == nil {
+		return activationDocument{}, nil
+	}
+	return decodeReceiptDocument(s.document)
+}
+
+// saveSnapshot replaces the activation of surface in document with state and
+// returns the encoded receipt document at its next revision. It refuses a
+// state previewed from another document revision.
+func saveSnapshot(document activationDocument, surface Surface, expectedDocumentRevision int, state ActivationState) ([]byte, int, error) {
+	if document.Revision != expectedDocumentRevision {
+		return nil, document.Revision, StalePlanError{Precondition: fmt.Sprintf("capability-pack state revision changed from %d to %d before persistence; rerun activation to preview a fresh plan", expectedDocumentRevision, document.Revision)}
 	}
 	state.SchemaVersion = 3
 	state.Intent.Surface = surface
 	if err := canonicalizeActivationState(&state); err != nil {
-		return document.Revision, err
+		return nil, document.Revision, err
 	}
 	replaced := false
 	for i := range document.Activations {
@@ -138,12 +211,9 @@ func (s *FileActivationStore) save(surface Surface, expectedDocumentRevision, ex
 	}
 	data, err := json.MarshalIndent(receiptDocumentFromActivation(document), "", "  ")
 	if err != nil {
-		return document.Revision, fmt.Errorf("encode capability-pack state: %w", err)
+		return nil, document.Revision, fmt.Errorf("encode capability-pack state: %w", err)
 	}
-	if err := atomicWriteState(s.path, append(data, '\n')); err != nil {
-		return document.Revision, err
-	}
-	return document.Revision, nil
+	return append(data, '\n'), document.Revision, nil
 }
 
 func snapshotStateForSurface(document activationDocument, surface Surface) ActivationState {
@@ -163,35 +233,24 @@ func activationForSurface(document activationDocument, surface Surface) Activati
 	return ActivationState{}
 }
 
-func (s *FileActivationStore) load() (activationDocument, error) {
-	data, err := os.ReadFile(s.path)
-	if os.IsNotExist(err) {
-		return activationDocument{}, nil
-	}
-	if err != nil {
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.path, err)
-	}
+func decodeReceiptDocument(data []byte) (activationDocument, error) {
 	var receipts installedReceiptDocument
 	if err := strictDecode(data, &receipts); err != nil {
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(data, &fields) == nil && (fields["activations"] != nil || fields["ownership"] != nil) {
-			return activationDocument{}, fmt.Errorf("read capability-pack state %s: unsupported legacy capability-pack state; reset Packy state before using v0.2", s.path)
+			return activationDocument{}, errors.New("unsupported legacy capability-pack state; reset Packy state before using v0.2")
 		}
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: invalid installed receipt document: %w", s.path, err)
+		return activationDocument{}, fmt.Errorf("invalid installed receipt document: %w", err)
 	}
 	// The previous Packy leaves an empty schema_version 1 document after its
 	// last deactivation, and that document holds no catalog state to reject.
 	if receipts.SchemaVersion == earliestInstalledReceiptSchemaVersion && len(receipts.Receipts) > 0 {
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: installed receipts at schema_version %d do not name their catalog; follow %s to reinstall them", s.path, receipts.SchemaVersion, CatalogAdoptionGuide)
+		return activationDocument{}, fmt.Errorf("installed receipts at schema_version %d do not name their catalog; follow %s to reinstall them", receipts.SchemaVersion, CatalogAdoptionGuide)
 	}
 	if receipts.SchemaVersion != earliestInstalledReceiptSchemaVersion && receipts.SchemaVersion != installedReceiptSchemaVersion {
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: unsupported schema_version %d", s.path, receipts.SchemaVersion)
+		return activationDocument{}, fmt.Errorf("unsupported schema_version %d", receipts.SchemaVersion)
 	}
-	document, err := activationDocumentFromReceipts(receipts)
-	if err != nil {
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.path, err)
-	}
-	return document, nil
+	return activationDocumentFromReceipts(receipts)
 }
 
 func receiptDocumentFromActivation(document activationDocument) installedReceiptDocument {

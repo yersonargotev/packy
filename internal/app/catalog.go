@@ -218,7 +218,7 @@ func resolveRetainedSnapshot(store *catalogstore.Store, ref capabilitypack.Catal
 type Composition struct {
 	Catalog     capabilitypack.Catalog
 	catalogRoot string
-	state       capabilitypack.StateLayout
+	packyHome   string
 	skills      skilllayout.GlobalLayout
 	agents      agents.CanonicalLayout
 	claude      claudecode.CanonicalLayout
@@ -247,7 +247,7 @@ func (a App) Compose(ctx context.Context) (Composition, error) {
 	return Composition{
 		Catalog:     catalog,
 		catalogRoot: sources.catalogRoot,
-		state:       capabilitypack.NewStateLayout(snapshot.PackyHome()),
+		packyHome:   snapshot.PackyHome(),
 		skills:      skilllayout.NewGlobalLayout(snapshot.Home()),
 		agents:      agents.NewCanonicalLayout(snapshot.Home()),
 		claude:      claudecode.NewCanonicalLayout(snapshot.Home()),

@@ -137,7 +137,7 @@ func newCatalogRemoveCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			receipts := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(station.PackyHome()).File())
+			receipts := a.Receipts(station.PackyHome())
 			inUse := func(ctx context.Context, repository catalogstore.Repository) error {
 				installed, err := capabilitypack.InstalledFromCatalog(ctx, receipts, repository.String())
 				if err != nil {

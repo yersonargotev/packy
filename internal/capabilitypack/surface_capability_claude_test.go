@@ -116,7 +116,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			oldPack := catalog.List()[0]
 			root := t.TempDir()
 			layout := claudecode.NewCanonicalLayout(root)
-			store := &memoryActivationStore{}
+			store := capabilitypack.NewMemoryActivationStore()
 			ownership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: oldPack, packID + "@1.0.0": oldPack}), layout, bundle)
 			adapter := claudecode.NewSurfaceAdapter(bundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, ownership)
 			facade := capabilitypack.NewFacade(catalog, capabilitypack.WithActivation(store, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}))

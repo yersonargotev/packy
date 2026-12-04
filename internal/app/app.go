@@ -54,7 +54,10 @@ type Options struct {
 	// ProjectContract stores every Project Pack contract. Nil keeps the
 	// contracts in the files of each project.
 	ProjectContract projectcontract.Store
-	candidate       *catalogcandidate.Workspace
+	// Receipts stores the installed Pack receipts of Packy Home. Nil keeps
+	// them in packs.json under the resolved Packy Home.
+	Receipts  capabilitypack.ActivationStore
+	candidate *catalogcandidate.Workspace
 }
 
 func (o Options) withDefaults() Options {
@@ -126,6 +129,14 @@ func (a App) Now() time.Time { return a.options.Clock() }
 // ProjectContract reads and writes each Project Pack contract and finds the
 // Git worktree that holds it.
 func (a App) ProjectContract() projectcontract.Store { return a.options.ProjectContract }
+
+// Receipts reads and writes the installed Pack receipts of packyHome.
+func (a App) Receipts(packyHome string) capabilitypack.ActivationStore {
+	if a.options.Receipts != nil {
+		return a.options.Receipts
+	}
+	return capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(packyHome).File())
+}
 
 // Terminal answers whether a person is present and asks for approval.
 func (a App) Terminal() Terminal { return a.options.Terminal }
