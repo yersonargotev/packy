@@ -221,7 +221,7 @@ func (f engine) show(ctx context.Context, id string) (ShowReport, error) {
 		surfaceIntents[surface] = intent
 		surfaceSet[surface] = true
 		if intent.Active {
-			retained, err := f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+			retained, err := f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return ShowReport{}, fmt.Errorf("resolve %s retained surface contract: %w", surface, err)
 			}
@@ -252,7 +252,7 @@ func (f engine) show(ctx context.Context, id string) (ShowReport, error) {
 				Active:   present && intent.Active,
 				Version:  intent.Version,
 				Revision: intent.Revision,
-				Aliases:  cloneAliases(aliases),
+				Aliases:  CloneAliases(aliases),
 			},
 		})
 	}
@@ -264,7 +264,7 @@ func packCatalogIdentity(pack Pack) PackCatalogIdentity {
 }
 
 func (f engine) showDetailForLifecycle(ctx context.Context, id string) (CatalogDetail, bool, error) {
-	if _, current := f.Catalog.catalogMetadataIfPresent(id); current {
+	if _, current := f.Catalog.CatalogMetadataIfPresent(id); current {
 		detail, err := f.Catalog.ShowDetail(ctx, id)
 		return detail, true, err
 	}
@@ -277,17 +277,17 @@ func (f engine) showDetailForLifecycle(ctx context.Context, id string) (CatalogD
 		if !installed || !intent.Active {
 			continue
 		}
-		pack, err := f.Catalog.resolveIntentPackAt(ctx, id, intent.Version, intent.CatalogRef)
+		pack, err := f.Catalog.ResolveIntentPackAt(ctx, id, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return CatalogDetail{}, false, err
 		}
-		return catalogDetail(pack), false, nil
+		return CatalogDetailFor(pack), false, nil
 	}
 	return CatalogDetail{}, false, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", id)}
 }
 
 func canonicalShowAliases(aliases []SurfaceAlias) []SurfaceAlias {
-	result := cloneAliases(aliases)
+	result := CloneAliases(aliases)
 	sort.Slice(result, func(i, j int) bool {
 		if result[i].Kind != result[j].Kind {
 			return result[i].Kind < result[j].Kind

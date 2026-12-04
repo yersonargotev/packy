@@ -30,7 +30,7 @@ func receiptStatusFixture(t *testing.T, mutate func(*ActivationState), inspect f
 		}
 	}
 	current := Pack{ID: "changing", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "replacement"}}, ReadinessObligations: []ReadinessObligation{}}
-	return Deps{Catalog: Catalog{packs: []Pack{current}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}, store, adapter
+	return Deps{Catalog: Catalog{Packs: []Pack{current}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}, store, adapter
 }
 
 func TestReceiptStatusRetainsHistoricalFactsWithoutCurrentResourceGraph(t *testing.T) {
@@ -147,8 +147,8 @@ func TestReceiptStatusRetainsSurfaceRemovedFromCurrentCatalog(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			deps, store, _ := receiptStatusFixture(t, nil, nil)
-			deps.Catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
-			deps.Catalog.packs[0].Resources = nil
+			deps.Catalog.Packs[0].Surfaces = []Surface{SurfaceClaude}
+			deps.Catalog.Packs[0].Resources = nil
 			deps.Adapters[SurfaceClaude] = &fakeSurfaceAdapter{}
 			report, err := Status(context.Background(), deps, request)
 			if err != nil {
@@ -178,7 +178,7 @@ func TestReceiptStatusRejectsUnsupportedSurfaceWithoutActiveReceipt(t *testing.T
 	for _, surface := range []Surface{SurfaceAgents, Surface("unrecognized")} {
 		t.Run(string(surface), func(t *testing.T) {
 			deps, store, adapter := receiptStatusFixture(t, nil, nil)
-			deps.Catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
+			deps.Catalog.Packs[0].Surfaces = []Surface{SurfaceClaude}
 			store.state.Intent.Active = false
 			_, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: surface})
 			if err == nil || (!strings.Contains(err.Error(), "does not support CLI surface") && !strings.Contains(err.Error(), "unsupported CLI surface")) {
@@ -193,8 +193,8 @@ func TestReceiptStatusRejectsUnsupportedSurfaceWithoutActiveReceipt(t *testing.T
 
 func TestReceiptStatusRejectsSurfaceInconsistentWithMatchingManifest(t *testing.T) {
 	deps, _, adapter := receiptStatusFixture(t, nil, nil)
-	deps.Catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
-	deps.Catalog.packs[0].Version = "1.0.0"
+	deps.Catalog.Packs[0].Surfaces = []Surface{SurfaceClaude}
+	deps.Catalog.Packs[0].Version = "1.0.0"
 	_, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents})
 	if err == nil || !strings.Contains(err.Error(), "absent from matching catalog Pack") {
 		t.Fatalf("inconsistent surface error = %v", err)

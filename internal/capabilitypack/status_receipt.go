@@ -13,7 +13,7 @@ import (
 // historical manifest. A current catalog entry describes only the update target.
 func (f engine) receiptStatusEntry(ctx context.Context, entry StatusEntry, intent ActivationIntent, state ActivationState, adapter SurfaceAdapter) (StatusEntry, error) {
 	matches := 0
-	for _, active := range activeIntents(state) {
+	for _, active := range ActiveIntents(state) {
 		if active.PackID == intent.PackID && active.Surface == intent.Surface {
 			matches++
 		}
@@ -74,14 +74,14 @@ func (f engine) receiptStatusEntry(ctx context.Context, entry StatusEntry, inten
 			entry.Blockers = append(entry.Blockers, fmt.Sprintf("%s is %s", detail.ID, detail.Health))
 		}
 	}
-	for _, blocker := range skillDiscoveryBlockers(observation.SkillDiscovery) {
-		entry.Blockers = append(entry.Blockers, blocker.detailWithRemediation())
-		entry.PendingHumanActions = append(entry.PendingHumanActions, blocker.detailWithRemediation())
+	for _, blocker := range SkillDiscoveryBlockers(observation.SkillDiscovery) {
+		entry.Blockers = append(entry.Blockers, blocker.DetailWithRemediation())
+		entry.PendingHumanActions = append(entry.PendingHumanActions, blocker.DetailWithRemediation())
 	}
 	// Historical host semantics and controlled-check validity cannot be inferred
 	// from a receipt. Persisted obligations remain authoritative, with no runtime
 	// observations imported from the current manifest or adapter resource graph.
-	entry.Readiness, entry.Conditions = evaluateReadiness(readinessEvaluation{Pack: policy, Surface: intent.Surface, Scope: ReadinessScopeGlobal, Projections: entry.ProjectionDetails, Resolutions: resolutions, UnobservedRequirements: unobserved, Observation: ReadinessObservation{SkillDiscovery: observation.SkillDiscovery}, Revision: observation.Revision, ObservedAt: f.observationTime()})
+	entry.Readiness, entry.Conditions = EvaluateReadiness(ReadinessEvaluation{Pack: policy, Surface: intent.Surface, Scope: ReadinessScopeGlobal, Projections: entry.ProjectionDetails, Resolutions: resolutions, UnobservedRequirements: unobserved, Observation: ReadinessObservation{SkillDiscovery: observation.SkillDiscovery}, Revision: observation.Revision, ObservedAt: f.observationTime()})
 	sort.Strings(entry.Evidence)
 	sort.Strings(entry.Blockers)
 	sort.Strings(entry.MissingRequirements)
@@ -93,20 +93,20 @@ func statusReceiptOwnership(intent ActivationIntent, ownership []ProjectionOwner
 	invalid := func() ([]ProjectionOwnership, error) {
 		return nil, fmt.Errorf("installed receipt for %s on %s contains invalid identity, selection, readiness, or ownership evidence", intent.PackID, intent.Surface)
 	}
-	if !idPattern.MatchString(intent.PackID) || !validSemver(intent.Version) || intent.Revision < 0 {
+	if !IdPattern.MatchString(intent.PackID) || !ValidSemver(intent.Version) || intent.Revision < 0 {
 		return invalid()
 	}
-	if err := validateReceiptClient(installedPackReceipt{Surface: intent.Surface, Selection: intent.Selection, Resources: intent.Resources}, "global"); err != nil {
+	if err := ValidateReceiptClient(InstalledPackReceipt{Surface: intent.Surface, Selection: intent.Selection, Resources: intent.Resources}, "global"); err != nil {
 		return invalid()
 	}
-	if len(intent.ReadinessObligations) > 0 && !validReadinessObligations(intent.ReadinessObligations) {
+	if len(intent.ReadinessObligations) > 0 && !ValidReadinessObligations(intent.ReadinessObligations) {
 		return invalid()
 	}
-	if !sort.StringsAreSorted(intent.ExternalRequirements) || hasDuplicateStrings(intent.ExternalRequirements) {
+	if !sort.StringsAreSorted(intent.ExternalRequirements) || HasDuplicateStrings(intent.ExternalRequirements) {
 		return invalid()
 	}
 	for _, requirement := range intent.ExternalRequirements {
-		if !idPattern.MatchString(requirement) {
+		if !IdPattern.MatchString(requirement) {
 			return invalid()
 		}
 	}
@@ -120,7 +120,7 @@ func statusReceiptOwnership(intent ActivationIntent, ownership []ProjectionOwner
 	if len(resources) == 0 {
 		return invalid()
 	}
-	selection, err := canonicalSelection(intent.Selection)
+	selection, err := CanonicalSelection(intent.Selection)
 	if err != nil || len(selection.Roots) != len(intent.Selection.Roots) {
 		return invalid()
 	}
@@ -139,7 +139,7 @@ func statusReceiptOwnership(intent ActivationIntent, ownership []ProjectionOwner
 		if owner.ProjectionID == "" || owner.Target == "" || !projectDigestPattern.MatchString(strings.TrimPrefix(owner.Fingerprint, "sha256:")) {
 			return invalid()
 		}
-		if owner.ID != receiptProjectionOwnershipID(owner.Surface, installedProjection{ID: owner.ProjectionID, Target: owner.Target}) {
+		if owner.ID != ReceiptProjectionOwnershipID(owner.Surface, InstalledProjection{ID: owner.ProjectionID, Target: owner.Target}) {
 			return invalid()
 		}
 		if seen[owner.ProjectionID] || physical[owner.ID] || filepath.Clean(owner.Target) != owner.Target {

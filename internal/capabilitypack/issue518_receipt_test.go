@@ -28,7 +28,7 @@ func TestIssue518FailedApplicationDoesNotReplaceInstalledReceipt(t *testing.T) {
 	if _, err := store.SaveSnapshot(ctx, SurfaceAgents, 0, state); err != nil {
 		t.Fatal(err)
 	}
-	before, err := os.ReadFile(store.path)
+	before, err := os.ReadFile(store.Path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestIssue518FailedApplicationDoesNotReplaceInstalledReceipt(t *testing.T) {
 	}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation, observation}, applyErr: errors.New("disk full")}
 	pack := Pack{ID: "app", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 	plan, err := PreviewUpdate(ctx, deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +48,7 @@ func TestIssue518FailedApplicationDoesNotReplaceInstalledReceipt(t *testing.T) {
 	if err == nil {
 		t.Fatal("failed application unexpectedly succeeded")
 	}
-	after, readErr := os.ReadFile(store.path)
+	after, readErr := os.ReadFile(store.Path)
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
@@ -66,7 +66,7 @@ func TestIssue518UpdateRetiresOnlyRequestedPackProjectionMissingFromCurrentPack(
 		Selection: ResourceSelection{Mode: SelectionAll},
 	}
 	state := ActivationState{
-		Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true,
+		Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{
 			{
 				ID: "path:" + oldTarget, ProjectionID: "skill:old-guide", Target: oldTarget, Fingerprint: "old-digest",
@@ -99,7 +99,7 @@ func TestIssue518UpdateRetiresOnlyRequestedPackProjectionMissingFromCurrentPack(
 		return SurfaceInspection{Revision: "host", Projections: projections}
 	}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
 	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
@@ -121,7 +121,7 @@ func TestIssue518UpdateRequiresForceToRetireDriftedResidualProjection(t *testing
 		Selection: ResourceSelection{Mode: SelectionAll},
 	}
 	state := ActivationState{
-		Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true,
+		Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{{
 			ID: "path:" + oldTarget, ProjectionID: "skill:old-guide", Target: oldTarget, Fingerprint: "receipt-digest",
 			PackID: "app", Surface: SurfaceAgents,
@@ -173,7 +173,7 @@ func TestIssue518DistinctResourcesTargetingOnePathBlockBeforeMutation(t *testing
 	}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	store := &fakeActivationStore{}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
 	plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
@@ -187,9 +187,9 @@ func TestIssue518DistinctResourcesTargetingOnePathBlockBeforeMutation(t *testing
 	}
 
 	intent := ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
-	deactivationStore := &fakeActivationStore{state: ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true}}
+	deactivationStore := &fakeActivationStore{state: ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true}}
 	deactivationAdapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
-	deactivationDeps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: deactivationStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: deactivationAdapter}}
+	deactivationDeps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: deactivationStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: deactivationAdapter}}
 	deactivationPlan, err := PreviewDeactivate(context.Background(), deactivationDeps, DeactivationRequest{PackID: pack.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +208,7 @@ func TestIssue518ForceUpdateIsLimitedToReceiptOwnedTargets(t *testing.T) {
 			ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "receipt-digest",
 			PackID: "app", Surface: SurfaceAgents,
 		}},
-		snapshotManaged: true,
+		SnapshotManaged: true,
 	}
 	state.Intents = []ActivationIntent{state.Intent}
 	drifted := SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{
@@ -256,7 +256,7 @@ func TestIssue518ForceDeactivationIsLimitedToReceiptOwnedTargets(t *testing.T) {
 			ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "receipt-digest",
 			PackID: "app", Surface: SurfaceAgents,
 		}},
-		snapshotManaged: true,
+		SnapshotManaged: true,
 	}
 	state.Intents = []ActivationIntent{state.Intent}
 	drifted := SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{

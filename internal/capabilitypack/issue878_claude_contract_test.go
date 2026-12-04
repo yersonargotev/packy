@@ -52,7 +52,7 @@ func TestRequiredClaudeRoleScopeFailsBeforeObservation(t *testing.T) {
 	}}
 	adapter := &fakeSurfaceAdapter{}
 	store := &fakeActivationStore{}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
 	project, home := t.TempDir(), t.TempDir()
 	_, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceClaude, ProjectRoot: project, PackyHome: home, Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "review"}}}}, adapter)
 	if err == nil || !strings.Contains(err.Error(), "does not support project scope") {

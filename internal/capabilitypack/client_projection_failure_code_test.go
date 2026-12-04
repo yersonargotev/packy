@@ -40,18 +40,18 @@ func TestClientValidationErrorsDeclareFailureCodes(t *testing.T) {
 		})
 	}
 	for name, test := range map[string]struct {
-		receipt installedPackReceipt
+		receipt InstalledPackReceipt
 		scope   string
 	}{
-		"client on claude":             {installedPackReceipt{Surface: SurfaceClaude, Selection: ResourceSelection{Client: "claude"}}, "global"},
-		"project client":               {installedPackReceipt{Surface: SurfaceAgents, Selection: ResourceSelection{Client: "codex"}}, "project"},
-		"retired kind":                 {installedPackReceipt{Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "command", ID: "old"}}}, "global"},
-		"role without codex client":    {installedPackReceipt{Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "agent", ID: "reviewer"}}}, "global"},
-		"global instruction":           {installedPackReceipt{Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "instruction", ID: "guide"}}}, "global"},
-		"client without a native role": {installedPackReceipt{Surface: SurfaceAgents, Selection: ResourceSelection{Client: "codex"}, Resources: []ResourceIdentity{{Kind: "skill", ID: "review"}}}, "global"},
+		"client on claude":             {InstalledPackReceipt{Surface: SurfaceClaude, Selection: ResourceSelection{Client: "claude"}}, "global"},
+		"project client":               {InstalledPackReceipt{Surface: SurfaceAgents, Selection: ResourceSelection{Client: "codex"}}, "project"},
+		"retired kind":                 {InstalledPackReceipt{Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "command", ID: "old"}}}, "global"},
+		"role without codex client":    {InstalledPackReceipt{Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "agent", ID: "reviewer"}}}, "global"},
+		"global instruction":           {InstalledPackReceipt{Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "instruction", ID: "guide"}}}, "global"},
+		"client without a native role": {InstalledPackReceipt{Surface: SurfaceAgents, Selection: ResourceSelection{Client: "codex"}, Resources: []ResourceIdentity{{Kind: "skill", ID: "review"}}}, "global"},
 	} {
 		t.Run("receipt "+name, func(t *testing.T) {
-			err := validateReceiptClient(test.receipt, test.scope)
+			err := ValidateReceiptClient(test.receipt, test.scope)
 			if err == nil {
 				t.Fatal("receipt accepted")
 			}
@@ -63,7 +63,7 @@ func TestClientValidationErrorsDeclareFailureCodes(t *testing.T) {
 }
 
 func TestUnsupportedSelectedClientIsInvalidArguments(t *testing.T) {
-	_, err := canonicalSelection(ResourceSelection{Client: "claude"})
+	_, err := CanonicalSelection(ResourceSelection{Client: "claude"})
 	if got := failurecode.Of(err); got != failurecode.InvalidArguments {
 		t.Fatalf("Of(%v) = %q, want %q", err, got, failurecode.InvalidArguments)
 	}

@@ -36,8 +36,8 @@ func ValidateSurface(surface Surface) error {
 }
 
 var (
-	idPattern     = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	semverPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
+	IdPattern     = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	SemverPattern = regexp.MustCompile(`^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$`)
 )
 
 type Surface string
@@ -90,15 +90,15 @@ type Resource struct {
 	License           string
 	Attribution       string
 	RuntimeModes      []RuntimeMode
-	catalogRoot       string
+	CatalogRoot       string `json:"-"`
 }
 
 // CatalogRootOr returns the immutable Catalog Snapshot root that owns this
 // resource. Runtime adapters use fallback for synthetic and authoring resources
 // that do not belong to a downloaded snapshot.
 func (r Resource) CatalogRootOr(fallback string) string {
-	if r.catalogRoot != "" {
-		return r.catalogRoot
+	if r.CatalogRoot != "" {
+		return r.CatalogRoot
 	}
 	return fallback
 }
@@ -262,9 +262,9 @@ type Binding struct {
 	Degradation      string              `json:"degradation,omitempty"`
 	Sharing          string              `json:"sharing"`
 	Capabilities     []SurfaceCapability `json:"capabilities"`
-	// aliased marks a native name set by an explicit user alias rather than
+	// Aliased marks a native name set by an explicit user alias rather than
 	// the catalog.
-	aliased bool
+	Aliased bool `json:"-"`
 }
 
 // ReferencedSourcePaths returns the typed capability paths owned by this
@@ -355,7 +355,7 @@ func (r Resource) RendersSkillTree(surface Surface) bool {
 		return false
 	}
 	for _, binding := range r.Bindings {
-		if binding.Surface == surface && binding.aliased {
+		if binding.Surface == surface && binding.Aliased {
 			return true
 		}
 	}
@@ -387,7 +387,7 @@ func (p Pack) RequestsSurfaceCapability(surface Surface, capability SurfaceCapab
 	return false
 }
 
-func (p Pack) externalToolCapability(surface Surface, tool string) (SurfaceCapabilityType, bool) {
+func (p Pack) ExternalToolCapability(surface Surface, tool string) (SurfaceCapabilityType, bool) {
 	for _, resource := range p.Resources {
 		capability, ok := resource.SurfaceCapability(surface, SurfaceCapabilityExternalExecutableAcquisition)
 		if ok && capability.ExternalExecutableAcquisition.Tool == tool {
@@ -435,9 +435,9 @@ type CatalogRef struct {
 	Commit     string `json:"catalog_snapshot,omitempty"`
 }
 
-func (r CatalogRef) label() string { return r.Repository + "@" + r.Commit }
+func (r CatalogRef) Label() string { return r.Repository + "@" + r.Commit }
 
-func (r CatalogRef) paired() bool { return (r.Repository == "") == (r.Commit == "") }
+func (r CatalogRef) Paired() bool { return (r.Repository == "") == (r.Commit == "") }
 
 var catalogRepositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
@@ -451,9 +451,9 @@ func CanonicalCatalogRepository(value string) (string, error) {
 	return strings.ToLower(value), nil
 }
 
-// canonical returns r with its repository in canonical form. The zero value
+// Canonical returns r with its repository in canonical form. The zero value
 // names no catalog and stays as it is.
-func (r CatalogRef) canonical() (CatalogRef, error) {
+func (r CatalogRef) Canonical() (CatalogRef, error) {
 	if r.Repository == "" {
 		return r, nil
 	}
@@ -527,10 +527,10 @@ type CatalogDisclosure struct {
 // Catalog is the set of Packs in every selected Catalog Snapshot. Pack IDs are
 // unique across its snapshots.
 type Catalog struct {
-	packs                 []Pack
-	snapshots             []SelectedSnapshot
-	resolveSnapshot       SnapshotResolver
-	entries               []catalogEntry
+	Packs                 []Pack
+	Snapshots             []SelectedSnapshot
+	ResolveSnapshot       SnapshotResolver
+	Entries               []CatalogEntry
 	deferSourceValidation bool
 	transactionHeld       bool
 	discoveredUnderLock   bool
@@ -538,10 +538,10 @@ type Catalog struct {
 	// Snapshots. Every observation still runs their integrity check through
 	// the resolver, so it serves the discovered Packs without reading them again.
 	retained       bool
-	validateSource func(context.Context) error
+	ValidateSource func(context.Context) error
 }
 
-type catalogEntry struct {
+type CatalogEntry struct {
 	ID          string
 	Description string
 	Surfaces    []Surface
@@ -590,7 +590,7 @@ func DiscoverRetainedForDurableIntents(ctx context.Context, selected []SelectedS
 				return err
 			}
 			if filepath.Clean(root) != filepath.Clean(snapshot.Root) {
-				return fmt.Errorf("retained Catalog Snapshot %s resolved outside its selected root", snapshot.Ref.label())
+				return fmt.Errorf("retained Catalog Snapshot %s resolved outside its selected root", snapshot.Ref.Label())
 			}
 		}
 		return nil
@@ -598,7 +598,7 @@ func DiscoverRetainedForDurableIntents(ctx context.Context, selected []SelectedS
 	if err != nil {
 		return Catalog{}, err
 	}
-	catalog.resolveSnapshot = resolveSnapshot
+	catalog.ResolveSnapshot = resolveSnapshot
 	catalog.retained = true
 	return catalog, nil
 }
@@ -611,25 +611,25 @@ func discoverRetainedForDurableIntentsUnlocked(catalogRoot string, ref CatalogRe
 	if err != nil {
 		return Catalog{}, err
 	}
-	catalog.resolveSnapshot = resolveSnapshot
+	catalog.ResolveSnapshot = resolveSnapshot
 	catalog.retained = true
 	return catalog, nil
 }
 
 func discoverProductionCatalog(ctx context.Context, snapshots []SelectedSnapshot, validateSources bool, validate func(context.Context) error) (Catalog, error) {
 	var catalog Catalog
-	source := Catalog{snapshots: snapshots, validateSource: validate}
-	err := source.withCatalogLock(ctx, func(locked Catalog) error {
+	source := Catalog{Snapshots: snapshots, ValidateSource: validate}
+	err := source.WithCatalogLock(ctx, func(locked Catalog) error {
 		var err error
 		catalog, err = discoverSnapshotsUnlocked(snapshots, validateSources)
-		catalog.validateSource = locked.validateSource
+		catalog.ValidateSource = locked.ValidateSource
 		return err
 	})
 	return catalog, err
 }
 
 func discoverSnapshotsUnlocked(snapshots []SelectedSnapshot, validateSources bool) (Catalog, error) {
-	catalog := Catalog{snapshots: slices.Clone(snapshots), deferSourceValidation: !validateSources}
+	catalog := Catalog{Snapshots: slices.Clone(snapshots), deferSourceValidation: !validateSources}
 	owners := map[string]CatalogRef{}
 	for _, snapshot := range snapshots {
 		packs, entries, err := discoverCurrentCatalogUnlocked(snapshot.Root, validateSources)
@@ -642,16 +642,16 @@ func discoverSnapshotsUnlocked(snapshots []SelectedSnapshot, validateSources boo
 			}
 			owners[pack.ID] = snapshot.Ref
 			pack.CatalogRef = snapshot.Ref
-			catalog.packs = append(catalog.packs, pack)
+			catalog.Packs = append(catalog.Packs, pack)
 		}
-		catalog.entries = append(catalog.entries, entries...)
+		catalog.Entries = append(catalog.Entries, entries...)
 	}
-	sort.Slice(catalog.packs, func(i, j int) bool { return catalog.packs[i].ID < catalog.packs[j].ID })
-	sort.Slice(catalog.entries, func(i, j int) bool { return catalog.entries[i].ID < catalog.entries[j].ID })
+	sort.Slice(catalog.Packs, func(i, j int) bool { return catalog.Packs[i].ID < catalog.Packs[j].ID })
+	sort.Slice(catalog.Entries, func(i, j int) bool { return catalog.Entries[i].ID < catalog.Entries[j].ID })
 	return catalog, nil
 }
 
-func discoverCurrentCatalogUnlocked(catalogRoot string, validateSources bool) ([]Pack, []catalogEntry, error) {
+func discoverCurrentCatalogUnlocked(catalogRoot string, validateSources bool) ([]Pack, []CatalogEntry, error) {
 	entries, err := os.ReadDir(filepath.Join(catalogRoot, "packs"))
 	if err != nil {
 		return nil, nil, fmt.Errorf("read Pack catalog: %w", err)
@@ -672,7 +672,7 @@ func discoverCurrentCatalogUnlocked(catalogRoot string, validateSources bool) ([
 	}
 	wg.Wait()
 	packs := make([]Pack, 0, len(entries))
-	metadata := make([]catalogEntry, 0, len(entries))
+	metadata := make([]CatalogEntry, 0, len(entries))
 	for i, entry := range entries {
 		pack, err := loaded[i], errs[i]
 		if err != nil {
@@ -685,32 +685,32 @@ func discoverCurrentCatalogUnlocked(catalogRoot string, validateSources bool) ([
 			continue
 		}
 		packs = append(packs, pack)
-		metadata = append(metadata, catalogEntry{ID: pack.ID, Description: pack.Description, Surfaces: append([]Surface(nil), pack.Surfaces...)})
+		metadata = append(metadata, CatalogEntry{ID: pack.ID, Description: pack.Description, Surfaces: append([]Surface(nil), pack.Surfaces...)})
 	}
 	return packs, metadata, nil
 }
 
-func (c Catalog) refreshed(ctx context.Context) (Catalog, error) {
+func (c Catalog) Refreshed(ctx context.Context) (Catalog, error) {
 	if len(c.roots()) == 0 || c.discoveredUnderLock || c.retained {
 		return c, nil
 	}
 	var refreshed Catalog
-	err := c.withCatalogLock(ctx, func(locked Catalog) error {
+	err := c.WithCatalogLock(ctx, func(locked Catalog) error {
 		var err error
-		refreshed, err = discoverSnapshotsUnlocked(c.snapshots, !c.deferSourceValidation)
+		refreshed, err = discoverSnapshotsUnlocked(c.Snapshots, !c.deferSourceValidation)
 		refreshed.transactionHeld = locked.transactionHeld
 		refreshed.discoveredUnderLock = true
-		refreshed.validateSource = locked.validateSource
-		refreshed.resolveSnapshot = locked.resolveSnapshot
+		refreshed.ValidateSource = locked.ValidateSource
+		refreshed.ResolveSnapshot = locked.ResolveSnapshot
 		return err
 	})
 	return refreshed, err
 }
 
-// withCatalogLock holds the observation lock of every snapshot root, acquired
+// WithCatalogLock holds the observation lock of every snapshot root, acquired
 // in path order so that observations spanning several catalogs cannot
 // deadlock.
-func (c Catalog) withCatalogLock(ctx context.Context, observe func(Catalog) error) error {
+func (c Catalog) WithCatalogLock(ctx context.Context, observe func(Catalog) error) error {
 	roots := c.roots()
 	if len(roots) == 0 || c.transactionHeld {
 		return observe(c)
@@ -722,8 +722,8 @@ func (c Catalog) withCatalogLock(ctx context.Context, observe func(Catalog) erro
 		if len(remaining) > 0 {
 			return filelock.WithExclusive(ctx, remaining[0], func() error { return lock(remaining[1:]) })
 		}
-		if c.validateSource != nil {
-			if err := c.validateSource(ctx); err != nil {
+		if c.ValidateSource != nil {
+			if err := c.ValidateSource(ctx); err != nil {
 				return err
 			}
 		}
@@ -734,7 +734,7 @@ func (c Catalog) withCatalogLock(ctx context.Context, observe func(Catalog) erro
 
 func (c Catalog) roots() []string {
 	roots := []string{}
-	for _, snapshot := range c.snapshots {
+	for _, snapshot := range c.Snapshots {
 		if snapshot.Root != "" {
 			roots = append(roots, filepath.Clean(snapshot.Root))
 		}
@@ -747,7 +747,7 @@ func (c Catalog) roots() []string {
 // that ref names, or nil when ref names no catalog with a trust policy, as for
 // a catalog root that Packy reads in place.
 func (c Catalog) Disclosure(ref CatalogRef) *CatalogDisclosure {
-	for _, snapshot := range c.snapshots {
+	for _, snapshot := range c.Snapshots {
 		if ref.Repository != "" && snapshot.Ref.Repository == ref.Repository && snapshot.Trust != "" {
 			return &CatalogDisclosure{Repository: ref.Repository, Trust: snapshot.Trust}
 		}
@@ -755,10 +755,10 @@ func (c Catalog) Disclosure(ref CatalogRef) *CatalogDisclosure {
 	return nil
 }
 
-// bound reports whether the Catalog names the catalog of its Packs, as every
+// Bound reports whether the Catalog names the catalog of its Packs, as every
 // downloaded Catalog Snapshot does.
-func (c Catalog) bound() bool {
-	for _, snapshot := range c.snapshots {
+func (c Catalog) Bound() bool {
+	for _, snapshot := range c.Snapshots {
 		if snapshot.Ref != (CatalogRef{}) {
 			return true
 		}
@@ -766,14 +766,14 @@ func (c Catalog) bound() bool {
 	return false
 }
 
-// registers reports whether a Pack from repository can resolve here. It can
+// Registers reports whether a Pack from repository can resolve here. It can
 // when the repository has a selected Catalog Snapshot or when the Catalog
 // names no catalog.
-func (c Catalog) registers(repository string) bool {
-	if !c.bound() {
+func (c Catalog) Registers(repository string) bool {
+	if !c.Bound() {
 		return true
 	}
-	for _, snapshot := range c.snapshots {
+	for _, snapshot := range c.Snapshots {
 		if snapshot.Ref.Repository == repository {
 			return true
 		}
@@ -794,15 +794,15 @@ func (e UnregisteredCatalogError) Error() string {
 
 func (UnregisteredCatalogError) FailureCode() failurecode.Code { return failurecode.CatalogUnavailable }
 
-func unregisteredCatalogError(id, repository string) error {
+func NewUnregisteredCatalogError(id, repository string) error {
 	return UnregisteredCatalogError{PackID: id, Repository: repository}
 }
 
 func (c Catalog) selects(ref CatalogRef) bool {
-	if len(c.snapshots) == 0 {
+	if len(c.Snapshots) == 0 {
 		return ref == CatalogRef{}
 	}
-	for _, snapshot := range c.snapshots {
+	for _, snapshot := range c.Snapshots {
 		if snapshot.Ref == ref {
 			return true
 		}
@@ -811,9 +811,9 @@ func (c Catalog) selects(ref CatalogRef) bool {
 }
 
 func (c Catalog) List() []Pack {
-	packs := make([]Pack, len(c.packs))
-	for i, pack := range c.packs {
-		packs[i] = clonePack(pack)
+	packs := make([]Pack, len(c.Packs))
+	for i, pack := range c.Packs {
+		packs[i] = ClonePack(pack)
 	}
 	return packs
 }
@@ -822,18 +822,18 @@ func (c Catalog) List() []Pack {
 // pack has passed the same fresh validation as ListCurrent.
 func (c Catalog) ListDetails(ctx context.Context) ([]CatalogDetail, error) {
 	var details []CatalogDetail
-	err := c.withCatalogLock(ctx, func(locked Catalog) error {
-		fresh, err := locked.refreshed(ctx)
+	err := c.WithCatalogLock(ctx, func(locked Catalog) error {
+		fresh, err := locked.Refreshed(ctx)
 		if err != nil {
 			return err
 		}
-		details = make([]CatalogDetail, 0, len(fresh.packs))
-		for _, metadata := range fresh.packs {
-			pack, err := fresh.showUnlocked(metadata.ID)
+		details = make([]CatalogDetail, 0, len(fresh.Packs))
+		for _, metadata := range fresh.Packs {
+			pack, err := fresh.ShowUnlocked(metadata.ID)
 			if err != nil {
 				return err
 			}
-			details = append(details, catalogDetail(pack))
+			details = append(details, CatalogDetailFor(pack))
 		}
 		return nil
 	})
@@ -845,21 +845,21 @@ func (c Catalog) ShowDetail(ctx context.Context, id string) (CatalogDetail, erro
 	if err != nil {
 		return CatalogDetail{}, err
 	}
-	return catalogDetail(pack), nil
+	return CatalogDetailFor(pack), nil
 }
 
 // ListCurrent returns only after every advertised catalog-current pack has
 // passed the same source validation as direct current selection.
 func (c Catalog) ListCurrent(ctx context.Context) ([]Pack, error) {
 	var packs []Pack
-	err := c.withCatalogLock(ctx, func(locked Catalog) error {
-		fresh, err := locked.refreshed(ctx)
+	err := c.WithCatalogLock(ctx, func(locked Catalog) error {
+		fresh, err := locked.Refreshed(ctx)
 		if err != nil {
 			return err
 		}
-		packs = make([]Pack, 0, len(fresh.packs))
-		for _, metadata := range fresh.packs {
-			pack, err := fresh.showUnlocked(metadata.ID)
+		packs = make([]Pack, 0, len(fresh.Packs))
+		for _, metadata := range fresh.Packs {
+			pack, err := fresh.ShowUnlocked(metadata.ID)
 			if err != nil {
 				return err
 			}
@@ -871,30 +871,30 @@ func (c Catalog) ListCurrent(ctx context.Context) ([]Pack, error) {
 }
 
 func (c Catalog) Show(ctx context.Context, id string) (Pack, error) {
-	if !c.deferSourceValidation && c.validateSource == nil {
-		return c.showUnlocked(id)
+	if !c.deferSourceValidation && c.ValidateSource == nil {
+		return c.ShowUnlocked(id)
 	}
 	var pack Pack
-	err := c.withCatalogLock(ctx, func(locked Catalog) error {
-		fresh, err := locked.refreshed(ctx)
+	err := c.WithCatalogLock(ctx, func(locked Catalog) error {
+		fresh, err := locked.Refreshed(ctx)
 		if err != nil {
 			return err
 		}
-		pack, err = fresh.showUnlocked(id)
+		pack, err = fresh.ShowUnlocked(id)
 		return err
 	})
 	return pack, err
 }
 
-func (c Catalog) showUnlocked(id string) (Pack, error) {
-	for _, pack := range c.packs {
+func (c Catalog) ShowUnlocked(id string) (Pack, error) {
+	for _, pack := range c.Packs {
 		if pack.ID == id {
 			if c.deferSourceValidation && !c.snapshotsValidateSources() {
 				if err := validatePackResourceSources(pack, ""); err != nil {
 					return Pack{}, fmt.Errorf("invalid catalog-current pack %q: %w", id, err)
 				}
 			}
-			return clonePack(pack), nil
+			return ClonePack(pack), nil
 		}
 	}
 	return Pack{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q; run `packy list` to see available packs", id)}
@@ -904,36 +904,36 @@ func (c Catalog) showUnlocked(id string) (Pack, error) {
 // comes from a SnapshotResolver, whose Catalog Snapshot integrity check already
 // validated the resource sources of every Pack in this invocation, so Show does
 // not validate them again.
-func (c Catalog) snapshotsValidateSources() bool { return c.resolveSnapshot != nil }
+func (c Catalog) snapshotsValidateSources() bool { return c.ResolveSnapshot != nil }
 
-func (c Catalog) catalogMetadata(id string) (Pack, error) {
-	if pack, ok := c.catalogMetadataIfPresent(id); ok {
+func (c Catalog) CatalogMetadata(id string) (Pack, error) {
+	if pack, ok := c.CatalogMetadataIfPresent(id); ok {
 		return pack, nil
 	}
 	return Pack{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q; run `packy list` to see available packs", id)}
 }
 
-func (c Catalog) catalogMetadataIfPresent(id string) (Pack, bool) {
-	for _, pack := range c.packs {
+func (c Catalog) CatalogMetadataIfPresent(id string) (Pack, bool) {
+	for _, pack := range c.Packs {
 		if pack.ID == id {
-			return clonePack(pack), true
+			return ClonePack(pack), true
 		}
 	}
 	return Pack{}, false
 }
 
-// currentFor returns the catalog-current Pack only when it comes from the
+// CurrentFor returns the catalog-current Pack only when it comes from the
 // catalog that ref names, so an installed Pack never follows its ID into
 // another catalog.
-func (c Catalog) currentFor(id string, ref CatalogRef) (Pack, bool) {
-	pack, ok := c.catalogMetadataIfPresent(id)
+func (c Catalog) CurrentFor(id string, ref CatalogRef) (Pack, bool) {
+	pack, ok := c.CatalogMetadataIfPresent(id)
 	if !ok || ref.Repository != "" && pack.CatalogRef.Repository != ref.Repository {
 		return Pack{}, false
 	}
 	return pack, true
 }
 
-func clonePack(pack Pack) Pack {
+func ClonePack(pack Pack) Pack {
 	pack.Origins = slices.Clone(pack.Origins)
 	pack.Surfaces = slices.Clone(pack.Surfaces)
 	pack.ReadinessObligations = slices.Clone(pack.ReadinessObligations)
@@ -1002,14 +1002,14 @@ func clonePack(pack Pack) Pack {
 	return pack
 }
 
-func catalogDetail(pack Pack) CatalogDetail {
+func CatalogDetailFor(pack Pack) CatalogDetail {
 	return CatalogDetail{
-		Pack:              clonePack(pack),
+		Pack:              ClonePack(pack),
 		ResourceInventory: descriptiveResourceInventory(pack),
 	}
 }
 
-func validateV3Surfaces(surfaces []Surface) error {
+func ValidateV3Surfaces(surfaces []Surface) error {
 	if len(surfaces) == 0 {
 		return fmt.Errorf("surfaces must contain at least one surface")
 	}
@@ -1072,14 +1072,14 @@ func validateRuntimeObservation(observation RuntimeObservation) error {
 	if strings.TrimSpace(observation.ObserverRevision) == "" {
 		return fmt.Errorf("observation observer_revision is required")
 	}
-	if observation.RedactedIdentity != "" && !idPattern.MatchString(observation.RedactedIdentity) {
+	if observation.RedactedIdentity != "" && !IdPattern.MatchString(observation.RedactedIdentity) {
 		return fmt.Errorf("observation redacted_identity must be portable kebab-case")
 	}
 	return nil
 }
 
 func ValidateRuntimeRequirementObservation(observation RuntimeRequirementObservation) error {
-	if !runtimeRequirementKinds[observation.Kind] || !idPattern.MatchString(observation.ID) {
+	if !runtimeRequirementKinds[observation.Kind] || !IdPattern.MatchString(observation.ID) {
 		return fmt.Errorf("requirement observation identity is invalid")
 	}
 	return validateRuntimeObservation(observation.RuntimeObservation)
@@ -1125,7 +1125,7 @@ func validateResourceV3(resource Resource, surfaces []Surface, optionalModes []O
 	if resource.Requires == nil || resource.Bindings == nil || resource.SurfaceExclusions == nil {
 		return fmt.Errorf("requires, bindings, and surface_exclusions are required non-null arrays")
 	}
-	if !sort.StringsAreSorted(resource.Requires) || hasDuplicateStrings(resource.Requires) {
+	if !sort.StringsAreSorted(resource.Requires) || HasDuplicateStrings(resource.Requires) {
 		return fmt.Errorf("requires must be a sorted set of canonical identities")
 	}
 	for _, dependency := range resource.Requires {
@@ -1145,7 +1145,7 @@ func validateResourceV3(resource Resource, surfaces []Surface, optionalModes []O
 		if strings.TrimSpace(resource.Description) == "" || (resource.Mode != "primary" && resource.Mode != "subagent") || resource.Tools == nil || resource.Permissions == nil {
 			return fmt.Errorf("agent description, mode, tools, and permissions are required")
 		}
-		if !sortedPortableSet(resource.Tools, idPattern.MatchString) || !sortedPortableSet(resource.Permissions, func(v string) bool { return portableAuthorities[v] }) {
+		if !sortedPortableSet(resource.Tools, IdPattern.MatchString) || !sortedPortableSet(resource.Permissions, func(v string) bool { return portableAuthorities[v] }) {
 			return fmt.Errorf("agent tools and permissions must be sorted supported sets")
 		}
 	}
@@ -1167,7 +1167,7 @@ func validateResourceV3(resource Resource, surfaces []Surface, optionalModes []O
 			return fmt.Errorf("duplicate or contradictory surface outcome %q", binding.Surface)
 		}
 		seen[binding.Surface] = true
-		if err := validateBindingV3(resource, binding, optionalModes); err != nil {
+		if err := ValidateBindingV3(resource, binding, optionalModes); err != nil {
 			return err
 		}
 	}
@@ -1182,7 +1182,7 @@ func validateResourceV3(resource Resource, surfaces []Surface, optionalModes []O
 		if exclusion.Mode != "optional" && exclusion.Mode != "mandatory" {
 			return fmt.Errorf("surface exclusion mode must be optional or mandatory")
 		}
-		if !idPattern.MatchString(exclusion.Code) || strings.TrimSpace(exclusion.Reason) == "" {
+		if !IdPattern.MatchString(exclusion.Code) || strings.TrimSpace(exclusion.Reason) == "" {
 			return fmt.Errorf("surface exclusion code and reason are required")
 		}
 	}
@@ -1202,15 +1202,15 @@ func validateResourceV3(resource Resource, surfaces []Surface, optionalModes []O
 	return nil
 }
 
-func validateBindingV3(resource Resource, binding Binding, optionalModes []OptionalMode) error {
+func ValidateBindingV3(resource Resource, binding Binding, optionalModes []OptionalMode) error {
 	kind := resource.Kind
-	if err := validateClientProjection(kind, binding); err != nil {
+	if err := ValidateClientProjection(kind, binding); err != nil {
 		return err
 	}
 	if binding.Surface != SurfaceClaude && binding.Surface != SurfaceAgents {
 		return fmt.Errorf("binding surface %q is unsupported", binding.Surface)
 	}
-	if !idPattern.MatchString(binding.Name) || strings.TrimSpace(binding.Invocation) == "" || (binding.Mode != "native" && binding.Mode != "degraded") || (binding.Sharing != "exclusive" && binding.Sharing != "shared") {
+	if !IdPattern.MatchString(binding.Name) || strings.TrimSpace(binding.Invocation) == "" || (binding.Mode != "native" && binding.Mode != "degraded") || (binding.Sharing != "exclusive" && binding.Sharing != "shared") {
 		return fmt.Errorf("binding name, invocation, mode, and sharing are invalid")
 	}
 	if binding.Mode == "degraded" && strings.TrimSpace(binding.Degradation) == "" {
@@ -1234,7 +1234,7 @@ func validateBindingV3(resource Resource, binding Binding, optionalModes []Optio
 			if capability.ClaudeAgentDocument != nil || capability.ClaudeCompositeSkill != nil || capability.ProjectInstruction != nil || capability.SkillTemplate != nil {
 				return fmt.Errorf("surface capability %q does not accept other capability data", capability.Type)
 			}
-			if !idPattern.MatchString(capability.ExternalExecutableAcquisition.Tool) {
+			if !IdPattern.MatchString(capability.ExternalExecutableAcquisition.Tool) {
 				return fmt.Errorf("surface capability %q external_executable_acquisition tool must be lowercase kebab-case", capability.Type)
 			}
 			if capability.ExternalExecutableAcquisition.Tool != "engram" {
@@ -1250,7 +1250,7 @@ func validateBindingV3(resource Resource, binding Binding, optionalModes []Optio
 			if capability.ClaudeAgentDocument != nil || capability.ClaudeCompositeSkill != nil || capability.ExternalExecutableAcquisition != nil || capability.SkillTemplate != nil {
 				return fmt.Errorf("surface capability %q does not accept external_executable_acquisition data", capability.Type)
 			}
-			if !idPattern.MatchString(capability.ProjectInstruction.ID) {
+			if !IdPattern.MatchString(capability.ProjectInstruction.ID) {
 				return fmt.Errorf("surface capability %q project_instruction id must be lowercase kebab-case", capability.Type)
 			}
 			if err := validateSourcePath(capability.ProjectInstruction.Source); err != nil {
@@ -1289,7 +1289,7 @@ func validateBindingV3(resource Resource, binding Binding, optionalModes []Optio
 			if resource.Kind != "skill" || binding.Projection != "skill" {
 				return fmt.Errorf("surface capability %q requires a skill binding projected as skill", capability.Type)
 			}
-			if binding.Invocation != nativeSkillInvocation(binding.Surface, binding.Name) {
+			if binding.Invocation != NativeSkillInvocation(binding.Surface, binding.Name) {
 				return fmt.Errorf("surface capability %q requires the canonical native skill invocation", capability.Type)
 			}
 			if capability.SkillTemplate == nil {
@@ -1374,7 +1374,7 @@ func validateAgentAuthority(authority AgentAuthority, tools, permissions []strin
 		if len(record.Declarations) == 0 {
 			return fmt.Errorf("agent_authority record %q has no declarations", record.Portable)
 		}
-		if !sort.StringsAreSorted(record.Declarations) || hasDuplicateStrings(record.Declarations) {
+		if !sort.StringsAreSorted(record.Declarations) || HasDuplicateStrings(record.Declarations) {
 			return fmt.Errorf("agent_authority declarations must be sorted without duplicates")
 		}
 		for _, declaration := range record.Declarations {
@@ -1390,7 +1390,7 @@ func validateAgentAuthority(authority AgentAuthority, tools, permissions []strin
 			}
 			seenDeclarations[declaration] = true
 		}
-		if !sort.StringsAreSorted(record.ClaudeTools) || hasDuplicateStrings(record.ClaudeTools) {
+		if !sort.StringsAreSorted(record.ClaudeTools) || HasDuplicateStrings(record.ClaudeTools) {
 			return fmt.Errorf("agent_authority claude_tools must be sorted without duplicates")
 		}
 		switch record.Outcome {
@@ -1467,7 +1467,7 @@ var portableAuthorities = map[string]bool{
 	"subagent": true, "package-manager": true, "commit": true, "deploy": true,
 }
 
-func validateClientProjection(kind string, binding Binding) error {
+func ValidateClientProjection(kind string, binding Binding) error {
 	if kind != "agent" {
 		if binding.ClientProjection != nil {
 			return fmt.Errorf("client_projection is supported only for native agent bindings")
@@ -1494,7 +1494,7 @@ func validateBinding(kind string, binding Binding) error {
 	if kind != "skill" && kind != "instruction" && kind != "agent" {
 		return fmt.Errorf("Agents %s projection is unsupported; use reviewed skills, project instructions, or explicitly targeted custom agents", kind)
 	}
-	if !idPattern.MatchString(binding.Name) || strings.TrimSpace(binding.Invocation) == "" {
+	if !IdPattern.MatchString(binding.Name) || strings.TrimSpace(binding.Invocation) == "" {
 		return fmt.Errorf("binding name and invocation are required")
 	}
 	if binding.Mode != "native" || binding.Degradation != "" {
@@ -1506,7 +1506,7 @@ func validateBinding(kind string, binding Binding) error {
 	if binding.Projection != kind {
 		return fmt.Errorf("%s binding on %s must project as %s", kind, binding.Surface, kind)
 	}
-	return validateClientProjection(kind, binding)
+	return ValidateClientProjection(kind, binding)
 }
 
 func validateDependencies(resources []Resource, identities map[string]bool) error {
@@ -1621,7 +1621,7 @@ func validateOptionalModes(modes []OptionalMode) error {
 		return fmt.Errorf("optional_modes entries must be sorted by id without duplicates")
 	}
 	for _, mode := range modes {
-		if !idPattern.MatchString(mode.ID) || mode.Authorities == nil || len(mode.Authorities) == 0 || !sortedPortableSet(mode.Authorities, func(value string) bool { return portableAuthorities[value] }) {
+		if !IdPattern.MatchString(mode.ID) || mode.Authorities == nil || len(mode.Authorities) == 0 || !sortedPortableSet(mode.Authorities, func(value string) bool { return portableAuthorities[value] }) {
 			return fmt.Errorf("optional mode %q authorities must be sorted supported values", mode.ID)
 		}
 		if strings.TrimSpace(mode.Fallback) == "" {
@@ -1633,11 +1633,11 @@ func validateOptionalModes(modes []OptionalMode) error {
 
 func validResourceIdentity(value string) bool {
 	parts := strings.Split(value, ":")
-	return len(parts) == 2 && idPattern.MatchString(parts[0]) && idPattern.MatchString(parts[1])
+	return len(parts) == 2 && IdPattern.MatchString(parts[0]) && IdPattern.MatchString(parts[1])
 }
 
 func sortedPortableSet(values []string, valid func(string) bool) bool {
-	if !sort.StringsAreSorted(values) || hasDuplicateStrings(values) {
+	if !sort.StringsAreSorted(values) || HasDuplicateStrings(values) {
 		return false
 	}
 	for _, value := range values {
@@ -1648,7 +1648,7 @@ func sortedPortableSet(values []string, valid func(string) bool) bool {
 	return true
 }
 
-func hasDuplicateStrings(values []string) bool {
+func HasDuplicateStrings(values []string) bool {
 	for i := 1; i < len(values); i++ {
 		if values[i-1] == values[i] {
 			return true
@@ -1659,7 +1659,7 @@ func hasDuplicateStrings(values []string) bool {
 
 func sortedByID[T any](values []T, id func(T) string) bool {
 	for i := range values {
-		if !idPattern.MatchString(id(values[i])) || i > 0 && id(values[i-1]) >= id(values[i]) {
+		if !IdPattern.MatchString(id(values[i])) || i > 0 && id(values[i-1]) >= id(values[i]) {
 			return false
 		}
 	}
@@ -1687,7 +1687,7 @@ func validatePackResourceSources(pack Pack, fallbackRoot string) error {
 			}
 		}
 	}
-	return validateSkillTemplateSources(pack, fallbackRoot)
+	return ValidateSkillTemplateSources(pack, fallbackRoot)
 }
 
 func validateSourcePath(source string) error {
@@ -1701,8 +1701,8 @@ func validateSourcePath(source string) error {
 	return nil
 }
 
-func validSemver(version string) bool {
-	if !semverPattern.MatchString(version) {
+func ValidSemver(version string) bool {
+	if !SemverPattern.MatchString(version) {
 		return false
 	}
 	withoutBuild := strings.SplitN(version, "+", 2)[0]

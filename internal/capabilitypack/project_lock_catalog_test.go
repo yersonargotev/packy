@@ -14,12 +14,12 @@ func writeProjectLockWithCatalog(t *testing.T, ref CatalogRef) string {
 	t.Helper()
 	data, err := json.Marshal(ProjectLockProposal{
 		SchemaVersion: projectLockSchemaVersion,
-		Receipts: []installedPackReceipt{{
-			Pack: installedPackIdentity{ID: "app", Version: "1.0.0", CatalogRef: ref}, Surface: SurfaceAgents,
+		Receipts: []InstalledPackReceipt{{
+			Pack: InstalledPackIdentity{ID: "app", Version: "1.0.0", CatalogRef: ref}, Surface: SurfaceAgents,
 			ReadinessObligations: []ReadinessObligation{}, ExternalRequirements: []string{},
 			Selection:   ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}},
 			Resources:   []ResourceIdentity{{Kind: "skill", ID: "guide"}},
-			Projections: []installedProjection{{ID: "skill:guide", Target: ".agents/skills/guide", Digest: strings.Repeat("a", 64), FileMode: 0o755}},
+			Projections: []InstalledProjection{{ID: "skill:guide", Target: ".agents/skills/guide", Digest: strings.Repeat("a", 64), FileMode: 0o755}},
 			Sensitive:   []ProjectSensitiveDisclosure{},
 		}},
 	})

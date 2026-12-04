@@ -58,7 +58,7 @@ func EvaluateRuntimeFitness(pack Pack) (RuntimeFitnessMatrix, error) {
 }
 
 func evaluateRuntimeFitnessRow(pack Pack, surface Surface, selection ResourceSelection) (RuntimeFitnessRow, error) {
-	selection, err := canonicalSelection(selection)
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return RuntimeFitnessRow{}, err
 	}
@@ -78,7 +78,7 @@ func evaluateRuntimeFitnessRow(pack Pack, surface Surface, selection ResourceSel
 			surface, fitnessSelectionName(selection), renderFitnessReasons(availability.Reasons),
 		)
 	}
-	selected, err := selectPackResourcesForSurface(pack, selection, surface)
+	selected, err := SelectPackResourcesForSurface(pack, selection, surface)
 	if err != nil {
 		return RuntimeFitnessRow{}, fmt.Errorf("evaluate runtime fitness for %s selection %s: %w", surface, fitnessSelectionName(selection), err)
 	}

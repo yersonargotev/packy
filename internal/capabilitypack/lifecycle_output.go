@@ -112,7 +112,7 @@ func LifecycleContractFor(pack Pack, surface Surface, aliases []SurfaceAlias) Li
 		}
 		return a.Name < b.Name
 	})
-	contract.PromptAuthorities = sortedUnique(authorities)
+	contract.PromptAuthorities = SortedUnique(authorities)
 	for _, resource := range pack.Resources {
 		for _, exclusion := range resource.SurfaceExclusions {
 			if exclusion.Surface == surface {
@@ -128,11 +128,11 @@ func LifecycleContractFor(pack Pack, surface Surface, aliases []SurfaceAlias) Li
 	})
 	contract.OptionalModes = append(contract.OptionalModes, pack.Contract.OptionalModes...)
 	for i := range contract.OptionalModes {
-		contract.OptionalModes[i].Authorities = sortedUnique(contract.OptionalModes[i].Authorities)
+		contract.OptionalModes[i].Authorities = SortedUnique(contract.OptionalModes[i].Authorities)
 		authorities = append(authorities, contract.OptionalModes[i].Authorities...)
 	}
 	sort.Slice(contract.OptionalModes, func(i, j int) bool { return contract.OptionalModes[i].ID < contract.OptionalModes[j].ID })
-	contract.PromptAuthorities = sortedUnique(authorities)
+	contract.PromptAuthorities = SortedUnique(authorities)
 	contract.Aliases = append(contract.Aliases, aliases...)
 	sort.Slice(contract.Aliases, func(i, j int) bool {
 		if contract.Aliases[i].Kind != contract.Aliases[j].Kind {
@@ -149,15 +149,15 @@ func LifecycleContractFor(pack Pack, surface Surface, aliases []SurfaceAlias) Li
 // ResourceGraphFor returns deterministic graph facts. When inventory is true,
 // resources outside a custom closure are retained as unselected facts.
 func ResourceGraphFor(pack Pack, selection ResourceSelection, inventory bool) ResourceGraph {
-	selection, err := canonicalSelection(selection)
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return ResourceGraph{Resources: []ResourceClosureFact{}}
 	}
-	roots, err := resourceSelectionRoots(pack, selection)
+	roots, err := ResourceSelectionRoots(pack, selection)
 	if err != nil {
 		return ResourceGraph{Resources: []ResourceClosureFact{}}
 	}
-	ordered, chains, err := resolveResourceClosure(pack, roots)
+	ordered, chains, err := ResolveResourceClosure(pack, roots)
 	if err != nil {
 		return ResourceGraph{Resources: []ResourceClosureFact{}}
 	}
@@ -185,7 +185,7 @@ func ResourceGraphFor(pack Pack, selection ResourceSelection, inventory bool) Re
 		}
 		facts = append(facts, ResourceClosureFact{
 			Resource: identity, Role: role, DependencyChain: append([]ResourceIdentity{}, chain...),
-			Requires: resourceIdentities(resource.Requires), Notices: resourceIdentities(resource.Notices),
+			Requires: ResourceIdentities(resource.Requires), Notices: ResourceIdentities(resource.Notices),
 		})
 	}
 	if inventory {
@@ -197,7 +197,7 @@ func ResourceGraphFor(pack Pack, selection ResourceSelection, inventory bool) Re
 // ResourceGraphForSurface includes dependencies contributed by the selected
 // surface capabilities in the resource closure.
 func ResourceGraphForSurface(pack Pack, selection ResourceSelection, surface Surface, inventory bool) ResourceGraph {
-	return ResourceGraphFor(withSurfaceCapabilityDependencies(pack, surface), selection, inventory)
+	return ResourceGraphFor(WithSurfaceCapabilityDependencies(pack, surface), selection, inventory)
 }
 
 func SensitiveEffectOriginsFor(pack Pack, selection ResourceSelection) []SensitiveEffectOrigin {
@@ -205,11 +205,11 @@ func SensitiveEffectOriginsFor(pack Pack, selection ResourceSelection) []Sensiti
 	for _, resource := range pack.Resources {
 		resources[(ResourceIdentity{Kind: resource.Kind, ID: resource.ID}).String()] = resource
 	}
-	selection, err := canonicalSelection(selection)
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return []SensitiveEffectOrigin{}
 	}
-	roots, err := resourceSelectionRoots(pack, selection)
+	roots, err := ResourceSelectionRoots(pack, selection)
 	if err != nil {
 		return []SensitiveEffectOrigin{}
 	}
@@ -247,7 +247,7 @@ func SensitiveEffectOriginsFor(pack Pack, selection ResourceSelection) []Sensiti
 }
 
 func sensitiveEffectOriginsForSurface(pack Pack, selection ResourceSelection, surface Surface) []SensitiveEffectOrigin {
-	return SensitiveEffectOriginsFor(withSurfaceCapabilityDependencies(pack, surface), selection)
+	return SensitiveEffectOriginsFor(WithSurfaceCapabilityDependencies(pack, surface), selection)
 }
 
 func resourceDependencyPaths(pack Pack, root ResourceIdentity) (map[string][][]ResourceIdentity, error) {
@@ -310,7 +310,7 @@ func resourceDependencyPaths(pack Pack, root ResourceIdentity) (map[string][][]R
 	}
 	for identity := range paths {
 		sort.Slice(paths[identity], func(i, j int) bool {
-			return identityChainLess(paths[identity][i], paths[identity][j])
+			return IdentityChainLess(paths[identity][i], paths[identity][j])
 		})
 	}
 	return paths, nil
@@ -325,7 +325,7 @@ func identityChainKey(values []ResourceIdentity) string {
 }
 
 func resourceSensitiveFacts(resource Resource) ([]string, []RuntimeAuthorityOrigin, []RuntimeEffectOrigin) {
-	promptAuthorities := sortedUnique(resource.Permissions)
+	promptAuthorities := SortedUnique(resource.Permissions)
 	runtimeAuthorities := []RuntimeAuthorityOrigin{}
 	runtimeEffects := []RuntimeEffectOrigin{}
 	for _, mode := range resource.RuntimeModes {
@@ -374,13 +374,13 @@ func cloneSensitiveEffectOrigins(values []SensitiveEffectOrigin) []SensitiveEffe
 func sensitiveEffectOriginsForComposition(packs []Pack, activations []PlannedActivation, intents []ActivationIntent, requestedPackID string, requestedSelection ResourceSelection, surface Surface) []SensitiveEffectOrigin {
 	selections := make(map[string]ResourceSelection, len(packs))
 	for _, intent := range intents {
-		selections[intent.PackID] = cloneSelection(intent.Selection)
+		selections[intent.PackID] = CloneSelection(intent.Selection)
 	}
 	for _, activation := range activations {
-		selections[activation.Pack.ID] = cloneSelection(activation.Selection)
+		selections[activation.Pack.ID] = CloneSelection(activation.Selection)
 	}
 	if requestedPackID != "" {
-		selections[requestedPackID] = cloneSelection(requestedSelection)
+		selections[requestedPackID] = CloneSelection(requestedSelection)
 	}
 	origins := []SensitiveEffectOrigin{}
 	for _, pack := range packs {
@@ -465,7 +465,7 @@ func compatibilityFor(pack Pack, surface Surface) Compatibility {
 func (p ReconciliationPlan) LifecycleContract() LifecycleContract {
 	contract := LifecycleContractFor(p.pack, p.surface, p.aliases)
 	contract.ResourceGraph = ResourceGraphForSurface(p.pack, p.selection, p.surface, false)
-	contract.ResourceDefinitions = definitionsInGraph(contract.ResourceDefinitions, contract.ResourceGraph)
+	contract.ResourceDefinitions = DefinitionsInGraph(contract.ResourceDefinitions, contract.ResourceGraph)
 	if p.selectionValidity.Roots != nil {
 		contract.SelectionValidity = p.selectionValidity
 	}
@@ -482,7 +482,7 @@ func (p ReconciliationPlan) DocumentRevision() int { return p.documentRevision }
 // CanonicalSelection is the plan's resource selection in canonical form: an
 // all selection has no roots and custom roots are distinct and ordered.
 func (p ReconciliationPlan) CanonicalSelection() ResourceSelection {
-	selection, _ := canonicalSelection(p.selection)
+	selection, _ := CanonicalSelection(p.selection)
 	return selection
 }
 

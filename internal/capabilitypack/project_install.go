@@ -90,7 +90,7 @@ type ProjectSurfaceIntent struct {
 type ProjectLockProposal struct {
 	Path                   string                       `json:"-"`
 	SchemaVersion          int                          `json:"schema_version"`
-	Receipts               []installedPackReceipt       `json:"receipts"`
+	Receipts               []InstalledPackReceipt       `json:"receipts"`
 	MinimumPackyCapability string                       `json:"-"`
 	ResourceGraph          ResourceGraph                `json:"-"`
 	Bindings               []LifecycleBinding           `json:"-"`
@@ -213,7 +213,7 @@ func (f engine) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 		return ProjectInstallPlan{}, errors.New("project update requires the project root, Packy Home, Pack, and surface")
 	}
 	if request.Selection != nil {
-		selection, err := canonicalSelection(*request.Selection)
+		selection, err := CanonicalSelection(*request.Selection)
 		if err != nil {
 			return ProjectInstallPlan{}, err
 		}
@@ -227,8 +227,8 @@ func (f engine) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 	if !installed {
 		return ProjectInstallPlan{}, fmt.Errorf("project does not declare capability Pack %q", request.PackID)
 	}
-	if repository := projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface).Repository; repository != "" && !f.Catalog.registers(repository) {
-		return ProjectInstallPlan{}, unregisteredCatalogError(request.PackID, repository)
+	if repository := projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface).Repository; repository != "" && !f.Catalog.Registers(repository) {
+		return ProjectInstallPlan{}, NewUnregisteredCatalogError(request.PackID, repository)
 	}
 	targetPack, err := f.resolveProjectPackUnlocked(request.PackID)
 	if err != nil {
@@ -252,7 +252,7 @@ func (f engine) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 				request.Selection.Client = intent.Selection.Client
 			}
 			selectionChanged = digestJSON(intent.Selection) != digestJSON(*request.Selection)
-			intent.Selection = cloneSelection(*request.Selection)
+			intent.Selection = CloneSelection(*request.Selection)
 		}
 		intent.Version = targetPack.Version
 		target := withProjectSurfaceIntent(prior, intent)
@@ -368,7 +368,7 @@ func finalizeProjectSurfaceUpdate(contract projectcontract.Store, projectRoot st
 	combined.request = ProjectInstallRequest{}
 	combined.updateRequest = ProjectUpdateRequest{PackID: target.ID, Surface: report.Surface, ProjectRoot: projectRoot}
 	combined.projectRoot = projectRoot
-	combined.Requirements = sortedUnique(combined.Requirements)
+	combined.Requirements = SortedUnique(combined.Requirements)
 	manifestBytes, err := marshalProjectManifest(combined.Manifest)
 	if err != nil {
 		return ProjectInstallPlan{}, err
@@ -448,7 +448,7 @@ func projectSensitiveChanges(prior, desired ProjectLockProposal, surface Surface
 	return result
 }
 
-func projectReceiptVersionChanged(prior, desired []installedPackReceipt, surface Surface) bool {
+func projectReceiptVersionChanged(prior, desired []InstalledPackReceipt, surface Surface) bool {
 	versions := make(map[string]string, len(prior))
 	for _, receipt := range prior {
 		if receipt.Surface == surface {
@@ -505,8 +505,8 @@ func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstal
 	if err != nil {
 		if lock, exists, lockErr := readExistingProjectLock(f.Contract, request.ProjectRoot); lockErr == nil && exists {
 			for _, receipt := range lock.Receipts {
-				if repository := receipt.Pack.CatalogRef.Repository; receipt.Pack.ID == request.PackID && !f.Catalog.registers(repository) {
-					return ProjectInstallPlan{}, unregisteredCatalogError(request.PackID, repository)
+				if repository := receipt.Pack.CatalogRef.Repository; receipt.Pack.ID == request.PackID && !f.Catalog.Registers(repository) {
+					return ProjectInstallPlan{}, NewUnregisteredCatalogError(request.PackID, repository)
 				}
 			}
 		}
@@ -515,7 +515,7 @@ func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstal
 	if !projectSupportsSurface(pack.Surfaces, request.Surface) {
 		return ProjectInstallPlan{}, fmt.Errorf("capability pack %q does not support CLI surface %q", request.PackID, request.Surface)
 	}
-	selection, err := canonicalSelection(request.Selection)
+	selection, err := CanonicalSelection(request.Selection)
 	if err != nil {
 		return ProjectInstallPlan{}, err
 	}
@@ -530,12 +530,12 @@ func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstal
 	if request.Aliases == nil && !request.update {
 		request.Aliases = recordedProjectAliases(f.Contract, request.ProjectRoot, pack.ID, request.Surface)
 	}
-	aliases := cloneAliases(request.Aliases)
-	if err := canonicalizeAliases(&aliases); err != nil {
+	aliases := CloneAliases(request.Aliases)
+	if err := CanonicalizeAliases(&aliases); err != nil {
 		return ProjectInstallPlan{}, err
 	}
 	for _, alias := range aliases {
-		if !idPattern.MatchString(alias.Name) {
+		if !IdPattern.MatchString(alias.Name) {
 			return ProjectInstallPlan{}, fmt.Errorf("project alias name %q is invalid", alias.Name)
 		}
 	}
@@ -567,7 +567,7 @@ func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstal
 	projections := make([]ProjectProjectionPlan, 0, len(observation.Projections))
 	actions := make([]ProjectionAction, 0, len(observation.Projections))
 	blockers := append([]ProjectInstallBlocker(nil), compositionBlockers...)
-	blockers = append(blockers, projectCompositionBlockers(skillDiscoveryBlockers(observation.SkillDiscovery))...)
+	blockers = append(blockers, projectCompositionBlockers(SkillDiscoveryBlockers(observation.SkillDiscovery))...)
 	existingLock, lockExists, lockErr := readExistingProjectLock(f.Contract, request.ProjectRoot)
 	var existingInstallation ProjectInstallation
 	existingContract := false
@@ -592,7 +592,7 @@ func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstal
 		if receipt.Pack.ID != pack.ID || installed == "" || installed == pack.CatalogRef.Repository {
 			continue
 		}
-		if !f.Catalog.registers(installed) {
+		if !f.Catalog.Registers(installed) {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "unregistered_catalog", Target: "packy.lock.json", Detail: fmt.Sprintf("the project lock installs Pack %q from catalog %s, which is not registered on this workstation", pack.ID, installed), Remediation: fmt.Sprintf("register the catalog with `packy catalog add %s`, or uninstall the Pack from this project before you install it from %s", installed, pack.CatalogRef.Repository)})
 		} else {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "catalog_conflict", Target: "packy.lock.json", Detail: fmt.Sprintf("the project lock installs Pack %q from catalog %s, not %s", pack.ID, installed, pack.CatalogRef.Repository), Remediation: fmt.Sprintf("uninstall the Pack from this project with `packy uninstall %s --surface %s`, then install it again from %s", pack.ID, receipt.Surface, pack.CatalogRef.Repository)})
@@ -754,7 +754,7 @@ func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstal
 		unobservedRequirements = append(unobservedRequirements, selectedPack.Requires.Tools...)
 		resolutions = nil
 	}
-	expectedReadiness, readinessConditions := evaluateReadiness(readinessEvaluation{
+	expectedReadiness, readinessConditions := EvaluateReadiness(ReadinessEvaluation{
 		Pack: selectedPack, Surface: request.Surface, Scope: ReadinessScopeProject,
 		Projections: expectedProjectReadinessProjections(projections), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
 		Observation: observation.Readiness, Revision: observation.Revision, ObservedAt: f.observationTime(),
@@ -835,7 +835,7 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, cont
 			installed = intent.Selection
 		}
 	}
-	installed, err := canonicalSelection(installed)
+	installed, err := CanonicalSelection(installed)
 	if err != nil || digestJSON(installed) == digestJSON(requested) {
 		return nil, err
 	}
@@ -844,7 +844,7 @@ func installedSelectionBlocker(ctx context.Context, adapter SurfaceAdapter, cont
 	}
 	// Suggest the union so following the remediation never retires an
 	// installed resource.
-	union, err := mergeSelections(installed, requested)
+	union, err := MergeSelections(installed, requested)
 	if err != nil {
 		return nil, err
 	}
@@ -926,7 +926,7 @@ func projectOrphanedActivationBlockers(packyHome, projectRoot, packID string, in
 			return nil, err
 		}
 		var candidate projectActivationDocument
-		if strictDecode(data, &candidate) != nil || candidate.State.PackID != packID {
+		if StrictDecode(data, &candidate) != nil || candidate.State.PackID != packID {
 			continue
 		}
 		if err := ValidateSurface(candidate.State.Surface); err != nil {
@@ -1022,24 +1022,24 @@ func projectCompositionBlockers(values []PlanBlocker) []ProjectInstallBlocker {
 		if blocker.Kind == BlockerHostDiscovery {
 			resource = ResourceIdentity{Kind: "skill", ID: strings.TrimPrefix(blocker.Subject, "skill:")}
 		}
-		result = append(result, ProjectInstallBlocker{Code: code, Resource: resource, Detail: blocker.Subject + ": " + blocker.detailWithRemediation(), Remediation: remediation})
+		result = append(result, ProjectInstallBlocker{Code: code, Resource: resource, Detail: blocker.Subject + ": " + blocker.DetailWithRemediation(), Remediation: remediation})
 	}
 	return result
 }
 
 func selectProjectPackResources(pack Pack, selection ResourceSelection, surface Surface) (Pack, error) {
-	selection, err := canonicalSelection(selection)
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return Pack{}, err
 	}
 	if selection.Mode == SelectionAll {
 		return ResolvePackForSurface(pack, surface), nil
 	}
-	return selectPackResourcesForSurface(pack, selection, surface)
+	return SelectPackResourcesForSurface(pack, selection, surface)
 }
 
 func (f engine) resolveProjectPackUnlocked(id string) (Pack, error) {
-	return f.Catalog.showUnlocked(id)
+	return f.Catalog.ShowUnlocked(id)
 }
 
 func projectRequirements(pack Pack) []string {
@@ -1057,7 +1057,7 @@ func projectRequirements(pack Pack) []string {
 			}
 		}
 	}
-	return sortedUnique(values)
+	return SortedUnique(values)
 }
 
 func projectSupportsSurface(surfaces []Surface, target Surface) bool {
@@ -1086,12 +1086,12 @@ func projectSurfaceIntents(pack ProjectManifestPack) []ProjectSurfaceIntent {
 	return append([]ProjectSurfaceIntent(nil), pack.SurfaceIntents...)
 }
 
-func projectReceipt(pack Pack, surface Surface, selection ResourceSelection, aliases []SurfaceAlias, graph ResourceGraph, projections []ProjectProjectionPlan) installedPackReceipt {
-	receipt := installedPackReceipt{
-		Pack: installedPackIdentity{ID: pack.ID, Version: pack.Version, CatalogRef: pack.CatalogRef}, Surface: surface,
+func projectReceipt(pack Pack, surface Surface, selection ResourceSelection, aliases []SurfaceAlias, graph ResourceGraph, projections []ProjectProjectionPlan) InstalledPackReceipt {
+	receipt := InstalledPackReceipt{
+		Pack: InstalledPackIdentity{ID: pack.ID, Version: pack.Version, CatalogRef: pack.CatalogRef}, Surface: surface,
 		ReadinessObligations: append([]ReadinessObligation{}, pack.ReadinessObligations...),
 		ExternalRequirements: append([]string{}, pack.Requires.Tools...),
-		Selection:            cloneSelection(selection), Aliases: cloneAliases(aliases), Resources: []ResourceIdentity{}, Projections: []installedProjection{},
+		Selection:            CloneSelection(selection), Aliases: CloneAliases(aliases), Resources: []ResourceIdentity{}, Projections: []InstalledProjection{},
 	}
 	for _, binding := range LifecycleContractFor(pack, surface, aliases).Bindings {
 		if binding.Kind == "agent" {
@@ -1114,7 +1114,7 @@ func projectReceipt(pack Pack, surface Surface, selection ResourceSelection, ali
 			receipt.Resources = append(receipt.Resources, projection.Resource)
 			selected[projection.Resource] = true
 		}
-		receipt.Projections = append(receipt.Projections, installedProjection{
+		receipt.Projections = append(receipt.Projections, InstalledProjection{
 			ID: projection.Resource.String(), Target: projection.Target, Digest: projection.DesiredFingerprint, FileMode: projection.FileMode,
 		})
 	}
@@ -1140,19 +1140,19 @@ func projectNoticeProjectionID(packID string, surface Surface) string {
 	return "notice:pack-" + packID + "-" + string(surface)
 }
 
-func replaceProjectNoticeReceiptProjection(receipts []installedPackReceipt, packID string, surface Surface, block string, fileMode uint32) []installedPackReceipt {
-	result := append([]installedPackReceipt(nil), receipts...)
+func replaceProjectNoticeReceiptProjection(receipts []InstalledPackReceipt, packID string, surface Surface, block string, fileMode uint32) []InstalledPackReceipt {
+	result := append([]InstalledPackReceipt(nil), receipts...)
 	for i := range result {
 		if result[i].Pack.ID != packID || result[i].Surface != surface {
 			continue
 		}
-		projections := make([]installedProjection, 0, len(result[i].Projections)+1)
+		projections := make([]InstalledProjection, 0, len(result[i].Projections)+1)
 		for _, projection := range result[i].Projections {
 			if projection.ID != projectNoticeProjectionID(packID, surface) {
 				projections = append(projections, projection)
 			}
 		}
-		projections = append(projections, installedProjection{
+		projections = append(projections, InstalledProjection{
 			ID: projectNoticeProjectionID(packID, surface), Target: "PACKY-NOTICES.md", Digest: fingerprintProjectBytes([]byte(block)), FileMode: fileMode,
 		})
 		sort.Slice(projections, func(left, right int) bool {
@@ -1166,7 +1166,7 @@ func replaceProjectNoticeReceiptProjection(receipts []installedPackReceipt, pack
 	return result
 }
 
-func projectNoticeReceiptProjection(receipts []installedPackReceipt, packID string, surface Surface) (installedProjection, bool) {
+func projectNoticeReceiptProjection(receipts []InstalledPackReceipt, packID string, surface Surface) (InstalledProjection, bool) {
 	for _, receipt := range receipts {
 		if receipt.Pack.ID != packID || receipt.Surface != surface {
 			continue
@@ -1177,11 +1177,11 @@ func projectNoticeReceiptProjection(receipts []installedPackReceipt, packID stri
 			}
 		}
 	}
-	return installedProjection{}, false
+	return InstalledProjection{}, false
 }
 
-func replaceProjectReceipt(receipts []installedPackReceipt, replacement installedPackReceipt) []installedPackReceipt {
-	result := make([]installedPackReceipt, 0, len(receipts)+1)
+func replaceProjectReceipt(receipts []InstalledPackReceipt, replacement InstalledPackReceipt) []InstalledPackReceipt {
+	result := make([]InstalledPackReceipt, 0, len(receipts)+1)
 	for _, receipt := range receipts {
 		if receipt.Pack.ID == replacement.Pack.ID && receipt.Surface == replacement.Surface {
 			continue
@@ -1265,7 +1265,7 @@ func hydrateProjectLock(lock ProjectLockProposal) (ProjectLockProposal, error) {
 				// without requiring the current Catalog Snapshot for offline
 				// status, verification, activation, or uninstall.
 				candidate := filepath.Base(filepath.Clean(projection.Target))
-				if idPattern.MatchString(candidate) {
+				if IdPattern.MatchString(candidate) {
 					name = candidate
 				}
 			}
@@ -1277,7 +1277,7 @@ func hydrateProjectLock(lock ProjectLockProposal) (ProjectLockProposal, error) {
 			}
 			invocation := name
 			if resource.Kind == "skill" {
-				invocation = nativeSkillInvocation(receipt.Surface, name)
+				invocation = NativeSkillInvocation(receipt.Surface, name)
 			}
 			lock.Bindings = append(lock.Bindings, LifecycleBinding{Surface: receipt.Surface, Kind: resource.Kind, ID: resource.ID, Projection: resource.Kind, Name: name, Invocation: invocation, Mode: "native", Sharing: "exclusive"})
 		}
@@ -1306,7 +1306,7 @@ func independentAgentsInstructions(leftSurface Surface, left ResourceIdentity, r
 		filepath.Clean(target) == "AGENTS.md"
 }
 
-func validateProjectReceipts(receipts []installedPackReceipt) error {
+func validateProjectReceipts(receipts []InstalledPackReceipt) error {
 	seen := map[string]bool{}
 	type targetOwner struct {
 		pack     string
@@ -1315,14 +1315,14 @@ func validateProjectReceipts(receipts []installedPackReceipt) error {
 	}
 	targetOwners := map[string][]targetOwner{}
 	for i, receipt := range receipts {
-		if err := validateReceiptClient(receipt, "project"); err != nil {
+		if err := ValidateReceiptClient(receipt, "project"); err != nil {
 			return err
 		}
 		if err := ValidateSurface(receipt.Surface); err != nil {
 			return err
 		}
 		key := receipt.Pack.ID + "\x00" + string(receipt.Surface)
-		if !idPattern.MatchString(receipt.Pack.ID) || !semverPattern.MatchString(receipt.Pack.Version) || seen[key] {
+		if !IdPattern.MatchString(receipt.Pack.ID) || !SemverPattern.MatchString(receipt.Pack.Version) || seen[key] {
 			return errors.New("project lock contains an invalid or duplicate Pack receipt")
 		}
 		if i > 0 {
@@ -1332,20 +1332,20 @@ func validateProjectReceipts(receipts []installedPackReceipt) error {
 			}
 		}
 		seen[key] = true
-		if !validReadinessObligations(receipt.ReadinessObligations) {
+		if !ValidReadinessObligations(receipt.ReadinessObligations) {
 			return fmt.Errorf("project receipt for %s on %s has invalid readiness obligations", receipt.Pack.ID, receipt.Surface)
 		}
-		if receipt.ExternalRequirements == nil || !sort.StringsAreSorted(receipt.ExternalRequirements) || hasDuplicateStrings(receipt.ExternalRequirements) {
+		if receipt.ExternalRequirements == nil || !sort.StringsAreSorted(receipt.ExternalRequirements) || HasDuplicateStrings(receipt.ExternalRequirements) {
 			return fmt.Errorf("project receipt for %s on %s has invalid external requirements", receipt.Pack.ID, receipt.Surface)
 		}
 		for _, requirement := range receipt.ExternalRequirements {
-			if !idPattern.MatchString(requirement) {
+			if !IdPattern.MatchString(requirement) {
 				return fmt.Errorf("project receipt for %s on %s has invalid external requirements", receipt.Pack.ID, receipt.Surface)
 			}
 		}
-		selection, err := canonicalSelection(receipt.Selection)
-		aliases := cloneAliases(receipt.Aliases)
-		aliasErr := canonicalizeAliases(&aliases)
+		selection, err := CanonicalSelection(receipt.Selection)
+		aliases := CloneAliases(receipt.Aliases)
+		aliasErr := CanonicalizeAliases(&aliases)
 		if err != nil || receipt.Selection.Roots == nil || digestJSON(selection) != digestJSON(receipt.Selection) || aliasErr != nil || receipt.Aliases != nil && digestJSON(aliases) != digestJSON(receipt.Aliases) || receipt.Resources == nil || receipt.Projections == nil {
 			return fmt.Errorf("project receipt for %s on %s is incomplete or non-canonical", receipt.Pack.ID, receipt.Surface)
 		}
@@ -1363,7 +1363,7 @@ func validateProjectReceipts(receipts []installedPackReceipt) error {
 				return fmt.Errorf("project receipt has invalid native role bindings")
 			}
 			wire := Binding{Surface: binding.Surface, Projection: binding.Projection, Name: binding.Name, Invocation: binding.Invocation, Mode: binding.Mode, Degradation: binding.Degradation, Sharing: binding.Sharing, ClientProjection: binding.ClientProjection, Capabilities: []SurfaceCapability{}}
-			if err := validateBindingV3(Resource{Kind: "agent"}, wire, nil); err != nil {
+			if err := ValidateBindingV3(Resource{Kind: "agent"}, wire, nil); err != nil {
 				return fmt.Errorf("project receipt role %s: %w", binding.ID, err)
 			}
 			if !slices.Contains(binding.ClientProjection.Scopes, "project") {
@@ -1420,7 +1420,7 @@ func mergeProjectReceiptSelections(left, right ResourceSelection) ResourceSelect
 	if left.Mode == SelectionAll || right.Mode == SelectionAll {
 		return ResourceSelection{Client: client, Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	}
-	selection, _ := canonicalSelection(ResourceSelection{Client: client, Mode: SelectionCustom, Roots: append(append([]ResourceIdentity(nil), left.Roots...), right.Roots...)})
+	selection, _ := CanonicalSelection(ResourceSelection{Client: client, Mode: SelectionCustom, Roots: append(append([]ResourceIdentity(nil), left.Roots...), right.Roots...)})
 	return selection
 }
 
@@ -1451,7 +1451,7 @@ func replaceProjectManifestPack(packs []ProjectManifestPack, replacement Project
 }
 
 func withProjectSurfaceIntent(pack ProjectManifestPack, intent ProjectSurfaceIntent) ProjectManifestPack {
-	intent.Selection, _ = canonicalSelection(intent.Selection)
+	intent.Selection, _ = CanonicalSelection(intent.Selection)
 	if intent.Aliases == nil {
 		intent.Aliases = []SurfaceAlias{}
 	}
@@ -1492,10 +1492,10 @@ func deriveProjectManifestPack(pack ProjectManifestPack) ProjectManifestPack {
 			combined.Roots = append(combined.Roots, value.Selection.Roots...)
 		}
 	}
-	pack.Selection, _ = canonicalSelection(combined)
+	pack.Selection, _ = CanonicalSelection(combined)
 	pack.Aliases = []SurfaceAlias{}
 	if len(intents) > 0 {
-		pack.Aliases = cloneAliases(intents[0].Aliases)
+		pack.Aliases = CloneAliases(intents[0].Aliases)
 	}
 	return pack
 }
@@ -1742,7 +1742,7 @@ func selectedRoleProjection(pack Pack, resource ResourceIdentity, surface Surfac
 	return nil
 }
 
-func receiptRoleProjection(receipt installedPackReceipt, resource ResourceIdentity) *ClientProjection {
+func receiptRoleProjection(receipt InstalledPackReceipt, resource ResourceIdentity) *ClientProjection {
 	if resource.Kind != "agent" {
 		return nil
 	}

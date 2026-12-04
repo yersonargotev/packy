@@ -18,7 +18,7 @@ import (
 // FileActivationStore keeps the installed Pack receipts of Packy Home in its
 // packs.json file.
 type FileActivationStore struct {
-	path string
+	Path string
 	mu   sync.Mutex
 }
 
@@ -29,36 +29,36 @@ type MemoryActivationStore struct {
 	document []byte
 }
 
-type activationDocument struct {
+type ActivationDocument struct {
 	SchemaVersion int                   `json:"schema_version"`
 	Revision      int                   `json:"revision"`
 	Activations   []ActivationState     `json:"activations"`
 	Ownership     []ProjectionOwnership `json:"ownership,omitempty"`
 }
 
-type installedPackIdentity struct {
+type InstalledPackIdentity struct {
 	ID      string `json:"id"`
 	Version string `json:"version"`
 	CatalogRef
 }
 
-type installedProjection struct {
+type InstalledProjection struct {
 	ID       string `json:"id"`
 	Target   string `json:"target"`
 	Digest   string `json:"digest"`
 	FileMode uint32 `json:"file_mode,omitempty"`
 }
 
-type installedPackReceipt struct {
+type InstalledPackReceipt struct {
 	RoleBindings         []LifecycleBinding           `json:"role_bindings,omitempty"`
-	Pack                 installedPackIdentity        `json:"pack"`
+	Pack                 InstalledPackIdentity        `json:"pack"`
 	Surface              Surface                      `json:"surface"`
 	ReadinessObligations []ReadinessObligation        `json:"readiness_obligations"`
 	ExternalRequirements []string                     `json:"external_requirements"`
 	Selection            ResourceSelection            `json:"selection"`
 	Aliases              []SurfaceAlias               `json:"aliases,omitempty"`
 	Resources            []ResourceIdentity           `json:"resources"`
-	Projections          []installedProjection        `json:"projections"`
+	Projections          []InstalledProjection        `json:"projections"`
 	Sensitive            []ProjectSensitiveDisclosure `json:"sensitive,omitempty"`
 }
 
@@ -67,14 +67,14 @@ const (
 	installedReceiptSchemaVersion         = 2
 )
 
-type installedReceiptDocument struct {
+type InstalledReceiptDocument struct {
 	SchemaVersion int                    `json:"schema_version"`
 	Revision      int                    `json:"revision"`
-	Receipts      []installedPackReceipt `json:"receipts"`
+	Receipts      []InstalledPackReceipt `json:"receipts"`
 }
 
 func NewFileActivationStore(path string) *FileActivationStore {
-	return &FileActivationStore{path: path}
+	return &FileActivationStore{Path: path}
 }
 
 func NewMemoryActivationStore() *MemoryActivationStore {
@@ -100,10 +100,10 @@ func (s *FileActivationStore) SaveSnapshot(_ context.Context, surface Surface, e
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+	if err := os.MkdirAll(filepath.Dir(s.Path), 0o700); err != nil {
 		return 0, fmt.Errorf("create capability-pack state directory: %w", err)
 	}
-	lock, err := os.OpenFile(s.path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	lock, err := os.OpenFile(s.Path+".lock", os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return 0, fmt.Errorf("open capability-pack state lock: %w", err)
 	}
@@ -120,23 +120,23 @@ func (s *FileActivationStore) SaveSnapshot(_ context.Context, surface Surface, e
 	if err != nil {
 		return revision, err
 	}
-	if err := atomicWriteState(s.path, data); err != nil {
+	if err := AtomicWriteState(s.Path, data); err != nil {
 		return revision, err
 	}
 	return revision, nil
 }
 
-func (s *FileActivationStore) load() (activationDocument, error) {
-	data, err := os.ReadFile(s.path)
+func (s *FileActivationStore) load() (ActivationDocument, error) {
+	data, err := os.ReadFile(s.Path)
 	if os.IsNotExist(err) {
-		return activationDocument{}, nil
+		return ActivationDocument{}, nil
 	}
 	if err != nil {
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.path, err)
+		return ActivationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.Path, err)
 	}
 	document, err := decodeReceiptDocument(data)
 	if err != nil {
-		return activationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.path, err)
+		return ActivationDocument{}, fmt.Errorf("read capability-pack state %s: %w", s.Path, err)
 	}
 	return document, nil
 }
@@ -172,9 +172,9 @@ func (s *MemoryActivationStore) SaveSnapshot(_ context.Context, surface Surface,
 	return revision, nil
 }
 
-func (s *MemoryActivationStore) load() (activationDocument, error) {
+func (s *MemoryActivationStore) load() (ActivationDocument, error) {
 	if s.document == nil {
-		return activationDocument{}, nil
+		return ActivationDocument{}, nil
 	}
 	return decodeReceiptDocument(s.document)
 }
@@ -182,7 +182,7 @@ func (s *MemoryActivationStore) load() (activationDocument, error) {
 // saveSnapshot replaces the activation of surface in document with state and
 // returns the encoded receipt document at its next revision. It refuses a
 // state previewed from another document revision.
-func saveSnapshot(document activationDocument, surface Surface, expectedDocumentRevision int, state ActivationState) ([]byte, int, error) {
+func saveSnapshot(document ActivationDocument, surface Surface, expectedDocumentRevision int, state ActivationState) ([]byte, int, error) {
 	if document.Revision != expectedDocumentRevision {
 		return nil, document.Revision, StalePlanError{Precondition: fmt.Sprintf("capability-pack state revision changed from %d to %d before persistence; rerun activation to preview a fresh plan", expectedDocumentRevision, document.Revision)}
 	}
@@ -194,86 +194,86 @@ func saveSnapshot(document activationDocument, surface Surface, expectedDocument
 	replaced := false
 	for i := range document.Activations {
 		if document.Activations[i].Intent.Surface == surface {
-			document.Activations[i] = cloneActivationState(state)
+			document.Activations[i] = CloneActivationState(state)
 			replaced = true
 			break
 		}
 	}
 	if !replaced {
-		document.Activations = append(document.Activations, cloneActivationState(state))
+		document.Activations = append(document.Activations, CloneActivationState(state))
 	}
 	sort.Slice(document.Activations, func(i, j int) bool {
 		return document.Activations[i].Intent.Surface < document.Activations[j].Intent.Surface
 	})
 	document.SchemaVersion = 1
 	document.Revision++
-	document.Ownership = cloneOwnership(state.Ownership)
+	document.Ownership = CloneOwnership(state.Ownership)
 	for i := range document.Activations {
 		document.Activations[i].Ownership = nil
 	}
-	data, err := json.MarshalIndent(receiptDocumentFromActivation(document), "", "  ")
+	data, err := json.MarshalIndent(ReceiptDocumentFromActivation(document), "", "  ")
 	if err != nil {
 		return nil, document.Revision, fmt.Errorf("encode capability-pack state: %w", err)
 	}
 	return append(data, '\n'), document.Revision, nil
 }
 
-func snapshotStateForSurface(document activationDocument, surface Surface) ActivationState {
+func snapshotStateForSurface(document ActivationDocument, surface Surface) ActivationState {
 	state := activationForSurface(document, surface)
-	state.Ownership = cloneOwnership(document.Ownership)
-	state.documentRevision = document.Revision
-	state.snapshotManaged = true
+	state.Ownership = CloneOwnership(document.Ownership)
+	state.DocumentRevision = document.Revision
+	state.SnapshotManaged = true
 	return state
 }
 
-func activationForSurface(document activationDocument, surface Surface) ActivationState {
+func activationForSurface(document ActivationDocument, surface Surface) ActivationState {
 	for _, state := range document.Activations {
 		if state.Intent.Surface == surface {
-			return cloneActivationState(state)
+			return CloneActivationState(state)
 		}
 	}
 	return ActivationState{}
 }
 
-func decodeReceiptDocument(data []byte) (activationDocument, error) {
-	var receipts installedReceiptDocument
-	if err := strictDecode(data, &receipts); err != nil {
+func decodeReceiptDocument(data []byte) (ActivationDocument, error) {
+	var receipts InstalledReceiptDocument
+	if err := StrictDecode(data, &receipts); err != nil {
 		var fields map[string]json.RawMessage
 		if json.Unmarshal(data, &fields) == nil && (fields["activations"] != nil || fields["ownership"] != nil) {
-			return activationDocument{}, errors.New("unsupported legacy capability-pack state; reset Packy state before using v0.2")
+			return ActivationDocument{}, errors.New("unsupported legacy capability-pack state; reset Packy state before using v0.2")
 		}
-		return activationDocument{}, fmt.Errorf("invalid installed receipt document: %w", err)
+		return ActivationDocument{}, fmt.Errorf("invalid installed receipt document: %w", err)
 	}
 	// The previous Packy leaves an empty schema_version 1 document after its
 	// last deactivation, and that document holds no catalog state to reject.
 	if receipts.SchemaVersion == earliestInstalledReceiptSchemaVersion && len(receipts.Receipts) > 0 {
-		return activationDocument{}, fmt.Errorf("installed receipts at schema_version %d do not name their catalog; follow %s to reinstall them", receipts.SchemaVersion, CatalogAdoptionGuide)
+		return ActivationDocument{}, fmt.Errorf("installed receipts at schema_version %d do not name their catalog; follow %s to reinstall them", receipts.SchemaVersion, CatalogAdoptionGuide)
 	}
 	if receipts.SchemaVersion != earliestInstalledReceiptSchemaVersion && receipts.SchemaVersion != installedReceiptSchemaVersion {
-		return activationDocument{}, fmt.Errorf("unsupported schema_version %d", receipts.SchemaVersion)
+		return ActivationDocument{}, fmt.Errorf("unsupported schema_version %d", receipts.SchemaVersion)
 	}
-	return activationDocumentFromReceipts(receipts)
+	return ActivationDocumentFromReceipts(receipts)
 }
 
-func receiptDocumentFromActivation(document activationDocument) installedReceiptDocument {
-	receipts := installedReceiptDocument{SchemaVersion: installedReceiptSchemaVersion, Revision: document.Revision, Receipts: []installedPackReceipt{}}
+func ReceiptDocumentFromActivation(document ActivationDocument) InstalledReceiptDocument {
+	receipts := InstalledReceiptDocument{SchemaVersion: installedReceiptSchemaVersion, Revision: document.Revision, Receipts: []InstalledPackReceipt{}}
 	for _, state := range document.Activations {
-		for _, intent := range activeIntents(state) {
+		for _, intent := range ActiveIntents(state) {
 			if !intent.Active {
 				continue
 			}
-			receipt := installedPackReceipt{
-				Pack: installedPackIdentity{ID: intent.PackID, Version: intent.Version, CatalogRef: intent.CatalogRef}, Surface: intent.Surface,
+			receipt := InstalledPackReceipt{
+				Pack: InstalledPackIdentity{ID: intent.PackID, Version: intent.Version, CatalogRef: intent.CatalogRef}, Surface: intent.Surface,
 				ReadinessObligations: append([]ReadinessObligation(nil), intent.ReadinessObligations...),
 				ExternalRequirements: append([]string{}, intent.ExternalRequirements...),
-				Selection:            cloneSelection(intent.Selection), Aliases: cloneAliases(intent.Aliases),
+				Selection:            CloneSelection(intent.Selection), Aliases: CloneAliases(intent.Aliases),
 				Resources: append([]ResourceIdentity(nil), intent.Resources...),
 			}
 			for _, owner := range document.Ownership {
-				if !ownershipBelongsToReceipt(owner, intent.PackID, intent.Surface) {
+				if !OwnershipBelongsToReceipt(owner, intent.PackID, intent.Surface) {
 					continue
 				}
-				receipt.Projections = append(receipt.Projections, installedProjection{
+				receipt.Projections = append(receipt.Projections, InstalledProjection{
 					ID: owner.ProjectionID, Target: owner.Target, Digest: owner.Fingerprint,
 				})
 			}
@@ -291,23 +291,23 @@ func receiptDocumentFromActivation(document activationDocument) installedReceipt
 	return receipts
 }
 
-func activationDocumentFromReceipts(receipts installedReceiptDocument) (activationDocument, error) {
-	document := activationDocument{SchemaVersion: 1, Revision: receipts.Revision, Activations: []ActivationState{}, Ownership: []ProjectionOwnership{}}
+func ActivationDocumentFromReceipts(receipts InstalledReceiptDocument) (ActivationDocument, error) {
+	document := ActivationDocument{SchemaVersion: 1, Revision: receipts.Revision, Activations: []ActivationState{}, Ownership: []ProjectionOwnership{}}
 	bySurface := map[Surface]*ActivationState{}
 	owners := map[string]ProjectionOwnership{}
 	for _, receipt := range receipts.Receipts {
-		if err := validateReceiptClient(receipt, "global"); err != nil {
-			return activationDocument{}, err
+		if err := ValidateReceiptClient(receipt, "global"); err != nil {
+			return ActivationDocument{}, err
 		}
 		if err := ValidateSurface(receipt.Surface); err != nil {
-			return activationDocument{}, err
+			return ActivationDocument{}, err
 		}
-		if receipt.Pack.ID == "" || receipt.Pack.Version == "" || receipt.Surface == "" || !receipt.Pack.CatalogRef.paired() {
-			return activationDocument{}, fmt.Errorf("installed receipt requires Pack identity, version, surface, and a paired catalog repository and snapshot")
+		if receipt.Pack.ID == "" || receipt.Pack.Version == "" || receipt.Surface == "" || !receipt.Pack.CatalogRef.Paired() {
+			return ActivationDocument{}, fmt.Errorf("installed receipt requires Pack identity, version, surface, and a paired catalog repository and snapshot")
 		}
-		ref, err := receipt.Pack.CatalogRef.canonical()
+		ref, err := receipt.Pack.CatalogRef.Canonical()
 		if err != nil {
-			return activationDocument{}, fmt.Errorf("installed receipt for capability pack %q: %w", receipt.Pack.ID, err)
+			return ActivationDocument{}, fmt.Errorf("installed receipt for capability pack %q: %w", receipt.Pack.ID, err)
 		}
 		state := bySurface[receipt.Surface]
 		if state == nil {
@@ -315,16 +315,16 @@ func activationDocumentFromReceipts(receipts installedReceiptDocument) (activati
 			bySurface[receipt.Surface] = state
 		}
 		explicit := true
-		intent := ActivationIntent{PackID: receipt.Pack.ID, Version: receipt.Pack.Version, CatalogRef: ref, Surface: receipt.Surface, Active: true, Revision: receipts.Revision, ReadinessObligations: append([]ReadinessObligation(nil), receipt.ReadinessObligations...), ExternalRequirements: append([]string{}, receipt.ExternalRequirements...), Aliases: cloneAliases(receipt.Aliases), Selection: cloneSelection(receipt.Selection), Resources: append([]ResourceIdentity(nil), receipt.Resources...), Explicit: &explicit}
+		intent := ActivationIntent{PackID: receipt.Pack.ID, Version: receipt.Pack.Version, CatalogRef: ref, Surface: receipt.Surface, Active: true, Revision: receipts.Revision, ReadinessObligations: append([]ReadinessObligation(nil), receipt.ReadinessObligations...), ExternalRequirements: append([]string{}, receipt.ExternalRequirements...), Aliases: CloneAliases(receipt.Aliases), Selection: CloneSelection(receipt.Selection), Resources: append([]ResourceIdentity(nil), receipt.Resources...), Explicit: &explicit}
 		state.Intents = append(state.Intents, intent)
 		state.Intent = intent
 		for _, projection := range receipt.Projections {
 			owner := ProjectionOwnership{
-				ID: receiptProjectionOwnershipID(receipt.Surface, projection), ProjectionID: projection.ID, Target: projection.Target, Fingerprint: projection.Digest,
+				ID: ReceiptProjectionOwnershipID(receipt.Surface, projection), ProjectionID: projection.ID, Target: projection.Target, Fingerprint: projection.Digest,
 				PackID: receipt.Pack.ID, Surface: receipt.Surface,
 			}
 			if _, exists := owners[owner.ID]; exists {
-				return activationDocument{}, fmt.Errorf("installed receipts collide at projection %q", owner.ID)
+				return ActivationDocument{}, fmt.Errorf("installed receipts collide at projection %q", owner.ID)
 			}
 			owners[owner.ID] = owner
 		}
@@ -337,23 +337,23 @@ func activationDocumentFromReceipts(receipts installedReceiptDocument) (activati
 		document.Ownership = append(document.Ownership, owner)
 	}
 	if err := canonicalizeActivationDocument(&document); err != nil {
-		return activationDocument{}, err
+		return ActivationDocument{}, err
 	}
 	return document, nil
 }
 
-func receiptProjectionOwnershipID(surface Surface, projection installedProjection) string {
+func ReceiptProjectionOwnershipID(surface Surface, projection InstalledProjection) string {
 	if surface == SurfaceAgents && strings.HasPrefix(projection.ID, "skill:") && projection.Target != "" {
 		return "path:" + filepath.Clean(projection.Target)
 	}
 	return "surface:" + string(surface) + ":" + projection.ID
 }
 
-func ownershipBelongsToReceipt(owner ProjectionOwnership, packID string, surface Surface) bool {
+func OwnershipBelongsToReceipt(owner ProjectionOwnership, packID string, surface Surface) bool {
 	return owner.PackID == packID && owner.Surface == surface
 }
 
-func canonicalizeActivationDocument(document *activationDocument) error {
+func canonicalizeActivationDocument(document *ActivationDocument) error {
 	document.SchemaVersion = 1
 	for i := range document.Activations {
 		if err := canonicalizeActivationState(&document.Activations[i]); err != nil {
@@ -367,26 +367,26 @@ func canonicalizeActivationDocument(document *activationDocument) error {
 func canonicalizeActivationState(state *ActivationState) error {
 	state.SchemaVersion = 3
 	var err error
-	state.Intent.Selection, err = canonicalSelection(state.Intent.Selection)
+	state.Intent.Selection, err = CanonicalSelection(state.Intent.Selection)
 	if err != nil {
 		return err
 	}
-	if err := canonicalizeAliases(&state.Intent.Aliases); err != nil {
+	if err := CanonicalizeAliases(&state.Intent.Aliases); err != nil {
 		return err
 	}
 	for i := range state.Intents {
-		state.Intents[i].Selection, err = canonicalSelection(state.Intents[i].Selection)
+		state.Intents[i].Selection, err = CanonicalSelection(state.Intents[i].Selection)
 		if err != nil {
 			return err
 		}
-		if err := canonicalizeAliases(&state.Intents[i].Aliases); err != nil {
+		if err := CanonicalizeAliases(&state.Intents[i].Aliases); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func canonicalizeAliases(aliases *[]SurfaceAlias) error {
+func CanonicalizeAliases(aliases *[]SurfaceAlias) error {
 	if *aliases == nil {
 		*aliases = []SurfaceAlias{}
 	}
@@ -395,7 +395,7 @@ func canonicalizeAliases(aliases *[]SurfaceAlias) error {
 		if alias.Kind != "skill" && alias.Kind != "agent" {
 			return fmt.Errorf("activation alias kind %q is unsupported", alias.Kind)
 		}
-		if !idPattern.MatchString(alias.ID) {
+		if !IdPattern.MatchString(alias.ID) {
 			return fmt.Errorf("activation alias id %q is invalid", alias.ID)
 		}
 		if alias.Name == "" || strings.TrimSpace(alias.Name) != alias.Name {
@@ -416,7 +416,7 @@ func canonicalizeAliases(aliases *[]SurfaceAlias) error {
 	return nil
 }
 
-func atomicWriteState(path string, data []byte) error {
+func AtomicWriteState(path string, data []byte) error {
 	temp, err := os.CreateTemp(filepath.Dir(path), ".packs-*.tmp")
 	if err != nil {
 		return fmt.Errorf("create capability-pack state temp file: %w", err)
@@ -444,7 +444,7 @@ func atomicWriteState(path string, data []byte) error {
 	return nil
 }
 
-func validateReceiptClient(receipt installedPackReceipt, scope string) error {
+func ValidateReceiptClient(receipt InstalledPackReceipt, scope string) error {
 	if receipt.Selection.Client != "" && receipt.Surface != SurfaceAgents {
 		return failurecode.Error{Code: failurecode.IncompatibleResource, Message: fmt.Sprintf("receipt client selection is unsupported on %s", receipt.Surface)}
 	}

@@ -60,7 +60,7 @@ type SkillDiscoveryFact struct {
 	Name, Target, OtherTarget, Fingerprint, OtherFingerprint string
 }
 
-func skillDiscoveryBlockers(facts []SkillDiscoveryFact) []PlanBlocker {
+func SkillDiscoveryBlockers(facts []SkillDiscoveryFact) []PlanBlocker {
 	var blockers []PlanBlocker
 	for _, fact := range facts {
 		if fact.Fingerprint == fact.OtherFingerprint && fact.Fingerprint != "unverified" {
@@ -70,7 +70,7 @@ func skillDiscoveryBlockers(facts []SkillDiscoveryFact) []PlanBlocker {
 		remediation := fmt.Sprintf("keep only one definition of skill %q in these discovery roots, or use distinct native skill names", fact.Name)
 		blockers = append(blockers, PlanBlocker{Kind: BlockerHostDiscovery, Subject: "skill:" + fact.Name, Detail: detail, Remediation: remediation})
 	}
-	sortBlockers(blockers)
+	SortBlockers(blockers)
 	return blockers
 }
 

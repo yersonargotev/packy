@@ -33,7 +33,7 @@ type IntentStatus struct {
 // CanonicalSelection is the intent's resource selection in canonical form: an
 // all selection has no roots and custom roots are distinct and ordered.
 func (s IntentStatus) CanonicalSelection() ResourceSelection {
-	selection, _ := canonicalSelection(s.Selection)
+	selection, _ := CanonicalSelection(s.Selection)
 	return selection
 }
 
@@ -214,7 +214,7 @@ func ObserveActiveIntents(ctx context.Context, store ActivationStore) ActiveInte
 			observation.Failures[surface] = err.Error()
 			continue
 		}
-		for _, intent := range activeIntents(state) {
+		for _, intent := range ActiveIntents(state) {
 			if intent.Active && intent.Surface == surface {
 				observation.Intents = append(observation.Intents, intent)
 			}
@@ -239,7 +239,7 @@ func InstalledFromCatalog(ctx context.Context, store ActivationStore, repository
 		if err != nil {
 			return nil, err
 		}
-		for _, intent := range activeIntents(state) {
+		for _, intent := range ActiveIntents(state) {
 			if intent.Surface == surface && intent.CatalogRef.Repository == repository {
 				installed = append(installed, intent)
 			}
@@ -269,7 +269,7 @@ func (f engine) activeStatus(ctx context.Context) (StatusReport, error) {
 			report.ObservationFailures = append(report.ObservationFailures, surface)
 			continue
 		}
-		for _, intent := range activeIntents(state) {
+		for _, intent := range ActiveIntents(state) {
 			if !intent.Active || intent.Surface != surface {
 				continue
 			}
@@ -284,10 +284,10 @@ func (f engine) activeStatus(ctx context.Context) (StatusReport, error) {
 	})
 
 	for _, target := range targets {
-		pack, current := f.Catalog.currentFor(target.intent.PackID, target.intent.CatalogRef)
+		pack, current := f.Catalog.CurrentFor(target.intent.PackID, target.intent.CatalogRef)
 		var err error
 		if !current {
-			pack, err = f.Catalog.resolveIntentPackAt(ctx, target.intent.PackID, target.intent.Version, target.intent.CatalogRef)
+			pack, err = f.Catalog.ResolveIntentPackAt(ctx, target.intent.PackID, target.intent.Version, target.intent.CatalogRef)
 			if err != nil {
 				report.Entries = append(report.Entries, failedActiveStatusEntry(target.intent, target.surface))
 				continue
@@ -309,10 +309,10 @@ func (f engine) activeStatus(ctx context.Context) (StatusReport, error) {
 }
 
 func activeOnlyStatusState(state ActivationState) ActivationState {
-	filtered := cloneActivationState(state)
+	filtered := CloneActivationState(state)
 	activePackIDs := map[string]bool{}
 	filtered.Intents = filtered.Intents[:0]
-	for _, intent := range activeIntents(state) {
+	for _, intent := range ActiveIntents(state) {
 		if !intent.Active {
 			continue
 		}
@@ -379,7 +379,7 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 		return state, err
 	}
 	if request.PackID != "" {
-		pack, current := f.Catalog.catalogMetadataIfPresent(request.PackID)
+		pack, current := f.Catalog.CatalogMetadataIfPresent(request.PackID)
 		if !current {
 			found := false
 			for _, surface := range statusSurfaces() {
@@ -394,7 +394,7 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 				if !installed || !intent.Active {
 					continue
 				}
-				pack, err = f.Catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+				pack, err = f.Catalog.ResolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, err
 				}
@@ -422,11 +422,11 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 			if err != nil {
 				return StatusReport{}, fmt.Errorf("inspect installed packs on %s: %w", surface, err)
 			}
-			for _, intent := range activeIntents(state) {
+			for _, intent := range ActiveIntents(state) {
 				if !intent.Active || knownPacks[intent.PackID] {
 					continue
 				}
-				pack, err := f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+				pack, err := f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, fmt.Errorf("inspect withdrawn pack %q on %s: %w", intent.PackID, surface, err)
 				}
@@ -466,7 +466,7 @@ func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport
 				if !installed || !intent.Active {
 					continue
 				}
-				inspectionPack, err = f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+				inspectionPack, err = f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, fmt.Errorf("inspect withdrawn pack %q on %s: %w", pack.ID, surface, err)
 				}
@@ -558,7 +558,7 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	if intent, ok := intentForPack(state, pack.ID, surface); ok {
 		aliases = intent.Aliases
-		selection, err = canonicalSelection(intent.Selection)
+		selection, err = CanonicalSelection(intent.Selection)
 		if err != nil {
 			return StatusEntry{}, err
 		}
@@ -568,7 +568,7 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		entry.IntentPresent = true
 		entry.UpdateAvailable = intent.Version != pack.Version
 		if entry.UpdateAvailable {
-			evidencePack, err = f.Catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
+			evidencePack, err = f.Catalog.ResolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return f.receiptStatusEntry(ctx, entry, intent, state, adapter)
 			}
@@ -582,7 +582,7 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 			return StatusEntry{}, fmt.Errorf("installed receipt surface %q is absent from matching catalog Pack %s@%s", surface, contractPack.ID, contractPack.Version)
 		}
 		if evidencePack.ID == "" {
-			evidencePack, err = f.Catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
+			evidencePack, err = f.Catalog.ResolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 		}
 		if err != nil {
 			return StatusEntry{}, err
@@ -594,9 +594,9 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		entry.Contract = LifecycleContractFor(pack, surface, nil)
 	}
 	if entry.Intent.Active {
-		entry.Contract.ResourceDefinitions = definitionsInGraph(entry.Contract.ResourceDefinitions, ResourceGraphForSurface(evidencePack, selection, surface, false))
+		entry.Contract.ResourceDefinitions = DefinitionsInGraph(entry.Contract.ResourceDefinitions, ResourceGraphForSurface(evidencePack, selection, surface, false))
 	}
-	entry.ResourceSelections = resourceSelectionFacts(evidencePack, selection, surface, entry.Intent.Active)
+	entry.ResourceSelections = ResourceSelectionFacts(evidencePack, selection, surface, entry.Intent.Active)
 	graph := ResourceGraphForSurface(evidencePack, selection, surface, true)
 	facts := make(map[string]ResourceClosureFact, len(graph.Resources))
 	for _, fact := range graph.Resources {
@@ -615,7 +615,7 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	if err != nil {
 		return StatusEntry{}, err
 	}
-	selectedEvidencePack, err := selectPackResourcesForSurface(evidencePack, selection, surface)
+	selectedEvidencePack, err := SelectPackResourcesForSurface(evidencePack, selection, surface)
 	if err != nil {
 		return StatusEntry{}, err
 	}
@@ -643,8 +643,8 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	if inspectErr != nil {
 		return StatusEntry{}, inspectErr
 	}
-	for _, blocker := range skillDiscoveryBlockers(observation.SkillDiscovery) {
-		entry.Blockers = append(entry.Blockers, blocker.detailWithRemediation())
+	for _, blocker := range SkillDiscoveryBlockers(observation.SkillDiscovery) {
+		entry.Blockers = append(entry.Blockers, blocker.DetailWithRemediation())
 	}
 	entry.LifecycleState = lifecycleStateForStatus(entry)
 	projections := observation.Projections
@@ -653,7 +653,7 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	}
 	entry.ProjectionDetails, entry.Projections = deriveProjectionStatus(pack.ID, projections, state.Ownership, surfaceComposition)
 	entry.UpdateActionAvailable = slices.Contains(entry.Pack.Surfaces, surface) && (entry.UpdateAvailable || entry.Intent.Active && entry.Projections.requiresReconciliation())
-	entry.RuntimeModes = cloneRuntimeModeResults(observation.RuntimeModeResults)
+	entry.RuntimeModes = CloneRuntimeModeResults(observation.RuntimeModeResults)
 	for _, detail := range entry.ProjectionDetails {
 		entry.Evidence = append(entry.Evidence, fmt.Sprintf("%s: %s observed=%s desired=%s target=%s", detail.ID, detail.Health, detail.ObservedFingerprint, detail.DesiredFingerprint, detail.Target))
 		if detail.Health != ProjectionVerified {
@@ -675,14 +675,14 @@ func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 	} else {
 		entry.ControlledCheck = ControlledCheckStatus{State: ControlledCheckUnknown}
 	}
-	evaluation := readinessEvaluation{
+	evaluation := ReadinessEvaluation{
 		Pack: relevantPack, Surface: surface, Scope: ReadinessScopeGlobal,
 		Projections: entry.ProjectionDetails, Resolutions: resolutions, UnobservedRequirements: unobservedRequirements, Observation: fresh, Revision: observation.Revision, ObservedAt: f.observationTime(),
 		ControlledCheck: &entry.ControlledCheck,
 	}
-	entry.Readiness, entry.Conditions = evaluateReadiness(evaluation)
-	entry.ControlledCheckActionAvailable = controlledCheckActionAvailable(entry.Readiness, entry.Conditions)
-	entry.PendingHumanActions = pendingAfterControlledCheck(entry.PendingHumanActions, fresh, &entry.ControlledCheck)
+	entry.Readiness, entry.Conditions = EvaluateReadiness(evaluation)
+	entry.ControlledCheckActionAvailable = ControlledCheckActionAvailable(entry.Readiness, entry.Conditions)
+	entry.PendingHumanActions = PendingAfterControlledCheck(entry.PendingHumanActions, fresh, &entry.ControlledCheck)
 	if entry.Intent.Active {
 		entry.Resources = deriveResourceStatuses(graph, evaluation)
 	}
@@ -709,7 +709,7 @@ func lifecycleStateForStatus(entry StatusEntry) PackLifecycleState {
 	return PackLifecycleInactiveClean
 }
 
-func deriveResourceStatuses(graph ResourceGraph, evaluation readinessEvaluation) []ResourceStatus {
+func deriveResourceStatuses(graph ResourceGraph, evaluation ReadinessEvaluation) []ResourceStatus {
 	result := make([]ResourceStatus, 0, len(graph.Resources))
 	projections := evaluation.Projections
 	allConfigured := len(projections) > 0
@@ -738,9 +738,9 @@ func deriveResourceStatuses(graph ResourceGraph, evaluation readinessEvaluation)
 		resourceEvaluation := evaluation
 		resourceEvaluation.Resource = &fact.Resource
 		resourceEvaluation.Projections = resourceProjections
-		status.Readiness, status.Conditions = evaluateReadiness(resourceEvaluation)
+		status.Readiness, status.Conditions = EvaluateReadiness(resourceEvaluation)
 		if !covered {
-			status.Readiness.Configured = configuredReadiness(allConfigured)
+			status.Readiness.Configured = ConfiguredReadiness(allConfigured)
 		}
 		sort.Strings(status.Blockers)
 		result = append(result, status)

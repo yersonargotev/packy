@@ -10,7 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 
-func validateSkillTemplateSources(pack Pack, fallbackRoot string) error {
+func ValidateSkillTemplateSources(pack Pack, fallbackRoot string) error {
 	for _, surface := range pack.Surfaces {
 		effective := ResolvePackForSurface(pack, surface)
 		names := SkillTemplateNames(effective, surface)

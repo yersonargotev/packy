@@ -6,8 +6,8 @@ import "context"
 // adapter reads on one complete catalog generation.
 func withCatalogObservation[T any](ctx context.Context, f engine, observe func(engine) (T, error)) (T, error) {
 	var result T
-	err := f.Catalog.withCatalogLock(ctx, func(locked Catalog) error {
-		fresh, err := locked.refreshed(ctx)
+	err := f.Catalog.WithCatalogLock(ctx, func(locked Catalog) error {
+		fresh, err := locked.Refreshed(ctx)
 		if err != nil {
 			return err
 		}

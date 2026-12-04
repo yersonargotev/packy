@@ -149,7 +149,7 @@ func isEmptyString(expr ast.Expr, emptyConstants map[string]bool) bool {
 
 func TestIssue1020NeverActivatedDeactivationPointsAtThePreservedPaths(t *testing.T) {
 	pack := Pack{ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
-	state := ActivationState{snapshotManaged: true}
+	state := ActivationState{SnapshotManaged: true}
 	userSkill := ObservedProjection{ID: "skill:guide", Exists: true, ObservedFingerprint: "user", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: "skill:guide", Target: "/agents/guide", Description: "remove guide", AdapterProvenance: "test-adapter/v1"}}
 
 	deps, _, _ := deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{userSkill}})
@@ -184,7 +184,7 @@ func TestIssue1020TargetCollisionRemediationNamesTheCommandsThatTakeAlias(t *tes
 		{Kind: "skill", ID: "two", Source: "two", Bindings: testCapabilityBindings("shared")},
 	}}
 	intent := ActivationIntent{PackID: "app", Version: "1.0.0", Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}
-	state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true}
+	state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true}
 	projection := func(id string) ObservedProjection {
 		return ObservedProjection{ID: id, Exists: true, ObservedFingerprint: "exact", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: id, Target: "/agents/shared", Description: "remove " + id, AdapterProvenance: "test-adapter/v1"}}
 	}
@@ -218,7 +218,7 @@ func TestIssue1020UpdateBlockersNameUpdateAsTheRetry(t *testing.T) {
 		{name: "owned by another Pack", observed: "exact", ownership: []ProjectionOwnership{other}, remediation: "keep the existing content and install skill:guide as app-guide: run `packy update app --surface agents --alias skill:guide=app-guide`"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, Ownership: tc.ownership, snapshotManaged: true}
+			state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, Ownership: tc.ownership, SnapshotManaged: true}
 			projection := ObservedProjection{ID: "skill:guide", Exists: true, ObservedFingerprint: tc.observed, DesiredFingerprint: "exact", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: "skill:guide", Target: "/agents/guide", Description: "install guide", AdapterProvenance: "test-adapter/v1"}}
 			deps, _, _ := updateFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{projection}})
 			plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})

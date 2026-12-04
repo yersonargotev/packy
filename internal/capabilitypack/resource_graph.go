@@ -32,7 +32,7 @@ func (graph ResourceGraph) MarshalJSON() ([]byte, error) {
 	}{Resources: resources})
 }
 
-func resourceIdentities(values []string) []ResourceIdentity {
+func ResourceIdentities(values []string) []ResourceIdentity {
 	result := make([]ResourceIdentity, 0, len(values))
 	for _, value := range values {
 		if identity, err := ParseResourceIdentity(value); err == nil {
@@ -43,7 +43,7 @@ func resourceIdentities(values []string) []ResourceIdentity {
 	return result
 }
 
-func identityChainLess(a, b []ResourceIdentity) bool {
+func IdentityChainLess(a, b []ResourceIdentity) bool {
 	for i := 0; i < len(a) && i < len(b); i++ {
 		if a[i].String() != b[i].String() {
 			return a[i].String() < b[i].String()
@@ -52,7 +52,7 @@ func identityChainLess(a, b []ResourceIdentity) bool {
 	return len(a) < len(b)
 }
 
-func sortedUnique(values []string) []string {
+func SortedUnique(values []string) []string {
 	set := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		set[value] = struct{}{}

@@ -12,14 +12,14 @@ func TestSkillTemplateCapabilitySupportsSkillBindingsOnEverySurface(t *testing.T
 	for _, surface := range SupportedSurfaces() {
 		t.Run(string(surface), func(t *testing.T) {
 			binding := Binding{
-				Surface: surface, Projection: "skill", Name: "guide", Invocation: nativeSkillInvocation(surface, "guide"),
+				Surface: surface, Projection: "skill", Name: "guide", Invocation: NativeSkillInvocation(surface, "guide"),
 				Mode: "native", Sharing: "exclusive", Capabilities: []SurfaceCapability{{
 					Type:          SurfaceCapabilitySkillTemplate,
 					SkillTemplate: &SkillTemplateCapability{Naming: SkillTemplateNamingPack},
 				}},
 			}
 			resource := Resource{Kind: "skill", ID: "guide", Bindings: []Binding{binding}}
-			if err := validateBindingV3(resource, binding, nil); err != nil {
+			if err := ValidateBindingV3(resource, binding, nil); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -50,11 +50,11 @@ func TestSkillTemplateCapabilityRejectsInvalidOrForeignData(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			binding := clonePack(Pack{Resources: []Resource{{Bindings: []Binding{valid}}}}).Resources[0].Bindings[0]
+			binding := ClonePack(Pack{Resources: []Resource{{Bindings: []Binding{valid}}}}).Resources[0].Bindings[0]
 			resource := Resource{Kind: "skill", ID: "guide", Bindings: []Binding{binding}}
 			test.edit(&resource, &binding)
 			resource.Bindings[0] = binding
-			err := validateBindingV3(resource, binding, nil)
+			err := ValidateBindingV3(resource, binding, nil)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
@@ -107,13 +107,13 @@ func TestSkillTemplateNamingPreservesHostInvocationSyntax(t *testing.T) {
 		t.Run(string(surface), func(t *testing.T) {
 			pack := Pack{ID: "pstack", Resources: []Resource{{
 				Kind: "skill", ID: "tdd", Bindings: []Binding{{
-					Surface: surface, Projection: "skill", Name: "tdd", Invocation: nativeSkillInvocation(surface, "tdd"),
+					Surface: surface, Projection: "skill", Name: "tdd", Invocation: NativeSkillInvocation(surface, "tdd"),
 					Capabilities: []SurfaceCapability{{Type: SurfaceCapabilitySkillTemplate, SkillTemplate: &SkillTemplateCapability{Naming: SkillTemplateNamingPack}}},
 				}},
 			}}}
 			resolved := ResolvePackForSurface(pack, surface)
 			binding := resolved.Resources[0].Bindings[0]
-			if got, want := binding.Invocation, nativeSkillInvocation(surface, "pstack-tdd"); got != want {
+			if got, want := binding.Invocation, NativeSkillInvocation(surface, "pstack-tdd"); got != want {
 				t.Fatalf("resolved invocation = %q, want %q", got, want)
 			}
 		})
@@ -125,17 +125,17 @@ func TestSkillTemplateLifecycleMetadataUsesEffectiveNamesAndAliases(t *testing.T
 		t.Run(string(surface), func(t *testing.T) {
 			pack := Pack{ID: "pstack", Surfaces: []Surface{surface}, Resources: []Resource{{
 				Kind: "skill", ID: "tdd", Bindings: []Binding{{
-					Surface: surface, Projection: "skill", Name: "tdd", Invocation: nativeSkillInvocation(surface, "tdd"),
+					Surface: surface, Projection: "skill", Name: "tdd", Invocation: NativeSkillInvocation(surface, "tdd"),
 					Mode: "native", Sharing: "exclusive", Capabilities: []SurfaceCapability{{Type: SurfaceCapabilitySkillTemplate, SkillTemplate: &SkillTemplateCapability{Naming: SkillTemplateNamingPack}}},
 				}},
 			}}}
 			contract := LifecycleContractFor(pack, surface, nil)
 			wantName := "pstack-tdd"
-			if len(contract.Bindings) != 1 || contract.Bindings[0].Name != wantName || contract.Bindings[0].Invocation != nativeSkillInvocation(surface, wantName) {
+			if len(contract.Bindings) != 1 || contract.Bindings[0].Name != wantName || contract.Bindings[0].Invocation != NativeSkillInvocation(surface, wantName) {
 				t.Fatalf("resolved lifecycle binding = %#v", contract.Bindings)
 			}
 			aliased := LifecycleContractFor(pack, surface, []SurfaceAlias{{Kind: "skill", ID: "tdd", Name: "red-green"}})
-			if len(aliased.Bindings) != 1 || aliased.Bindings[0].Name != "red-green" || aliased.Bindings[0].Invocation != nativeSkillInvocation(surface, "red-green") {
+			if len(aliased.Bindings) != 1 || aliased.Bindings[0].Name != "red-green" || aliased.Bindings[0].Invocation != NativeSkillInvocation(surface, "red-green") {
 				t.Fatalf("aliased lifecycle binding = %#v", aliased.Bindings)
 			}
 		})
@@ -152,7 +152,7 @@ func TestSkillTemplateGeneratedNameHasPortableLimit(t *testing.T) {
 				}},
 			}},
 		}}}
-		err := validateSkillTemplateNames(pack)
+		err := ValidateSkillTemplateNames(pack)
 		if length == 58 && err != nil {
 			t.Fatalf("64-character generated name was rejected: %v", err)
 		}
@@ -166,7 +166,7 @@ func TestClonePackCopiesSkillTemplateCapability(t *testing.T) {
 	pack := Pack{Resources: []Resource{{Bindings: []Binding{{Capabilities: []SurfaceCapability{{
 		Type: SurfaceCapabilitySkillTemplate, SkillTemplate: &SkillTemplateCapability{Naming: SkillTemplateNamingNative},
 	}}}}}}}
-	cloned := clonePack(pack)
+	cloned := ClonePack(pack)
 	cloned.Resources[0].Bindings[0].Capabilities[0].SkillTemplate.Naming = SkillTemplateNamingPack
 	if got := pack.Resources[0].Bindings[0].Capabilities[0].SkillTemplate.Naming; got != SkillTemplateNamingNative {
 		t.Fatalf("clone mutated source capability: %q", got)
@@ -180,7 +180,7 @@ func TestValidateSkillTemplateSourcesAcceptsReviewedDirectReferencesWithoutMutat
 	writeSkillTemplateFixture(t, root, "skills/teach", "---\nname: teach\n---\nTeach.\n")
 	pack := skillTemplateValidationPack(root, []string{"skill:teach"})
 
-	if err := validateSkillTemplateSources(pack, root); err != nil {
+	if err := ValidateSkillTemplateSources(pack, root); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(filepath.Join(root, "skills/tdd/SKILL.md"))
@@ -235,7 +235,7 @@ func TestValidateSkillTemplateSourcesRejectsUnsafeReferenceContracts(t *testing.
 			if test.configure != nil {
 				test.configure(&pack)
 			}
-			err := validateSkillTemplateSources(pack, root)
+			err := ValidateSkillTemplateSources(pack, root)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("error = %v, want %q", err, test.want)
 			}
@@ -252,7 +252,7 @@ func TestValidateSkillTemplateSourcesUsesEffectiveVariantOnly(t *testing.T) {
 	variantSource := "skills/tdd-agents"
 	pack.Resources[0].Variants = ResourceVariants{{Surface: SurfaceAgents, Source: &variantSource}}
 
-	if err := validateSkillTemplateSources(pack, root); err != nil {
+	if err := ValidateSkillTemplateSources(pack, root); err != nil {
 		t.Fatalf("effective variant validation: %v", err)
 	}
 }
@@ -260,7 +260,7 @@ func TestValidateSkillTemplateSourcesUsesEffectiveVariantOnly(t *testing.T) {
 func skillTemplateValidationPack(root string, requires []string) Pack {
 	return Pack{ID: "pstack", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{
 		{
-			Kind: "skill", ID: "tdd", Source: "skills/tdd", Requires: requires, catalogRoot: root,
+			Kind: "skill", ID: "tdd", Source: "skills/tdd", Requires: requires, CatalogRoot: root,
 			Bindings: []Binding{{
 				Surface: SurfaceAgents, Projection: "skill", Name: "tdd", Capabilities: []SurfaceCapability{{
 					Type: SurfaceCapabilitySkillTemplate, SkillTemplate: &SkillTemplateCapability{Naming: SkillTemplateNamingPack},
@@ -268,7 +268,7 @@ func skillTemplateValidationPack(root string, requires []string) Pack {
 			}},
 		},
 		{
-			Kind: "skill", ID: "teach", Source: "skills/teach", catalogRoot: root,
+			Kind: "skill", ID: "teach", Source: "skills/teach", CatalogRoot: root,
 			Bindings: []Binding{{Surface: SurfaceAgents, Projection: "skill", Name: "teach", Capabilities: []SurfaceCapability{}}},
 		},
 	}}
@@ -288,12 +288,12 @@ func writeSkillTemplateFixture(t *testing.T, root, source, body string) {
 func TestHydrateProjectLockPreservesReceiptedEffectiveSkillName(t *testing.T) {
 	lock, err := hydrateProjectLock(ProjectLockProposal{
 		SchemaVersion: 1,
-		Receipts: []installedPackReceipt{{
-			Pack: installedPackIdentity{ID: "pstack", Version: "1.0.0"}, Surface: SurfaceAgents,
+		Receipts: []InstalledPackReceipt{{
+			Pack: InstalledPackIdentity{ID: "pstack", Version: "1.0.0"}, Surface: SurfaceAgents,
 			ReadinessObligations: []ReadinessObligation{}, ExternalRequirements: []string{},
 			Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{},
 			Resources:   []ResourceIdentity{{Kind: "skill", ID: "tdd"}},
-			Projections: []installedProjection{{ID: "skill:tdd", Target: ".agents/skills/pstack-tdd", Digest: strings.Repeat("a", 64), FileMode: 0o755}},
+			Projections: []InstalledProjection{{ID: "skill:tdd", Target: ".agents/skills/pstack-tdd", Digest: strings.Repeat("a", 64), FileMode: 0o755}},
 			Sensitive:   []ProjectSensitiveDisclosure{},
 		}},
 	})

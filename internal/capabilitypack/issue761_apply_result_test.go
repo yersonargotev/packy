@@ -21,7 +21,7 @@ func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
 		Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}, Explicit: &explicit,
 	}
 	state := ActivationState{
-		SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true,
+		SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{{
 			ID: "path:/tmp/issue761-guide", ProjectionID: "skill:guide", Target: "/tmp/issue761-guide", Fingerprint: "exact",
 			PackID: pack.ID, Surface: SurfaceAgents,
@@ -33,7 +33,7 @@ func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
 	plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {

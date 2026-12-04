@@ -13,11 +13,11 @@ type PlanBlocker struct {
 	RemediationCommand string `json:"remediation_command,omitempty"`
 }
 
-func (b PlanBlocker) detailWithRemediation() string {
+func (b PlanBlocker) DetailWithRemediation() string {
 	return b.Detail + "; " + b.Remediation
 }
 
-func sortBlockers(values []PlanBlocker) {
+func SortBlockers(values []PlanBlocker) {
 	sort.Slice(values, func(i, j int) bool {
 		if values[i].Kind != values[j].Kind {
 			return values[i].Kind < values[j].Kind

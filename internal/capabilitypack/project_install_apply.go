@@ -274,7 +274,7 @@ func readExistingProjectLock(contract projectcontract.Store, projectRoot string)
 		return ProjectLockProposal{}, false, err
 	}
 	var lock ProjectLockProposal
-	if err := strictDecode(data, &lock); err != nil {
+	if err := StrictDecode(data, &lock); err != nil {
 		return ProjectLockProposal{}, false, fmt.Errorf("decode project lock: %w", err)
 	}
 	if lock.SchemaVersion < projectLockSchemaVersion {
@@ -284,10 +284,10 @@ func readExistingProjectLock(contract projectcontract.Store, projectRoot string)
 		return ProjectLockProposal{}, false, errors.New("project lock schema or minimum Packy capability is unsupported")
 	}
 	for i, receipt := range lock.Receipts {
-		if !receipt.Pack.CatalogRef.paired() {
+		if !receipt.Pack.CatalogRef.Paired() {
 			return ProjectLockProposal{}, false, fmt.Errorf("project lock receipt for capability pack %q has an incomplete catalog reference", receipt.Pack.ID)
 		}
-		ref, err := receipt.Pack.CatalogRef.canonical()
+		ref, err := receipt.Pack.CatalogRef.Canonical()
 		if err != nil {
 			return ProjectLockProposal{}, false, fmt.Errorf("project lock receipt for capability pack %q: %w", receipt.Pack.ID, err)
 		}

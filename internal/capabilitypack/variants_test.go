@@ -33,7 +33,7 @@ func TestSurfaceVariantsRejectInvalidDeclarationsAndEffectiveGraphs(t *testing.T
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			candidate := clonePack(pack)
+			candidate := ClonePack(pack)
 			test.change(&candidate)
 			err := validateCurrentPack(candidate)
 			if err == nil || !strings.Contains(err.Error(), test.want) {
@@ -59,7 +59,7 @@ func TestSurfaceVariantDependenciesResolveBeforeSelectionAndRemainDetached(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	helper := clonePack(pack).Resources[1]
+	helper := ClonePack(pack).Resources[1]
 	helper.ID = "helper"
 	helper.Variants = nil
 	for i := range helper.Bindings {
@@ -68,7 +68,7 @@ func TestSurfaceVariantDependenciesResolveBeforeSelectionAndRemainDetached(t *te
 	pack.Resources = append(pack.Resources, helper)
 	requires := []string{"skill:helper"}
 	pack.Resources[1].Variants[0].Requires = &requires
-	selected, err := selectPackResourcesForSurface(pack, ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}, SurfaceAgents)
+	selected, err := SelectPackResourcesForSurface(pack, ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}, SurfaceAgents)
 	if err != nil {
 		t.Fatal(err)
 	}

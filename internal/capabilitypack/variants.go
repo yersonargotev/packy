@@ -63,7 +63,7 @@ func (v *ResourceVariant) UnmarshalJSON(data []byte) error {
 		}
 	}
 	var decoded wire
-	if err := strictDecode(data, &decoded); err != nil {
+	if err := StrictDecode(data, &decoded); err != nil {
 		return err
 	}
 	*v = ResourceVariant(decoded)
@@ -158,7 +158,7 @@ func cloneVariants(values []ResourceVariant) []ResourceVariant {
 // ResolveResourceForSurface returns an independent effective resource. It never
 // changes logical identity, bindings, support, or the retained common catalog.
 func ResolveResourceForSurface(resource Resource, surface Surface) Resource {
-	return resolveOwnedResourceForSurface(clonePack(Pack{Resources: []Resource{resource}}).Resources[0], surface)
+	return resolveOwnedResourceForSurface(ClonePack(Pack{Resources: []Resource{resource}}).Resources[0], surface)
 }
 
 // resolveOwnedResourceForSurface resolves a resource the caller owns, such as a
@@ -217,7 +217,7 @@ func resolveOwnedResourceForSurface(result Resource, surface Surface) Resource {
 // ResolvePackForSurface resolves all logical resources in the same host context
 // before dependencies or projections are selected.
 func ResolvePackForSurface(pack Pack, surface Surface) Pack {
-	result := clonePack(pack)
+	result := ClonePack(pack)
 	for i := range result.Resources {
 		result.Resources[i] = resolveOwnedResourceForSurface(result.Resources[i], surface)
 	}
@@ -239,21 +239,21 @@ func resolveSkillTemplateNames(pack *Pack, surface Surface) {
 			}
 			capability, ok := resource.SurfaceCapability(surface, SurfaceCapabilitySkillTemplate)
 			if ok && capability.SkillTemplate != nil && capability.SkillTemplate.Naming == SkillTemplateNamingPack {
-				binding.Invocation = renamedSkillInvocation(*binding, prefix+binding.Name)
+				binding.Invocation = RenamedSkillInvocation(*binding, prefix+binding.Name)
 				binding.Name = prefix + binding.Name
 			}
 		}
 	}
 }
 
-func renamedSkillInvocation(binding Binding, name string) string {
-	if binding.Invocation != nativeSkillInvocation(binding.Surface, binding.Name) {
+func RenamedSkillInvocation(binding Binding, name string) string {
+	if binding.Invocation != NativeSkillInvocation(binding.Surface, binding.Name) {
 		return binding.Invocation
 	}
-	return nativeSkillInvocation(binding.Surface, name)
+	return NativeSkillInvocation(binding.Surface, name)
 }
 
-func nativeSkillInvocation(surface Surface, name string) string {
+func NativeSkillInvocation(surface Surface, name string) string {
 	switch surface {
 	case SurfaceAgents:
 		return name
@@ -298,7 +298,7 @@ func validateVariants(pack Pack) error {
 	for _, resource := range pack.Resources {
 		for i, variant := range resource.Variants {
 			identity := resource.Kind + ":" + resource.ID
-			if !containsSurface(pack.Surfaces, variant.Surface) {
+			if !ContainsSurface(pack.Surfaces, variant.Surface) {
 				return fmt.Errorf("resource %q variant has unknown or undeclared surface %q", identity, variant.Surface)
 			}
 			if i > 0 && resource.Variants[i-1].Surface >= variant.Surface {
@@ -342,14 +342,14 @@ func validateVariants(pack Pack) error {
 		for _, resource := range effective.Resources {
 			identities[resource.Kind+":"+resource.ID] = true
 		}
-		validation := clonePack(effective)
+		validation := ClonePack(effective)
 		for i, resource := range validation.Resources {
 			validation.Resources[i] = resourceForSurfaceValidation(resource, surface)
 		}
 		if err := validateClaudeCompositionCapabilities(validation, identities); err != nil {
 			return fmt.Errorf("surface %q effective capability graph: %w", surface, err)
 		}
-		effective = withSurfaceCapabilityDependencies(effective, surface)
+		effective = WithSurfaceCapabilityDependencies(effective, surface)
 		if err := validateDependencies(effective.Resources, identities); err != nil {
 			return fmt.Errorf("surface %q effective graph: %w", surface, err)
 		}
@@ -391,7 +391,7 @@ func resourceForSurfaceValidation(resource Resource, surface Surface) Resource {
 	return resource
 }
 
-func containsSurface(values []Surface, target Surface) bool {
+func ContainsSurface(values []Surface, target Surface) bool {
 	for _, value := range values {
 		if value == target {
 			return true

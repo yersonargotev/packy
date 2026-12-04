@@ -17,7 +17,7 @@ func TestRequiredRoleClientAndScopeRejectBeforeObservationOrMutation(t *testing.
 		t.Run(client, func(t *testing.T) {
 			adapter := &fakeSurfaceAdapter{}
 			store := &fakeActivationStore{}
-			deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+			deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 			selection := ResourceSelection{Mode: SelectionCustom, Client: client, Roots: []ResourceIdentity{{Kind: "skill", ID: "review"}}}
 			project, home := t.TempDir(), t.TempDir()
 			var err error
@@ -66,7 +66,7 @@ func TestAgentsInstructionSelectionRequiresProjectScope(t *testing.T) {
 	pack := Pack{ID: "guidance", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "instruction", ID: "guide", Source: "guide.md", Bindings: []Binding{{Surface: SurfaceAgents, Projection: "instruction", Name: "guide"}}}}}
 	adapter := &fakeSurfaceAdapter{}
 	store := &fakeActivationStore{}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 	_, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err == nil || !strings.Contains(err.Error(), "project-only") {
 		t.Fatalf("global instructions accepted: %v", err)

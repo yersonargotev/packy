@@ -25,7 +25,7 @@ func (r ResourceIdentity) String() string { return r.Kind + ":" + r.ID }
 func ParseResourceIdentity(value string) (ResourceIdentity, error) {
 	parts := strings.Split(value, ":")
 	kinds := map[string]bool{"skill": true, "instruction": true, "agent": true, "asset": true, "notice": true}
-	if len(parts) != 2 || !kinds[parts[0]] || !idPattern.MatchString(parts[1]) {
+	if len(parts) != 2 || !kinds[parts[0]] || !IdPattern.MatchString(parts[1]) {
 		return ResourceIdentity{}, fmt.Errorf("resource identity %q must be canonical kind:id", value)
 	}
 	identity := ResourceIdentity{Kind: parts[0], ID: parts[1]}
@@ -41,14 +41,14 @@ type ResourceSelection struct {
 	Roots  []ResourceIdentity `json:"roots"`
 }
 
-func cloneSelection(selection ResourceSelection) ResourceSelection {
+func CloneSelection(selection ResourceSelection) ResourceSelection {
 	if selection.Roots != nil {
 		selection.Roots = append([]ResourceIdentity{}, selection.Roots...)
 	}
 	return selection
 }
 
-func canonicalSelection(selection ResourceSelection) (ResourceSelection, error) {
+func CanonicalSelection(selection ResourceSelection) (ResourceSelection, error) {
 	if selection.Client != "" && selection.Client != "codex" {
 		return ResourceSelection{}, failurecode.Error{Code: failurecode.InvalidArguments, Message: fmt.Sprintf("unsupported selected client %q; use codex for reviewed native roles", selection.Client)}
 	}
@@ -87,14 +87,14 @@ func canonicalSelection(selection ResourceSelection) (ResourceSelection, error) 
 	return ResourceSelection{Client: selection.Client, Mode: SelectionCustom, Roots: canonicalRoots}, nil
 }
 
-// mergeSelections returns the union of two selections. When either selects the
+// MergeSelections returns the union of two selections. When either selects the
 // whole Pack, so does the union.
-func mergeSelections(current, requested ResourceSelection) (ResourceSelection, error) {
-	current, err := canonicalSelection(current)
+func MergeSelections(current, requested ResourceSelection) (ResourceSelection, error) {
+	current, err := CanonicalSelection(current)
 	if err != nil {
 		return ResourceSelection{}, err
 	}
-	requested, err = canonicalSelection(requested)
+	requested, err = CanonicalSelection(requested)
 	if err != nil {
 		return ResourceSelection{}, err
 	}
@@ -109,11 +109,11 @@ func mergeSelections(current, requested ResourceSelection) (ResourceSelection, e
 	}
 	roots := append([]ResourceIdentity{}, current.Roots...)
 	roots = append(roots, requested.Roots...)
-	return canonicalSelection(ResourceSelection{Client: requested.Client, Mode: SelectionCustom, Roots: roots})
+	return CanonicalSelection(ResourceSelection{Client: requested.Client, Mode: SelectionCustom, Roots: roots})
 }
 
-func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, removals []ResourceIdentity) (ResourceSelection, error) {
-	selection, err := canonicalSelection(selection)
+func RemoveResourceSelectionRoots(pack Pack, selection ResourceSelection, removals []ResourceIdentity) (ResourceSelection, error) {
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return ResourceSelection{}, err
 	}
@@ -140,7 +140,7 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 		requested[identity.String()] = identity
 	}
 
-	roots, err := resourceSelectionRoots(pack, selection)
+	roots, err := ResourceSelectionRoots(pack, selection)
 	if err != nil {
 		return ResourceSelection{}, err
 	}
@@ -149,7 +149,7 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 		rootSet[root.String()] = true
 	}
 	if selection.Mode == SelectionCustom {
-		_, chains, closureErr := resolveResourceClosure(pack, roots)
+		_, chains, closureErr := ResolveResourceClosure(pack, roots)
 		if closureErr != nil {
 			return ResourceSelection{}, closureErr
 		}
@@ -169,7 +169,7 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 			}
 			consumers := []string{}
 			for _, root := range roots {
-				_, rootChains, rootErr := resolveResourceClosure(pack, []ResourceIdentity{root})
+				_, rootChains, rootErr := ResolveResourceClosure(pack, []ResourceIdentity{root})
 				if rootErr != nil {
 					return ResourceSelection{}, rootErr
 				}
@@ -195,8 +195,8 @@ func removeResourceSelectionRoots(pack Pack, selection ResourceSelection, remova
 	return ResourceSelection{Client: selection.Client, Mode: SelectionCustom, Roots: remaining}, nil
 }
 
-func selectPackResources(pack Pack, selection ResourceSelection) (Pack, error) {
-	selection, err := canonicalSelection(selection)
+func SelectPackResources(pack Pack, selection ResourceSelection) (Pack, error) {
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return Pack{}, err
 	}
@@ -204,20 +204,20 @@ func selectPackResources(pack Pack, selection ResourceSelection) (Pack, error) {
 }
 
 func selectPackResourceClosure(pack Pack, selection ResourceSelection) (Pack, error) {
-	roots, err := resourceSelectionRoots(pack, selection)
+	roots, err := ResourceSelectionRoots(pack, selection)
 	if err != nil {
 		return Pack{}, err
 	}
-	resources, _, err := resolveResourceClosure(pack, roots)
+	resources, _, err := ResolveResourceClosure(pack, roots)
 	if err != nil {
 		return Pack{}, err
 	}
-	selected := clonePack(pack)
+	selected := ClonePack(pack)
 	selected.Resources = resources
 	return selected, nil
 }
 
-func resourceSelectionRoots(pack Pack, selection ResourceSelection) ([]ResourceIdentity, error) {
+func ResourceSelectionRoots(pack Pack, selection ResourceSelection) ([]ResourceIdentity, error) {
 	resources := make(map[string]Resource, len(pack.Resources))
 	for _, resource := range pack.Resources {
 		resources[(ResourceIdentity{Kind: resource.Kind, ID: resource.ID}).String()] = resource
@@ -252,7 +252,7 @@ func unknownResource(identity ResourceIdentity, packID string) error {
 	return failurecode.Error{Code: failurecode.UnknownResource, Message: fmt.Sprintf("resource %q does not exist in pack %q; run `packy show %s` to list its resources", identity.String(), packID, packID)}
 }
 
-func resolveResourceClosure(pack Pack, roots []ResourceIdentity) ([]Resource, map[string][]ResourceIdentity, error) {
+func ResolveResourceClosure(pack Pack, roots []ResourceIdentity) ([]Resource, map[string][]ResourceIdentity, error) {
 	resources := make(map[string]Resource, len(pack.Resources))
 	for _, resource := range pack.Resources {
 		resources[(ResourceIdentity{Kind: resource.Kind, ID: resource.ID}).String()] = resource
@@ -272,7 +272,7 @@ func resolveResourceClosure(pack Pack, roots []ResourceIdentity) ([]Resource, ma
 			return nil
 		}
 		candidate := append(append([]ResourceIdentity{}, chain...), ResourceIdentity{Kind: resource.Kind, ID: resource.ID})
-		if prior, exists := chains[identity]; exists && !identityChainLess(candidate, prior) {
+		if prior, exists := chains[identity]; exists && !IdentityChainLess(candidate, prior) {
 			return nil
 		}
 		chains[identity] = candidate
@@ -324,7 +324,7 @@ func resolveResourceClosure(pack Pack, roots []ResourceIdentity) ([]Resource, ma
 				return nil, nil, fmt.Errorf("resource %q notice %q does not exist in pack %q", identity, notice, pack.ID)
 			}
 			candidate := append(append([]ResourceIdentity{}, chain...), ResourceIdentity{Kind: resource.Kind, ID: resource.ID})
-			if prior, exists := noticeChains[notice]; !exists || identityChainLess(candidate, prior) {
+			if prior, exists := noticeChains[notice]; !exists || IdentityChainLess(candidate, prior) {
 				noticeChains[notice] = candidate
 			}
 		}
@@ -341,13 +341,13 @@ func resolveResourceClosure(pack Pack, roots []ResourceIdentity) ([]Resource, ma
 	return ordered, chains, nil
 }
 
-func resourceSelectionFacts(pack Pack, selection ResourceSelection, surface Surface, active bool) []ResourceSelectionStatus {
-	pack = withSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
-	selection, _ = canonicalSelection(selection)
+func ResourceSelectionFacts(pack Pack, selection ResourceSelection, surface Surface, active bool) []ResourceSelectionStatus {
+	pack = WithSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
+	selection, _ = CanonicalSelection(selection)
 	selected := map[string]bool{}
 	if active {
-		if roots, err := resourceSelectionRoots(pack, selection); err == nil {
-			if _, chains, err := resolveResourceClosure(pack, roots); err == nil {
+		if roots, err := ResourceSelectionRoots(pack, selection); err == nil {
+			if _, chains, err := ResolveResourceClosure(pack, roots); err == nil {
 				for identity := range chains {
 					selected[identity] = true
 				}

@@ -96,14 +96,14 @@ func (status ReadinessStatus) SatisfiesUsable() bool {
 	return status.Configured == ReadinessTrue && status.Authorized == ReadinessTrue && status.Usable == ReadinessTrue
 }
 
-func configuredReadiness(value bool) ReadinessValue {
+func ConfiguredReadiness(value bool) ReadinessValue {
 	if value {
 		return ReadinessTrue
 	}
 	return ReadinessFalse
 }
 
-type readinessEvaluation struct {
+type ReadinessEvaluation struct {
 	Pack                   Pack
 	Surface                Surface
 	Scope                  ReadinessScopeKind
@@ -117,7 +117,7 @@ type readinessEvaluation struct {
 	ControlledCheck        *ControlledCheckStatus
 }
 
-func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessCondition) {
+func EvaluateReadiness(input ReadinessEvaluation) (ReadinessStatus, []ReadinessCondition) {
 	baseScope := ReadinessScope{Kind: input.Scope, Pack: input.Pack.ID, Surface: input.Surface, Resource: input.Resource}
 	validity := fmt.Sprintf("%s@%s/%s/%s/%s", input.Pack.ID, input.Pack.Version, input.Surface, input.Scope, input.Revision)
 	conditions := make([]ReadinessCondition, 0, len(input.Projections)+len(input.Resolutions)+len(input.UnobservedRequirements)+len(input.Pack.ReadinessObligations))
@@ -141,8 +141,8 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 			Evidence: []string{"projection:" + projection.ID}, Freshness: freshness("projection:" + projection.ID),
 		})
 	}
-	for _, blocker := range skillDiscoveryBlockers(input.Observation.SkillDiscovery) {
-		conditions = append(conditions, ReadinessCondition{Type: ConditionRuntimeUsability, Scope: baseScope, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: blocker.detailWithRemediation(), Evidence: []string{"discovery:" + blocker.Subject}, Freshness: freshness("discovery:" + blocker.Subject)})
+	for _, blocker := range SkillDiscoveryBlockers(input.Observation.SkillDiscovery) {
+		conditions = append(conditions, ReadinessCondition{Type: ConditionRuntimeUsability, Scope: baseScope, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: blocker.DetailWithRemediation(), Evidence: []string{"discovery:" + blocker.Subject}, Freshness: freshness("discovery:" + blocker.Subject)})
 	}
 	for _, resolution := range input.Resolutions {
 		value, reason, message := ReadinessTrue, ReasonRequirementAvailable, fmt.Sprintf("external requirement %s is available", resolution.Tool)
@@ -173,7 +173,7 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 			}
 			conditions = append(conditions, ReadinessCondition{Type: ConditionSurfaceAuthorization, Scope: baseScope, Dimension: ReadinessAuthorized, Value: value, Reason: reason, Message: message, Evidence: evidence, Freshness: authorizationFreshness})
 		case ReadinessRuntimeUsability:
-			if len(skillDiscoveryBlockers(input.Observation.SkillDiscovery)) > 0 {
+			if len(SkillDiscoveryBlockers(input.Observation.SkillDiscovery)) > 0 {
 				continue
 			}
 			value, reason, message, evidence, checkFreshness := controlledCheckReadiness(input.ControlledCheck)
@@ -197,9 +197,9 @@ func evaluateReadiness(input readinessEvaluation) (ReadinessStatus, []ReadinessC
 		return conditions[i].Freshness.ValidityIdentity < conditions[j].Freshness.ValidityIdentity
 	})
 	return ReadinessStatus{
-		Configured: aggregateReadinessDimension(conditions, ReadinessConfigured),
-		Authorized: aggregateReadinessDimension(conditions, ReadinessAuthorized),
-		Usable:     aggregateReadinessDimension(conditions, ReadinessUsable),
+		Configured: AggregateReadinessDimension(conditions, ReadinessConfigured),
+		Authorized: AggregateReadinessDimension(conditions, ReadinessAuthorized),
+		Usable:     AggregateReadinessDimension(conditions, ReadinessUsable),
 	}, conditions
 }
 
@@ -224,7 +224,7 @@ func currentPositiveControlledCheck(check *ControlledCheckStatus) bool {
 	return check != nil && check.State == ControlledCheckCurrent && check.Result == ReadinessTrue
 }
 
-func pendingAfterControlledCheck(actions []string, observation ReadinessObservation, check *ControlledCheckStatus) []string {
+func PendingAfterControlledCheck(actions []string, observation ReadinessObservation, check *ControlledCheckStatus) []string {
 	if !currentPositiveControlledCheck(check) {
 		return actions
 	}
@@ -251,7 +251,7 @@ func controlledCheckReadiness(check *ControlledCheckStatus) (ReadinessValue, Rea
 	return ReadinessFalse, ReasonRuntimeRejected, "controlled runtime check failed; rerun the check after fixing the host behavior", []string{"controlled-check:" + check.ValidityIdentity}, freshness
 }
 
-func aggregateReadinessDimension(conditions []ReadinessCondition, dimension ReadinessDimension) ReadinessValue {
+func AggregateReadinessDimension(conditions []ReadinessCondition, dimension ReadinessDimension) ReadinessValue {
 	result, found := ReadinessTrue, false
 	for _, condition := range conditions {
 		if condition.Dimension != dimension {
@@ -271,7 +271,7 @@ func aggregateReadinessDimension(conditions []ReadinessCondition, dimension Read
 	return result
 }
 
-func controlledCheckActionAvailable(readiness ReadinessStatus, conditions []ReadinessCondition) bool {
+func ControlledCheckActionAvailable(readiness ReadinessStatus, conditions []ReadinessCondition) bool {
 	if readiness.Configured != ReadinessTrue {
 		return false
 	}
@@ -328,7 +328,7 @@ func readinessDimensionRank(value ReadinessDimension) int {
 	}
 }
 
-func cloneReadinessConditions(values []ReadinessCondition) []ReadinessCondition {
+func CloneReadinessConditions(values []ReadinessCondition) []ReadinessCondition {
 	result := append([]ReadinessCondition(nil), values...)
 	for i := range result {
 		result[i].Evidence = append([]string(nil), result[i].Evidence...)

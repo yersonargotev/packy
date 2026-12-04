@@ -16,7 +16,7 @@ func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.
 		ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}}
 	preview, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{
 		PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)
@@ -59,7 +59,7 @@ func TestIssue797FocusedProjectStatusIgnoresUnrelatedOrphan(t *testing.T) {
 		Contract:  Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &syntheticRequirementAdapter{target: filepath.Join(project, ".agents", "skills", "guide")}
-	deps := Deps{Catalog: Catalog{packs: []Pack{installed}}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{installed}}}
 	preview, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{
 		PackID: installed.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)

@@ -45,7 +45,7 @@ type RuntimeModeResult struct {
 	Affected      []string                 `json:"affected"`
 }
 
-const runtimeEvidenceFreshness = 5 * time.Minute
+const RuntimeEvidenceFreshness = 5 * time.Minute
 
 // UnverifiedRuntimeModeEvidence gives adapters the exact portable evidence
 // skeleton for every declared mode. It is a safe default for observers that
@@ -76,12 +76,12 @@ func UnverifiedRuntimeModeEvidence(pack Pack, observedAt time.Time, observerRevi
 		}
 	}
 	sort.Slice(records, func(i, j int) bool {
-		return runtimeModeEvidenceKey(records[i].ResourceID, records[i].ModeID) < runtimeModeEvidenceKey(records[j].ResourceID, records[j].ModeID)
+		return RuntimeModeEvidenceKey(records[i].ResourceID, records[i].ModeID) < RuntimeModeEvidenceKey(records[j].ResourceID, records[j].ModeID)
 	})
 	return records, nil
 }
 
-func cloneRuntimeModeEvidence(values []RuntimeModeEvidence) []RuntimeModeEvidence {
+func CloneRuntimeModeEvidence(values []RuntimeModeEvidence) []RuntimeModeEvidence {
 	result := make([]RuntimeModeEvidence, len(values))
 	copy(result, values)
 	for i := range result {
@@ -90,7 +90,7 @@ func cloneRuntimeModeEvidence(values []RuntimeModeEvidence) []RuntimeModeEvidenc
 	return result
 }
 
-func cloneRuntimeModeResults(values []RuntimeModeResult) []RuntimeModeResult {
+func CloneRuntimeModeResults(values []RuntimeModeResult) []RuntimeModeResult {
 	result := make([]RuntimeModeResult, len(values))
 	copy(result, values)
 	for i := range result {
@@ -138,7 +138,7 @@ func EvaluateRuntimeModes(pack Pack, records []RuntimeModeEvidence, now time.Tim
 	keys := make([]string, 0)
 	for _, resource := range pack.Resources {
 		for _, mode := range resource.RuntimeModes {
-			key := runtimeModeEvidenceKey(resource.ID, mode.ID)
+			key := RuntimeModeEvidenceKey(resource.ID, mode.ID)
 			if _, exists := declared[key]; exists {
 				return nil, RuntimeEvidenceError{Problem: "ambiguous declared mode", Affected: []string{portableModeIdentity(resource.ID, mode.ID)}}
 			}
@@ -150,7 +150,7 @@ func EvaluateRuntimeModes(pack Pack, records []RuntimeModeEvidence, now time.Tim
 
 	provided := make(map[string]RuntimeEvidence, len(records))
 	for _, record := range records {
-		key := runtimeModeEvidenceKey(record.ResourceID, record.ModeID)
+		key := RuntimeModeEvidenceKey(record.ResourceID, record.ModeID)
 		identity := portableModeIdentity(record.ResourceID, record.ModeID)
 		if _, exists := provided[key]; exists {
 			return nil, RuntimeEvidenceError{Problem: "duplicate mode evidence", Affected: []string{identity}}
@@ -198,7 +198,7 @@ func EvaluateRuntimeModes(pack Pack, records []RuntimeModeEvidence, now time.Tim
 		if results[i].Fallback.Kind != RuntimeFallbackMode {
 			continue
 		}
-		fallbackKey := runtimeModeEvidenceKey(results[i].ResourceID, results[i].Fallback.Mode)
+		fallbackKey := RuntimeModeEvidenceKey(results[i].ResourceID, results[i].Fallback.Mode)
 		if fallbackIndex, ok := resultIndex[fallbackKey]; ok {
 			state := results[fallbackIndex].State
 			results[i].FallbackState = &state
@@ -299,7 +299,7 @@ func deriveRuntimeModeState(evidence RuntimeEvidence) (RuntimeModeState, []strin
 	return state, affected
 }
 
-func runtimeModeEvidenceKey(resourceID, modeID string) string { return resourceID + "\x00" + modeID }
+func RuntimeModeEvidenceKey(resourceID, modeID string) string { return resourceID + "\x00" + modeID }
 func splitRuntimeModeEvidenceKey(key string) (string, string) {
 	parts := strings.SplitN(key, "\x00", 2)
 	return parts[0], parts[1]

@@ -30,7 +30,7 @@ func TestIssue823AllKindVariantRestrictionsAndNonTargetGraphs(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
-			candidate := clonePack(pack)
+			candidate := ClonePack(pack)
 			for i := range candidate.Resources {
 				resource := &candidate.Resources[i]
 				if resource.Kind == test.kind {

@@ -13,8 +13,8 @@ type ActivationState struct {
 	Intent           ActivationIntent      `json:"intent"`
 	Intents          []ActivationIntent    `json:"intents,omitempty"`
 	Ownership        []ProjectionOwnership `json:"ownership,omitempty"`
-	documentRevision int
-	snapshotManaged  bool
+	DocumentRevision int                   `json:"-"`
+	SnapshotManaged  bool                  `json:"-"`
 }
 
 type ActivationIntent struct {
@@ -71,17 +71,17 @@ func (StalePlanError) FailureCode() failurecode.Code { return failurecode.PlanSt
 
 var ErrStalePlan = errors.New("reconciliation plan is stale")
 
-func cloneActivationState(state ActivationState) ActivationState {
-	state.Intent.Aliases = cloneAliases(state.Intent.Aliases)
-	state.Intent.Selection = cloneSelection(state.Intent.Selection)
+func CloneActivationState(state ActivationState) ActivationState {
+	state.Intent.Aliases = CloneAliases(state.Intent.Aliases)
+	state.Intent.Selection = CloneSelection(state.Intent.Selection)
 	state.Intent.Resources = append([]ResourceIdentity(nil), state.Intent.Resources...)
 	state.Intent.ReadinessObligations = append([]ReadinessObligation(nil), state.Intent.ReadinessObligations...)
 	state.Intent.ExternalRequirements = append([]string{}, state.Intent.ExternalRequirements...)
 	state.Ownership = append([]ProjectionOwnership(nil), state.Ownership...)
 	state.Intents = append([]ActivationIntent(nil), state.Intents...)
 	for i := range state.Intents {
-		state.Intents[i].Aliases = cloneAliases(state.Intents[i].Aliases)
-		state.Intents[i].Selection = cloneSelection(state.Intents[i].Selection)
+		state.Intents[i].Aliases = CloneAliases(state.Intents[i].Aliases)
+		state.Intents[i].Selection = CloneSelection(state.Intents[i].Selection)
 		state.Intents[i].Resources = append([]ResourceIdentity(nil), state.Intents[i].Resources...)
 		state.Intents[i].ReadinessObligations = append([]ReadinessObligation(nil), state.Intents[i].ReadinessObligations...)
 		state.Intents[i].ExternalRequirements = append([]string{}, state.Intents[i].ExternalRequirements...)
@@ -89,20 +89,20 @@ func cloneActivationState(state ActivationState) ActivationState {
 	return state
 }
 
-func cloneAliases(aliases []SurfaceAlias) []SurfaceAlias {
+func CloneAliases(aliases []SurfaceAlias) []SurfaceAlias {
 	if aliases == nil {
 		return nil
 	}
 	return append([]SurfaceAlias{}, aliases...)
 }
 
-func cloneOwnership(values []ProjectionOwnership) []ProjectionOwnership {
+func CloneOwnership(values []ProjectionOwnership) []ProjectionOwnership {
 	result := append([]ProjectionOwnership(nil), values...)
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
 	return result
 }
 
-func activeIntents(state ActivationState) []ActivationIntent {
+func ActiveIntents(state ActivationState) []ActivationIntent {
 	values := append([]ActivationIntent(nil), state.Intents...)
 	if len(values) == 0 && state.Intent.PackID != "" {
 		values = append(values, state.Intent)

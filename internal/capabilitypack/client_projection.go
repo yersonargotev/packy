@@ -30,7 +30,7 @@ func validateSelectedClient(pack Pack, selection ResourceSelection, surface Surf
 			if resource.Kind != "agent" {
 				continue
 			}
-			if err := validateClientProjection(resource.Kind, binding); err != nil {
+			if err := ValidateClientProjection(resource.Kind, binding); err != nil {
 				return failurecode.Wrap(failurecode.IncompatibleResource, err)
 			}
 			projection := binding.ClientProjection
@@ -56,7 +56,7 @@ func hasSelectedRole(pack Pack, surface Surface) bool {
 		return false
 	}
 	for _, resource := range pack.Resources {
-		if resource.Kind == "agent" && resourceHasSurfaceBinding(resource, surface) {
+		if resource.Kind == "agent" && ResourceHasSurfaceBinding(resource, surface) {
 			return true
 		}
 	}

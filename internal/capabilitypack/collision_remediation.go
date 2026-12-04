@@ -47,7 +47,7 @@ func newCollisionRemediation(verb string, pack Pack, surface Surface, selection 
 		for _, alias := range byIdentity {
 			merged = append(merged, alias)
 		}
-		if err := canonicalizeAliases(&merged); err != nil {
+		if err := CanonicalizeAliases(&merged); err != nil {
 			return collisionRemediation{}, false
 		}
 		command += selectionFlags(selection.Roots, selection.Mode == SelectionCustom)
@@ -96,7 +96,7 @@ func freeCollisionAliases(pack Pack, surface Surface, resources []ResourceIdenti
 	aliases := make([]SurfaceAlias, 0, len(resources))
 	for _, resource := range resources {
 		name := pack.ID + "-" + resource.ID
-		if (resource.Kind != "skill" && resource.Kind != "agent") || len(name) > 64 || !idPattern.MatchString(name) || taken[resource.Kind+":"+name] {
+		if (resource.Kind != "skill" && resource.Kind != "agent") || len(name) > 64 || !IdPattern.MatchString(name) || taken[resource.Kind+":"+name] {
 			return nil, false
 		}
 		target := colliding[resource]
@@ -137,7 +137,7 @@ func recordedProjectAliases(contract projectcontract.Store, projectRoot, packID 
 	}
 	for _, intent := range pack.SurfaceIntents {
 		if intent.Surface == surface {
-			return cloneAliases(intent.Aliases)
+			return CloneAliases(intent.Aliases)
 		}
 	}
 	return nil

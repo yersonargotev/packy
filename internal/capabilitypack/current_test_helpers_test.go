@@ -27,7 +27,7 @@ type fakeSurfaceAdapter struct {
 
 func (f *fakeSurfaceAdapter) InspectSurface(_ context.Context, transition SurfaceTransition) (SurfaceInspection, error) {
 	f.inspectCalls++
-	f.calls = append(f.calls, surfaceInspectionCall{prior: transition.Prior, desired: transition.Desired, ownership: cloneOwnership(transition.ResidualOwnership), resolutions: cloneResolutions(transition.ResolvedExecutables)})
+	f.calls = append(f.calls, surfaceInspectionCall{prior: transition.Prior, desired: transition.Desired, ownership: CloneOwnership(transition.ResidualOwnership), resolutions: cloneResolutions(transition.ResolvedExecutables)})
 	var result SurfaceInspection
 	if f.inspect != nil {
 		result = f.inspect(transition)
@@ -83,17 +83,17 @@ type fakeActivationStore struct {
 }
 
 func (f *fakeActivationStore) LoadSnapshot(context.Context, Surface) (ActivationState, error) {
-	return cloneActivationState(f.state), nil
+	return CloneActivationState(f.state), nil
 }
 
 func (f *fakeActivationStore) SaveSnapshot(_ context.Context, _ Surface, expectedRevision int, state ActivationState) (int, error) {
-	if f.state.documentRevision != expectedRevision {
-		return f.state.documentRevision, ErrStalePlan
+	if f.state.DocumentRevision != expectedRevision {
+		return f.state.DocumentRevision, ErrStalePlan
 	}
-	state.documentRevision = expectedRevision + 1
-	f.state = cloneActivationState(state)
-	f.saves = append(f.saves, cloneActivationState(state))
-	return state.documentRevision, nil
+	state.DocumentRevision = expectedRevision + 1
+	f.state = CloneActivationState(state)
+	f.saves = append(f.saves, CloneActivationState(state))
+	return state.DocumentRevision, nil
 }
 
 func testCapabilityBindings(name string) []Binding {
@@ -103,13 +103,13 @@ func testCapabilityBindings(name string) []Binding {
 func updateFixture(packs []Pack, state ActivationState, observations ...SurfaceInspection) (Deps, *fakeSurfaceAdapter, *fakeActivationStore) {
 	adapter := &fakeSurfaceAdapter{observations: observations}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{packs: packs}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: packs}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 	return deps, adapter, store
 }
 
 func deactivationFixture(packs []Pack, state ActivationState, observations ...SurfaceInspection) (Deps, *fakeSurfaceAdapter, *fakeActivationStore) {
 	adapter := &fakeSurfaceAdapter{observations: observations}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{packs: packs}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: packs}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 	return deps, adapter, store
 }

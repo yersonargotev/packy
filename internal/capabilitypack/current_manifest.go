@@ -69,7 +69,7 @@ func LoadCurrentManifest(path, packRoot string, validateSources bool) (Pack, err
 		return Pack{}, fmt.Errorf("read Pack manifest %s: %w", path, err)
 	}
 	var managed managedCurrentManifest
-	if err := strictDecode(data, &managed); err != nil || managed.SchemaVersion == nil {
+	if err := StrictDecode(data, &managed); err != nil || managed.SchemaVersion == nil {
 		// Only a manifest that fails to decode needs the separate parse that
 		// reports invalid JSON and a missing schema_version first.
 		var shape struct {
@@ -157,7 +157,7 @@ func loadCurrentManifestRuntime(raw currentManifest, path, packRoot string, vali
 			Requires: wire.Requires, Conflicts: wire.Conflicts, Notices: wire.Notices,
 			Bindings: wire.Bindings, SurfaceExclusions: wire.SurfaceExclusions,
 			RequiresTools: []string{},
-			catalogRoot:   packRoot,
+			CatalogRoot:   packRoot,
 		})
 	}
 	if err := validateCurrentPack(pack); err != nil {
@@ -173,7 +173,7 @@ func loadCurrentManifestRuntime(raw currentManifest, path, packRoot string, vali
 
 func decodeCurrentResource(encoded json.RawMessage) (currentResourceWire, error) {
 	var wire managedCurrentResourceWire
-	if err := strictDecode(encoded, &wire); err != nil {
+	if err := StrictDecode(encoded, &wire); err != nil {
 		return currentResourceWire{}, err
 	}
 	return wire.currentResourceWire, nil
@@ -194,22 +194,22 @@ func ValidateProjectPack(pack Pack, projectRoot string) error {
 }
 
 func validateCurrentPack(pack Pack) error {
-	if !idPattern.MatchString(pack.ID) {
+	if !IdPattern.MatchString(pack.ID) {
 		return fmt.Errorf("Pack %q field id must be lowercase kebab-case", pack.ID)
 	}
-	if !validSemver(pack.Version) {
+	if !ValidSemver(pack.Version) {
 		return fmt.Errorf("Pack %q field version %q must be SemVer", pack.ID, pack.Version)
 	}
 	if strings.TrimSpace(pack.Description) == "" {
 		return fmt.Errorf("Pack %q field description is required", pack.ID)
 	}
-	if err := validateV3Surfaces(pack.Surfaces); err != nil {
+	if err := ValidateV3Surfaces(pack.Surfaces); err != nil {
 		return fmt.Errorf("Pack %q field surfaces: %w", pack.ID, err)
 	}
-	if !validReadinessObligations(pack.ReadinessObligations) {
+	if !ValidReadinessObligations(pack.ReadinessObligations) {
 		return fmt.Errorf("Pack %q field readiness_obligations must be a sorted set of supported readiness obligations", pack.ID)
 	}
-	if pack.Requires.Tools == nil || !sortedPortableSet(pack.Requires.Tools, idPattern.MatchString) {
+	if pack.Requires.Tools == nil || !sortedPortableSet(pack.Requires.Tools, IdPattern.MatchString) {
 		return fmt.Errorf("Pack %q field external_requirements must be a sorted set of lowercase kebab-case tool identities", pack.ID)
 	}
 	if pack.Resources == nil {
@@ -219,7 +219,7 @@ func validateCurrentPack(pack Pack) error {
 	ordered := make([]string, 0, len(pack.Resources))
 	for _, resource := range pack.Resources {
 		identity := resource.Kind + ":" + resource.ID
-		if !idPattern.MatchString(resource.ID) {
+		if !IdPattern.MatchString(resource.ID) {
 			return fmt.Errorf("Pack %q resource %q field id must be lowercase kebab-case", pack.ID, identity)
 		}
 		if identities[identity] {
@@ -252,7 +252,7 @@ func validateCurrentPack(pack Pack) error {
 	if err := validateOptionalModes(pack.Contract.OptionalModes); err != nil {
 		return fmt.Errorf("Pack %q: %w", pack.ID, err)
 	}
-	if err := validateSkillTemplateNames(pack); err != nil {
+	if err := ValidateSkillTemplateNames(pack); err != nil {
 		return fmt.Errorf("Pack %q: %w", pack.ID, err)
 	}
 	acquisitions := map[string]string{}
@@ -277,7 +277,7 @@ func validateCurrentPack(pack Pack) error {
 	return validateVariants(pack)
 }
 
-func validateSkillTemplateNames(pack Pack) error {
+func ValidateSkillTemplateNames(pack Pack) error {
 	for _, resource := range pack.Resources {
 		for _, binding := range resource.Bindings {
 			capability, ok := resource.SurfaceCapability(binding.Surface, SurfaceCapabilitySkillTemplate)
@@ -370,7 +370,7 @@ func validateClaudeCompositionCapabilities(pack Pack, identities map[string]bool
 	return nil
 }
 
-func validReadinessObligations(obligations []ReadinessObligation) bool {
+func ValidReadinessObligations(obligations []ReadinessObligation) bool {
 	if obligations == nil {
 		return false
 	}

@@ -49,7 +49,7 @@ func DecodeOnDemandSkill(data json.RawMessage) (*OnDemandSkill, error) {
 		}
 	}
 	var value OnDemandSkill
-	if err := strictDecode(data, &value); err != nil {
+	if err := StrictDecode(data, &value); err != nil {
 		return nil, fmt.Errorf("decode on_demand: %w", err)
 	}
 	return &value, nil
@@ -103,7 +103,7 @@ func validateOnDemand(resource Resource) error {
 // ValidQualifiedSkill recognizes the public Pack-qualified skill identity.
 func ValidQualifiedSkill(value string) bool {
 	parts := strings.Split(value, ":")
-	return len(parts) == 2 && idPattern.MatchString(parts[0]) && idPattern.MatchString(parts[1])
+	return len(parts) == 2 && IdPattern.MatchString(parts[0]) && IdPattern.MatchString(parts[1])
 }
 
 func validAccessPath(value string) bool {

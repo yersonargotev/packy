@@ -129,7 +129,7 @@ func issue762UpdateFixtureWithStore(installedVersion string) (Deps, *fakeActivat
 	pack := Pack{ID: "contract-fixture", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
 	explicit := true
 	intent := ActivationIntent{PackID: pack.ID, Version: installedVersion, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}, Explicit: &explicit}
-	state := ActivationState{SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true, Ownership: []ProjectionOwnership{{ID: "path:/tmp/contract-guide", ProjectionID: "skill:guide", Target: "/tmp/contract-guide", Fingerprint: "exact", PackID: pack.ID, Surface: SurfaceAgents}}}
+	state := ActivationState{SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true, Ownership: []ProjectionOwnership{{ID: "path:/tmp/contract-guide", ProjectionID: "skill:guide", Target: "/tmp/contract-guide", Fingerprint: "exact", PackID: pack.ID, Surface: SurfaceAgents}}}
 	observation := SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{ID: "skill:guide", ProjectionKey: "path:/tmp/contract-guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/contract-guide", ProjectionKey: "path:/tmp/contract-guide"}}}}
 	deps, _, store := updateFixture([]Pack{pack}, state, observation)
 	return deps, store

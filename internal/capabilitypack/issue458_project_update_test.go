@@ -31,8 +31,8 @@ func TestProjectUpdateAvailabilityRequiresAnIntactOlderInstallation(t *testing.T
 func TestIssue458ClassifiesSensitiveVersionChangesForFreshPersonalActivation(t *testing.T) {
 	oldHook := ProjectSensitiveDisclosure{Category: ProjectActivationAuthentication, Surface: SurfaceAgents, Resource: ResourceIdentity{Kind: "lifecycle", ID: "memory"}, Detail: "hook:memory"}
 	newMCP := ProjectSensitiveDisclosure{Category: ProjectActivationTrust, Surface: SurfaceClaude, Resource: ResourceIdentity{Kind: "agent", ID: "memory"}, Detail: "mcp:memory"}
-	prior := ProjectLockProposal{Receipts: []installedPackReceipt{{Pack: installedPackIdentity{ID: "memory", Version: "1.0.0"}, Surface: SurfaceAgents}}, Sensitive: []ProjectSensitiveDisclosure{oldHook}}
-	desired := ProjectLockProposal{Receipts: []installedPackReceipt{{Pack: installedPackIdentity{ID: "memory", Version: "2.0.0"}, Surface: SurfaceAgents}}, Sensitive: []ProjectSensitiveDisclosure{oldHook, newMCP}}
+	prior := ProjectLockProposal{Receipts: []InstalledPackReceipt{{Pack: InstalledPackIdentity{ID: "memory", Version: "1.0.0"}, Surface: SurfaceAgents}}, Sensitive: []ProjectSensitiveDisclosure{oldHook}}
+	desired := ProjectLockProposal{Receipts: []InstalledPackReceipt{{Pack: InstalledPackIdentity{ID: "memory", Version: "2.0.0"}, Surface: SurfaceAgents}}, Sensitive: []ProjectSensitiveDisclosure{oldHook, newMCP}}
 
 	changes := projectSensitiveChanges(prior, desired, SurfaceAgents)
 	if len(changes) != 1 || changes[0].Change != "changed" || changes[0].Resource != oldHook.Resource {

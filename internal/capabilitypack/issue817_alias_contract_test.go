@@ -66,9 +66,9 @@ func TestIssue817AliasedActivationRejectsRealFreshnessChanges(t *testing.T) {
 			}
 			approval := plan.Approve(ConsentReversibleLocal)
 			if change == "catalog" {
-				deps.Catalog.packs[0].Resources[0].Bindings[0].Name = "changed"
+				deps.Catalog.Packs[0].Resources[0].Bindings[0].Name = "changed"
 			} else {
-				store.state.documentRevision++
+				store.state.DocumentRevision++
 			}
 			_, err = Apply(context.Background(), deps, ApplyRequest{Plan: plan, Approvals: []Consent{approval}})
 			if !errors.Is(err, ErrStalePlan) || !strings.Contains(err.Error(), "changed") {
@@ -83,7 +83,7 @@ func TestIssue817AliasedActivationRejectsRealFreshnessChanges(t *testing.T) {
 
 func TestIssue817LifecycleContractAliasesDoNotMutatePack(t *testing.T) {
 	_, _, _, pack := issue817ActivationFixture(t)
-	original := clonePack(pack)
+	original := ClonePack(pack)
 	contract := LifecycleContractFor(pack, SurfaceAgents, []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}})
 	if len(contract.Bindings) != 1 || contract.Bindings[0].Name != "renamed" {
 		t.Fatalf("aliased contract = %#v", contract.Bindings)
@@ -97,7 +97,7 @@ func issue817ActivationFixture(t *testing.T) (Deps, *fakeSurfaceAdapter, *fakeAc
 	t.Helper()
 	root := t.TempDir()
 	pack := Pack{ID: "contract-fixture", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
-	deps, adapter, store := updateFixture([]Pack{clonePack(pack)}, ActivationState{})
+	deps, adapter, store := updateFixture([]Pack{ClonePack(pack)}, ActivationState{})
 	adapter.inspect = func(transition SurfaceTransition) SurfaceInspection {
 		target := filepath.Join(root, transition.Desired.Resources[0].Bindings[0].Name)
 		observed := "missing"

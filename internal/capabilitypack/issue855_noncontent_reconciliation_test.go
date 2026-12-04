@@ -14,7 +14,7 @@ func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *te
 	}}}
 	intent := ActivationIntent{PackID: pack.ID, Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
 	state := ActivationState{
-		Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true,
+		Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{{
 			ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "same-tree",
 			PackID: pack.ID, Surface: SurfaceClaude,
@@ -32,7 +32,7 @@ func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *te
 		{Revision: "source-b", Projections: []ObservedProjection{converged}},
 	}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
 
 	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
 	if err != nil {
@@ -62,7 +62,7 @@ func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.
 	}}}
 	intent := ActivationIntent{PackID: pack.ID, Version: "1.0.0", Surface: SurfaceClaude, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll}}
 	state := ActivationState{
-		Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true,
+		Intent: intent, Intents: []ActivationIntent{intent}, SnapshotManaged: true,
 		Ownership: []ProjectionOwnership{{ID: "path:" + target, ProjectionID: "skill:guide", Target: target, Fingerprint: "same-tree", PackID: pack.ID, Surface: SurfaceClaude}},
 	}
 	projection := ObservedProjection{
@@ -71,7 +71,7 @@ func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.
 	}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{Revision: "source-a", Projections: []ObservedProjection{projection}}}}
 	store := &fakeActivationStore{state: state}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
 	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
 	if err != nil {
 		t.Fatal(err)

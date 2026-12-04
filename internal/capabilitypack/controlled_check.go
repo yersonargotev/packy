@@ -185,7 +185,7 @@ func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	pack, err := f.Catalog.catalogMetadata(request.PackID)
+	pack, err := f.Catalog.CatalogMetadata(request.PackID)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -196,11 +196,11 @@ func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if request.Selection.Client != "" && request.Selection.Client != intent.Selection.Client {
 		return ControlledCheckIdentity{}, nil, errors.New("requested client does not match the installed native role selection")
 	}
-	pack, err = f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+	pack, err = f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	selection, err := canonicalSelection(intent.Selection)
+	selection, err := CanonicalSelection(intent.Selection)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -211,7 +211,7 @@ func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if adapter == nil {
 		return ControlledCheckIdentity{}, nil, fmt.Errorf("no activation adapter configured for CLI surface %q", request.Surface)
 	}
-	selectedPack, err := selectPackResourcesForSurface(pack, selection, request.Surface)
+	selectedPack, err := SelectPackResourcesForSurface(pack, selection, request.Surface)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -245,7 +245,7 @@ func (f engine) projectControlledCheckIdentity(ctx context.Context, request Cont
 		return ControlledCheckIdentity{}, nil, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not installed for %s in this project; run packy install %s --surface %s first", request.PackID, request.Surface, request.PackID, request.Surface)}
 	}
 	projectPack, found := findProjectManifestPack(installation.Manifest.Packs, request.PackID)
-	if !found || !containsSurface(projectPack.Surfaces, request.Surface) {
+	if !found || !ContainsSurface(projectPack.Surfaces, request.Surface) {
 		return ControlledCheckIdentity{}, nil, fmt.Errorf("pack %q on %s is not declared by this project installation", request.PackID, request.Surface)
 	}
 	version := projectPack.Version
@@ -254,7 +254,7 @@ func (f engine) projectControlledCheckIdentity(ctx context.Context, request Cont
 			version = intent.Version
 		}
 	}
-	pack, err := f.Catalog.resolveIntentPackAt(ctx, request.PackID, version, projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface))
+	pack, err := f.Catalog.ResolveIntentPackAt(ctx, request.PackID, version, projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface))
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -471,7 +471,7 @@ func (s *FileControlledCheckStore) Record(ctx context.Context, identity Controll
 	if err != nil {
 		return ControlledCheckStatus{}, fmt.Errorf("encode controlled checks: %w", err)
 	}
-	if err := atomicWriteState(s.path, append(data, '\n')); err != nil {
+	if err := AtomicWriteState(s.path, append(data, '\n')); err != nil {
 		return ControlledCheckStatus{}, err
 	}
 	return status, nil
@@ -499,7 +499,7 @@ func (s *FileControlledCheckStore) load() (controlledCheckDocument, error) {
 		return controlledCheckDocument{}, fmt.Errorf("read controlled checks: %w", err)
 	}
 	var document controlledCheckDocument
-	if err := strictDecode(data, &document); err != nil {
+	if err := StrictDecode(data, &document); err != nil {
 		return controlledCheckDocument{}, fmt.Errorf("decode controlled checks: %w", err)
 	}
 	if err := canonicalizeControlledCheckDocument(&document); err != nil {

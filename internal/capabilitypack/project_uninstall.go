@@ -395,8 +395,8 @@ func forcedProjectRemoval(projectRoot, health string, action ProjectionAction) (
 	return false, false
 }
 
-func removeProjectReceipt(receipts []installedPackReceipt, packID string, surface Surface) []installedPackReceipt {
-	result := make([]installedPackReceipt, 0, len(receipts)-1)
+func removeProjectReceipt(receipts []InstalledPackReceipt, packID string, surface Surface) []InstalledPackReceipt {
+	result := make([]InstalledPackReceipt, 0, len(receipts)-1)
 	for _, receipt := range receipts {
 		if receipt.Pack.ID != packID || receipt.Surface != surface {
 			result = append(result, receipt)
@@ -515,7 +515,7 @@ func removeProjectManifestPack(packs []ProjectManifestPack, packID string) []Pro
 }
 
 func projectLockWithoutPack(lock ProjectLockProposal, packID string) (ProjectLockProposal, error) {
-	receipts := make([]installedPackReceipt, 0, len(lock.Receipts))
+	receipts := make([]InstalledPackReceipt, 0, len(lock.Receipts))
 	for _, receipt := range lock.Receipts {
 		if receipt.Pack.ID != packID {
 			receipts = append(receipts, receipt)

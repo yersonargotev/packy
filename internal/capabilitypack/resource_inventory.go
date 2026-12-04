@@ -26,8 +26,8 @@ func descriptiveResourceInventory(pack Pack) []DescriptiveResource {
 		case "notice":
 			role = ResourceInventoryRoleNotice
 		}
-		dependencies := resourceIdentities(resource.Requires)
-		notices := resourceIdentities(resource.Notices)
+		dependencies := ResourceIdentities(resource.Requires)
+		notices := ResourceIdentities(resource.Notices)
 		sort.Slice(dependencies, func(i, j int) bool { return dependencies[i].String() < dependencies[j].String() })
 		sort.Slice(notices, func(i, j int) bool { return notices[i].String() < notices[j].String() })
 		resources = append(resources, DescriptiveResource{

@@ -49,7 +49,7 @@ func (contracts *PluginExports) UnmarshalJSON(data []byte) error {
 	}
 	type plain PluginExports
 	var value plain
-	if err := strictDecode(data, &value); err != nil {
+	if err := StrictDecode(data, &value); err != nil {
 		return err
 	}
 	*contracts = PluginExports(value)
@@ -99,7 +99,7 @@ func validatePluginExports(resource Resource) error {
 		if i > 0 && resource.PluginExports[i-1].Format >= contract.Format {
 			return fmt.Errorf("plugin_exports must be sorted by format without duplicates")
 		}
-		if !idPattern.MatchString(contract.Name) || len(contract.Name) > 64 {
+		if !IdPattern.MatchString(contract.Name) || len(contract.Name) > 64 {
 			return fmt.Errorf("plugin export name must be lowercase kebab-case, at most 64 characters")
 		}
 		if contract.Prerequisites == nil || !sortedPortableSet(contract.Prerequisites, nonemptyPluginDeclaration) {
@@ -109,7 +109,7 @@ func validatePluginExports(resource Resource) error {
 			return fmt.Errorf("plugin export references and roles must be non-null arrays")
 		}
 		for j, ref := range contract.References {
-			if !idPattern.MatchString(ref.ID) || j > 0 && contract.References[j-1].ID >= ref.ID {
+			if !IdPattern.MatchString(ref.ID) || j > 0 && contract.References[j-1].ID >= ref.ID {
 				return fmt.Errorf("plugin references must have sorted unique kebab-case ids")
 			}
 			if !validPluginPath(ref.File) {
@@ -191,7 +191,7 @@ func (contract *PluginExport) UnmarshalJSON(data []byte) error {
 	}
 	type plain PluginExport
 	var decoded plain
-	if err := strictDecode(data, &decoded); err != nil {
+	if err := StrictDecode(data, &decoded); err != nil {
 		return err
 	}
 	if fields, ok := raw.(map[string]any); ok {
@@ -206,7 +206,7 @@ func (contract *PluginExport) UnmarshalJSON(data []byte) error {
 func (reference *PluginReference) UnmarshalJSON(data []byte) error {
 	type plain PluginReference
 	var decoded plain
-	if err := strictDecode(data, &decoded); err != nil {
+	if err := StrictDecode(data, &decoded); err != nil {
 		return err
 	}
 	var fields map[string]json.RawMessage

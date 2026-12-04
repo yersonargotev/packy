@@ -186,7 +186,7 @@ func loadProjectApplyJournal(path string) (projectApplyJournal, bool, error) {
 	if err != nil {
 		return journal, false, err
 	}
-	if err := strictDecode(data, &journal); err != nil || journal.SchemaVersion != projectApplyJournalSchemaVersion {
+	if err := StrictDecode(data, &journal); err != nil || journal.SchemaVersion != projectApplyJournalSchemaVersion {
 		if err == nil {
 			err = fmt.Errorf("unsupported schema version %d", journal.SchemaVersion)
 		}

@@ -122,7 +122,7 @@ func selectionAvailability(pack Pack, selection ResourceSelection, surface Surfa
 // resolvedSelectionAvailability is selectionAvailability of a Pack already
 // resolved for surface.
 func resolvedSelectionAvailability(pack Pack, selection ResourceSelection, surface Surface) (SelectionAvailability, error) {
-	selection, err := canonicalSelection(selection)
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return SelectionAvailability{}, err
 	}
@@ -130,7 +130,7 @@ func resolvedSelectionAvailability(pack Pack, selection ResourceSelection, surfa
 	if err != nil {
 		return SelectionAvailability{}, err
 	}
-	_, chains, err := resolveResourceClosure(pack, roots)
+	_, chains, err := ResolveResourceClosure(pack, roots)
 	if err != nil {
 		return SelectionAvailability{}, err
 	}
@@ -148,7 +148,7 @@ func resolvedSelectionAvailability(pack Pack, selection ResourceSelection, surfa
 		}
 		chain := cloneIdentityChain(chains[identity])
 		exclusion, excluded := exclusionFor(resource, surface)
-		hasBinding := resourceHasSurfaceBinding(resource, surface)
+		hasBinding := ResourceHasSurfaceBinding(resource, surface)
 		if !excluded && hasBinding {
 			continue
 		}
@@ -187,7 +187,7 @@ func unavailableSelection(reason SelectionValidityReason) SelectionAvailability 
 }
 
 func surfaceSelectionRoots(pack Pack, selection ResourceSelection, surface Surface) ([]ResourceIdentity, []SelectionValidityReason, error) {
-	roots, err := resourceSelectionRoots(pack, selection)
+	roots, err := ResourceSelectionRoots(pack, selection)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -215,13 +215,13 @@ func surfaceSelectionRoots(pack Pack, selection ResourceSelection, surface Surfa
 	return included, optional, nil
 }
 
-func selectPackResourcesForSurface(pack Pack, selection ResourceSelection, surface Surface) (Pack, error) {
+func SelectPackResourcesForSurface(pack Pack, selection ResourceSelection, surface Surface) (Pack, error) {
 	pack = ResolvePackForSurface(pack, surface)
-	selection, err := canonicalSelection(selection)
+	selection, err := CanonicalSelection(selection)
 	if err != nil {
 		return Pack{}, err
 	}
-	expanded := withSurfaceCapabilityDependencies(pack, surface)
+	expanded := WithSurfaceCapabilityDependencies(pack, surface)
 	if selection.Mode != SelectionAll {
 		return selectSurfacePackResourceClosure(pack, expanded, selection)
 	}
@@ -229,31 +229,31 @@ func selectPackResourcesForSurface(pack Pack, selection ResourceSelection, surfa
 	if err != nil {
 		return Pack{}, err
 	}
-	resources, _, err := resolveResourceClosure(expanded, roots)
+	resources, _, err := ResolveResourceClosure(expanded, roots)
 	if err != nil {
 		return Pack{}, err
 	}
-	selected := clonePack(pack)
+	selected := ClonePack(pack)
 	selected.Resources = originalSurfaceResources(selected, resources)
 	return selected, nil
 }
 
 func selectSurfacePackResourceClosure(original, expanded Pack, selection ResourceSelection) (Pack, error) {
-	roots, err := resourceSelectionRoots(expanded, selection)
+	roots, err := ResourceSelectionRoots(expanded, selection)
 	if err != nil {
 		return Pack{}, err
 	}
-	resources, _, err := resolveResourceClosure(expanded, roots)
+	resources, _, err := ResolveResourceClosure(expanded, roots)
 	if err != nil {
 		return Pack{}, err
 	}
-	selected := clonePack(original)
+	selected := ClonePack(original)
 	selected.Resources = originalSurfaceResources(selected, resources)
 	return selected, nil
 }
 
-func withSurfaceCapabilityDependencies(pack Pack, surface Surface) Pack {
-	expanded := clonePack(pack)
+func WithSurfaceCapabilityDependencies(pack Pack, surface Surface) Pack {
+	expanded := ClonePack(pack)
 	if surface != SurfaceClaude {
 		return expanded
 	}
@@ -277,7 +277,7 @@ func withSurfaceCapabilityDependencies(pack Pack, surface Surface) Pack {
 				}
 			}
 		}
-		resource.Requires = sortedUnique(resource.Requires)
+		resource.Requires = SortedUnique(resource.Requires)
 	}
 	return expanded
 }
@@ -296,7 +296,7 @@ func originalSurfaceResources(original Pack, selected []Resource) []Resource {
 	return result
 }
 
-func selectionBlockers(pack Pack, selection ResourceSelection, surface Surface) ([]PlanBlocker, SelectionValidity, error) {
+func SelectionBlockers(pack Pack, selection ResourceSelection, surface Surface) ([]PlanBlocker, SelectionValidity, error) {
 	availability, err := selectionAvailability(pack, selection, surface)
 	if err != nil {
 		return nil, SelectionValidity{}, err
@@ -315,7 +315,7 @@ func selectionBlockers(pack Pack, selection ResourceSelection, surface Surface) 
 		}
 		blockers = append(blockers, PlanBlocker{Kind: kind, Subject: subject, Detail: reason.Detail, Remediation: reason.Remediation})
 	}
-	sortBlockers(blockers)
+	SortBlockers(blockers)
 	return blockers, validity, nil
 }
 
@@ -362,7 +362,7 @@ func resourceMap(pack Pack) map[string]Resource {
 	return result
 }
 
-func resourceHasSurfaceBinding(resource Resource, surface Surface) bool {
+func ResourceHasSurfaceBinding(resource Resource, surface Surface) bool {
 	for _, binding := range resource.Bindings {
 		if binding.Surface == surface {
 			return true

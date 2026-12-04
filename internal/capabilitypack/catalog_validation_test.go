@@ -80,7 +80,7 @@ func TestValidatedCatalogKeepsValidationAndConsumptionInOneTransaction(t *testin
 	}
 	_, err = withCatalogObservation(context.Background(), newEngine(Deps{Catalog: catalog}), func(locked engine) (bool, error) {
 		assertLocked()
-		if locked.Catalog.validateSource == nil {
+		if locked.Catalog.ValidateSource == nil {
 			t.Fatal("refresh dropped source validator")
 		}
 		if _, err := locked.Catalog.ListCurrent(context.Background()); err != nil {

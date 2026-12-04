@@ -18,7 +18,7 @@ func TestShowReturnsCanonicalDescriptiveResourceInventory(t *testing.T) {
 			{Kind: "asset", ID: "rubric", Description: "Provides the review rubric."},
 		},
 	}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}, entries: []catalogEntry{{ID: pack.ID}}}, Receipts: &fakeActivationStore{}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}, Entries: []CatalogEntry{{ID: pack.ID}}}, Receipts: &fakeActivationStore{}}
 
 	report, err := Show(context.Background(), deps, pack.ID)
 	if err != nil {

@@ -30,7 +30,7 @@ func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjection
 		{name: "single surface", ownership: nil, lifecycle: PackLifecycleInactiveClean, blockers: []string{}, converged: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			state := ActivationState{Intent: agents, Intents: []ActivationIntent{agents, claude}, Ownership: tc.ownership, snapshotManaged: true}
+			state := ActivationState{Intent: agents, Intents: []ActivationIntent{agents, claude}, Ownership: tc.ownership, SnapshotManaged: true}
 			deps, _, _ := deactivationFixture([]Pack{pack}, state, desired, missing)
 
 			report, err := Status(context.Background(), deps, StatusRequest{PackID: "app", Surface: SurfaceAgents})

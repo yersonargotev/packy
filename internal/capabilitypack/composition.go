@@ -29,7 +29,7 @@ func (c composition) combinedPack() Pack {
 	if len(c.packs) == 0 {
 		return Pack{ID: c.requested.ID, Version: c.requested.Version, Surfaces: []Surface{c.surface}, ReadinessObligations: append([]ReadinessObligation(nil), c.requested.ReadinessObligations...), Resources: []Resource{}, Requires: Requirements{Tools: []string{}}}
 	}
-	return clonePack(c.packs[0])
+	return ClonePack(c.packs[0])
 }
 
 func (f engine) compose(requested Pack, state ActivationState, surface Surface, useRequestedIntent bool) (composition, error) {
@@ -38,16 +38,16 @@ func (f engine) compose(requested Pack, state ActivationState, surface Surface, 
 
 func (f engine) composeProject(requested Pack, state ActivationState, surface Surface, projectAliases []SurfaceAlias) (composition, error) {
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
-	aliases := cloneAliases(projectAliases)
+	aliases := CloneAliases(projectAliases)
 	var intentFacts []ActivationIntent
 	if intent, ok := intentForPack(state, requested.ID, surface); ok {
-		selection = cloneSelection(intent.Selection)
+		selection = CloneSelection(intent.Selection)
 		if projectAliases == nil {
-			aliases = cloneAliases(intent.Aliases)
+			aliases = CloneAliases(intent.Aliases)
 		}
 		intentFacts = []ActivationIntent{intent}
 	}
-	selected, err := selectPackResourcesForSurface(requested, selection, surface)
+	selected, err := SelectPackResourcesForSurface(requested, selection, surface)
 	if err != nil {
 		return composition{}, err
 	}
@@ -88,9 +88,9 @@ func ResourceWithSurfaceAlias(resource Resource, aliases []SurfaceAlias, surface
 		}
 		for _, alias := range aliases {
 			if alias.Kind == resource.Kind && alias.ID == resource.ID {
-				binding.aliased = true
+				binding.Aliased = true
 				if resource.RendersSkillTree(surface) {
-					binding.Invocation = renamedSkillInvocation(*binding, alias.Name)
+					binding.Invocation = RenamedSkillInvocation(*binding, alias.Name)
 				}
 				binding.Name = alias.Name
 			}

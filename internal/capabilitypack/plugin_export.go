@@ -87,7 +87,7 @@ var retainedPluginSnapshot = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // ExportPlugin consumes an already validated immutable snapshot supplied by the
 // retained catalog boundary. All planning and validation precede publication.
 func ExportPlugin(ctx context.Context, snapshotRoot string, ref CatalogRef, packID string, surface Surface, skills []string, output string) (PluginExportResult, error) {
-	if !idPattern.MatchString(packID) || ref.Repository == "" || !retainedPluginSnapshot.MatchString(ref.Commit) {
+	if !IdPattern.MatchString(packID) || ref.Repository == "" || !retainedPluginSnapshot.MatchString(ref.Commit) {
 		return PluginExportResult{}, fmt.Errorf("export requires a Pack ID and retained immutable Catalog Snapshot identity")
 	}
 	if surface != SurfaceAgents && surface != SurfaceClaude {
@@ -122,7 +122,7 @@ func ValidatePluginExports(ctx context.Context, pack Pack) error {
 			continue
 		}
 		format := pluginFormat(surface)
-		resolved := withSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
+		resolved := WithSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
 		roots, excluded, err := pluginExportRoots(resolved, surface, format, nil)
 		if err == nil && len(roots) > 0 {
 			_, err = planPluginRoots(ctx, resolved, CatalogRef{}, surface, format, roots, excluded)
@@ -143,7 +143,7 @@ func pluginFormat(surface Surface) string {
 
 func planPluginExport(ctx context.Context, pack Pack, ref CatalogRef, surface Surface, skills []string) (pluginPlan, error) {
 	format := pluginFormat(surface)
-	pack = withSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
+	pack = WithSurfaceCapabilityDependencies(ResolvePackForSurface(pack, surface), surface)
 	roots, excluded, err := pluginExportRoots(pack, surface, format, skills)
 	if err != nil {
 		return pluginPlan{}, err
@@ -185,7 +185,7 @@ func pluginExportRoots(pack Pack, surface Surface, format string, skills []strin
 		slices.SortFunc(excluded, func(a, b ExcludedSkill) int { return strings.Compare(a.Skill, b.Skill) })
 	} else {
 		for _, id := range skills {
-			if !idPattern.MatchString(id) {
+			if !IdPattern.MatchString(id) {
 				return nil, nil, fmt.Errorf("export skill %q must be a logical skill ID within Pack %s", id, pack.ID)
 			}
 			roots = append(roots, ResourceIdentity{Kind: "skill", ID: id})
@@ -196,11 +196,11 @@ func pluginExportRoots(pack Pack, surface Surface, format string, skills []strin
 
 // planPluginRoots plans the closure of the selected roots of a surface-resolved Pack.
 func planPluginRoots(ctx context.Context, pack Pack, ref CatalogRef, surface Surface, format string, roots []ResourceIdentity, excluded []ExcludedSkill) (pluginPlan, error) {
-	selection, err := canonicalSelection(ResourceSelection{Mode: SelectionCustom, Roots: roots})
+	selection, err := CanonicalSelection(ResourceSelection{Mode: SelectionCustom, Roots: roots})
 	if err != nil {
 		return pluginPlan{}, err
 	}
-	resources, _, err := resolveResourceClosure(pack, selection.Roots)
+	resources, _, err := ResolveResourceClosure(pack, selection.Roots)
 	if err != nil {
 		return pluginPlan{}, err
 	}

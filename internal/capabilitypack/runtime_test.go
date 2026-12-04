@@ -180,11 +180,11 @@ func TestRuntimeModeFingerprintIgnoresFreshTimestampButSealsSemanticChanges(t *t
 	pack := runtimeTestPack()
 	firstEvidence, _ := UnverifiedRuntimeModeEvidence(pack, now, "adapter-v1")
 	secondEvidence, _ := UnverifiedRuntimeModeEvidence(pack, now.Add(time.Second), "adapter-v1")
-	first, err := EvaluateRuntimeModes(pack, firstEvidence, now.Add(2*time.Second), runtimeEvidenceFreshness)
+	first, err := EvaluateRuntimeModes(pack, firstEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := EvaluateRuntimeModes(pack, secondEvidence, now.Add(2*time.Second), runtimeEvidenceFreshness)
+	second, err := EvaluateRuntimeModes(pack, secondEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestRuntimeModeFingerprintIgnoresFreshTimestampButSealsSemanticChanges(t *t
 		t.Fatal("fresh timestamp alone changed sealed runtime semantics")
 	}
 	changedEvidence, _ := UnverifiedRuntimeModeEvidence(pack, now.Add(time.Second), "adapter-v2")
-	changed, err := EvaluateRuntimeModes(pack, changedEvidence, now.Add(2*time.Second), runtimeEvidenceFreshness)
+	changed, err := EvaluateRuntimeModes(pack, changedEvidence, now.Add(2*time.Second), RuntimeEvidenceFreshness)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -152,12 +152,12 @@ func PreviewProjectActivation(ctx context.Context, deps Deps, request ProjectAct
 	if err != nil {
 		return report, err
 	}
-	if blockers := skillDiscoveryBlockers(observation.SkillDiscovery); len(blockers) > 0 {
-		return report, errors.New(blockers[0].detailWithRemediation())
+	if blockers := SkillDiscoveryBlockers(observation.SkillDiscovery); len(blockers) > 0 {
+		return report, errors.New(blockers[0].DetailWithRemediation())
 	}
 	categories := projectActivationCategories(scopedInstallation.Lock, request.Surface)
 	report.Pack, report.Surface, report.RuntimeEffects = pack, request.Surface, status.Packs[0].RuntimeEffects
-	report.ExpectedReadiness, report.Conditions = status.Packs[0].Readiness, cloneReadinessConditions(status.Packs[0].Conditions)
+	report.ExpectedReadiness, report.Conditions = status.Packs[0].Readiness, CloneReadinessConditions(status.Packs[0].Conditions)
 	if status.Packs[0].Runtime == ProjectRuntimeBlocked {
 		report.Categories, report.RuntimeRequired, report.Disposition = categories, len(categories) != 0, ProjectActivationBlocked
 		report.SensitiveLockIdentity = projectSensitiveLockIdentity(scopedInstallation.Lock, categories)
@@ -243,7 +243,7 @@ func ApplyProjectActivation(ctx context.Context, deps Deps, request ProjectActiv
 	}
 	readinessPack := projectReadinessPack(scopedInstallation.Lock, preview.Surface, preview.Pack)
 	resolutions, unobservedRequirements := observeProjectRequirements(ctx, readinessPack.Requires.Tools, f.Tools)
-	readiness, conditions := evaluateReadiness(readinessEvaluation{
+	readiness, conditions := EvaluateReadiness(ReadinessEvaluation{
 		Pack: readinessPack, Surface: preview.Surface, Scope: ReadinessScopeProject,
 		Projections: expectedProjectReadinessProjections(scopedInstallation.Lock.Projections), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
 		Observation: verified.Readiness, Revision: verified.Revision, ObservedAt: f.observationTime(),
@@ -474,7 +474,7 @@ func loadProjectActivationDocumentForSurface(packyHome, projectRoot, packID stri
 		return projectActivationDocument{}, false, err
 	}
 	var document projectActivationDocument
-	if err := strictDecode(data, &document); err != nil {
+	if err := StrictDecode(data, &document); err != nil {
 		return projectActivationDocument{}, false, fmt.Errorf("decode project activation state: %w", err)
 	}
 	rootDigest, err := projectActivationRootDigest(projectRoot)
@@ -484,7 +484,7 @@ func loadProjectActivationDocumentForSurface(packyHome, projectRoot, packID stri
 	if document.SchemaVersion < projectActivationDocumentSchemaVersion {
 		return projectActivationDocument{}, false, fmt.Errorf("personal project activation at schema_version %d does not name its catalog; follow %s to reactivate it", document.SchemaVersion, CatalogAdoptionGuide)
 	}
-	if document.SchemaVersion != projectActivationDocumentSchemaVersion || document.State.SchemaVersion != projectActivationDocumentSchemaVersion || !document.State.CatalogRef.paired() || document.State.Surface != surface || document.State.ProjectRootDigest != rootDigest || document.SensitiveLockIdentity == "" || document.SensitiveLockIdentity != document.State.SensitiveLockIdentity || len(document.Approvals) == 0 || len(document.Approvals) != len(document.DisclosureApprovals) {
+	if document.SchemaVersion != projectActivationDocumentSchemaVersion || document.State.SchemaVersion != projectActivationDocumentSchemaVersion || !document.State.CatalogRef.Paired() || document.State.Surface != surface || document.State.ProjectRootDigest != rootDigest || document.SensitiveLockIdentity == "" || document.SensitiveLockIdentity != document.State.SensitiveLockIdentity || len(document.Approvals) == 0 || len(document.Approvals) != len(document.DisclosureApprovals) {
 		return projectActivationDocument{}, false, errors.New("project activation state is incomplete or unsupported")
 	}
 	approvalDigests := map[ProjectActivationCategory]string{}
@@ -584,5 +584,5 @@ func writeProjectActivationRecord(path string, data []byte) error {
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return atomicWriteState(path, append(data, '\n'))
+	return AtomicWriteState(path, append(data, '\n'))
 }

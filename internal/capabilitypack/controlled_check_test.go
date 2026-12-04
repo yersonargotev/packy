@@ -14,9 +14,9 @@ import (
 )
 
 func TestProjectControlledCheckResourcesAreScopedToTheReceiptSurface(t *testing.T) {
-	lock := ProjectLockProposal{Receipts: []installedPackReceipt{
-		{Pack: installedPackIdentity{ID: "receipt-scope", Version: "2.0.3"}, Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "notice", ID: "terms"}, {Kind: "skill", ID: "api"}}},
-		{Pack: installedPackIdentity{ID: "receipt-scope", Version: "2.0.3"}, Surface: SurfaceClaude, Resources: []ResourceIdentity{{Kind: "asset", ID: "guide"}, {Kind: "notice", ID: "terms"}, {Kind: "skill", ID: "workflow"}}},
+	lock := ProjectLockProposal{Receipts: []InstalledPackReceipt{
+		{Pack: InstalledPackIdentity{ID: "receipt-scope", Version: "2.0.3"}, Surface: SurfaceAgents, Resources: []ResourceIdentity{{Kind: "notice", ID: "terms"}, {Kind: "skill", ID: "api"}}},
+		{Pack: InstalledPackIdentity{ID: "receipt-scope", Version: "2.0.3"}, Surface: SurfaceClaude, Resources: []ResourceIdentity{{Kind: "asset", ID: "guide"}, {Kind: "notice", ID: "terms"}, {Kind: "skill", ID: "workflow"}}},
 	}}
 
 	want := []ResourceIdentity{{Kind: "notice", ID: "terms"}, {Kind: "skill", ID: "api"}}
@@ -31,7 +31,7 @@ func TestControlledCheckRecordsCurrentResultsAndGatesUsability(t *testing.T) {
 	observation := controlledCheckTestObservation("agents-v1", "1.2.3")
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	home := t.TempDir()
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
 	request := ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home}
 	preview, err := PreviewControlledCheck(context.Background(), deps, request)
 	if err != nil {
@@ -106,7 +106,7 @@ func TestControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t *test
 					var deps Deps
 					if scope == ControlledCheckGlobal {
 						state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
-						deps = Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+						deps = Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 					} else {
 						project := t.TempDir()
 						projectObservation := observation
@@ -118,7 +118,7 @@ func TestControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t *test
 						adapter = &fakeSurfaceAdapter{observations: []SurfaceInspection{projectObservation}}
 						request.Adapter = adapter
 						request.ProjectRoot = project
-						deps = Deps{Catalog: Catalog{packs: []Pack{pack}}}
+						deps = Deps{Catalog: Catalog{Packs: []Pack{pack}}}
 						install, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: home, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 						if err != nil {
 							t.Fatal(err)
@@ -155,7 +155,7 @@ func TestControlledCheckRejectsStalePreviewAndReportsStaleEvidence(t *testing.T)
 	ownDrift.Projections[0].ObservedFingerprint = "drifted"
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{ownDrift, controlledCheckTestObservation("agents-v1", "1.2.3")}}
 	home := t.TempDir()
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
 	preview, err := PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestControlledCheckActionRequiresConfiguredRuntimeObligation(t *testing.T) 
 				observation.Projections[0].Exists = false
 				observation.Projections[0].ObservedFingerprint = ""
 			}
-			deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}}}
+			deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}}}
 			report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
 			if err != nil {
 				t.Fatal(err)
@@ -308,7 +308,7 @@ func TestControlledCheckRecordsAtTheInjectedClock(t *testing.T) {
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{controlledCheckTestObservation("agents-v1", "1.2.3")}}
 	home := t.TempDir()
 	clock := func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Clock: clock, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Clock: clock, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
 	preview, err := PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +336,7 @@ func TestControlledCheckRequiresAnActivePackAndItsEvidenceCannotMakeAnInactivePa
 	pack := controlledCheckTestPack("app")
 	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: false, Revision: 2, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{controlledCheckTestObservation("agents-v1", "1.2.3")}}
-	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: alwaysCurrentPositiveEvidence{}}
+	deps := Deps{Catalog: Catalog{Packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: alwaysCurrentPositiveEvidence{}}
 	_, err := PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: t.TempDir()})
 	if failurecode.Of(err) != failurecode.NotInstalled || !strings.Contains(err.Error(), "packy activate app --surface agents") {
 		t.Fatalf("inactive Pack preview error = %v", err)

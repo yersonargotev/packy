@@ -40,7 +40,7 @@ func ResourceDefinitionsFor(pack Pack, surface Surface) []ResourceDefinition {
 		if _, excluded := exclusionFor(common, surface); excluded {
 			continue
 		}
-		if common.Kind != "asset" && common.Kind != "notice" && !resourceHasSurfaceBinding(common, surface) {
+		if common.Kind != "asset" && common.Kind != "notice" && !ResourceHasSurfaceBinding(common, surface) {
 			continue
 		}
 		resource := ResolveResourceForSurface(common, surface)
@@ -48,7 +48,7 @@ func ResourceDefinitionsFor(pack Pack, surface Surface) []ResourceDefinition {
 		if resource.ResolvedVariant != "" {
 			kind = "surface_variant"
 		}
-		notices := resourceIdentities(resource.Notices)
+		notices := ResourceIdentities(resource.Notices)
 		sort.Slice(notices, func(i, j int) bool { return notices[i].String() < notices[j].String() })
 		result = append(result, ResourceDefinition{Resource: ResourceIdentity{Kind: resource.Kind, ID: resource.ID}, Surface: surface, Definition: kind, Source: resource.Source, Origin: resource.Origin, Notices: notices})
 	}
@@ -56,7 +56,7 @@ func ResourceDefinitionsFor(pack Pack, surface Surface) []ResourceDefinition {
 	return result
 }
 
-func definitionsInGraph(definitions []ResourceDefinition, graph ResourceGraph) []ResourceDefinition {
+func DefinitionsInGraph(definitions []ResourceDefinition, graph ResourceGraph) []ResourceDefinition {
 	selected := make(map[ResourceIdentity]bool, len(graph.Resources))
 	for _, fact := range graph.Resources {
 		selected[fact.Resource] = true

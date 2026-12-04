@@ -14,7 +14,7 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: ref, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
 	store := NewFileActivationStore(filepath.Join(t.TempDir(), "packs.json"))
 	deps := func(trust string) Deps {
-		return Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: testCatalogRef("a"), Trust: "attested"}, {Ref: ref, Trust: trust}}, packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+		return Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: testCatalogRef("a"), Trust: "attested"}, {Ref: ref, Trust: trust}}, Packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 	}
 	attested, accessControlled := deps("attested"), deps("access-controlled")
 	attestedPlan, err := Preview(ctx, attested, ActivationRequest{PackID: "app", Surface: SurfaceAgents})
@@ -41,7 +41,7 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 
 func TestCatalogDisclosureNeedsARegisteredCatalog(t *testing.T) {
 	ref := testAcmeRef("c")
-	catalog := Catalog{snapshots: []SelectedSnapshot{{Ref: ref, Trust: "access-controlled"}, {Root: "in-place"}}}
+	catalog := Catalog{Snapshots: []SelectedSnapshot{{Ref: ref, Trust: "access-controlled"}, {Root: "in-place"}}}
 	if got := catalog.Disclosure(ref); got == nil || *got != (CatalogDisclosure{Repository: "acme/packs", Trust: "access-controlled"}) {
 		t.Fatalf("Disclosure(acme/packs) = %+v", got)
 	}
@@ -70,7 +70,7 @@ func TestProjectInstallPreviewDisclosesAndSealsCatalogTrust(t *testing.T) {
 		return report
 	}
 	deps := func(trust string) Deps {
-		return Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: ref, Trust: trust}}, packs: []Pack{pack}}}
+		return Deps{Catalog: Catalog{Snapshots: []SelectedSnapshot{{Ref: ref, Trust: trust}}, Packs: []Pack{pack}}}
 	}
 	attested, accessControlled := deps("attested"), deps("access-controlled")
 	attestedPreview, accessControlledPreview := preview(attested), preview(accessControlled)

@@ -31,7 +31,7 @@ func ValidateClaudeSkillAssetClosure(pack Pack, skill Resource, fallbackRoot str
 	if composite && skill.RequestsSurfaceCapability(SurfaceClaude, SurfaceCapabilitySkillTemplate) {
 		return fmt.Errorf("Claude skill %s cannot combine skill-template and claude-composite-skill", skill.ID)
 	}
-	closure, _, err := resolveResourceClosure(withSurfaceCapabilityDependencies(pack, SurfaceClaude), []ResourceIdentity{identityFromResource(skill)})
+	closure, _, err := ResolveResourceClosure(WithSurfaceCapabilityDependencies(pack, SurfaceClaude), []ResourceIdentity{identityFromResource(skill)})
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,7 @@ func TestIssue1065ProjectStatusFreshnessUsesInjectedClockWithoutCatalog(t *testi
 		Contract:  Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &syntheticRequirementAdapter{target: filepath.Join(project, ".agents", "skills", "guide")}
-	preview, err := PreviewProjectInstall(context.Background(), Deps{Catalog: Catalog{packs: []Pack{installed}}}, ProjectInstallRequest{
+	preview, err := PreviewProjectInstall(context.Background(), Deps{Catalog: Catalog{Packs: []Pack{installed}}}, ProjectInstallRequest{
 		PackID: installed.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)
 	if err != nil {
