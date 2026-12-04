@@ -9,7 +9,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 )
 
 func TestCatalogUpstreamRefreshReconcilesAdaptedResourceExplicitly(t *testing.T) {
@@ -63,7 +63,7 @@ func TestCatalogUpstreamRefreshReconcilesAdaptedResourceExplicitly(t *testing.T)
 	if manifest.Version != "1.1.0" || manifest.Origins[0].Commit != fixture.newCommit {
 		t.Fatalf("refreshed manifest = version %q origins %#v", manifest.Version, manifest.Origins)
 	}
-	var adapted cataloglayout.Resource
+	var adapted layout.Resource
 	for _, resource := range manifest.Resources {
 		if resource.Kind == "skill" && resource.ID == "seed" {
 			adapted = resource
@@ -75,7 +75,7 @@ func TestCatalogUpstreamRefreshReconcilesAdaptedResourceExplicitly(t *testing.T)
 }
 
 func TestCatalogUpstreamRefreshDoesNotPromptForIncompleteAdaptationDiff(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipAdapted)
 	writeAuthoringFile(t, filepath.Join(fixture.oldRoot, "skills", "seed", "SKILL.md"), strings.Repeat("old upstream line\n", 5000))
 	writeAuthoringFile(t, filepath.Join(fixture.newRoot, "skills", "seed", "SKILL.md"), strings.Repeat("new upstream line\n", 5000))
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
@@ -96,7 +96,7 @@ func TestCatalogUpstreamRefreshDoesNotPromptForIncompleteAdaptationDiff(t *testi
 }
 
 func TestCatalogUpstreamRefreshShowsChangedFinalNewline(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipAdapted)
 	writeAuthoringFile(t, filepath.Join(fixture.oldRoot, "skills", "seed", "SKILL.md"), "same line")
 	writeAuthoringFile(t, filepath.Join(fixture.newRoot, "skills", "seed", "SKILL.md"), "same line\n")
 	terminal := &fakeTerminal{interactive: true, approve: true}
@@ -138,7 +138,7 @@ func TestCatalogUpstreamRefreshDistinguishesAddedAndRemovedEmptyUpstreamFiles(t 
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
+			fixture := writeUpstreamRefreshFixture(t, layout.RelationshipAdapted)
 			test.prepare(t, fixture)
 			terminal := &fakeTerminal{interactive: true, approve: true}
 
@@ -156,7 +156,7 @@ func TestCatalogUpstreamRefreshDistinguishesAddedAndRemovedEmptyUpstreamFiles(t 
 }
 
 func TestCatalogUpstreamRefreshShowsUpstreamFileModeChanges(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipAdapted)
 	oldPath := filepath.Join(fixture.oldRoot, "skills", "seed", "SKILL.md")
 	newPath := filepath.Join(fixture.newRoot, "skills", "seed", "SKILL.md")
 	writeAuthoringFile(t, oldPath, "same upstream bytes\n")
@@ -207,17 +207,17 @@ func TestCatalogUpstreamRefreshLeavesMixedRequestUnappliedOnFailure(t *testing.T
 
 func writeMixedUpstreamRefreshFixture(t *testing.T, includeNewExactCopy bool) upstreamRefreshFixture {
 	t.Helper()
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipAdapted)
 	writeAuthoringFile(t, filepath.Join(fixture.oldRoot, "guide.md"), "old exact copy\n")
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs", "seed", "instructions", "guide.md"), "old exact copy\n")
 	if includeNewExactCopy {
 		writeAuthoringFile(t, filepath.Join(fixture.newRoot, "guide.md"), "new exact copy\n")
 	}
 	manifest := readUpstreamRefreshManifest(t, fixture.project)
-	manifest.Resources = append([]cataloglayout.Resource{{
+	manifest.Resources = append([]layout.Resource{{
 		Kind: "instruction", ID: "guide", Source: "instructions/guide.md", Description: "Exact guidance",
 		Requires: []string{}, Conflicts: []string{}, Notices: []string{"notice:seed"},
-		Origin:            &cataloglayout.ResourceOrigin{ID: "upstream", Path: "guide.md", Relationship: cataloglayout.RelationshipExactCopy},
+		Origin:            &layout.ResourceOrigin{ID: "upstream", Path: "guide.md", Relationship: layout.RelationshipExactCopy},
 		Bindings:          []capabilitypack.Binding{{Surface: "agents", Projection: "instruction", Name: "guide", Invocation: "guide", Mode: "native", Sharing: "shared", Capabilities: []capabilitypack.SurfaceCapability{}}},
 		SurfaceExclusions: []capabilitypack.SurfaceExclusion{},
 	}}, manifest.Resources...)

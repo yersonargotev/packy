@@ -24,8 +24,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	cataloglayout "github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 )
 
 const ExactFloor = "2.1.203"
@@ -1043,10 +1043,10 @@ func prepareInstallableSource(ctx context.Context, sandbox string, env []string,
 }
 
 type catalogSnapshotFixtureSource struct {
-	release catalogstore.Release
+	release store.Release
 }
 
-func (s catalogSnapshotFixtureSource) Release(context.Context, catalogstore.Registration, string) (catalogstore.Release, error) {
+func (s catalogSnapshotFixtureSource) Release(context.Context, store.Registration, string) (store.Release, error) {
 	return s.release, nil
 }
 
@@ -1107,7 +1107,7 @@ func selectCatalogSnapshotFixture(ctx context.Context, layout sandboxLayout, env
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:])
 	}
-	release := catalogstore.Release{
+	release := store.Release{
 		Repository:          "yersonargotev/packy-catalog",
 		Tag:                 "catalog-" + commit,
 		Commit:              commit,
@@ -1115,12 +1115,12 @@ func selectCatalogSnapshotFixture(ctx context.Context, layout sandboxLayout, env
 		Published:           true,
 		Immutable:           true,
 		AttestationVerified: true,
-		Assets: []catalogstore.Asset{
+		Assets: []store.Asset{
 			{Name: "catalog-snapshot.tar.gz", SHA256: digest(archive), Data: archive},
 			{Name: "SHA256SUMS", SHA256: digest(checksum), Data: checksum},
 		},
 	}
-	if _, err := catalogstore.New(catalogstore.DefaultDataRoot(layout.Home), catalogSnapshotFixtureSource{release: release}, time.Now).AcquireLatest(ctx, catalogstore.Official().Repository); err != nil {
+	if _, err := store.New(store.DefaultDataRoot(layout.Home), catalogSnapshotFixtureSource{release: release}, time.Now).AcquireLatest(ctx, store.Official().Repository); err != nil {
 		return fmt.Errorf("select disposable Catalog Snapshot fixture: %w", err)
 	}
 	return nil

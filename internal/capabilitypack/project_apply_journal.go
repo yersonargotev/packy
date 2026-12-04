@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/durablefs"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/durablefs"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 

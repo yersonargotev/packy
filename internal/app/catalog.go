@@ -11,18 +11,18 @@ import (
 
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogcandidate"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	catalogcandidate "github.com/yersonargotev/packy/internal/catalog/candidate"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	catalogstore "github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
-	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
-	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/githubauth"
+	"github.com/yersonargotev/packy/internal/platform/engrambin"
+	"github.com/yersonargotev/packy/internal/platform/githubauth"
+	"github.com/yersonargotev/packy/internal/platform/toolbin"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
-	"github.com/yersonargotev/packy/internal/toolbin"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 // CatalogStore is the Catalog Snapshot Store of snapshot's home, acquiring
@@ -64,7 +64,7 @@ func (a App) CatalogRegistration() (catalogregistration.Deps, error) {
 
 // CatalogOrigins resolves upstream origins for Catalog Project authoring. The
 // caller runs the returned cleanup when it is done.
-func (a App) CatalogOrigins() (cataloglayout.OriginResolver, func() error, error) {
+func (a App) CatalogOrigins() (layout.OriginResolver, func() error, error) {
 	if a.options.CatalogOriginResolver != nil {
 		return a.options.CatalogOriginResolver, func() error { return nil }, nil
 	}

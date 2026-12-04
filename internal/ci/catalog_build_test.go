@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func testCatalogBuildExecutable(t *testing.T, executable, builderCommit string) {
@@ -62,7 +62,7 @@ func testCatalogBuildExecutable(t *testing.T, executable, builderCommit string) 
 		if !reflect.DeepEqual(names, want) {
 			t.Fatalf("archive entries = %v", names)
 		}
-		var index cataloglayout.CatalogSnapshotIndex
+		var index layout.CatalogSnapshotIndex
 		if err := json.Unmarshal(files["catalog-index.json"], &index); err != nil {
 			t.Fatal(err)
 		}
@@ -76,11 +76,11 @@ func testCatalogBuildExecutable(t *testing.T, executable, builderCommit string) 
 		if format == "json" {
 			validateCatalogCLISchema(t, "catalog-build", stdout)
 			var result struct {
-				Result        string                             `json:"result"`
-				Index         cataloglayout.CatalogSnapshotIndex `json:"index"`
-				ArchiveSHA256 string                             `json:"archive_sha256"`
-				ArchivePath   string                             `json:"archive_path"`
-				ChecksumPath  string                             `json:"checksum_path"`
+				Result        string                      `json:"result"`
+				Index         layout.CatalogSnapshotIndex `json:"index"`
+				ArchiveSHA256 string                      `json:"archive_sha256"`
+				ArchivePath   string                      `json:"archive_path"`
+				ChecksumPath  string                      `json:"checksum_path"`
 			}
 			if err := json.Unmarshal(stdout, &result); err != nil {
 				t.Fatal(err)

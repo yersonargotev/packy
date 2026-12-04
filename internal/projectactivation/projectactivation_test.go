@@ -12,10 +12,10 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/toolbin"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
-	"github.com/yersonargotev/packy/internal/toolbin"
 )
 
 const packID = "slice"

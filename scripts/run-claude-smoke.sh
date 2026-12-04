@@ -121,7 +121,7 @@ fi
   if [[ ! -x "$packy_binary" ]]; then
     go build \
       -trimpath \
-      -ldflags "-X github.com/yersonargotev/packy/internal/version.Value=$packy_version" \
+      -ldflags "-X github.com/yersonargotev/packy/internal/platform/version.Value=$packy_version" \
       -o "$packy_binary" \
       ./cmd/packy
   fi

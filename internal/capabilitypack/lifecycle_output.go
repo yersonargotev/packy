@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/reportredaction"
+	"github.com/yersonargotev/packy/internal/platform/reportredaction"
 )
 
 type ResourceRole string

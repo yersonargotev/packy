@@ -8,12 +8,12 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 )
 
 type authoringOriginResolver map[string]string
 
-func (r authoringOriginResolver) Resolve(_ context.Context, origin cataloglayout.Origin) (string, error) {
+func (r authoringOriginResolver) Resolve(_ context.Context, origin layout.Origin) (string, error) {
 	return r[origin.Repository+"@"+origin.Commit], nil
 }
 
@@ -41,7 +41,7 @@ func TestCatalogCreateCanAtomicallyCreateTheFirstPack(t *testing.T) {
 	}
 }
 
-func (r *mutatingAuthoringResolver) Resolve(_ context.Context, _ cataloglayout.Origin) (string, error) {
+func (r *mutatingAuthoringResolver) Resolve(_ context.Context, _ layout.Origin) (string, error) {
 	r.calls++
 	if r.calls == r.mutateAt {
 		r.mutate()
@@ -125,14 +125,14 @@ func TestCatalogCreateAndImportPrepareReviewableValidatedContent(t *testing.T) {
 		}
 	}
 
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", opts.CatalogOriginResolver)
+	validation, err := layout.ValidateCatalogProject(context.Background(), project, "", opts.CatalogOriginResolver)
 	if err != nil {
 		t.Fatalf("resulting Catalog Project: %v", err)
 	}
 	if len(validation.Packs) != 2 {
 		t.Fatalf("validated Packs = %d, want 2", len(validation.Packs))
 	}
-	var imported cataloglayout.Manifest
+	var imported layout.Manifest
 	for _, pack := range validation.Packs {
 		if pack.Manifest.ID == "focus-pack" {
 			imported = pack.Manifest
@@ -141,7 +141,7 @@ func TestCatalogCreateAndImportPrepareReviewableValidatedContent(t *testing.T) {
 	if len(imported.Origins) != 1 || imported.Origins[0].Commit != commit || len(imported.Resources) != 2 {
 		t.Fatalf("imported provenance = origins %#v resources %#v", imported.Origins, imported.Resources)
 	}
-	if got := imported.Resources[1]; got.Origin == nil || got.Origin.Relationship != cataloglayout.RelationshipAdapted || len(got.Notices) != 1 || got.Notices[0] != "notice:focus-mit" {
+	if got := imported.Resources[1]; got.Origin == nil || got.Origin.Relationship != layout.RelationshipAdapted || len(got.Notices) != 1 || got.Notices[0] != "notice:focus-mit" {
 		t.Fatalf("imported skill provenance = %#v", got)
 	}
 	data, err := os.ReadFile(filepath.Join(project, "packs", "focus-pack", "skills", "focus-pack", "focus", "SKILL.md"))

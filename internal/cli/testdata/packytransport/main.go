@@ -7,7 +7,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cli"
-	"github.com/yersonargotev/packy/internal/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
 )
 
 func main() {

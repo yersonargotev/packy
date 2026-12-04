@@ -13,8 +13,8 @@ import (
 	"sync"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/filelock"
 	"github.com/yersonargotev/packy/internal/localprojection"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 

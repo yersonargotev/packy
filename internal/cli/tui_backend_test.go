@@ -13,18 +13,18 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
-	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
 type registeredCatalogSources struct {
-	releases map[string]catalogstore.Release
+	releases map[string]store.Release
 	errs     map[string]error
 }
 
-func (s *registeredCatalogSources) Release(_ context.Context, registration catalogstore.Registration, _ string) (catalogstore.Release, error) {
+func (s *registeredCatalogSources) Release(_ context.Context, registration store.Registration, _ string) (store.Release, error) {
 	repository := registration.Repository.String()
 	return s.releases[repository], s.errs[repository]
 }
@@ -33,7 +33,7 @@ func TestTUIBackendListsEveryCatalogAndRefreshesEachIndependently(t *testing.T) 
 	const official, acme, private = "yersonargotev/packy-catalog", "acme/packs", "zeta/private"
 	officialPack, acmePack, privatePack := testsupport.SkillVariants("tui-official"), testsupport.SkillVariants("tui-acme"), testsupport.SkillVariants("tui-private")
 	source := &registeredCatalogSources{
-		releases: map[string]catalogstore.Release{
+		releases: map[string]store.Release{
 			official: catalogReleaseFixture(t, strings.Repeat("a", 40), officialPack),
 			acme:     catalogRepositoryReleaseFixture(t, acme, strings.Repeat("c", 40), acmePack),
 			private:  catalogRepositoryReleaseFixture(t, private, strings.Repeat("e", 40), privatePack),
@@ -63,8 +63,8 @@ func TestTUIBackendListsEveryCatalogAndRefreshesEachIndependently(t *testing.T) 
 		return dashboard.Catalogs
 	}
 	if got, want := catalogs(), []tui.Catalog{
-		{Repository: official, Trust: "attested", Workflow: catalogstore.DefaultWorkflow, SnapshotID: strings.Repeat("a", 40), Packs: 1},
-		{Repository: acme, Trust: "attested", Workflow: catalogstore.DefaultWorkflow, SnapshotID: strings.Repeat("c", 40), Packs: 1},
+		{Repository: official, Trust: "attested", Workflow: store.DefaultWorkflow, SnapshotID: strings.Repeat("a", 40), Packs: 1},
+		{Repository: acme, Trust: "attested", Workflow: store.DefaultWorkflow, SnapshotID: strings.Repeat("c", 40), Packs: 1},
 		{Repository: private, Trust: "access-controlled", WeakerTrust: true, SnapshotID: strings.Repeat("e", 40), Packs: 1},
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Load() catalogs = %#v, want %#v", got, want)
@@ -87,15 +87,15 @@ func TestTUIBackendListsEveryCatalogAndRefreshesEachIndependently(t *testing.T) 
 		t.Fatalf("RefreshCatalogs() = %#v", refreshes)
 	}
 	if got, want := catalogs(), []tui.Catalog{
-		{Repository: official, Trust: "attested", Workflow: catalogstore.DefaultWorkflow, SnapshotID: strings.Repeat("b", 40), Packs: 1},
-		{Repository: acme, Trust: "attested", Workflow: catalogstore.DefaultWorkflow, SnapshotID: strings.Repeat("c", 40), Packs: 1},
+		{Repository: official, Trust: "attested", Workflow: store.DefaultWorkflow, SnapshotID: strings.Repeat("b", 40), Packs: 1},
+		{Repository: acme, Trust: "attested", Workflow: store.DefaultWorkflow, SnapshotID: strings.Repeat("c", 40), Packs: 1},
 		{Repository: private, Trust: "access-controlled", WeakerTrust: true, SnapshotID: strings.Repeat("f", 40), Packs: 1},
 	}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("Load() after a partial refresh = %#v, want %#v", got, want)
 	}
 }
 
-func registeredCatalogsBackend(t *testing.T, source catalogstore.Source, officialPack testsupport.Fixture) (app.Options, *tuiBackend) {
+func registeredCatalogsBackend(t *testing.T, source store.Source, officialPack testsupport.Fixture) (app.Options, *tuiBackend) {
 	t.Helper()
 	opts := newSyntheticCLIFixture(t, &fakeTerminal{}, officialPack).options
 	env := app.MapEnv{}
@@ -115,13 +115,13 @@ func registeredCatalogsBackend(t *testing.T, source catalogstore.Source, officia
 	}
 	for _, registration := range []struct {
 		repository string
-		trust      catalogstore.TrustPolicy
-	}{{"acme/packs", catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}, {"zeta/private", catalogstore.AccessControlled{}}} {
-		parsed, err := catalogstore.ParseRepository(registration.repository)
+		trust      store.TrustPolicy
+	}{{"acme/packs", store.Attested{Workflow: store.DefaultWorkflow}}, {"zeta/private", store.AccessControlled{}}} {
+		parsed, err := store.ParseRepository(registration.repository)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := catalogregistration.Add(ctx, deps, catalogstore.Registration{Repository: parsed, Trust: registration.trust}); err != nil {
+		if _, err := catalogregistration.Add(ctx, deps, store.Registration{Repository: parsed, Trust: registration.trust}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -132,7 +132,7 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 	const official, acme, private = "yersonargotev/packy-catalog", "acme/packs", "zeta/private"
 	officialPack, privatePack := testsupport.SkillVariants("refresh-official"), testsupport.SkillVariants("refresh-private")
 	source := &registeredCatalogSources{
-		releases: map[string]catalogstore.Release{
+		releases: map[string]store.Release{
 			official: catalogReleaseFixture(t, strings.Repeat("a", 40), officialPack),
 			acme:     catalogRepositoryReleaseFixture(t, acme, strings.Repeat("c", 40), testsupport.SkillVariants("refresh-acme")),
 			private:  catalogRepositoryReleaseFixture(t, private, strings.Repeat("e", 40), privatePack),

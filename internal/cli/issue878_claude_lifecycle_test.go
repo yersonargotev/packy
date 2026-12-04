@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 )
 
 func TestIssue878ClaudeRequiredRoleLifecycleAtBothScopes(t *testing.T) {
@@ -219,27 +219,27 @@ func issue878RequireContent(t *testing.T, path, expected string) {
 	}
 }
 
-func issue878Release(t *testing.T, root string, fixture testsupport.Fixture, commit string) catalogstore.Release {
+func issue878Release(t *testing.T, root string, fixture testsupport.Fixture, commit string) store.Release {
 	t.Helper()
 	origins, err := fixture.WriteProject(t.TempDir(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), root, "", catalogOriginFixture(origins))
+	validation, err := layout.ValidateCatalogProject(context.Background(), root, "", catalogOriginFixture(origins))
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := cataloglayout.BuildCatalogSnapshot(context.Background(), root, validation, cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40)}, filepath.Join(t.TempDir(), "snapshot"))
+	result, err := layout.BuildCatalogSnapshot(context.Background(), root, validation, layout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40)}, filepath.Join(t.TempDir(), "snapshot"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	release := catalogstore.Release{Repository: "yersonargotev/packy-catalog", Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
+	release := store.Release{Repository: "yersonargotev/packy-catalog", Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
 	for _, path := range []string{result.ArchivePath, result.ChecksumPath} {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		release.Assets = append(release.Assets, catalogstore.Asset{Name: filepath.Base(path), SHA256: catalogFixtureDigest(data), Data: data})
+		release.Assets = append(release.Assets, store.Asset{Name: filepath.Base(path), SHA256: catalogFixtureDigest(data), Data: data})
 	}
 	return release
 }

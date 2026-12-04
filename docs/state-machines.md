@@ -368,7 +368,7 @@ Before the journal, an interrupted update left M at the new version and L at
 the old one, which `validateProjectInstallation` rejects (PRJ-2). Now recovery
 restores both. Staged files and trees are synced before they are renamed into
 place, and every rename and removal syncs its parent directory
-(`internal/durablefs`), so power loss cannot truncate the lock (PRJ-4).
+(`internal/platform/durablefs`), so power loss cannot truncate the lock (PRJ-4).
 `TestInterruptedProjectApplyRecoversBeforeTheNextCommandConverges` covers
 first install, second-Pack install, update, partial uninstall, and last-Pack
 uninstall at four crash phases, and
@@ -554,8 +554,8 @@ catalog/v2/                              flock target for every mutation
 ```
 
 Every JSON document is written with a temp file, fsync, and rename
-(`catalogstore/store.go:894-922`). Every mutation holds the `catalog/v2` flock
-(`catalogstore/store.go:421-430`). Readers take no store lock, so `Selected`
+(`catalog/store/store.go:894-922`). Every mutation holds the `catalog/v2` flock
+(`catalog/store/store.go:421-430`). Readers take no store lock, so `Selected`
 and `Resolve` can race a byte replacement in `restoreSnapshot` (CAT-9).
 Under the lock, the store removes `snapshots/` and `integrity/` residue, but
 not temp files in the catalog directory (CAT-8).
@@ -574,7 +574,7 @@ present and valid), and V (the selected snapshot validates).
 | A Registered | yes | yes | yes | `add`, `refresh` |
 | D Dangling (invalid) | yes | yes | no | external delete, or a crash between the two renames in `restoreSnapshot` |
 
-The official catalog always has R (`catalogstore/store.go:433-434`).
+The official catalog always has R (`catalog/store/store.go:433-434`).
 `Register` writes S before R, and `Unregister` removes S before R. Every Pack
 command in N names `catalog refresh` and `remove`.
 
@@ -597,9 +597,9 @@ Invariants:
 
 - R implies S, except in N.
 - A registered non-official catalog implies a selected official catalog
-  (`catalogstore/store.go:193-199`).
+  (`catalog/store/store.go:193-199`).
 - Pack IDs are unique across the selected snapshots of registered catalogs
-  (`catalogstore/store.go:564-600`, re-checked on read at
+  (`catalog/store/store.go:564-600`, re-checked on read at
   `capabilitypack/catalog.go:597-600`).
 - Every Pack command needs every registered catalog in state A
   (`cli/root.go:524-545`). One D catalog blocks all Pack commands, as ADR 0046
@@ -614,16 +614,16 @@ Invariants:
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| U0, U1, U2 | `catalog add` | not official, R absent, latest release valid under the trust policy, Pack IDs free | A | `catalogstore/store.go:175-222` |
-| U0 | `catalog add` fails | - | U0, directory removed | `catalogstore/store.go:209-212` |
-| U1, U2 | `catalog add` fails | - | U1, selection removed | `catalogstore/store.go:213-217` |
-| A, D | `catalog add` | R present | unchanged, "already registered" | `catalogstore/store.go:188-189` |
-| A, D | `catalog remove` | not official, `inUse` passes | U1 | `catalogstore/store.go:248-271` |
-| A, D | `catalog remove` | `inUse` refuses | unchanged | `catalogstore/store.go:260-262` |
+| U0, U1, U2 | `catalog add` | not official, R absent, latest release valid under the trust policy, Pack IDs free | A | `catalog/store/store.go:175-222` |
+| U0 | `catalog add` fails | - | U0, directory removed | `catalog/store/store.go:209-212` |
+| U1, U2 | `catalog add` fails | - | U1, selection removed | `catalog/store/store.go:213-217` |
+| A, D | `catalog add` | R present | unchanged, "already registered" | `catalog/store/store.go:188-189` |
+| A, D | `catalog remove` | not official, `inUse` passes | U1 | `catalog/store/store.go:248-271` |
+| A, D | `catalog remove` | `inUse` refuses | unchanged | `catalog/store/store.go:260-262` |
 | A | `catalog remove`, then removing R fails | - | N, command exits non-zero and the catalog is still registered | `Unregister` |
-| A, D | `catalog refresh` | latest valid, Pack IDs free | A | `catalogstore/store.go:109-131` |
-| D | `catalog refresh` or `catalog restore <commit>` | release valid | A | `catalogstore/store.go:228-243`, `:522-538` |
-| official, unselected | `packy init`, `catalog refresh`, first `catalog add` | official release valid | official, selected | `cli/root.go:initializeCatalog`, `catalogstore/store.go:193-196` |
+| A, D | `catalog refresh` | latest valid, Pack IDs free | A | `catalog/store/store.go:109-131` |
+| D | `catalog refresh` or `catalog restore <commit>` | release valid | A | `catalog/store/store.go:228-243`, `:522-538` |
+| official, unselected | `packy init`, `catalog refresh`, first `catalog add` | official release valid | official, selected | `cli/root.go:initializeCatalog`, `catalog/store/store.go:193-196` |
 | official, selected | `packy init` | selection passes its integrity check | unchanged, no network | `cli/root.go:initializeCatalog` |
 
 In `SelectedID`, only an absent `selected.json` means no selection, so
@@ -637,32 +637,32 @@ Swapping, and Leaked (invalid). Packy never deletes a retained snapshot
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| Absent | retain | release valid | Staging | `catalogstore/store.go:501-512` |
-| Staging | validated, destination absent | - | Retained-valid | `catalogstore/store.go:535-538` |
-| Staging | validated, destination valid | - | Retained-valid, stage removed | `catalogstore/store.go:523-525` |
-| Staging | validated, destination invalid | - | Swapping, then Retained-valid | `catalogstore/store.go:526-531`, `:550-560` |
-| Staging | error or Ctrl-C | - | Absent | `catalogstore/store.go:509` |
-| Staging or Swapping | SIGKILL, power loss | - | Leaked, and the destination is absent if Swapping | `catalogstore/store.go:509`, `:555` |
+| Absent | retain | release valid | Staging | `catalog/store/store.go:501-512` |
+| Staging | validated, destination absent | - | Retained-valid | `catalog/store/store.go:535-538` |
+| Staging | validated, destination valid | - | Retained-valid, stage removed | `catalog/store/store.go:523-525` |
+| Staging | validated, destination invalid | - | Swapping, then Retained-valid | `catalog/store/store.go:526-531`, `:550-560` |
+| Staging | error or Ctrl-C | - | Absent | `catalog/store/store.go:509` |
+| Staging or Swapping | SIGKILL, power loss | - | Leaked, and the destination is absent if Swapping | `catalog/store/store.go:509`, `:555` |
 | Leaked | any store mutation takes the lock | - | residue removed | `removeResidue` |
-| Retained-tampered | refresh or restore of that commit | release valid | Swapping, then Retained-valid | `catalogstore/store.go:526-531` |
+| Retained-tampered | refresh or restore of that commit | release valid | Swapping, then Retained-valid | `catalog/store/store.go:526-531` |
 | Retained-valid | retain, catalog SHA-256 differs from the release just verified | - | Swapping, then Retained-valid | `place` |
 | Retained-valid | bytes kept, swapped, or created, non-official catalog | record write succeeds | Retained-valid with the current registration as its trust record; a failure keeps the earlier record | `retain` |
 | Retained-valid, no record or another registration's | `Selected`, `Resolve`, `Providing` | - | refused, names `packy catalog restore` | `validateRetained` |
 | Retained-valid | failed `Register` that created it | - | Absent, record removed | `Register` |
 
 `AcquireLatest` moves the selection pointer only after retain succeeds
-(`catalogstore/store.go:123-128`). `Restore` never moves it.
+(`catalog/store/store.go:123-128`). `Restore` never moves it.
 
 ### Trust policy
 
 `TrustPolicy` is a sum type with two variants
-(`catalogstore/registration.go:37-56`): `Attested{Workflow}` and
+(`catalog/store/registration.go:37-56`): `Attested{Workflow}` and
 `AccessControlled`. Decoding rejects an attested policy with no workflow and an
-access-controlled policy with one (`catalogstore/registration.go:123-140`).
+access-controlled policy with one (`catalog/store/registration.go:123-140`).
 
-Each acquisition checks the policy (`catalogstore/github_source.go:87-183`).
+Each acquisition checks the policy (`catalog/store/github_source.go:87-183`).
 Attested releases must pass the attestation verifier. Access-controlled
-repositories must report `private: true` (`catalogstore/github_source.go:196-214`).
+repositories must report `private: true` (`catalog/store/github_source.go:196-214`).
 Both check the publisher, tag, assets, digests, and index, and the token never
 leaves `https://api.github.com`. Reads (`Selected`, `Resolve`, `Providing`)
 do not re-check the policy. They compare the snapshot's trust record with the
@@ -671,14 +671,14 @@ current registration.
 ### Store and observation locks
 
 The store lock (`filelock.Guard`) polls `flock(LOCK_NB)` every 5 ms and dies
-with the process, so no stale state exists (`filelock/filelock.go:19-47`).
+with the process, so no stale state exists (`platform/filelock/filelock.go:19-47`).
 Mutations take the store lock on
 `catalog/v2`. Pack lifecycle commands take the observation locks on each
 snapshot root (`capabilitypack/catalog.go:661-692`). Neither takes the other
 domain's lock. CAT-1 follows from this.
 
 `RefreshCatalogs` refreshes each catalog in its own locked transaction, and
-re-reads the registration under the lock (`catalogstore/store.go:119-167`).
+re-reads the registration under the lock (`catalog/store/store.go:119-167`).
 
 ### Origin download cache
 
@@ -704,7 +704,7 @@ older than 7 days or past the 8 most recent
   unlocked reader can see two catalogs mid-refresh and fail with "Pack is in
   both catalogs". The error is transient and persists nothing.
 - Redirects that carry the token must stay on `https://api.github.com`
-  (`catalogstore/github_source.go:71-79`, `:248-305`).
+  (`catalog/store/github_source.go:71-79`, `:248-305`).
 
 ## TUI
 

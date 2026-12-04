@@ -18,8 +18,8 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 type alwaysUsableAdapter struct{ delegate capabilitypack.SurfaceAdapter }

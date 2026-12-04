@@ -12,25 +12,25 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 
 type catalogSourceFixture struct {
-	release catalogstore.Release
+	release store.Release
 	calls   int
 	err     error
 }
 
-func (s *catalogSourceFixture) Release(context.Context, catalogstore.Registration, string) (catalogstore.Release, error) {
+func (s *catalogSourceFixture) Release(context.Context, store.Registration, string) (store.Release, error) {
 	s.calls++
 	return s.release, s.err
 }
 
 type catalogOriginFixture map[string]string
 
-func (r catalogOriginFixture) Resolve(_ context.Context, origin cataloglayout.Origin) (string, error) {
+func (r catalogOriginFixture) Resolve(_ context.Context, origin layout.Origin) (string, error) {
 	return r[origin.ID], nil
 }
 
@@ -171,17 +171,17 @@ func TestIssue792TUIInitializationAcquiresSnapshotThenLoadsOffline(t *testing.T)
 	if source.calls != callsAfterInitialization {
 		t.Fatalf("TUI load discovered catalog updates online: calls %d -> %d", callsAfterInitialization, source.calls)
 	}
-	if len(dashboard.Catalogs) != 1 || dashboard.Catalogs[0].Digest == "" || dashboard.Catalogs[0] != (tui.Catalog{Repository: "yersonargotev/packy-catalog", Trust: "attested", Workflow: catalogstore.DefaultWorkflow, SnapshotID: commit, Digest: dashboard.Catalogs[0].Digest, Packs: 1}) {
+	if len(dashboard.Catalogs) != 1 || dashboard.Catalogs[0].Digest == "" || dashboard.Catalogs[0] != (tui.Catalog{Repository: "yersonargotev/packy-catalog", Trust: "attested", Workflow: store.DefaultWorkflow, SnapshotID: commit, Digest: dashboard.Catalogs[0].Digest, Packs: 1}) {
 		t.Fatalf("TUI catalog inspection = %#v", dashboard.Catalogs)
 	}
 }
 
-func catalogReleaseFixture(t *testing.T, commit string, fixtures ...testsupport.Fixture) catalogstore.Release {
+func catalogReleaseFixture(t *testing.T, commit string, fixtures ...testsupport.Fixture) store.Release {
 	t.Helper()
 	return catalogRepositoryReleaseFixture(t, "yersonargotev/packy-catalog", commit, fixtures...)
 }
 
-func catalogRepositoryReleaseFixture(t *testing.T, repository, commit string, fixtures ...testsupport.Fixture) catalogstore.Release {
+func catalogRepositoryReleaseFixture(t *testing.T, repository, commit string, fixtures ...testsupport.Fixture) store.Release {
 	t.Helper()
 	projectRoot := t.TempDir()
 	origins := catalogOriginFixture{}
@@ -197,11 +197,11 @@ func catalogRepositoryReleaseFixture(t *testing.T, repository, commit string, fi
 			origins[id] = root
 		}
 	}
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), projectRoot, "", origins)
+	validation, err := layout.ValidateCatalogProject(context.Background(), projectRoot, "", origins)
 	if err != nil {
 		t.Fatal(err)
 	}
-	result, err := cataloglayout.BuildCatalogSnapshot(context.Background(), projectRoot, validation, cataloglayout.CatalogSnapshotSource{
+	result, err := layout.BuildCatalogSnapshot(context.Background(), projectRoot, validation, layout.CatalogSnapshotSource{
 		Repository: repository, Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40),
 	}, filepath.Join(t.TempDir(), "snapshot"))
 	if err != nil {
@@ -215,10 +215,10 @@ func catalogRepositoryReleaseFixture(t *testing.T, repository, commit string, fi
 	if err != nil {
 		t.Fatal(err)
 	}
-	return catalogstore.Release{
+	return store.Release{
 		Repository: repository, Tag: "catalog-" + commit, Commit: commit,
 		Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true,
-		Assets: []catalogstore.Asset{
+		Assets: []store.Asset{
 			{Name: "catalog-snapshot.tar.gz", SHA256: catalogFixtureDigest(archive), Data: archive},
 			{Name: "SHA256SUMS", SHA256: catalogFixtureDigest(checksum), Data: checksum},
 		},
@@ -226,7 +226,7 @@ func catalogRepositoryReleaseFixture(t *testing.T, repository, commit string, fi
 }
 
 func retainedOfficialSnapshot(home, id string) string {
-	return filepath.Join(catalogstore.DefaultDataRoot(home), "catalog", "v2", "yersonargotev", "packy-catalog", "snapshots", id)
+	return filepath.Join(store.DefaultDataRoot(home), "catalog", "v2", "yersonargotev", "packy-catalog", "snapshots", id)
 }
 
 func catalogFixtureDigest(data []byte) string {

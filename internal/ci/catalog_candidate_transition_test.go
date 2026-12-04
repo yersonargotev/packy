@@ -16,7 +16,7 @@ import (
 
 	"github.com/creack/pty"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func testCatalogCandidateTransitionsExecutable(t *testing.T, executable string) {

@@ -23,9 +23,9 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/githubfake"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 const issue929OfficialCatalog = "yersonargotev/packy-catalog"
@@ -425,7 +425,7 @@ func rewriteIssue929Manifest(t *testing.T, dist, packID string, mutate func(stri
 		if entries[i].header.Name != "catalog-index.json" {
 			continue
 		}
-		var index cataloglayout.CatalogSnapshotIndex
+		var index layout.CatalogSnapshotIndex
 		if err := json.Unmarshal(entries[i].data, &index); err != nil {
 			t.Fatal(err)
 		}

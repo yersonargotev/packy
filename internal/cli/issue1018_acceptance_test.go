@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
 )
 
 const issue1018WeakerTrust = "access-controlled trusts GitHub access to a private repository in place of build provenance, a weaker trust level.\n"

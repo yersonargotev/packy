@@ -43,6 +43,6 @@ Preconditions: the same transport, started with `-request-log "$PACKY_VERIFY_SCR
 
 ## Gotchas
 
-- The controlled transport replaces the Sigstore verifier with a fixture verifier. The GitHub Sigstore instance path is covered by an offline test of a real GitHub-instance bundle in `internal/catalogstore`, and a real private repository on GitHub Enterprise Cloud remains a manual smoke test.
+- The controlled transport replaces the Sigstore verifier with a fixture verifier. The GitHub Sigstore instance path is covered by an offline test of a real GitHub-instance bundle in `internal/catalog/store`, and a real private repository on GitHub Enterprise Cloud remains a manual smoke test.
 - Registration happens per workstation. A project lock that names a catalog fails `status --project` in a home that never registered it.
 - Pack IDs are global. Refresh of any catalog, the official one included, refuses a snapshot that introduces a Pack ID another registered catalog provides.

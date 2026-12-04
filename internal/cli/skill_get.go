@@ -9,10 +9,10 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skillaccess"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 type skillAccessReport struct {
@@ -49,11 +49,11 @@ func newGetCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return failure(cmd, failurecode.CatalogUnavailable, err)
 			}
-			dataRoot := catalogstore.DefaultDataRoot(station.Home())
+			dataRoot := store.DefaultDataRoot(station.Home())
 			packID, _, _ := strings.Cut(args[0], ":")
 			root, identity, err := a.PackSnapshot(cmd.Context(), station, packID, snapshotID)
 			if err != nil {
-				if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {
+				if errors.Is(err, store.ErrEarlierLayout) || errors.Is(err, store.ErrAmbiguousPack) {
 					return failure(cmd, failurecode.CatalogUnavailable, err)
 				}
 				if snapshotID != "" {

@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/durablefs"
+	"github.com/yersonargotev/packy/internal/platform/durablefs"
 	"github.com/yersonargotev/packy/internal/skilltemplate"
 )
 

@@ -13,8 +13,8 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 )
 
 func TestIssue851ReviewedSkillTemplatesCoexistThroughCompleteLifecycle(t *testing.T) {
@@ -499,7 +499,7 @@ func issue851RewriteCatalogPack(t *testing.T, catalogRoot, packID, version strin
 	issue851WriteFile(t, filepath.Join(packRoot, "skills", flowName, "SKILL.md"), []byte(consumerBody))
 }
 
-func issue851CatalogRelease(t *testing.T, commit, templateVersion, revision string) catalogstore.Release {
+func issue851CatalogRelease(t *testing.T, commit, templateVersion, revision string) store.Release {
 	return issue851CatalogReleaseFor(t, commit,
 		issue851CatalogPack{ID: "legacy-flow", Version: "1.0.0", Revision: "v1"},
 		issue851CatalogPack{ID: "pstack-flow", Version: templateVersion, Revision: revision, Templated: true},
@@ -513,7 +513,7 @@ type issue851CatalogPack struct {
 	Templated bool
 }
 
-func issue851CatalogReleaseFor(t *testing.T, commit string, packs ...issue851CatalogPack) catalogstore.Release {
+func issue851CatalogReleaseFor(t *testing.T, commit string, packs ...issue851CatalogPack) store.Release {
 	t.Helper()
 	projectRoot := t.TempDir()
 	origins := catalogOriginFixture{}
@@ -531,11 +531,11 @@ func issue851CatalogReleaseFor(t *testing.T, commit string, packs ...issue851Cat
 		}
 		issue851RewriteCatalogPack(t, projectRoot, current.ID(), pack.Version, pack.Templated, pack.Revision)
 	}
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), projectRoot, "", origins)
+	validation, err := layout.ValidateCatalogProject(context.Background(), projectRoot, "", origins)
 	if err != nil {
 		t.Fatalf("validate issue 851 synthetic catalog: %v", err)
 	}
-	result, err := cataloglayout.BuildCatalogSnapshot(context.Background(), projectRoot, validation, cataloglayout.CatalogSnapshotSource{
+	result, err := layout.BuildCatalogSnapshot(context.Background(), projectRoot, validation, layout.CatalogSnapshotSource{
 		Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40),
 	}, filepath.Join(t.TempDir(), "snapshot"))
 	if err != nil {
@@ -553,10 +553,10 @@ func issue851CatalogReleaseFor(t *testing.T, commit string, packs ...issue851Cat
 		sum := sha256.Sum256(data)
 		return hex.EncodeToString(sum[:])
 	}
-	return catalogstore.Release{
+	return store.Release{
 		Repository: "yersonargotev/packy-catalog", Tag: "catalog-" + commit, Commit: commit,
 		Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true,
-		Assets: []catalogstore.Asset{
+		Assets: []store.Asset{
 			{Name: "catalog-snapshot.tar.gz", SHA256: digest(archive), Data: archive},
 			{Name: "SHA256SUMS", SHA256: digest(checksum), Data: checksum},
 		},

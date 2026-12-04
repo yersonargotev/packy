@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/githubfake"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestIssue1085CatalogRemoveOfAnUnregisteredCatalogIsUnknownCatalog(t *testing.T) {

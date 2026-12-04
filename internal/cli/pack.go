@@ -18,11 +18,11 @@ import (
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
+	"github.com/yersonargotev/packy/internal/platform/reportredaction"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
-	"github.com/yersonargotev/packy/internal/reportredaction"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 const verboseLifecycleUsage = "Print the complete lifecycle evidence instead of the Lifecycle summary"

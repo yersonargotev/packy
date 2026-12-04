@@ -6,7 +6,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
@@ -48,7 +48,7 @@ func newCatalogValidateCommand(a app.App) *cobra.Command {
 				return failure(cmd, failurecode.OriginSetupFailed, err)
 			}
 			defer cleanup()
-			validation, err := cataloglayout.ValidateCatalogProject(cmd.Context(), project, baseline, resolver)
+			validation, err := layout.ValidateCatalogProject(cmd.Context(), project, baseline, resolver)
 			if err != nil {
 				return failure(cmd, failurecode.ValidationFailed, err)
 			}

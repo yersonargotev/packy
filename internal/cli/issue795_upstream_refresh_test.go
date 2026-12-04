@@ -10,11 +10,11 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 )
 
 func TestCatalogUpstreamRefreshUpdatesExactCopiesAndProvenance(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipExactCopy)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipExactCopy)
 
 	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}),
 		"catalog", "upstream-refresh", "seed",
@@ -47,7 +47,7 @@ func TestCatalogUpstreamRefreshUpdatesExactCopiesAndProvenance(t *testing.T) {
 }
 
 func TestCatalogUpstreamRefreshRejectsUnexpectedExactCopyChanges(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipExactCopy)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipExactCopy)
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs", "seed", "skills", "seed", "SKILL.md"), "# Local edit\n")
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
@@ -67,7 +67,7 @@ func TestCatalogUpstreamRefreshRejectsUnexpectedExactCopyChanges(t *testing.T) {
 }
 
 func TestCatalogUpstreamRefreshLeavesProjectUnchangedOnAcquisitionFailure(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipExactCopy)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipExactCopy)
 	resolver := failingRefreshResolver{delegate: fixture.resolver, commit: fixture.newCommit}
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
@@ -87,7 +87,7 @@ func TestCatalogUpstreamRefreshLeavesProjectUnchangedOnAcquisitionFailure(t *tes
 }
 
 func TestCatalogUpstreamRefreshLeavesProjectUnchangedOnValidationFailure(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipExactCopy)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipExactCopy)
 	if err := os.Remove(filepath.Join(fixture.newRoot, "skills", "seed", "SKILL.md")); err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestCatalogUpstreamRefreshLeavesProjectUnchangedOnValidationFailure(t *test
 }
 
 func TestCatalogUpstreamRefreshRejectsAdaptedResourcesWithoutChanges(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipAdapted)
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
 	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}),
@@ -134,7 +134,7 @@ func TestCatalogUpstreamRefreshRejectsAdaptedResourcesWithoutChanges(t *testing.
 }
 
 func TestCatalogUpstreamRefreshPreservesConcurrentCatalogChange(t *testing.T) {
-	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipExactCopy)
+	fixture := writeUpstreamRefreshFixture(t, layout.RelationshipExactCopy)
 	manifestPath := filepath.Join(fixture.project, "packs", "seed", "pack.json")
 	resolver := &concurrentRefreshResolver{delegate: fixture.resolver, commit: fixture.newCommit}
 	resolver.mutate = func() {
@@ -173,7 +173,7 @@ type upstreamRefreshFixture struct {
 	resolver                  authoringOriginResolver
 }
 
-func writeUpstreamRefreshFixture(t *testing.T, relationship cataloglayout.Relationship) upstreamRefreshFixture {
+func writeUpstreamRefreshFixture(t *testing.T, relationship layout.Relationship) upstreamRefreshFixture {
 	t.Helper()
 	project := t.TempDir()
 	if err := os.Mkdir(filepath.Join(project, ".git"), 0o700); err != nil {
@@ -232,13 +232,13 @@ func writeUpstreamRefreshFixture(t *testing.T, relationship cataloglayout.Relati
 	}
 }
 
-func readUpstreamRefreshManifest(t *testing.T, project string) cataloglayout.Manifest {
+func readUpstreamRefreshManifest(t *testing.T, project string) layout.Manifest {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(project, "packs", "seed", "pack.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var manifest cataloglayout.Manifest
+	var manifest layout.Manifest
 	err = json.Unmarshal(data, &manifest)
 	if err != nil {
 		t.Fatal(err)
@@ -251,7 +251,7 @@ type failingRefreshResolver struct {
 	commit   string
 }
 
-func (r failingRefreshResolver) Resolve(ctx context.Context, origin cataloglayout.Origin) (string, error) {
+func (r failingRefreshResolver) Resolve(ctx context.Context, origin layout.Origin) (string, error) {
 	if origin.Commit == r.commit {
 		return "", errors.New("upstream unavailable")
 	}
@@ -265,7 +265,7 @@ type concurrentRefreshResolver struct {
 	mutated  bool
 }
 
-func (r *concurrentRefreshResolver) Resolve(ctx context.Context, origin cataloglayout.Origin) (string, error) {
+func (r *concurrentRefreshResolver) Resolve(ctx context.Context, origin layout.Origin) (string, error) {
 	if origin.Commit == r.commit && !r.mutated {
 		r.mutated = true
 		r.mutate()

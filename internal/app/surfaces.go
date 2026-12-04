@@ -13,16 +13,16 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
-	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
+	"github.com/yersonargotev/packy/internal/platform/engrambin"
+	"github.com/yersonargotev/packy/internal/platform/toolbin"
+	packyversion "github.com/yersonargotev/packy/internal/platform/version"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
-	"github.com/yersonargotev/packy/internal/toolbin"
-	packyversion "github.com/yersonargotev/packy/internal/version"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 // PackActivation is the dependencies of global Pack activation, update, and

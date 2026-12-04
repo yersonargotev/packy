@@ -16,10 +16,10 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestIssue860SkillAccessExecutable(t *testing.T) {
@@ -348,7 +348,7 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 			t.Fatal(err)
 		}
 		protected := map[string]string{}
-		for _, path := range []string{project, filepath.Join(env["HOME"], ".packy"), filepath.Join(env["HOME"], ".agents"), filepath.Join(catalogstore.DefaultDataRoot(env["HOME"]), "catalog")} {
+		for _, path := range []string{project, filepath.Join(env["HOME"], ".packy"), filepath.Join(env["HOME"], ".agents"), filepath.Join(store.DefaultDataRoot(env["HOME"]), "catalog")} {
 			protected[path] = snapshotTree(t, path)
 		}
 		out, stderr, err := runSkillAccessCLI(t, binary, project, environment, "get", "skill", "reviewed:guide", "--surface", "agents", "--json")
@@ -472,7 +472,7 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 		id := strings.Repeat("f", 40)
 		assets := skillAccessAssets(t, id, "first", nil)
 		acquireSkillAccessCatalog(t, env, directory, assets, id, "init")
-		dataRoot := catalogstore.DefaultDataRoot(env["HOME"])
+		dataRoot := store.DefaultDataRoot(env["HOME"])
 		source := retainedOfficialSnapshot(env["HOME"], id)
 		before := snapshotTree(t, source)
 		if err := os.Symlink(source, filepath.Join(dataRoot, "skill-access")); err != nil {
@@ -491,13 +491,13 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 
 func acquireSkillAccessCatalog(t *testing.T, env app.MapEnv, directory, assets, commit string, args ...string) {
 	t.Helper()
-	release := catalogstore.Release{Repository: "yersonargotev/packy-catalog", Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
+	release := store.Release{Repository: "yersonargotev/packy-catalog", Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
 	for _, name := range []string{"catalog-snapshot.tar.gz", "SHA256SUMS"} {
 		data, err := os.ReadFile(filepath.Join(assets, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		release.Assets = append(release.Assets, catalogstore.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
+		release.Assets = append(release.Assets, store.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
 	}
 	opts := app.Options{Env: env, Getwd: func() (string, error) { return directory, nil }, CatalogSource: &catalogSourceFixture{release: release}}
 	if out, err := executeCommand(t, NewRootCommand(opts), args...); err != nil {
@@ -649,12 +649,12 @@ func skillAccessClaudeComposite() []any {
 func skillAccessAssets(t *testing.T, commit, revision string, edit func(map[string]any)) string {
 	t.Helper()
 	project := skillAccessProject(t, revision, edit)
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil)
+	validation, err := layout.ValidateCatalogProject(context.Background(), project, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assets := filepath.Join(t.TempDir(), "assets")
-	if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{
+	if _, err := layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{
 		Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40),
 	}, assets); err != nil {
 		t.Fatal(err)

@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/claudecode"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -389,14 +389,14 @@ func TestIssue823AuthoringRoundTripRetainsAllKindsAndVariants(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var oldManifest, newManifest cataloglayout.Manifest
+	var oldManifest, newManifest layout.Manifest
 	if err := json.Unmarshal(before, &oldManifest); err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(after, &newManifest); err != nil {
 		t.Fatal(err)
 	}
-	byID := map[string]cataloglayout.Resource{}
+	byID := map[string]layout.Resource{}
 	for _, r := range newManifest.Resources {
 		byID[r.Kind+":"+r.ID] = r
 	}

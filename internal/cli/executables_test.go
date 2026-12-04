@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 var executablesRoot string
@@ -66,5 +66,5 @@ func builtPackyExecutable(t *testing.T) string {
 
 func builtIssue929Transport(t *testing.T) string {
 	t.Helper()
-	return issue929TransportExecutable.get(t, "packy-transport", "./internal/cli/testdata/packytransport", "-ldflags=-X github.com/yersonargotev/packy/internal/version.SourceCommit="+strings.Repeat("2", 40))
+	return issue929TransportExecutable.get(t, "packy-transport", "./internal/cli/testdata/packytransport", "-ldflags=-X github.com/yersonargotev/packy/internal/platform/version.SourceCommit="+strings.Repeat("2", 40))
 }

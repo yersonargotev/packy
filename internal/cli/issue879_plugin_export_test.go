@@ -13,10 +13,10 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestIssue879PluginExportExecutable(t *testing.T) {
@@ -164,12 +164,12 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 		upstream := t.TempDir()
 		writePluginFixtureFile(t, filepath.Join(upstream, "upstream.txt"), "Immutable upstream fixture\n", 0644)
 		resolver := pluginExportOriginFixture{root: upstream}
-		validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", resolver)
+		validation, err := layout.ValidateCatalogProject(context.Background(), project, "", resolver)
 		if err != nil {
 			t.Fatal(err)
 		}
 		assets := filepath.Join(t.TempDir(), "assets")
-		if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: strings.Repeat("6", 40), Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
+		if _, err := layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: strings.Repeat("6", 40), Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
 			t.Fatal(err)
 		}
 		output := filepath.Join(t.TempDir(), "plugin")
@@ -262,7 +262,7 @@ func TestIssue879PluginExportExecutable(t *testing.T) {
 		acquireSkillAccessCatalog(t, env, directory, first, firstID, "init")
 		next := pluginExportAssets(t, pluginExportProject(t, nil), nextID)
 		acquireSkillAccessCatalog(t, env, directory, next, nextID, "catalog", "refresh")
-		root := catalogstore.DefaultDataRoot(env["HOME"])
+		root := store.DefaultDataRoot(env["HOME"])
 		before := snapshotTree(t, root)
 		output := filepath.Join(t.TempDir(), "retained")
 		out, stderr, err := runSkillAccessCLI(t, binary, directory, environment, "export", "reviewed", "--surface", "agents", "--snapshot", firstID, "--skill", "guide", "--output", output, "--json")
@@ -518,12 +518,12 @@ func writePluginFixtureFile(t *testing.T, path, content string, mode os.FileMode
 }
 func pluginExportAssets(t *testing.T, project, commit string) string {
 	t.Helper()
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil)
+	validation, err := layout.ValidateCatalogProject(context.Background(), project, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assets := filepath.Join(t.TempDir(), "assets")
-	if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
+	if _, err := layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
 		t.Fatal(err)
 	}
 	return assets
@@ -534,15 +534,15 @@ func pluginExportAssets(t *testing.T, project, commit string) string {
 // keeps rejecting such snapshots on its own.
 func ungatedPluginExportAssets(t *testing.T, project, commit string) string {
 	t.Helper()
-	if _, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil); err == nil || !strings.Contains(err.Error(), "plugin exports") {
+	if _, err := layout.ValidateCatalogProject(context.Background(), project, "", nil); err == nil || !strings.Contains(err.Error(), "plugin exports") {
 		t.Fatalf("catalog validation accepted a plugin contract export rejects: %v", err)
 	}
-	pack, err := cataloglayout.ValidateCatalogPack(context.Background(), project, "reviewed", nil)
+	pack, err := layout.ValidateCatalogPack(context.Background(), project, "reviewed", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assets := filepath.Join(t.TempDir(), "assets")
-	if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, cataloglayout.CatalogValidation{Packs: []cataloglayout.Validation{pack}}, cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
+	if _, err := layout.BuildCatalogSnapshot(context.Background(), project, layout.CatalogValidation{Packs: []layout.Validation{pack}}, layout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}, assets); err != nil {
 		t.Fatal(err)
 	}
 	return assets
@@ -627,7 +627,7 @@ func TestIssue879PluginCompatibilitySchemaMatchesCatalog(t *testing.T) {
 			if err := schema.Validate(instance); (err == nil) != test.valid {
 				t.Fatalf("schema valid=%v: %v", test.valid, err)
 			}
-			_, err = cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil)
+			_, err = layout.ValidateCatalogProject(context.Background(), project, "", nil)
 			if (err == nil) != test.valid {
 				t.Fatalf("catalog valid=%v: %v", test.valid, err)
 			}
@@ -668,6 +668,6 @@ func pluginPackageBytesAndModes(t *testing.T, root string) string {
 
 type pluginExportOriginFixture struct{ root string }
 
-func (fixture pluginExportOriginFixture) Resolve(context.Context, cataloglayout.Origin) (string, error) {
+func (fixture pluginExportOriginFixture) Resolve(context.Context, layout.Origin) (string, error) {
 	return fixture.root, nil
 }

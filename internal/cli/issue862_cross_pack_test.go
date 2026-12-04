@@ -16,10 +16,10 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	catalogstore "github.com/yersonargotev/packy/internal/catalog/store"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/skillaccess"
-	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
 func crossPackAccessProject(t *testing.T, revision string) string {
@@ -436,18 +436,18 @@ func checkInvalidCrossPackCatalog(t *testing.T, binary string) {
 // external catalog boundary; production builders must never admit these bytes.
 func uncheckedCrossPackAssets(t *testing.T, project, id string) string {
 	t.Helper()
-	validation := cataloglayout.CatalogValidation{}
-	index := cataloglayout.CatalogSnapshotIndex{SchemaVersion: 3, Source: cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: id}, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}
+	validation := layout.CatalogValidation{}
+	index := layout.CatalogSnapshotIndex{SchemaVersion: 3, Source: layout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: id}, Builder: "yersonargotev/packy@" + strings.Repeat("e", 40)}
 	for _, packID := range []string{"other", "reviewed", "third"} {
-		v, err := cataloglayout.ValidateCatalogPack(context.Background(), project, packID, nil)
+		v, err := layout.ValidateCatalogPack(context.Background(), project, packID, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		validation.Packs = append(validation.Packs, v)
-		index.Packs = append(index.Packs, cataloglayout.CatalogSnapshotPack{ID: packID, Version: v.Manifest.Version, ManifestSHA256: v.ManifestSHA256, ClosureSHA256: v.ClosureSHA256, Files: v.Files})
+		index.Packs = append(index.Packs, layout.CatalogSnapshotPack{ID: packID, Version: v.Manifest.Version, ManifestSHA256: v.ManifestSHA256, ClosureSHA256: v.ClosureSHA256, Files: v.Files})
 	}
 	assets := filepath.Join(t.TempDir(), "invalid-builder")
-	if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: index.Source.Repository, Commit: id, Builder: index.Builder}, assets); err == nil {
+	if _, err := layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{Repository: index.Source.Repository, Commit: id, Builder: index.Builder}, assets); err == nil {
 		t.Fatal("builder admitted an invalid complete graph")
 	}
 	encoded, err := json.Marshal(index.Packs)

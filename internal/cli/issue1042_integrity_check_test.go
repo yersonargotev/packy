@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 )
 
 func TestIssue1042OneInvocationChecksEachCatalogSnapshotOnce(t *testing.T) {
@@ -28,7 +28,7 @@ func TestIssue1042OneInvocationChecksEachCatalogSnapshotOnce(t *testing.T) {
 		t.Fatalf("catalog refresh: %v\n%s", err, out)
 	}
 
-	official := catalogstore.Official().Repository.String()
+	official := store.Official().Repository.String()
 	selected, receipted := official+"@"+updatedCommit, official+"@"+initialCommit
 	for _, test := range []struct {
 		args []string
@@ -41,7 +41,7 @@ func TestIssue1042OneInvocationChecksEachCatalogSnapshotOnce(t *testing.T) {
 	} {
 		checks := map[string]int{}
 		invocation := opts
-		invocation.ObserveIntegrityCheck = func(repository catalogstore.Repository, id string) {
+		invocation.ObserveIntegrityCheck = func(repository store.Repository, id string) {
 			checks[repository.String()+"@"+id]++
 		}
 		if out, err := executeCommand(t, NewRootCommand(invocation), test.args...); err != nil {
