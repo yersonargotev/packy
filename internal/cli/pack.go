@@ -50,8 +50,8 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			if err := recoverProjectApply(cmd, a, snapshot, projectRoot, dryRun, jsonOutput); err != nil {
 				return err
 			}
-			adapters := app.ProjectOfflineAdapters()
-			report, err := capabilitypack.PreviewProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Contract: a.ProjectContract(), Force: force, ObservedAt: a.Now()}, adapters)
+			deps := a.ProjectUninstall(snapshot)
+			report, err := projectinstall.PreviewUninstall(cmd.Context(), deps, projectinstall.UninstallRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Force: force})
 			if err != nil {
 				return err
 			}
@@ -62,8 +62,7 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			if report.Scope == capabilitypack.ProjectUninstallSurface {
 				surfaces = []capabilitypack.Surface{report.Surface}
 			}
-			outputReport := report
-			outputReport.DryRun = dryRun
+			outputReport := newProjectUninstallPreviewReport(report, dryRun)
 			defer func() { runErr = withPreview(runErr, outputReport) }()
 			deactivations, err := previewProjectUninstallDeactivations(cmd, a, snapshot, args[0], surfaces, projectRoot, dryRun, jsonOutput, verbose)
 			if err != nil {
@@ -100,7 +99,7 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 			if !approved {
 				return approvalDeclined("project uninstall was not approved")
 			}
-			result, err := capabilitypack.ApplyProjectUninstall(cmd.Context(), capabilitypack.ProjectUninstallApplyRequest{Preview: report, PackyHome: snapshot.PackyHome(), Adapters: adapters})
+			result, err := projectinstall.ApplyUninstall(cmd.Context(), deps, report, projectinstall.ApproveUninstall(report))
 			if err != nil {
 				return err
 			}
@@ -125,7 +124,7 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 					}
 				}
 			}
-			return encodeJSONWhen(cmd, jsonOutput, result)
+			return encodeJSONWhen(cmd, jsonOutput, newProjectUninstallApplyReport(result))
 		},
 	}
 	cmd.Flags().StringVar(&surface, "surface", "", "Remove only one installed CLI surface (claude or agents)")
@@ -137,9 +136,9 @@ func newPackUninstallCommand(a app.App) *cobra.Command {
 	return cmd
 }
 
-func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, jsonOutput bool) error {
+func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.ProjectUninstallPlan, jsonOutput bool) error {
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "no-op", Observation: report.Observation})
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(newProjectUninstallApplyReport(projectinstall.Result{Status: projectinstall.NoOp, Observation: report.Observation}))
 	}
 	location := ""
 	if report.Surface != "" {
@@ -177,7 +176,7 @@ func previewProjectUninstallDeactivations(cmd *cobra.Command, a app.App, snapsho
 	return deactivations, nil
 }
 
-func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, dryRun, verbose bool) error {
+func renderProjectUninstallPreview(cmd *cobra.Command, report capabilitypack.ProjectUninstallPlan, dryRun, verbose bool) error {
 	subject, scope := "Project uninstall", "surface "+string(report.Surface)
 	if report.Scope == capabilitypack.ProjectUninstallPack {
 		subject, scope = "Complete project Pack uninstall", "complete pack"

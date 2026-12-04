@@ -250,7 +250,7 @@ func renderProjectInstallResultSummary(cmd *cobra.Command, report capabilitypack
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypack.JSONProjectUninstallPreview, result capabilitypack.ProjectUninstallApplyResult) error {
+func renderProjectUninstallResultSummary(cmd *cobra.Command, report capabilitypack.ProjectUninstallPlan, result projectinstall.Result) error {
 	location := "on " + string(report.Surface) + " in project"
 	if report.Scope == capabilitypack.ProjectUninstallPack {
 		location = "in project"

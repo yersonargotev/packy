@@ -197,7 +197,8 @@ func (h *journalHarness) update(packID string, wrap func(capabilitypack.SurfaceA
 
 func (h *journalHarness) uninstall(packID string, wrap func(capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter) error {
 	adapters := offlineProjectUninstallAdapters()
-	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: packID, ProjectRoot: h.project, Contract: h.contract}, adapters)
+	deps := projectUninstallDeps(h.contract, h.packyHome, adapters)
+	preview, err := projectinstall.PreviewUninstall(context.Background(), deps, projectinstall.UninstallRequest{PackID: packID, ProjectRoot: h.project})
 	if err != nil {
 		return err
 	}
@@ -207,7 +208,7 @@ func (h *journalHarness) uninstall(packID string, wrap func(capabilitypack.Surfa
 	for surface, adapter := range adapters {
 		adapters[surface] = wrap(adapter)
 	}
-	_, err = capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: preview, PackyHome: h.packyHome, Adapters: adapters})
+	_, err = projectinstall.ApplyUninstall(context.Background(), deps, preview, projectinstall.ApproveUninstall(preview))
 	return err
 }
 

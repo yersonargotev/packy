@@ -25,9 +25,9 @@ func TestCompleteProjectUninstallRemovesASharedResourceFromEverySurface(t *testi
 				others = append(others, testsupport.PortableAllSurfaces("other-pack"))
 			}
 			project, packyHome := installSharedSurfaceProject(t, others...)
-			adapters := offlineProjectUninstallAdapters()
+			deps := projectUninstallDeps(nil, packyHome, offlineProjectUninstallAdapters())
 
-			preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, PackID: sharedSurfacePack, ProjectRoot: project}, adapters)
+			preview, err := projectinstall.PreviewUninstall(context.Background(), deps, projectinstall.UninstallRequest{PackID: sharedSurfacePack, ProjectRoot: project})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -45,7 +45,7 @@ func TestCompleteProjectUninstallRemovesASharedResourceFromEverySurface(t *testi
 				t.Fatalf("complete uninstall projections = %#v, want skill:guide on %#v", preview.Projections, want)
 			}
 
-			if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapters: adapters}); err != nil {
+			if _, err := projectinstall.ApplyUninstall(context.Background(), deps, preview, projectinstall.ApproveUninstall(preview)); err != nil {
 				t.Fatal(err)
 			}
 			for _, target := range want {
@@ -77,7 +77,7 @@ func TestCompleteProjectUninstallRemovesASharedResourceFromEverySurface(t *testi
 					t.Fatalf("%s still references the uninstalled Pack:\n%s", contract, data)
 				}
 			}
-			if report := capabilitypack.VerifyProject(context.Background(), projectcontract.Files{}, project, adapters, testObservedAt); report.Result == capabilitypack.ProjectVerificationFailed {
+			if report := capabilitypack.VerifyProject(context.Background(), projectcontract.Files{}, project, deps.Adapters, testObservedAt); report.Result == capabilitypack.ProjectVerificationFailed {
 				t.Fatalf("remaining project does not verify: %#v", report.Findings)
 			}
 		})

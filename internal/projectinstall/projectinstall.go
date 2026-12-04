@@ -1,7 +1,8 @@
-// Package projectinstall installs and updates a Pack in a project. Preview
-// computes the plan, Approve records the consent of a person, and Apply runs
-// the plan behind three safety steps: confirm the project is unchanged since
-// Preview, write it under the undo journal, and verify the result.
+// Package projectinstall installs, updates, and uninstalls a Pack in a
+// project. Preview computes the plan, Approve records the consent of a person,
+// and Apply runs the plan behind three safety steps: confirm the project is
+// unchanged since Preview, write it under the undo journal, and verify the
+// result.
 package projectinstall
 
 import (
@@ -16,6 +17,7 @@ import (
 
 // Deps are what project installation reads and writes.
 type Deps struct {
+	// Catalog is the catalog to install from; uninstall does not read it.
 	Catalog   capabilitypack.Catalog
 	Contract  projectcontract.Store
 	Tools     capabilitypack.ExecutableResolver
@@ -44,6 +46,16 @@ type UpdateRequest struct {
 	// Selection replaces the installed resource selection; nil keeps it.
 	Selection *capabilitypack.ResourceSelection
 	Force     bool
+}
+
+// UninstallRequest removes Pack PackID from the project at ProjectRoot, from
+// one Surface or, when Surface is empty, from every surface.
+type UninstallRequest struct {
+	PackID      string
+	Surface     capabilitypack.Surface
+	ProjectRoot string
+	// Force removes drifted projections that the lock proves the Pack owns.
+	Force bool
 }
 
 // Consent approves one exact plan. Retirements of a project update also need
@@ -133,6 +145,63 @@ func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPla
 		return Result{}, err
 	}
 	return Result{Status: Verified, Observation: verified.Observation, Readiness: verified.ExpectedReadiness, Conditions: verified.Conditions, Projections: len(verified.Projections)}, nil
+}
+
+// PreviewUninstall plans the uninstall of request.
+func PreviewUninstall(ctx context.Context, deps Deps, request UninstallRequest) (capabilitypack.ProjectUninstallPlan, error) {
+	return capabilitypack.PreviewProjectUninstall(ctx, capabilitypack.ProjectUninstallRequest{
+		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, Contract: deps.Contract,
+		Force: request.Force, ObservedAt: deps.Clock(),
+	}, deps.Adapters)
+}
+
+// ApproveUninstall records consent to uninstall exactly plan.
+func ApproveUninstall(plan capabilitypack.ProjectUninstallPlan) Consent {
+	return Consent{observation: plan.Observation}
+}
+
+// ApplyUninstall removes from the project what plan describes, with consent.
+func ApplyUninstall(ctx context.Context, deps Deps, plan capabilitypack.ProjectUninstallPlan, consent Consent) (Result, error) {
+	if consent.observation != plan.Observation {
+		return Result{}, errors.New("project uninstall consent approves a different preview")
+	}
+	if plan.Disposition != capabilitypack.ProjectInstallPreviewable {
+		return Result{}, capabilitypack.ProjectUninstallNotActionableError{Disposition: plan.Disposition}
+	}
+	apply, err := capabilitypack.BeginProjectUninstall(ctx, deps.PackyHome, plan, deps.Adapters)
+	if err != nil {
+		return Result{}, err
+	}
+	defer apply.Close()
+	fresh, err := confirmUninstallUnchanged(ctx, deps, plan)
+	if err != nil {
+		return Result{}, err
+	}
+	if err := apply.WriteUninstall(ctx, deps.Contract, fresh); err != nil {
+		return Result{}, err
+	}
+	if err := capabilitypack.VerifyProjectUninstall(deps.Contract, fresh); err != nil {
+		return Result{}, apply.Restore(ctx, err)
+	}
+	if err := apply.Commit(); err != nil {
+		return Result{}, err
+	}
+	fresh.RemoveEmptyParents()
+	return Result{Status: Verified, Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
+}
+
+func confirmUninstallUnchanged(ctx context.Context, deps Deps, plan capabilitypack.ProjectUninstallPlan) (capabilitypack.ProjectUninstallPlan, error) {
+	fresh, err := capabilitypack.RepreviewProjectUninstall(ctx, plan, deps.Adapters)
+	if err != nil {
+		return capabilitypack.ProjectUninstallPlan{}, err
+	}
+	if fresh.Observation != plan.Observation {
+		return capabilitypack.ProjectUninstallPlan{}, capabilitypack.StalePlanError{Precondition: "project targets changed after preview"}
+	}
+	if fresh.Disposition != capabilitypack.ProjectInstallPreviewable {
+		return capabilitypack.ProjectUninstallPlan{}, capabilitypack.ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
+	}
+	return fresh, nil
 }
 
 func confirmUnchanged(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPlan, adapter capabilitypack.SurfaceAdapter) (capabilitypack.ProjectInstallPlan, error) {

@@ -19,3 +19,12 @@ func projectInstallDeps(catalog capabilitypack.Catalog, contract projectcontract
 		Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceAgents: adapter, capabilitypack.SurfaceClaude: adapter},
 	}
 }
+
+// projectUninstallDeps uninstalls through adapters, with the contract in
+// files when contract is nil.
+func projectUninstallDeps(contract projectcontract.Store, packyHome string, adapters map[capabilitypack.Surface]capabilitypack.SurfaceAdapter) projectinstall.Deps {
+	if contract == nil {
+		contract = projectcontract.Files{}
+	}
+	return projectinstall.Deps{Contract: contract, Clock: func() time.Time { return testObservedAt }, PackyHome: packyHome, Adapters: adapters}
+}

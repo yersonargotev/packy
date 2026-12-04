@@ -103,6 +103,13 @@ func (a App) ProjectInstall(composition Composition, snapshot workstation.Snapsh
 	}
 }
 
+// ProjectUninstall is the dependencies of project uninstall with snapshot's
+// Packy Home. Uninstall removes what the project lock records, so it needs no
+// catalog.
+func (a App) ProjectUninstall(snapshot workstation.Snapshot) projectinstall.Deps {
+	return projectinstall.Deps{Contract: a.options.ProjectContract, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: ProjectOfflineAdapters()}
+}
+
 // ProjectActivationFacade inspects project receipts against the registered
 // catalogs without loading any Catalog Snapshot or global activation state.
 func (a App) ProjectActivationFacade(snapshot workstation.Snapshot) (capabilitypack.Facade, error) {

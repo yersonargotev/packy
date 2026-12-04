@@ -187,3 +187,31 @@ func sealProjectDeactivationPreview(preview JSONProjectDeactivationPreview) stri
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
+
+func ApplyProjectDeactivationAfterUninstall(ctx context.Context, approved JSONProjectDeactivationPreview) (ProjectDeactivationApplyResult, error) {
+	current, err := PreviewProjectDeactivation(ctx, approved.request)
+	if err != nil {
+		return ProjectDeactivationApplyResult{}, err
+	}
+	if projectDeactivationConsentDigest(current) != projectDeactivationConsentDigest(approved) {
+		return ProjectDeactivationApplyResult{}, errors.New("personal deactivation consent changed after project-owned removal")
+	}
+	deactivated, err := ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Preview: current, Adapter: approved.request.Adapter, DestructiveCleanupApproved: true})
+	if err != nil {
+		return deactivated, err
+	}
+	if deactivated.Status != "inactive" {
+		return deactivated, errors.New("personal project deactivation was not verified")
+	}
+	return deactivated, nil
+}
+
+func projectDeactivationConsentDigest(preview JSONProjectDeactivationPreview) string {
+	data, _ := json.Marshal(struct {
+		Pack     ProjectManifestPack
+		Surface  Surface
+		Identity string
+	}{preview.Pack, preview.Surface, preview.SensitiveLockIdentity})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
