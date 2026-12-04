@@ -13,20 +13,20 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 const issue961Acme = "acme/packs"
 
-type issue961Source map[string]catalogstore.Release
+type issue961Source map[string]store.Release
 
-func (s issue961Source) Release(_ context.Context, registration catalogstore.Registration, _ string) (catalogstore.Release, error) {
+func (s issue961Source) Release(_ context.Context, registration store.Registration, _ string) (store.Release, error) {
 	release, ok := s[registration.Repository.String()]
 	if !ok {
-		return catalogstore.Release{}, fmt.Errorf("no fixture release for %s", registration.Repository)
+		return store.Release{}, fmt.Errorf("no fixture release for %s", registration.Repository)
 	}
 	return release, nil
 }
@@ -58,8 +58,8 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 	official, acme := issue961OfficialProject(t), issue961AcmeProject(t)
 	officialCommit, acmeCommit := strings.Repeat("a", 40), strings.Repeat("c", 40)
 	source := issue961Source{
-		catalogstore.Official().Repository.String(): issue961Release(t, catalogstore.Official().Repository.String(), issue961Assets(t, official, catalogstore.Official().Repository.String(), officialCommit), officialCommit),
-		issue961Acme: issue961Release(t, issue961Acme, issue961Assets(t, acme, issue961Acme, acmeCommit), acmeCommit),
+		store.Official().Repository.String(): issue961Release(t, store.Official().Repository.String(), issue961Assets(t, official, store.Official().Repository.String(), officialCommit), officialCommit),
+		issue961Acme:                         issue961Release(t, issue961Acme, issue961Assets(t, acme, issue961Acme, acmeCommit), acmeCommit),
 	}
 	environment := testprocess.Env(t, "PATH="+t.TempDir())
 	env := adoptionEnvironmentMap(environment)
@@ -161,7 +161,7 @@ func TestIssue961SkillSearchExecutable(t *testing.T) {
 				if err := json.Unmarshal(out, &shown); err != nil {
 					t.Fatal(err)
 				}
-				catalog := catalogstore.Official().Repository.String()
+				catalog := store.Official().Repository.String()
 				if pack == "acme" {
 					catalog = issue961Acme
 				}
@@ -312,7 +312,7 @@ func assertIssue961Unchanged(t *testing.T, protected map[string]string, env app.
 			t.Fatalf("search modified %s", root)
 		}
 	}
-	for _, path := range []string{filepath.Join(env["HOME"], "sentinel-executed"), filepath.Join(catalogstore.DefaultDataRoot(env["HOME"]), "skill-access")} {
+	for _, path := range []string{filepath.Join(env["HOME"], "sentinel-executed"), filepath.Join(store.DefaultDataRoot(env["HOME"]), "skill-access")} {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			t.Fatalf("search prepared resources or executed content: %s %v", path, err)
 		}
@@ -428,26 +428,26 @@ func issue961AcmeProject(t *testing.T) string {
 
 func issue961Assets(t *testing.T, project, repository, commit string) string {
 	t.Helper()
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil)
+	validation, err := layout.ValidateCatalogProject(context.Background(), project, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assets := filepath.Join(t.TempDir(), "assets")
-	if _, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: repository, Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40)}, assets); err != nil {
+	if _, err := layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{Repository: repository, Commit: commit, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40)}, assets); err != nil {
 		t.Fatal(err)
 	}
 	return assets
 }
 
-func issue961Release(t *testing.T, repository, assets, commit string) catalogstore.Release {
+func issue961Release(t *testing.T, repository, assets, commit string) store.Release {
 	t.Helper()
-	release := catalogstore.Release{Repository: repository, Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
+	release := store.Release{Repository: repository, Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
 	for _, name := range []string{"catalog-snapshot.tar.gz", "SHA256SUMS"} {
 		data, err := os.ReadFile(filepath.Join(assets, name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		release.Assets = append(release.Assets, catalogstore.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
+		release.Assets = append(release.Assets, store.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
 	}
 	return release
 }

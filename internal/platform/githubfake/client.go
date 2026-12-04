@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 )
 
 var routedHosts = map[string]bool{"api.github.com": true, AssetHost: true}
@@ -116,7 +116,7 @@ func (t *redirectTransport) RoundTrip(request *http.Request) (*http.Response, er
 // every bundle is a release attestation.
 type AttestationVerifier struct{}
 
-var _ catalogstore.AttestationVerifier = AttestationVerifier{}
+var _ store.AttestationVerifier = AttestationVerifier{}
 
 func (AttestationVerifier) Verify(_ context.Context, bundles []json.RawMessage, repository, subjectSHA256, signerWorkflow string) error {
 	releaseOnly := len(bundles) > 0
@@ -129,7 +129,7 @@ func (AttestationVerifier) Verify(_ context.Context, bundles []json.RawMessage, 
 		}
 	}
 	if releaseOnly {
-		return fmt.Errorf("%w: %w: fixture attestation for %s names the release identity", catalogstore.ErrNoAttestationVerified, catalogstore.ErrOnlyReleaseAttestation, repository)
+		return fmt.Errorf("%w: %w: fixture attestation for %s names the release identity", store.ErrNoAttestationVerified, store.ErrOnlyReleaseAttestation, repository)
 	}
-	return fmt.Errorf("%w: no fixture attestation for %s was signed by %s", catalogstore.ErrNoAttestationVerified, repository, signerWorkflow)
+	return fmt.Errorf("%w: no fixture attestation for %s was signed by %s", store.ErrNoAttestationVerified, repository, signerWorkflow)
 }

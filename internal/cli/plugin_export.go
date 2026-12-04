@@ -12,7 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
@@ -58,7 +58,7 @@ func newPluginExportCommand(a app.App) *cobra.Command {
 		}
 		root, identity, err := a.PackSnapshot(cmd.Context(), station, args[0], snapshotID)
 		if err != nil {
-			if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {
+			if errors.Is(err, store.ErrEarlierLayout) || errors.Is(err, store.ErrAmbiguousPack) {
 				return failure(cmd, failurecode.CatalogUnavailable, err)
 			}
 			if snapshotID != "" {
@@ -75,7 +75,7 @@ func newPluginExportCommand(a app.App) *cobra.Command {
 			destination = filepath.Join(directory, destination)
 		}
 		// Keep Packy-managed inputs/state and native client content outside caller output.
-		protected := []string{root, catalogstore.DefaultDataRoot(station.Home()), station.PackyHome()}
+		protected := []string{root, store.DefaultDataRoot(station.Home()), station.PackyHome()}
 		protected = append(protected, pluginClientContentDirectories(station.Home())...)
 		directory, wdErr := a.WorkingDirectory()
 		if wdErr != nil {

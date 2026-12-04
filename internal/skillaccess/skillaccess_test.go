@@ -8,13 +8,13 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 )
 
 func TestDeclaredFilesMatchesTheCanonicalRepositoryOfTheIndex(t *testing.T) {
 	commit := strings.Repeat("a", 40)
 	root := t.TempDir()
-	index := cataloglayout.CatalogSnapshotIndex{SchemaVersion: 3, Source: cataloglayout.CatalogSnapshotSource{Repository: "Acme/Packs", Commit: commit}, Packs: []cataloglayout.CatalogSnapshotPack{{ID: "fixture", Files: []cataloglayout.FileRecord{{Path: "pack.json"}}}}}
+	index := layout.CatalogSnapshotIndex{SchemaVersion: 3, Source: layout.CatalogSnapshotSource{Repository: "Acme/Packs", Commit: commit}, Packs: []layout.CatalogSnapshotPack{{ID: "fixture", Files: []layout.FileRecord{{Path: "pack.json"}}}}}
 	data, err := json.Marshal(index)
 	if err != nil {
 		t.Fatal(err)

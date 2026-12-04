@@ -6,20 +6,20 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	packyversion "github.com/yersonargotev/packy/internal/platform/version"
 )
 
 type catalogBuildReport struct {
-	SchemaVersion int                                 `json:"schema_version"`
-	Report        string                              `json:"report"`
-	Result        string                              `json:"result"`
-	Index         *cataloglayout.CatalogSnapshotIndex `json:"index,omitempty"`
-	ArchivePath   string                              `json:"archive_path,omitempty"`
-	ChecksumPath  string                              `json:"checksum_path,omitempty"`
-	ArchiveSHA256 string                              `json:"archive_sha256,omitempty"`
-	Error         *failurecode.Error                  `json:"error,omitempty"`
+	SchemaVersion int                          `json:"schema_version"`
+	Report        string                       `json:"report"`
+	Result        string                       `json:"result"`
+	Index         *layout.CatalogSnapshotIndex `json:"index,omitempty"`
+	ArchivePath   string                       `json:"archive_path,omitempty"`
+	ChecksumPath  string                       `json:"checksum_path,omitempty"`
+	ArchiveSHA256 string                       `json:"archive_sha256,omitempty"`
+	Error         *failurecode.Error           `json:"error,omitempty"`
 }
 
 func newCatalogBuildCommand(a app.App) *cobra.Command {
@@ -45,11 +45,11 @@ func newCatalogBuildCommand(a app.App) *cobra.Command {
 				return failure(cmd, failurecode.OriginSetupFailed, err)
 			}
 			defer cleanup()
-			validation, err := cataloglayout.ValidateCatalogProject(cmd.Context(), project, baseline, resolver)
+			validation, err := layout.ValidateCatalogProject(cmd.Context(), project, baseline, resolver)
 			if err != nil {
 				return failure(cmd, failurecode.ValidationFailed, err)
 			}
-			result, err := cataloglayout.BuildCatalogSnapshot(cmd.Context(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: repository, Commit: sourceCommit, Builder: "yersonargotev/packy@" + packyversion.SourceCommit}, outputDir)
+			result, err := layout.BuildCatalogSnapshot(cmd.Context(), project, validation, layout.CatalogSnapshotSource{Repository: repository, Commit: sourceCommit, Builder: "yersonargotev/packy@" + packyversion.SourceCommit}, outputDir)
 			if err != nil {
 				return failure(cmd, failurecode.BuildFailed, err)
 			}

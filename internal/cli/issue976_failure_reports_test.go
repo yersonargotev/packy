@@ -15,7 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 )
@@ -46,7 +46,7 @@ func issue976DomainFailures(t *testing.T) map[string]*failureTrigger {
 	}
 	brokenRegistration := func(t *testing.T) app.Options {
 		opts := bareOptions(t)
-		registration := filepath.Join(catalogstore.DefaultDataRoot(opts.Env.Getenv("HOME")), "catalog", "v2", "acme", "packs", "registration.json")
+		registration := filepath.Join(store.DefaultDataRoot(opts.Env.Getenv("HOME")), "catalog", "v2", "acme", "packs", "registration.json")
 		if err := os.MkdirAll(filepath.Dir(registration), 0o700); err != nil {
 			t.Fatal(err)
 		}

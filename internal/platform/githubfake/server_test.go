@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/platform/githubauth"
 	"github.com/yersonargotev/packy/internal/platform/githubfake"
 )
@@ -258,7 +258,7 @@ func TestClientRefusesHostsOutsideGitHub(t *testing.T) {
 
 func TestProductionGitHubSourceAcquiresThroughTheFake(t *testing.T) {
 	root, client := startFake(t)
-	source := catalogstore.NewGitHubSource(client, githubfake.AttestationVerifier{}, func(ctx context.Context) (githubauth.Token, error) {
+	source := store.NewGitHubSource(client, githubfake.AttestationVerifier{}, func(ctx context.Context) (githubauth.Token, error) {
 		return githubauth.Lookup(ctx, func(name string) string {
 			if name == "GH_TOKEN" {
 				return "secret"
@@ -266,15 +266,15 @@ func TestProductionGitHubSourceAcquiresThroughTheFake(t *testing.T) {
 			return ""
 		})
 	})
-	privateRegistration := catalogstore.Registration{Repository: mustRepository(t, private), Trust: catalogstore.AccessControlled{}}
+	privateRegistration := store.Registration{Repository: mustRepository(t, private), Trust: store.AccessControlled{}}
 	if release, err := source.Release(context.Background(), privateRegistration, ""); err != nil || release.AttestationVerified || release.Commit != commit || len(release.Assets) != 2 {
 		t.Fatalf("Release() of the private catalog = %+v, %v", release, err)
 	}
-	privateRegistration.Trust = catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}
+	privateRegistration.Trust = store.Attested{Workflow: store.DefaultWorkflow}
 	if release, err := source.Release(context.Background(), privateRegistration, ""); err != nil || !release.AttestationVerified || release.Commit != commit {
 		t.Fatalf("Release() of the private attested catalog = %+v, %v", release, err)
 	}
-	release, err := source.Release(context.Background(), catalogstore.Official(), "")
+	release, err := source.Release(context.Background(), store.Official(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,24 +285,24 @@ func TestProductionGitHubSourceAcquiresThroughTheFake(t *testing.T) {
 	if err := githubfake.WriteRepository(root, official, githubfake.Repository{AttestationWorkflow: "example/fork/.github/workflows/publish.yml"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := source.Release(context.Background(), catalogstore.Official(), ""); err == nil || !strings.Contains(err.Error(), "attestation") {
+	if _, err := source.Release(context.Background(), store.Official(), ""); err == nil || !strings.Contains(err.Error(), "attestation") {
 		t.Fatalf("Release() with a foreign signer workflow = %v", err)
 	}
 
 	for _, test := range []struct {
-		registration catalogstore.Registration
+		registration store.Registration
 		repository   githubfake.Repository
 		private      bool
 	}{
-		{catalogstore.Official(), githubfake.Repository{ReleaseAttestationOnly: true}, false},
+		{store.Official(), githubfake.Repository{ReleaseAttestationOnly: true}, false},
 		{privateRegistration, githubfake.Repository{Token: "secret", ReleaseAttestationOnly: true}, true},
 	} {
 		if err := githubfake.WriteRepository(root, test.registration.Repository.String(), test.repository); err != nil {
 			t.Fatal(err)
 		}
 		_, err := source.Release(context.Background(), test.registration, "")
-		var rejected *catalogstore.AttestationRejectedError
-		if !errors.As(err, &rejected) || !rejected.ReleaseAttestationOnly || rejected.Private != test.private || !errors.Is(err, catalogstore.ErrOnlyReleaseAttestation) || !errors.Is(err, catalogstore.ErrNoAttestationVerified) {
+		var rejected *store.AttestationRejectedError
+		if !errors.As(err, &rejected) || !rejected.ReleaseAttestationOnly || rejected.Private != test.private || !errors.Is(err, store.ErrOnlyReleaseAttestation) || !errors.Is(err, store.ErrNoAttestationVerified) {
 			t.Fatalf("Release() of %s with only a release attestation = %#v, %v", test.registration.Repository, rejected, err)
 		}
 	}
@@ -310,14 +310,14 @@ func TestProductionGitHubSourceAcquiresThroughTheFake(t *testing.T) {
 	if err := githubfake.WriteRepository(root, official, githubfake.Repository{ReleaseStatus: http.StatusInternalServerError}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := source.Release(context.Background(), catalogstore.Official(), ""); err == nil || !strings.Contains(err.Error(), "500") {
+	if _, err := source.Release(context.Background(), store.Official(), ""); err == nil || !strings.Contains(err.Error(), "500") {
 		t.Fatalf("Release() with a failing releases/latest = %v", err)
 	}
 }
 
-func mustRepository(t *testing.T, value string) catalogstore.Repository {
+func mustRepository(t *testing.T, value string) store.Repository {
 	t.Helper()
-	repository, err := catalogstore.ParseRepository(value)
+	repository, err := store.ParseRepository(value)
 	if err != nil {
 		t.Fatal(err)
 	}

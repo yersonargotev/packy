@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -381,12 +381,12 @@ func sortDependencyResources(m map[string]any) {
 
 func dependencyAccessAssets(t *testing.T, project, id string) string {
 	t.Helper()
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", nil)
+	validation, err := layout.ValidateCatalogProject(context.Background(), project, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	assets := filepath.Join(t.TempDir(), "assets")
-	_, err = cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: id, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40)}, assets)
+	_, err = layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{Repository: "yersonargotev/packy-catalog", Commit: id, Builder: "yersonargotev/packy@" + strings.Repeat("c", 40)}, assets)
 	if err != nil {
 		t.Fatal(err)
 	}

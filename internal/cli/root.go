@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogauthor"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/author"
+	catalogstore "github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/packstatus"
 	packyversion "github.com/yersonargotev/packy/internal/platform/version"
@@ -197,12 +197,12 @@ func newCatalogCommand(a app.App) *cobra.Command {
 }
 
 func newCatalogUpstreamRefreshCommand(a app.App) *cobra.Command {
-	var request catalogauthor.RefreshRequest
+	var request author.RefreshRequest
 	command := &cobra.Command{
 		Use: "upstream-refresh <pack>", Short: "Refresh and reconcile resources from a selected upstream commit", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			request.PackID = args[0]
-			request.Reconcile = func(diff catalogauthor.AdaptationDiff) (bool, error) {
+			request.Reconcile = func(diff author.AdaptationDiff) (bool, error) {
 				if _, err := fmt.Fprintf(cmd.OutOrStdout(), "adapted resource %s upstream changes:\n%s", diff.Resource, diff.Changes); err != nil {
 					return false, err
 				}
@@ -216,7 +216,7 @@ func newCatalogUpstreamRefreshCommand(a app.App) *cobra.Command {
 				return err
 			}
 			defer cleanup()
-			result, err := catalogauthor.RefreshUpstream(cmd.Context(), request, originResolver)
+			result, err := author.RefreshUpstream(cmd.Context(), request, originResolver)
 			if err != nil {
 				return err
 			}
@@ -245,7 +245,7 @@ func newCatalogUpstreamRefreshCommand(a app.App) *cobra.Command {
 }
 
 func newCatalogCreateCommand(a app.App) *cobra.Command {
-	var request catalogauthor.CreateRequest
+	var request author.CreateRequest
 	var surfaces []string
 	command := &cobra.Command{
 		Use: "create <pack>", Short: "Create a Pack from a supported Catalog Project template", Args: cobra.ExactArgs(1),
@@ -257,7 +257,7 @@ func newCatalogCreateCommand(a app.App) *cobra.Command {
 				return err
 			}
 			defer cleanup()
-			result, err := catalogauthor.Create(cmd.Context(), request, originResolver)
+			result, err := author.Create(cmd.Context(), request, originResolver)
 			if err != nil {
 				return err
 			}
@@ -278,7 +278,7 @@ func newCatalogCreateCommand(a app.App) *cobra.Command {
 }
 
 func newCatalogImportCommand(a app.App) *cobra.Command {
-	var request catalogauthor.ImportRequest
+	var request author.ImportRequest
 	var hosts, notices, requires, conflicts []string
 	command := &cobra.Command{
 		Use: "import <pack>", Short: "Import one explicitly selected resource from an exact upstream commit", Args: cobra.ExactArgs(1),
@@ -291,7 +291,7 @@ func newCatalogImportCommand(a app.App) *cobra.Command {
 				return err
 			}
 			defer cleanup()
-			result, err := catalogauthor.Import(cmd.Context(), request, originResolver)
+			result, err := author.Import(cmd.Context(), request, originResolver)
 			if err != nil {
 				return err
 			}

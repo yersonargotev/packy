@@ -3,7 +3,7 @@
 // public contract.
 //
 // The package owns a small typed wire model instead of importing
-// capabilitypack or cataloglayout. Tests in package capabilitypack can therefore
+// capabilitypack or catalog/layout. Tests in package capabilitypack can therefore
 // use these fixtures without creating an import cycle; written manifests are
 // still exercised through the production loaders and validators.
 package testsupport

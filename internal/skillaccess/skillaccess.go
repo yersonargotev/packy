@@ -15,8 +15,8 @@ import (
 	"strings"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
@@ -57,14 +57,14 @@ func ValidateRequest(qualified string, surface capabilitypack.Surface) error {
 }
 
 // Prepare consumes a validated retained snapshot. The caller must resolve the
-// exact snapshot through catalogstore or catalogcandidate, never a source tree
+// exact snapshot through catalog/store or catalog/candidate, never a source tree
 // override. Index identities are checked again while copying the selected files.
 func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.CatalogRef, dataRoot, qualified string, surface capabilitypack.Surface) (Result, error) {
 	if err := ValidateRequest(qualified, surface); err != nil {
 		return Result{}, err
 	}
 	snapshotID := ref.Commit
-	repository, err := catalogstore.ParseRepository(ref.Repository)
+	repository, err := store.ParseRepository(ref.Repository)
 	if !snapshotPattern.MatchString(snapshotID) || err != nil || repository.String() != ref.Repository {
 		return Result{}, failure(failurecode.SnapshotUnavailable, "a retained immutable Catalog Snapshot identity is required")
 	}
@@ -127,7 +127,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 			targets[owned.Pack.ID+":"+resource.ID] = filepath.ToSlash(filepath.Join("packs", owned.Pack.ID, resource.Source, resource.OnDemand.AccessEntry()))
 		}
 	}
-	files := []cataloglayout.FileRecord{}
+	files := []layout.FileRecord{}
 	for packID, roots := range rootsByPack {
 		declared, err := declaredFiles(snapshotRoot, ref, packID, roots)
 		if err != nil {
@@ -138,7 +138,7 @@ func Prepare(ctx context.Context, snapshotRoot string, ref capabilitypack.Catalo
 			files = append(files, file)
 		}
 	}
-	slices.SortFunc(files, func(a, b cataloglayout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
+	slices.SortFunc(files, func(a, b layout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
 	destination, err := preparationPath(dataRoot, snapshotRoot, ref, surface, pack.ID, skill.Resource.ID)
 	if err != nil {
 		return Result{}, failure(failurecode.PreparationFailed, "prepare owned resource directory: %v", err)
@@ -201,7 +201,7 @@ func preparationPath(dataRoot, snapshotRoot string, ref capabilitypack.CatalogRe
 }
 
 // Compute expected rendered bytes before publishing any portion of the closure.
-func renderedFiles(source string, files []cataloglayout.FileRecord, resources []capabilitypack.AccessResource, targets map[string]string) (map[string][]byte, error) {
+func renderedFiles(source string, files []layout.FileRecord, resources []capabilitypack.AccessResource, targets map[string]string) (map[string][]byte, error) {
 	indexed := map[string]bool{}
 	for _, file := range files {
 		indexed[file.Path] = true
@@ -235,16 +235,16 @@ func renderedFiles(source string, files []cataloglayout.FileRecord, resources []
 	return rendered, nil
 }
 
-func declaredFiles(snapshotRoot string, ref capabilitypack.CatalogRef, packID string, roots []string) ([]cataloglayout.FileRecord, error) {
+func declaredFiles(snapshotRoot string, ref capabilitypack.CatalogRef, packID string, roots []string) ([]layout.FileRecord, error) {
 	data, err := os.ReadFile(filepath.Join(snapshotRoot, "catalog-index.json"))
 	if err != nil {
 		return nil, err
 	}
-	var index cataloglayout.CatalogSnapshotIndex
+	var index layout.CatalogSnapshotIndex
 	if err := json.Unmarshal(data, &index); err != nil {
 		return nil, err
 	}
-	repository, err := catalogstore.ParseRepository(index.Source.Repository)
+	repository, err := store.ParseRepository(index.Source.Repository)
 	if err != nil || index.SchemaVersion != 3 || repository.String() != ref.Repository || index.Source.Commit != ref.Commit {
 		return nil, fmt.Errorf("retained index does not match Catalog Snapshot %s@%s", ref.Repository, ref.Commit)
 	}
@@ -252,7 +252,7 @@ func declaredFiles(snapshotRoot string, ref capabilitypack.CatalogRef, packID st
 		if pack.ID != packID {
 			continue
 		}
-		files := []cataloglayout.FileRecord{}
+		files := []layout.FileRecord{}
 		for _, file := range pack.Files {
 			include := file.Path == "pack.json" // Preserve reviewed provenance and attribution declarations.
 			for _, root := range roots {
@@ -267,7 +267,7 @@ func declaredFiles(snapshotRoot string, ref capabilitypack.CatalogRef, packID st
 	return nil, fmt.Errorf("Pack %s has no retained file index", packID)
 }
 
-func prepareFiles(ctx context.Context, source, destination string, files []cataloglayout.FileRecord, rendered map[string][]byte) error {
+func prepareFiles(ctx context.Context, source, destination string, files []layout.FileRecord, rendered map[string][]byte) error {
 	expected := slices.Clone(files)
 	for i, file := range expected {
 		if data, ok := rendered[file.Path]; ok {
@@ -334,8 +334,8 @@ func prepareFiles(ctx context.Context, source, destination string, files []catal
 	})
 }
 
-func verifyFiles(root string, files []cataloglayout.FileRecord) error {
-	expected := make(map[string]cataloglayout.FileRecord, len(files))
+func verifyFiles(root string, files []layout.FileRecord) error {
+	expected := make(map[string]layout.FileRecord, len(files))
 	for _, file := range files {
 		expected[file.Path] = file
 	}

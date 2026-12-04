@@ -17,7 +17,7 @@ import (
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
@@ -34,7 +34,7 @@ type seal struct {
 	Digest     string `json:"digest"`
 }
 
-func (r *Resolver) resolve(ctx context.Context, origin cataloglayout.Origin) (string, error) {
+func (r *Resolver) resolve(ctx context.Context, origin layout.Origin) (string, error) {
 	if !repositoryName.MatchString(origin.Repository) || !fullCommit.MatchString(origin.Commit) {
 		return "", errors.New("origin requires an exact owner/repository and full lowercase commit")
 	}
@@ -113,7 +113,7 @@ func (r *Resolver) resolve(ctx context.Context, origin cataloglayout.Origin) (st
 	return target, nil
 }
 
-func (r *Resolver) acquire(ctx context.Context, origin cataloglayout.Origin, root string) (result string, err error) {
+func (r *Resolver) acquire(ctx context.Context, origin layout.Origin, root string) (result string, err error) {
 	stage, err := os.MkdirTemp(root, "stage-")
 	if err != nil {
 		return "", err
@@ -163,7 +163,7 @@ func (r *Resolver) acquire(ctx context.Context, origin cataloglayout.Origin, roo
 	return stage, nil
 }
 
-func copyVerified(ctx context.Context, entry, target string, origin cataloglayout.Origin) error {
+func copyVerified(ctx context.Context, entry, target string, origin layout.Origin) error {
 	if err := realDirectory(entry); err != nil {
 		return err
 	}

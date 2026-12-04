@@ -14,18 +14,18 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 const issue985Acme = "acme/packs"
 
-type issue985Source map[string]catalogstore.Release
+type issue985Source map[string]store.Release
 
-func (s issue985Source) Release(_ context.Context, registration catalogstore.Registration, _ string) (catalogstore.Release, error) {
+func (s issue985Source) Release(_ context.Context, registration store.Registration, _ string) (store.Release, error) {
 	release, ok := s[registration.Repository.String()]
 	if !ok {
-		return catalogstore.Release{}, fmt.Errorf("catalog %s has no release", registration.Repository)
+		return store.Release{}, fmt.Errorf("catalog %s has no release", registration.Repository)
 	}
 	return release, nil
 }
@@ -162,7 +162,7 @@ func TestIssue985CatalogRemoveRefusalsAreCoded(t *testing.T) {
 				t.Fatalf("failure report %s does not carry %q", report, test.message)
 			}
 			opts := test.options(t)
-			registration := filepath.Join(catalogstore.DefaultDataRoot(opts.Env.Getenv("HOME")), "catalog", "v2", "acme", "packs", "registration.json")
+			registration := filepath.Join(store.DefaultDataRoot(opts.Env.Getenv("HOME")), "catalog", "v2", "acme", "packs", "registration.json")
 			stdout, stderr, status := runIssue985(t, opts, "catalog", "remove", test.repository)
 			if status != 1 || stdout != "" || stderr != test.message+"\n" {
 				t.Fatalf("human refusal: status=%d stdout=%q stderr=%q", status, stdout, stderr)

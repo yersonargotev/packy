@@ -10,8 +10,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
-	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
@@ -67,29 +67,29 @@ func newCatalogAddCommand(a app.App) *cobra.Command {
 		},
 	}
 	command.Flags().StringVar(&trust, "trust", "attested", "trust policy of the catalog: attested, or access-controlled for a private repository without artifact attestations")
-	command.Flags().StringVar(&workflow, "workflow", "", "publication workflow that must sign attested Catalog Snapshots (default "+catalogstore.DefaultWorkflow+")")
+	command.Flags().StringVar(&workflow, "workflow", "", "publication workflow that must sign attested Catalog Snapshots (default "+store.DefaultWorkflow+")")
 	command.Flags().BoolVar(&jsonOutput, "json", false, "Emit versioned catalog-add JSON")
 	return command
 }
 
 func addCatalog(cmd *cobra.Command, a app.App, name, trust, workflow string, jsonOutput bool) error {
-	repository, err := catalogstore.ParseRepository(name)
+	repository, err := store.ParseRepository(name)
 	if err != nil {
 		return classify(err, failurecode.InvalidArguments)
 	}
-	policy, err := catalogstore.ParseTrustPolicy(trust, workflow)
+	policy, err := store.ParseTrustPolicy(trust, workflow)
 	if err != nil {
 		return classify(err, failurecode.InvalidArguments)
 	}
-	registration := catalogstore.Registration{Repository: repository, Trust: policy}
+	registration := store.Registration{Repository: repository, Trust: policy}
 	deps, err := a.CatalogRegistration()
 	if err != nil {
 		return err
 	}
 	snapshot, err := catalogregistration.Add(cmd.Context(), deps, registration)
-	var rejected *catalogstore.AttestationRejectedError
+	var rejected *store.AttestationRejectedError
 	if errors.As(err, &rejected) && rejected.Repository == repository.String() {
-		_, publication := catalogstore.TrustPolicyName(policy)
+		_, publication := store.TrustPolicyName(policy)
 		guidance := fmt.Sprintf("no artifact attestation of %s verified for publication workflow %s\nif %s publishes from another workflow, run `packy catalog add %s --workflow <path>`", repository, publication, repository, repository)
 		switch {
 		case rejected.ReleaseAttestationOnly && rejected.Private:
@@ -111,9 +111,9 @@ func addCatalog(cmd *cobra.Command, a app.App, name, trust, workflow string, jso
 	}
 	var evidence string
 	switch policy := policy.(type) {
-	case catalogstore.Attested:
+	case store.Attested:
 		evidence = "attested by " + policy.Workflow
-	case catalogstore.AccessControlled:
+	case store.AccessControlled:
 		evidence = accessControlledName + ", " + accessControlledNote
 	}
 	_, err = fmt.Fprintf(cmd.OutOrStdout(), "packy catalog add: registered %s (%s) and selected Catalog Snapshot %s\n", repository, evidence, snapshot.ID)
@@ -125,7 +125,7 @@ func newCatalogRemoveCommand(a app.App) *cobra.Command {
 	command := &cobra.Command{
 		Use: "remove <owner/repo>", Short: "Unregister a catalog that no receipt, personal project activation, or lock of the current project names; retained Catalog Snapshots stay", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			repository, err := catalogstore.ParseRepository(args[0])
+			repository, err := store.ParseRepository(args[0])
 			if err != nil {
 				return classify(err, failurecode.InvalidArguments)
 			}
@@ -188,7 +188,7 @@ func newCatalogRefreshCommand(a app.App) *cobra.Command {
 				return err
 			}
 			if len(args) == 1 {
-				repository, err := catalogstore.ParseRepository(args[0])
+				repository, err := store.ParseRepository(args[0])
 				if err != nil {
 					return classify(err, failurecode.InvalidArguments)
 				}
@@ -203,11 +203,11 @@ func newCatalogRefreshCommand(a app.App) *cobra.Command {
 					}
 					return reportedWhen(jsonOutput, err)
 				}
-				registrations = []catalogstore.Registration{registration}
+				registrations = []store.Registration{registration}
 			}
 			report := catalogRefreshReport{SchemaVersion: 3, Report: "catalog-refresh", Catalogs: []catalogRefreshEntry{}}
 			failed := 0
-			err = catalogregistration.Refresh(cmd.Context(), deps, registrations, func(catalogstore.Repository) {}, func(refresh catalogstore.Refresh) error {
+			err = catalogregistration.Refresh(cmd.Context(), deps, registrations, func(store.Repository) {}, func(refresh store.Refresh) error {
 				entry := catalogRefreshEntry{Repository: refresh.Repository.String(), Result: "selected"}
 				if !refresh.Changed {
 					entry.Result = "unchanged"
@@ -248,7 +248,7 @@ func newCatalogRestoreCommand(a app.App) *cobra.Command {
 	return &cobra.Command{
 		Use: "restore <owner/repo> <snapshot>", Short: "Download one exact Catalog Snapshot again and restore its retained files if they changed; the selection stays", Args: cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			repository, err := catalogstore.ParseRepository(args[0])
+			repository, err := store.ParseRepository(args[0])
 			if err != nil {
 				return classify(err, failurecode.InvalidArguments)
 			}
@@ -272,8 +272,8 @@ func newCatalogRestoreCommand(a app.App) *cobra.Command {
 
 func catalogEntry(catalog catalogregistration.Catalog) catalogListEntry {
 	registration := catalog.Registration
-	entry := catalogListEntry{Repository: registration.Repository.String(), Official: registration.Repository == catalogstore.Official().Repository}
-	entry.Trust, entry.Workflow = catalogstore.TrustPolicyName(registration.Trust)
+	entry := catalogListEntry{Repository: registration.Repository.String(), Official: registration.Repository == store.Official().Repository}
+	entry.Trust, entry.Workflow = store.TrustPolicyName(registration.Trust)
 	if catalog.SnapshotID != "" {
 		entry.SnapshotID = &catalog.SnapshotID
 	}
@@ -282,7 +282,7 @@ func catalogEntry(catalog catalogregistration.Catalog) catalogListEntry {
 
 const accessControlledNote = "trusts GitHub access to a private repository in place of build provenance, a weaker trust level"
 
-var accessControlledName, _ = catalogstore.TrustPolicyName(catalogstore.AccessControlled{})
+var accessControlledName, _ = store.TrustPolicyName(store.AccessControlled{})
 
 func renderCatalogList(w io.Writer, report catalogListReport) error {
 	writer := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)

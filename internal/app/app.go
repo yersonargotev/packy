@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogcandidate"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	catalogcandidate "github.com/yersonargotev/packy/internal/catalog/candidate"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/engrambin"
@@ -45,14 +45,14 @@ type Options struct {
 	ClaudeAuthorization    claudecode.AuthorizationObserver
 	ClaudeRuntimeEvidence  claudecode.RuntimeEvidenceObserver
 	TUIRunner              func(context.Context, App, io.Reader, io.Writer) error
-	CatalogSource          catalogstore.Source
+	CatalogSource          store.Source
 	HTTPClient             *http.Client
-	AttestationVerifier    catalogstore.AttestationVerifier
-	CatalogOriginResolver  cataloglayout.OriginResolver
+	AttestationVerifier    store.AttestationVerifier
+	CatalogOriginResolver  layout.OriginResolver
 	// CatalogRoot reads Packs from this catalog directory instead of the
 	// selected Catalog Snapshots.
 	CatalogRoot           string
-	ObserveIntegrityCheck func(catalogstore.Repository, string)
+	ObserveIntegrityCheck func(store.Repository, string)
 	// ProjectContract stores every Project Pack contract. Nil keeps the
 	// contracts in the files of each project.
 	ProjectContract projectcontract.Store

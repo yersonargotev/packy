@@ -23,7 +23,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
@@ -45,7 +45,7 @@ func (l *originLoader) NewUploadPackSession(ep *transport.Endpoint, auth transpo
 	}
 	return l.Transport.NewUploadPackSession(l.endpoint, auth)
 }
-func originFixture(t *testing.T) (*originLoader, cataloglayout.Origin) {
+func originFixture(t *testing.T) (*originLoader, layout.Origin) {
 	t.Helper()
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -116,7 +116,7 @@ func originFixture(t *testing.T) (*originLoader, cataloglayout.Origin) {
 	previous := client.Protocols["https"]
 	client.InstallProtocol("https", loader)
 	t.Cleanup(func() { client.InstallProtocol("https", previous) })
-	return loader, cataloglayout.Origin{Repository: "example/origin", Commit: hash.String()}
+	return loader, layout.Origin{Repository: "example/origin", Commit: hash.String()}
 }
 
 func TestResolveAcquiresOnlyTheRequestedHistoricalCommitAndCompleteTree(t *testing.T) {
@@ -199,7 +199,7 @@ func TestResolveAcquiresOnlyTheRequestedHistoricalCommitAndCompleteTree(t *testi
 		t.Fatalf("symbolic link=%q error=%v", link, err)
 	}
 }
-func resolve(t *testing.T, origin cataloglayout.Origin) (string, *catalogorigin.Resolver) {
+func resolve(t *testing.T, origin layout.Origin) (string, *catalogorigin.Resolver) {
 	t.Helper()
 	r, err := catalogorigin.New()
 	if err != nil {
@@ -422,7 +422,7 @@ func TestDistinctOriginsAndHistoricalCommitsRemainIndependent(t *testing.T) {
 	other := old
 	other.Repository = "other/origin"
 	for _, item := range []struct {
-		origin cataloglayout.Origin
+		origin layout.Origin
 		want   string
 	}{{newer, "second revision\n"}, {old, "first revision\n"}, {other, "first revision\n"}, {newer, "second revision\n"}, {old, "first revision\n"}} {
 		root, _ := resolve(t, item.origin)

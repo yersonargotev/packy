@@ -15,8 +15,8 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
-	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
@@ -217,8 +217,8 @@ func catalogsForTUI(sources app.Sources) ([]tui.Catalog, error) {
 	if err != nil {
 		return nil, err
 	}
-	selected := make(map[string]catalogstore.Snapshot, len(registrations))
-	for _, snapshot := range append([]catalogstore.Snapshot{sources.Snapshot}, sources.Others...) {
+	selected := make(map[string]store.Snapshot, len(registrations))
+	for _, snapshot := range append([]store.Snapshot{sources.Snapshot}, sources.Others...) {
 		ref, err := app.SnapshotCatalogRef(snapshot)
 		if err != nil {
 			return nil, err
@@ -231,8 +231,8 @@ func catalogsForTUI(sources app.Sources) ([]tui.Catalog, error) {
 		if !ok {
 			return nil, fmt.Errorf("catalog %s has no selected Catalog Snapshot", registration.Repository)
 		}
-		trust, workflow := catalogstore.TrustPolicyName(registration.Trust)
-		_, weaker := registration.Trust.(catalogstore.AccessControlled)
+		trust, workflow := store.TrustPolicyName(registration.Trust)
+		_, weaker := registration.Trust.(store.AccessControlled)
 		catalogs = append(catalogs, tui.Catalog{
 			Repository:  registration.Repository.String(),
 			Trust:       trust,
@@ -256,9 +256,9 @@ func (b *tuiBackend) RefreshCatalogs(ctx context.Context, progress func(string))
 		return nil, err
 	}
 	refreshes := make([]tui.CatalogRefresh, 0, len(registrations))
-	err = catalogregistration.Refresh(ctx, deps, registrations, func(repository catalogstore.Repository) {
+	err = catalogregistration.Refresh(ctx, deps, registrations, func(repository store.Repository) {
 		progress("Acquiring the latest Catalog Snapshot of " + repository.String())
-	}, func(refresh catalogstore.Refresh) error {
+	}, func(refresh store.Refresh) error {
 		refreshes = append(refreshes, tui.CatalogRefresh{Repository: refresh.Repository.String(), SnapshotID: refresh.SnapshotID, Changed: refresh.Changed, Err: refresh.Err})
 		return ctx.Err()
 	})

@@ -14,7 +14,7 @@ import (
 	"github.com/creack/pty"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -239,7 +239,7 @@ func issue897RetainUnsupportedLayout(t *testing.T, retained string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var index cataloglayout.CatalogSnapshotIndex
+	var index layout.CatalogSnapshotIndex
 	if err := json.Unmarshal(data, &index); err != nil {
 		t.Fatal(err)
 	}

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 )
 
 // Resolver gives one invocation private copies of verified retained origins.
@@ -49,7 +49,7 @@ func (r *Resolver) Close() error {
 }
 
 // Resolve returns a private verified checkout of one exact public GitHub origin.
-func (r *Resolver) Resolve(ctx context.Context, origin cataloglayout.Origin) (string, error) {
+func (r *Resolver) Resolve(ctx context.Context, origin layout.Origin) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}

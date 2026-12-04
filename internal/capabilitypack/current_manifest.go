@@ -181,7 +181,7 @@ func decodeCurrentResource(encoded json.RawMessage) (currentResourceWire, error)
 
 // ValidateProjectPack validates the runtime-facing portion of a Managed Pack
 // manifest against the same capability vocabulary used by Packy's catalog.
-// Managed Pack provenance and closure remain owned by internal/cataloglayout.
+// Managed Pack provenance and closure remain owned by internal/catalog/layout.
 func ValidateProjectPack(pack Pack, projectRoot string) error {
 	pack.Contract = Contract{OptionalModes: []OptionalMode{}}
 	if err := validateCurrentPack(pack); err != nil {

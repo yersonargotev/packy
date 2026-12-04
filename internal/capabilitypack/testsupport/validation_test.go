@@ -6,12 +6,12 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 )
 
 type originResolver map[string]string
 
-func (r originResolver) Resolve(_ context.Context, origin cataloglayout.Origin) (string, error) {
+func (r originResolver) Resolve(_ context.Context, origin layout.Origin) (string, error) {
 	return r[origin.ID], nil
 }
 
@@ -44,7 +44,7 @@ func TestProvenanceSafeMutationsRemainValidManagedProjects(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := cataloglayout.ValidateProject(context.Background(), projectRoot, originResolver(origins)); err != nil {
+			if _, err := layout.ValidateProject(context.Background(), projectRoot, originResolver(origins)); err != nil {
 				t.Fatalf("ValidateProject() error = %v", err)
 			}
 			resource := test.fixture.Manifest().Resources[0]
@@ -77,7 +77,7 @@ func TestEveryRoleWritesAValidCurrentBundle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := cataloglayout.ValidateProject(context.Background(), projectRoot, originResolver(origins)); err != nil {
+		if _, err := layout.ValidateProject(context.Background(), projectRoot, originResolver(origins)); err != nil {
 			t.Fatalf("ValidateProject() synthetic role %d error = %v", i, err)
 		}
 	}

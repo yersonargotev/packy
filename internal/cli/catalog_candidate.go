@@ -8,7 +8,7 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/catalogcandidate"
+	"github.com/yersonargotev/packy/internal/catalog/candidate"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
@@ -42,9 +42,9 @@ func newCatalogCandidateCommand(a app.App) *cobra.Command {
 			if args[0] == "transition" {
 				return executeCandidateTransition(cmd, assetsRoot, workspaceRoot, args[1:])
 			}
-			open := catalogcandidate.Open
+			open := candidate.Open
 			if args[0] == "list" || args[0] == "show" || args[0] == "get" || args[0] == "export" {
-				open = catalogcandidate.OpenAccess
+				open = candidate.OpenAccess
 			}
 			workspace, err := open(cmd.Context(), assetsRoot, workspaceRoot)
 			if err != nil {
@@ -111,7 +111,7 @@ func executeCandidateTransition(parent *cobra.Command, assetsRoot, workspaceRoot
 		if _, err := fmt.Fprintln(cmd.ErrOrStderr(), "Local authoring candidate transition: source/builder labels are unauthenticated; not an official Catalog Publication"); err != nil {
 			return failure(cmd, failurecode.TransitionFailed, err)
 		}
-		_, err := catalogcandidate.Transition(cmd.Context(), assetsRoot, workspaceRoot, expected, func(workspace catalogcandidate.Workspace) error {
+		_, err := candidate.Transition(cmd.Context(), assetsRoot, workspaceRoot, expected, func(workspace candidate.Workspace) error {
 			report := candidateTransitionReport{SchemaVersion: 1, Report: "catalog-candidate-transition", Result: "transitioned", Provenance: "local-candidate", SnapshotID: workspace.Snapshot.ID, ArchiveSHA256: workspace.ArchiveSHA256, PreviousArchiveSHA256: expected}
 			if jsonOutput {
 				return json.NewEncoder(cmd.OutOrStdout()).Encode(report)

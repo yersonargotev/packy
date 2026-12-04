@@ -15,9 +15,9 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
-	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
@@ -33,21 +33,21 @@ var (
 // commit of a catalog unless it fails.
 type source struct {
 	latest   map[string]string
-	releases map[string]catalogstore.Release
+	releases map[string]store.Release
 	failures map[string]error
 }
 
-func (s *source) Release(_ context.Context, registration catalogstore.Registration, commit string) (catalogstore.Release, error) {
+func (s *source) Release(_ context.Context, registration store.Registration, commit string) (store.Release, error) {
 	repository := registration.Repository.String()
 	if err := s.failures[repository]; err != nil {
-		return catalogstore.Release{}, err
+		return store.Release{}, err
 	}
 	if commit == "" {
 		commit = s.latest[repository]
 	}
 	release, ok := s.releases[repository+"@"+commit]
 	if !ok {
-		return catalogstore.Release{}, fmt.Errorf("catalog %s has no release %s", repository, commit)
+		return store.Release{}, fmt.Errorf("catalog %s has no release %s", repository, commit)
 	}
 	return release, nil
 }
@@ -59,7 +59,7 @@ func catalogs(t *testing.T) *source {
 	officialPack, acmePack := testsupport.SkillVariants("registration-official"), testsupport.SkillVariants("registration-acme")
 	return &source{
 		latest: map[string]string{official: a, acme: c},
-		releases: map[string]catalogstore.Release{
+		releases: map[string]store.Release{
 			official + "@" + a: release(t, official, a, officialPack), official + "@" + b: release(t, official, b, officialPack),
 			acme + "@" + c: release(t, acme, c, acmePack), acme + "@" + d: release(t, acme, d, acmePack),
 		},
@@ -69,11 +69,11 @@ func catalogs(t *testing.T) *source {
 
 type origins map[string]string
 
-func (o origins) Resolve(_ context.Context, origin cataloglayout.Origin) (string, error) {
+func (o origins) Resolve(_ context.Context, origin layout.Origin) (string, error) {
 	return o[origin.ID], nil
 }
 
-func release(t *testing.T, repository, commit string, fixture testsupport.Fixture) catalogstore.Release {
+func release(t *testing.T, repository, commit string, fixture testsupport.Fixture) store.Release {
 	t.Helper()
 	project := t.TempDir()
 	if err := fixture.WriteCatalog(project); err != nil {
@@ -83,28 +83,28 @@ func release(t *testing.T, repository, commit string, fixture testsupport.Fixtur
 	if err != nil {
 		t.Fatal(err)
 	}
-	validation, err := cataloglayout.ValidateCatalogProject(context.Background(), project, "", origins(resolved))
+	validation, err := layout.ValidateCatalogProject(context.Background(), project, "", origins(resolved))
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := cataloglayout.BuildCatalogSnapshot(context.Background(), project, validation, cataloglayout.CatalogSnapshotSource{
+	built, err := layout.BuildCatalogSnapshot(context.Background(), project, validation, layout.CatalogSnapshotSource{
 		Repository: repository, Commit: commit, Builder: "yersonargotev/packy@" + c,
 	}, filepath.Join(t.TempDir(), "snapshot"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	asset := func(name, path string) catalogstore.Asset {
+	asset := func(name, path string) store.Asset {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		sum := sha256.Sum256(data)
-		return catalogstore.Asset{Name: name, SHA256: hex.EncodeToString(sum[:]), Data: data}
+		return store.Asset{Name: name, SHA256: hex.EncodeToString(sum[:]), Data: data}
 	}
-	return catalogstore.Release{
+	return store.Release{
 		Repository: repository, Tag: "catalog-" + commit, Commit: commit,
 		Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true,
-		Assets: []catalogstore.Asset{asset("catalog-snapshot.tar.gz", built.ArchivePath), asset("SHA256SUMS", built.ChecksumPath)},
+		Assets: []store.Asset{asset("catalog-snapshot.tar.gz", built.ArchivePath), asset("SHA256SUMS", built.ChecksumPath)},
 	}
 }
 
@@ -114,7 +114,7 @@ func release(t *testing.T, repository, commit string, fixture testsupport.Fixtur
 func workstation(t *testing.T, catalogs *source) catalogregistration.Deps {
 	t.Helper()
 	return catalogregistration.Deps{
-		Store:       catalogstore.New(t.TempDir(), catalogs, func() time.Time { return settled }),
+		Store:       store.New(t.TempDir(), catalogs, func() time.Time { return settled }),
 		Receipts:    capabilitypack.NewMemoryActivationStore(),
 		Contract:    projectcontract.NewMemory(),
 		PackyHome:   t.TempDir(),
@@ -122,17 +122,17 @@ func workstation(t *testing.T, catalogs *source) catalogregistration.Deps {
 	}
 }
 
-func repository(t *testing.T, name string) catalogstore.Repository {
+func repository(t *testing.T, name string) store.Repository {
 	t.Helper()
-	parsed, err := catalogstore.ParseRepository(name)
+	parsed, err := store.ParseRepository(name)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return parsed
 }
 
-func attested(t *testing.T, name string) catalogstore.Registration {
-	return catalogstore.Registration{Repository: repository(t, name), Trust: catalogstore.Attested{Workflow: catalogstore.DefaultWorkflow}}
+func attested(t *testing.T, name string) store.Registration {
+	return store.Registration{Repository: repository(t, name), Trust: store.Attested{Workflow: store.DefaultWorkflow}}
 }
 
 func listed(t *testing.T, deps catalogregistration.Deps) map[string]string {
@@ -150,17 +150,17 @@ func listed(t *testing.T, deps catalogregistration.Deps) map[string]string {
 
 // refreshAll refreshes every registered catalog and returns the catalogs it
 // acquired and the outcome of each.
-func refreshAll(t *testing.T, deps catalogregistration.Deps) ([]string, []catalogstore.Refresh) {
+func refreshAll(t *testing.T, deps catalogregistration.Deps) ([]string, []store.Refresh) {
 	t.Helper()
 	registrations, err := catalogregistration.Registrations(deps)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var acquired []string
-	var refreshes []catalogstore.Refresh
-	err = catalogregistration.Refresh(context.Background(), deps, registrations, func(repository catalogstore.Repository) {
+	var refreshes []store.Refresh
+	err = catalogregistration.Refresh(context.Background(), deps, registrations, func(repository store.Repository) {
 		acquired = append(acquired, repository.String())
-	}, func(refresh catalogstore.Refresh) error {
+	}, func(refresh store.Refresh) error {
 		refreshes = append(refreshes, refresh)
 		return nil
 	})
@@ -200,7 +200,7 @@ func TestAddListAndRefreshTrackTheSelectionOfEachCatalog(t *testing.T) {
 		t.Fatalf("Refresh() acquired %v, want %v", acquired, want)
 	}
 	if len(refreshes) != 2 || refreshes[0].SnapshotID != a || refreshes[0].Changed || failurecode.Of(refreshes[0].Err) != failurecode.CatalogAcquisitionFailed ||
-		refreshes[1] != (catalogstore.Refresh{Repository: repository(t, acme), SnapshotID: d, Changed: true}) {
+		refreshes[1] != (store.Refresh{Repository: repository(t, acme), SnapshotID: d, Changed: true}) {
 		t.Fatalf("Refresh() = %+v", refreshes)
 	}
 	if got, want := listed(t, deps), map[string]string{official: a, acme: d}; !reflect.DeepEqual(got, want) {

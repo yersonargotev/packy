@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/cataloglayout"
+	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
@@ -162,7 +162,7 @@ func testAccessCatalogFailures(t *testing.T, executable string, buildEnvironment
 // consumer's semantic validation rather than failing on stale checksums/modes.
 func writeAccessArchive(t *testing.T, files map[string][]byte, incompatible bool) string {
 	t.Helper()
-	var index cataloglayout.CatalogSnapshotIndex
+	var index layout.CatalogSnapshotIndex
 	if err := json.Unmarshal(files["catalog-index.json"], &index); err != nil {
 		t.Fatal(err)
 	}
@@ -170,14 +170,14 @@ func writeAccessArchive(t *testing.T, files map[string][]byte, incompatible bool
 	modes := map[string]int64{"catalog-index.json": 0644}
 	for i := range index.Packs {
 		pack := &index.Packs[i]
-		pack.Files = slices.DeleteFunc(pack.Files, func(file cataloglayout.FileRecord) bool { _, ok := files["packs/"+pack.ID+"/"+file.Path]; return !ok })
+		pack.Files = slices.DeleteFunc(pack.Files, func(file layout.FileRecord) bool { _, ok := files["packs/"+pack.ID+"/"+file.Path]; return !ok })
 		for name := range files {
 			relative, ok := strings.CutPrefix(name, "packs/"+pack.ID+"/")
-			if ok && !slices.ContainsFunc(pack.Files, func(file cataloglayout.FileRecord) bool { return file.Path == relative }) {
-				pack.Files = append(pack.Files, cataloglayout.FileRecord{Path: relative, Mode: "100644"})
+			if ok && !slices.ContainsFunc(pack.Files, func(file layout.FileRecord) bool { return file.Path == relative }) {
+				pack.Files = append(pack.Files, layout.FileRecord{Path: relative, Mode: "100644"})
 			}
 		}
-		slices.SortFunc(pack.Files, func(a, b cataloglayout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
+		slices.SortFunc(pack.Files, func(a, b layout.FileRecord) int { return strings.Compare(a.Path, b.Path) })
 		hash := sha256.New()
 		for j := range pack.Files {
 			file := &pack.Files[j]

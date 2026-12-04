@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	"github.com/yersonargotev/packy/internal/catalogpublish"
+	"github.com/yersonargotev/packy/internal/catalog/publish"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
@@ -21,7 +21,7 @@ type catalogPublicationReport struct {
 }
 
 func newCatalogPublishCommand() *cobra.Command {
-	var request catalogpublish.Request
+	var request publish.Request
 	var jsonOutput bool
 	failure := func(cmd *cobra.Command, code failurecode.Code, err error) error {
 		err = classify(err, code)
@@ -37,7 +37,7 @@ func newCatalogPublishCommand() *cobra.Command {
 		Use: "publish", Short: "Publish or verify prepared immutable Catalog Snapshot assets", Args: cobra.NoArgs,
 		Long: "Publish prepared assets using authenticated gh on PATH. The official workflow owns reviewed preparation and artifact attestation; this command does not issue attestations.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			result, err := catalogpublish.Publish(cmd.Context(), request)
+			result, err := publish.Publish(cmd.Context(), request)
 			if err != nil {
 				return failure(cmd, failurecode.PublicationFailed, err)
 			}

@@ -12,7 +12,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
@@ -213,7 +213,7 @@ func checkIssue863Discovery(t *testing.T, binary string) {
 			t.Fatalf("discovery modified %s", root)
 		}
 	}
-	for _, path := range []string{filepath.Join(env["HOME"], "sentinel-executed"), filepath.Join(catalogstore.DefaultDataRoot(env["HOME"]), "skill-access")} {
+	for _, path := range []string{filepath.Join(env["HOME"], "sentinel-executed"), filepath.Join(store.DefaultDataRoot(env["HOME"]), "skill-access")} {
 		if _, err := os.Lstat(path); !os.IsNotExist(err) {
 			t.Fatalf("discovery prepared resources or executed content: %s %v", path, err)
 		}
