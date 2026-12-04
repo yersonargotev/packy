@@ -12,11 +12,11 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalog/store"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/surface/agents"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 type pluginExportReport struct {
@@ -156,5 +156,5 @@ func checkPluginOutputBoundary(output, boundary string) error {
 
 // Obtain convention roots from their owners instead of duplicating host layouts.
 func pluginClientContentDirectories(root string) []string {
-	return []string{filepath.Dir(skilllayout.NewGlobalLayout(root).Root()), claudecode.NewCanonicalLayout(root).ConfigDir, filepath.Dir(agents.NewCanonicalLayout(root).RolesDir())}
+	return []string{filepath.Dir(skilllayout.NewGlobalLayout(root).Root()), claude.NewCanonicalLayout(root).ConfigDir, filepath.Dir(agents.NewCanonicalLayout(root).RolesDir())}
 }

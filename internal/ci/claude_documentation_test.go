@@ -6,21 +6,21 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 func TestClaudeDocumentationContractStaysCurrent(t *testing.T) {
 	root := repositoryRoot(t)
 	documents := map[string][]string{
 		"CONTEXT.md":                 {"### CLI surface", "The engine supports the Agents (`agents`) and Claude (`claude`) projection", "Claude Code", "GitHub Copilot CLI remain outside"},
-		"README.md":                  {"Claude Code", "docs/claude-code.md", claudecode.MinimumSupportedVersion},
-		"docs/claude-code.md":        {"Prerequisite", "Global projections", "Explicit activation", "Preservation and cleanup", "Readiness", "No authentication or model calls", claudecode.MinimumSupportedVersion},
-		"docs/product/packy-v0.md":   {"Claude Code", claudecode.MinimumSupportedVersion},
-		"docs/roadmap.md":            {"Claude Code", claudecode.MinimumSupportedVersion},
+		"README.md":                  {"Claude Code", "docs/claude-code.md", claude.MinimumSupportedVersion},
+		"docs/claude-code.md":        {"Prerequisite", "Global projections", "Explicit activation", "Preservation and cleanup", "Readiness", "No authentication or model calls", claude.MinimumSupportedVersion},
+		"docs/product/packy-v0.md":   {"Claude Code", claude.MinimumSupportedVersion},
+		"docs/roadmap.md":            {"Claude Code", claude.MinimumSupportedVersion},
 		"docs/capability-packs.md":   {"one `pack.json` manifest", "Claude", "packy list", "packy show <pack>"},
 		"docs/structured-output.md":  {"`schema_version`", "Current-state contract"},
 		"docs/release.md":            {"./scripts/validate-packy.sh", "Publication boundaries", "newer version"},
-		"docs/release-notes/next.md": {"{{TAG}}", claudecode.MinimumSupportedVersion},
+		"docs/release-notes/next.md": {"{{TAG}}", claude.MinimumSupportedVersion},
 	}
 
 	staleSupportClaim := regexp.MustCompile(`(?is)(?:supports? only.{0,80}(?:agents.{0,30}opencode|opencode.{0,30}agents)|both supported surfaces|two[- ]surface support|cli surfaces\s*\|\s*agents and opencode only|initial supported cli surfaces are agents and opencode|claude code,\s*antigravity,\s*and github copilot cli are future candidates)`)
@@ -41,8 +41,8 @@ func TestClaudeDocumentationContractStaysCurrent(t *testing.T) {
 				continue
 			}
 			for _, version := range versionLiteral.FindAllString(line, -1) {
-				if version != claudecode.MinimumSupportedVersion {
-					t.Errorf("%s publishes Claude floor %s, want code authority %s", path, version, claudecode.MinimumSupportedVersion)
+				if version != claude.MinimumSupportedVersion {
+					t.Errorf("%s publishes Claude floor %s, want code authority %s", path, version, claude.MinimumSupportedVersion)
 				}
 			}
 		}

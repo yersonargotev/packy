@@ -9,10 +9,10 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/surface/agents"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 const sharedSurfacePack = "shared-surfaces"
@@ -138,7 +138,7 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), ""),
-		capabilitypack.SurfaceClaude: claudecode.NewSurfaceAdapter(bundle, claudecode.NewCanonicalLayout(""), "", "", nil, nil),
+		capabilitypack.SurfaceClaude: claude.NewSurfaceAdapter(bundle, claude.NewCanonicalLayout(""), "", "", nil, nil),
 	}
 	for _, step := range installs {
 		adapter := adapters[step.surface]
@@ -156,6 +156,6 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 func offlineProjectUninstallAdapters() map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
 	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter("", "", "", ""),
-		capabilitypack.SurfaceClaude: claudecode.NewSurfaceAdapter("", claudecode.NewCanonicalLayout(""), "", "", nil, nil),
+		capabilitypack.SurfaceClaude: claude.NewSurfaceAdapter("", claude.NewCanonicalLayout(""), "", "", nil, nil),
 	}
 }

@@ -393,7 +393,7 @@ uninstall at four crash phases, and
 
 `ApplyFilesystemChanges` (`localprojection/localprojection.go:441-625`) is the
 staging, publish, and rollback machine. The Agents executor, the Claude project
-executor, Claude global skills (`claudecode/surface.go:485-531`), and
+executor, Claude global skills (`surface/claude/surface.go:485-531`), and
 `ReplaceTrees` use it.
 
 Persisted: the filesystem only. For target T, `StagePaths(T)` derives the
@@ -474,7 +474,7 @@ directory. LP-6, LP-7, and LP-8 remain.
 
 Persisted: none. `filelock.Hold` flocks the `claude-host-effect` or
 `agents-host-effect` directory under the state root
-(`claudecode/surface.go:1032`, `agents/surface.go:378`), and the kernel
+(`surface/claude/surface.go:1032`, `surface/agents/surface.go:378`), and the kernel
 releases the lock when the holder dies. The state root is the directory of the
 state file (`cli/pack.go:1173-1175`). An old `claude-host-effect.lock` file is
 ignored and left in place.
@@ -491,21 +491,21 @@ Persisted: global Claude skills, agent files, and `CLAUDE.md`.
 
 | Phase | Action | On failure | Code |
 |---|---|---|---|
-| 0 | take the host-effect lock, for every batch, so global restores are serialized too | - | `claudecode/surface.go:454-458` |
-| 1 | project actions and rollback restores go to the executor, under the caller's project flock | filesystem batch rollback | `claudecode/surface.go:459-472` |
-| 2 | validate actions | nothing written | `claudecode/surface.go:473-475` |
-| 3 | observe ownership fresh | nothing written | `claudecode/surface.go:476-482` |
-| 4 | preflight ownership and shared-document revision | nothing written | `claudecode/surface.go:483-485` |
-| 5 | one filesystem batch for skill links and trees | batch rollback | `claudecode/surface.go:486-532` |
-| 6 | write agent files and `CLAUDE.md` one at a time with `atomicWrite` | global Apply rollback restores phases 5 and 6 | `claudecode/surface.go:533-548` |
+| 0 | take the host-effect lock, for every batch, so global restores are serialized too | - | `surface/claude/surface.go:454-458` |
+| 1 | project actions and rollback restores go to the executor, under the caller's project flock | filesystem batch rollback | `surface/claude/surface.go:459-472` |
+| 2 | validate actions | nothing written | `surface/claude/surface.go:473-475` |
+| 3 | observe ownership fresh | nothing written | `surface/claude/surface.go:476-482` |
+| 4 | preflight ownership and shared-document revision | nothing written | `surface/claude/surface.go:483-485` |
+| 5 | one filesystem batch for skill links and trees | batch rollback | `surface/claude/surface.go:486-532` |
+| 6 | write agent files and `CLAUDE.md` one at a time with `atomicWrite` | global Apply rollback restores phases 5 and 6 | `surface/claude/surface.go:533-548` |
 
 One `ApplyProjections` call should be all or nothing. The Agents adapter uses
-one batch (`agents/surface.go:340-360`) and keeps this invariant. Claude global
+one batch (`surface/agents/surface.go:340-360`) and keeps this invariant. Claude global
 does not between phases 5 and 6, so the global Apply rollback restores both.
 
 LP-5 is latent. For agent, instruction, and skill-link records, the Claude
 ownership translation sets `Fingerprint` to the current on-disk value, not the
-recorded one (`claudecode/capabilitypack_ownership.go:105-125`). The adapter
+recorded one (`surface/claude/capabilitypack_ownership.go:105-125`). The adapter
 drift guards cannot fire for those kinds. Plan-time ownership, preflight
 re-inspection, and the whole-document `Command` fingerprint still protect
 them. The gap is the time between preflight and the write.
@@ -528,7 +528,7 @@ them. The gap is the time between preflight and the write.
   at every inspect site. `ObserveSkillTarget` picks the contract by the current
   representation (`localprojection/localprojection.go:340-352`).
 - Shared `AGENTS.md` and `CLAUDE.md` contributions are guarded by a
-  whole-document fingerprint (`claudecode/surface.go:666-668` for Claude global,
+  whole-document fingerprint (`surface/claude/surface.go:666-668` for Claude global,
   the batch precondition for projects). `Executor.Apply` keeps only the last
   action for a repeated target (`localprojection/localprojection.go:107-111`),
   and every such action carries the same composed document.

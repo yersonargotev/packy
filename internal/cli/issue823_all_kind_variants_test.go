@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/platform/testprocess"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -283,11 +283,11 @@ func TestIssue823VariantImportKeepsOriginalAndLogicalIdentity(t *testing.T) {
 // still use the production Claude adapter and actual sandbox files.
 type issue823ClaudeRunner struct{}
 
-func (r issue823ClaudeRunner) Run(_ context.Context, command claudecode.Command) claudecode.Result {
+func (r issue823ClaudeRunner) Run(_ context.Context, command claude.Command) claude.Result {
 	if len(command.Args) == 1 && command.Args[0] == "--version" {
-		return claudecode.Result{Stdout: "2.1.0"}
+		return claude.Result{Stdout: "2.1.0"}
 	}
-	return claudecode.Result{}
+	return claude.Result{}
 }
 
 func TestIssue823BuiltCLIConsumesAllKindVariantSnapshot(t *testing.T) {

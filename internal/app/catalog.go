@@ -14,7 +14,6 @@ import (
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	catalogstore "github.com/yersonargotev/packy/internal/catalog/store"
 	"github.com/yersonargotev/packy/internal/catalogregistration"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/engrambin"
 	"github.com/yersonargotev/packy/internal/platform/githubauth"
@@ -22,6 +21,7 @@ import (
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/surface/agents"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
 )
 
@@ -235,7 +235,7 @@ type Composition struct {
 	packyHome   string
 	skills      skilllayout.GlobalLayout
 	agents      agents.CanonicalLayout
-	claude      claudecode.CanonicalLayout
+	claude      claude.CanonicalLayout
 	tools       toolbin.PATHResolver
 	engram      engrambin.Acquirer
 }
@@ -264,7 +264,7 @@ func (a App) Compose(ctx context.Context) (Composition, error) {
 		packyHome:   snapshot.PackyHome(),
 		skills:      skilllayout.NewGlobalLayout(snapshot.Home()),
 		agents:      agents.NewCanonicalLayout(snapshot.Home()),
-		claude:      claudecode.NewCanonicalLayout(snapshot.Home()),
+		claude:      claude.NewCanonicalLayout(snapshot.Home()),
 		tools:       toolbin.NewPATHResolver(a.options.Runner.LookPath),
 		engram:      engramAcquirer,
 	}, nil
