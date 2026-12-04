@@ -33,16 +33,16 @@ func TestIssue761NoOpApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	store := &fakeActivationStore{state: state}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}))
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
-	plan, err := facade.Preview(context.Background(), ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	plan, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !plan.NoOp() {
 		t.Fatalf("converged activation plan = %s, want no-op", plan.Disposition())
 	}
-	result, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan})
+	result, err := Apply(context.Background(), deps, ApplyRequest{Plan: plan})
 	if err != nil {
 		t.Fatal(err)
 	}

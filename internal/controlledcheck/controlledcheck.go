@@ -57,7 +57,7 @@ func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.Co
 	if request.ProjectRoot != "" {
 		adapter = deps.ProjectAdapters[request.Surface]
 	}
-	return deps.engine().PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
+	return capabilitypack.PreviewControlledCheck(ctx, deps.core(), capabilitypack.ControlledCheckRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot,
 		PackyHome: deps.PackyHome, Selection: request.Selection, Adapter: adapter,
 	})
@@ -79,15 +79,9 @@ func Apply(ctx context.Context, deps Deps, preview capabilitypack.ControlledChec
 	if consent.validity == "" || consent.validity != preview.ValidityIdentity {
 		return capabilitypack.ControlledCheckStatus{}, errors.New("controlled check record requires consent to the exact preview")
 	}
-	return deps.engine().RecordControlledCheck(ctx, preview, consent.result)
+	return capabilitypack.RecordControlledCheck(ctx, deps.core(), preview, consent.result)
 }
 
-func (d Deps) engine() capabilitypack.Facade {
-	return capabilitypack.NewFacade(d.Catalog,
-		capabilitypack.WithClock(d.Clock),
-		capabilitypack.WithProjectContract(d.Contract),
-		capabilitypack.WithActivation(d.Receipts, d.Adapters),
-		capabilitypack.WithControlledCheckEvidence(d.Evidence),
-		capabilitypack.WithExternalEffects(d.Tools, nil, nil),
-	)
+func (d Deps) core() capabilitypack.Deps {
+	return capabilitypack.Deps{Catalog: d.Catalog, Contract: d.Contract, Receipts: d.Receipts, Adapters: d.Adapters, ControlledChecks: d.Evidence, Tools: d.Tools, Clock: d.Clock}
 }

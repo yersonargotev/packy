@@ -100,13 +100,13 @@ func TestProjectInstallOverADanglingNoticesLinkChangesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := capabilitypack.NewFacade(catalog)
+	deps := capabilitypack.Deps{Catalog: catalog}
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	if err := os.Symlink("missing-target", filepath.Join(project, "PACKY-NOTICES.md")); err != nil {
 		t.Fatal(err)
 	}
 	adapter := projectInstructionAdapter(t, bundle, capabilitypack.SurfaceAgents)
-	preview, err := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{PackID: "synthetic-alpha", Surface: capabilitypack.SurfaceAgents, ProjectRoot: project, PackyHome: packyHome}, adapter)
+	preview, err := capabilitypack.PreviewProjectInstall(ctx, deps, capabilitypack.ProjectInstallRequest{PackID: "synthetic-alpha", Surface: capabilitypack.SurfaceAgents, ProjectRoot: project, PackyHome: packyHome}, adapter)
 	if err != nil || preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		t.Fatalf("install preview = %s %#v, %v", preview.Disposition, preview.Blockers, err)
 	}

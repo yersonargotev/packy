@@ -226,7 +226,7 @@ States (`ProjectRuntimeState`, `capabilitypack/project_status.go:34-44`):
 
 `--require usable` should mean the same online and offline. ACT-6 violates
 this invariant. The package-level pass never yields `inherited-global`
-(`capabilitypack/project_status.go:463`), and the facade skips its second pass
+(`capabilitypack/project_status.go:463`), and `capabilitypack.ProjectStatus` skips its second pass
 when the catalog cannot resolve the Pack (`capabilitypack/project_status.go:638-643`).
 
 ### Checked and safe

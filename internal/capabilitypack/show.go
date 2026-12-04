@@ -188,14 +188,14 @@ type ShowLifecycleAvailability struct {
 
 // Show returns catalog metadata, portable per-surface contracts, and durable
 // surface-local intent facts. It performs no host inspection or mutation.
-func (f Facade) Show(ctx context.Context, id string) (ShowReport, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (ShowReport, error) {
+func Show(ctx context.Context, deps Deps, id string) (ShowReport, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ShowReport, error) {
 		return locked.show(ctx, id)
 	})
 }
 
-func (f Facade) show(ctx context.Context, id string) (ShowReport, error) {
-	if f.activation == nil || f.activation.store == nil {
+func (f engine) show(ctx context.Context, id string) (ShowReport, error) {
+	if f.Receipts == nil {
 		return ShowReport{}, fmt.Errorf("surface intent observation is not configured")
 	}
 	detail, current, err := f.showDetailForLifecycle(ctx, id)
@@ -206,7 +206,7 @@ func (f Facade) show(ctx context.Context, id string) (ShowReport, error) {
 	pack := detail.Pack
 	report := ShowReport{
 		CatalogState:      "current",
-		Catalog:           f.catalog.Disclosure(pack.CatalogRef),
+		Catalog:           f.Catalog.Disclosure(pack.CatalogRef),
 		Detail:            detail,
 		CatalogIdentity:   packCatalogIdentity(pack),
 		ResourceCounts:    pack.ResourceCounts(),
@@ -230,7 +230,7 @@ func (f Facade) show(ctx context.Context, id string) (ShowReport, error) {
 		surfaceSet[surface] = true
 	}
 	for _, surface := range statusSurfaces() {
-		state, err := f.activation.store.LoadSnapshot(ctx, surface)
+		state, err := f.Receipts.LoadSnapshot(ctx, surface)
 		if err != nil {
 			return ShowReport{}, fmt.Errorf("load %s surface intent: %w", surface, err)
 		}
@@ -241,7 +241,7 @@ func (f Facade) show(ctx context.Context, id string) (ShowReport, error) {
 		surfaceIntents[surface] = intent
 		surfaceSet[surface] = true
 		if intent.Active {
-			retained, err := f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+			retained, err := f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return ShowReport{}, fmt.Errorf("resolve %s retained surface contract: %w", surface, err)
 			}
@@ -283,13 +283,13 @@ func packCatalogIdentity(pack Pack) PackCatalogIdentity {
 	return PackCatalogIdentity{PackID: pack.ID, Version: pack.Version, SchemaVersion: 1, Limitation: packCatalogAuthority}
 }
 
-func (f Facade) showDetailForLifecycle(ctx context.Context, id string) (CatalogDetail, bool, error) {
-	if _, current := f.catalog.catalogMetadataIfPresent(id); current {
-		detail, err := f.catalog.ShowDetail(ctx, id)
+func (f engine) showDetailForLifecycle(ctx context.Context, id string) (CatalogDetail, bool, error) {
+	if _, current := f.Catalog.catalogMetadataIfPresent(id); current {
+		detail, err := f.Catalog.ShowDetail(ctx, id)
 		return detail, true, err
 	}
 	for _, surface := range statusSurfaces() {
-		state, err := f.activation.store.LoadSnapshot(ctx, surface)
+		state, err := f.Receipts.LoadSnapshot(ctx, surface)
 		if err != nil {
 			return CatalogDetail{}, false, fmt.Errorf("load %s surface intent: %w", surface, err)
 		}
@@ -297,7 +297,7 @@ func (f Facade) showDetailForLifecycle(ctx context.Context, id string) (CatalogD
 		if !installed || !intent.Active {
 			continue
 		}
-		pack, err := f.catalog.resolveIntentPackAt(ctx, id, intent.Version, intent.CatalogRef)
+		pack, err := f.Catalog.resolveIntentPackAt(ctx, id, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return CatalogDetail{}, false, err
 		}

@@ -30,13 +30,13 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, packID := range []string{"synthetic-alpha", "synthetic-beta"} {
-				facade := capabilitypack.NewFacade(catalog)
+				deps := capabilitypack.Deps{Catalog: catalog}
 				project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 				if err := os.WriteFile(filepath.Join(project, "AGENTS.md"), []byte("# Foreign guidance\n"), 0o640); err != nil {
 					t.Fatal(err)
 				}
 				adapter := projectInstructionAdapter(t, bundle, surface)
-				preview, err := facade.PreviewProjectInstall(context.Background(), capabilitypack.ProjectInstallRequest{PackID: packID, Surface: surface, ProjectRoot: project, PackyHome: packyHome}, adapter)
+				preview, err := capabilitypack.PreviewProjectInstall(context.Background(), deps, capabilitypack.ProjectInstallRequest{PackID: packID, Surface: surface, ProjectRoot: project, PackyHome: packyHome}, adapter)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -85,8 +85,8 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 					t.Fatal(err)
 				}
 				adapter = projectInstructionAdapter(t, updatedBundle, surface)
-				facade = capabilitypack.NewFacade(updatedCatalog)
-				update, err := facade.PreviewProjectUpdate(context.Background(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: surface, ProjectRoot: project, PackyHome: packyHome}, adapter)
+				deps = capabilitypack.Deps{Catalog: updatedCatalog}
+				update, err := capabilitypack.PreviewProjectUpdate(context.Background(), deps, capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: surface, ProjectRoot: project, PackyHome: packyHome}, adapter)
 				if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable {
 					t.Fatalf("%s update = %#v, err=%v", packID, update, err)
 				}
@@ -124,7 +124,7 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 	}
 }
 
-func approvalsFor(t *testing.T, facade capabilitypack.Facade, plan capabilitypack.ReconciliationPlan) []capabilitypack.ApprovalReceipt {
+func approvalsFor(t *testing.T, deps capabilitypack.Deps, plan capabilitypack.ReconciliationPlan) []capabilitypack.ApprovalReceipt {
 	t.Helper()
 	var approvals []capabilitypack.ApprovalReceipt
 	for _, phase := range plan.Phases() {

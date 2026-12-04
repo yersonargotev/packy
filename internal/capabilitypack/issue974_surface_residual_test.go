@@ -31,9 +31,9 @@ func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjection
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ActivationState{Intent: agents, Intents: []ActivationIntent{agents, claude}, Ownership: tc.ownership, snapshotManaged: true}
-			facade, _, _ := deactivationFixture([]Pack{pack}, state, desired, missing)
+			deps, _, _ := deactivationFixture([]Pack{pack}, state, desired, missing)
 
-			report, err := facade.Status(context.Background(), StatusRequest{PackID: "app", Surface: SurfaceAgents})
+			report, err := Status(context.Background(), deps, StatusRequest{PackID: "app", Surface: SurfaceAgents})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -45,7 +45,7 @@ func TestIssue974InactiveSurfaceIgnoresOtherSurfaceOwnershipAndMissingProjection
 				t.Fatalf("blockers = %q, want %q", entry.Blockers, tc.blockers)
 			}
 
-			plan, err := facade.PreviewDeactivate(context.Background(), DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
+			plan, err := PreviewDeactivate(context.Background(), deps, DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
 			if err != nil {
 				t.Fatal(err)
 			}

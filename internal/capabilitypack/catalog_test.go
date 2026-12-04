@@ -74,11 +74,11 @@ func TestCatalogObservationReadsOneCatalogGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	changed := strings.Replace(string(original), `"description": "Example Pack"`, `"description": "Changed Pack"`, 1)
-	_, err = withCatalogObservation(ctx, NewFacade(catalog), func(facade Facade) (bool, error) {
+	_, err = withCatalogObservation(ctx, newEngine(Deps{Catalog: catalog}), func(locked engine) (bool, error) {
 		if err := os.WriteFile(manifest, []byte(changed), 0o600); err != nil {
 			return false, err
 		}
-		pack, err := facade.catalog.Show(ctx, "alpha")
+		pack, err := locked.Catalog.Show(ctx, "alpha")
 		if err != nil {
 			return false, err
 		}
@@ -129,16 +129,16 @@ func TestUpdateLooksOnlyInTheReceiptCatalog(t *testing.T) {
 		}
 		return retainedRoot, nil
 	}
-	facade := NewFacade(Catalog{snapshots: []SelectedSnapshot{{Ref: official}, {Ref: acmeCurrent}}, packs: []Pack{pack}, resolveSnapshot: resolveSnapshot}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}))
+	deps := Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: official}, {Ref: acmeCurrent}}, packs: []Pack{pack}, resolveSnapshot: resolveSnapshot}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 
-	_, err := facade.PreviewUpdate(ctx, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
+	_, err := PreviewUpdate(ctx, deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 	if err == nil || !strings.Contains(err.Error(), "installed from catalog acme/packs, and updates look only in that catalog") || !strings.Contains(err.Error(), "packy deactivate app --surface agents") {
 		t.Fatalf("update over a Pack ID that moved to another catalog = %v", err)
 	}
-	if _, err := facade.Preview(ctx, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "to install it from yersonargotev/packy-catalog, run `packy deactivate app --surface agents`") {
+	if _, err := Preview(ctx, deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "to install it from yersonargotev/packy-catalog, run `packy deactivate app --surface agents`") {
 		t.Fatalf("activate over a Pack ID that moved to another catalog = %v", err)
 	}
-	status, err := facade.ActiveStatus(ctx)
+	status, err := ActiveStatus(ctx, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,11 +157,11 @@ func TestActivationRefusesAReceiptWithoutACatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
-	facade := NewFacade(Catalog{snapshots: []SelectedSnapshot{{Ref: official}}, packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}))
-	if _, err := facade.Preview(ctx, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "names no catalog") {
+	deps := Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: official}}, packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
+	if _, err := Preview(ctx, deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "names no catalog") {
 		t.Fatalf("activate over a receipt without a catalog = %v", err)
 	}
-	if _, err := facade.PreviewUpdate(ctx, UpdateRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "names no catalog") {
+	if _, err := PreviewUpdate(ctx, deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "names no catalog") {
 		t.Fatalf("update over a receipt without a catalog = %v", err)
 	}
 }

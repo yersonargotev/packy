@@ -12,14 +12,14 @@ type projectRuntimeComposition struct {
 	conflictDetail string
 }
 
-func (f Facade) composeProjectRuntime(ctx context.Context, installation ProjectInstallation, surface Surface) (projectRuntimeComposition, error) {
+func (f engine) composeProjectRuntime(ctx context.Context, installation ProjectInstallation, surface Surface) (projectRuntimeComposition, error) {
 	pack := installation.Manifest.Packs[0]
 	categories := projectActivationCategories(installation.Lock, surface)
 	result := projectRuntimeComposition{effects: pendingProjectRuntimeEffects(categories)}
-	if len(result.effects) == 0 || f.activation == nil || f.activation.store == nil {
+	if len(result.effects) == 0 || f.Receipts == nil {
 		return result, nil
 	}
-	state, err := loadActivationState(ctx, f.activation.store, surface)
+	state, err := loadActivationState(ctx, f.Receipts, surface)
 	if err != nil {
 		return result, fmt.Errorf("load global activation for project runtime composition: %w", err)
 	}
@@ -27,7 +27,7 @@ func (f Facade) composeProjectRuntime(ctx context.Context, installation ProjectI
 	if !active || !intent.Active {
 		return result, nil
 	}
-	globalPack, err := f.catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+	globalPack, err := f.Catalog.ResolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 	if err != nil {
 		return result, fmt.Errorf("resolve global activation contract %s@%s: %w", intent.PackID, intent.Version, err)
 	}

@@ -9,9 +9,9 @@ import (
 )
 
 func TestProjectActivationRecognizesEverySupportedSurface(t *testing.T) {
-	facade := NewFacade(Catalog{})
+	deps := Deps{Catalog: Catalog{}}
 	for _, surface := range []Surface{SurfaceAgents, SurfaceClaude} {
-		_, err := facade.PreviewProjectActivation(context.Background(), ProjectActivationRequest{Surface: surface})
+		_, err := PreviewProjectActivation(context.Background(), deps, ProjectActivationRequest{Surface: surface})
 		if err == nil || strings.Contains(err.Error(), "supports only") {
 			t.Fatalf("%s activation qualification error = %v", surface, err)
 		}

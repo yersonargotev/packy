@@ -51,7 +51,7 @@ type Consent struct {
 
 // Preview plans the personal activation of request.
 func Preview(ctx context.Context, deps Deps, request Request) (capabilitypack.ProjectActivationPlan, error) {
-	return deps.engine().PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{
+	return capabilitypack.PreviewProjectActivation(ctx, deps.core(), capabilitypack.ProjectActivationRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: deps.PackyHome, Adapter: deps.Adapters[request.Surface],
 	})
 }
@@ -73,7 +73,7 @@ func Approve(plan capabilitypack.ProjectActivationPlan, approved []capabilitypac
 
 // Apply records the personal activation plan describes, with consent.
 func Apply(ctx context.Context, deps Deps, plan capabilitypack.ProjectActivationPlan, consent Consent) (capabilitypack.ProjectActivationResult, error) {
-	return deps.engine().ApplyProjectActivation(ctx, capabilitypack.ProjectActivationApplyRequest{Plan: plan, Approvals: consent.approvals, Adapter: deps.Adapters[plan.Surface]})
+	return capabilitypack.ApplyProjectActivation(ctx, deps.core(), capabilitypack.ProjectActivationApplyRequest{Plan: plan, Approvals: consent.approvals, Adapter: deps.Adapters[plan.Surface]})
 }
 
 // PreviewDeactivate plans the personal deactivation of request.
@@ -109,17 +109,6 @@ func (c Consent) approves(plan capabilitypack.ProjectDeactivationPlan) bool {
 	return c.digest != "" && c.digest == plan.Digest
 }
 
-func (d Deps) engine() capabilitypack.Facade {
-	options := []capabilitypack.FacadeOption{
-		capabilitypack.WithClock(d.Clock),
-		capabilitypack.WithProjectContract(d.Contract),
-		capabilitypack.WithExternalEffects(d.Tools, nil, nil),
-	}
-	if d.RegisteredCatalogs != nil {
-		options = append(options, capabilitypack.WithRegisteredCatalogs(d.RegisteredCatalogs))
-	}
-	if d.Receipts != nil {
-		options = append(options, capabilitypack.WithActivation(d.Receipts, nil))
-	}
-	return capabilitypack.NewFacade(d.Catalog, options...)
+func (d Deps) core() capabilitypack.Deps {
+	return capabilitypack.Deps{Catalog: d.Catalog, RegisteredCatalogs: d.RegisteredCatalogs, Contract: d.Contract, Receipts: d.Receipts, Tools: d.Tools, Clock: d.Clock}
 }

@@ -48,9 +48,9 @@ func TestIssue876RetiredPersonalStateBlocksProjectInstallAndApply(t *testing.T) 
 			project, packyHome := t.TempDir(), t.TempDir()
 			pack := Pack{ID: "orphan-race", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents}, ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}}}
 			adapter := &fakeSurfaceAdapter{}
-			facade := NewFacade(Catalog{packs: []Pack{pack}})
+			deps := Deps{Catalog: Catalog{packs: []Pack{pack}}}
 			request := ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}
-			preview, err := facade.PreviewProjectInstall(context.Background(), request, adapter)
+			preview, err := PreviewProjectInstall(context.Background(), deps, request, adapter)
 			if err != nil || preview.Disposition != ProjectInstallPreviewable {
 				t.Fatalf("initial preview: %v %+v", err, preview)
 			}
@@ -74,9 +74,9 @@ func TestIssue876RetiredPersonalStateBlocksProjectInstallAndApply(t *testing.T) 
 				t.Fatal(err)
 			}
 			if afterPreview {
-				_, err = facade.RepreviewProjectInstall(context.Background(), preview, adapter)
+				_, err = RepreviewProjectInstall(context.Background(), deps, preview, adapter)
 			} else {
-				_, err = facade.PreviewProjectInstall(context.Background(), request, adapter)
+				_, err = PreviewProjectInstall(context.Background(), deps, request, adapter)
 			}
 			if err == nil || !strings.Contains(err.Error(), "unsupported CLI surface") {
 				t.Fatalf("retired personal receipt accepted: %v", err)

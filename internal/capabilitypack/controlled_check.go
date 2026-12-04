@@ -130,7 +130,8 @@ func NewMemoryControlledCheckStore() *MemoryControlledCheckStore {
 	return &MemoryControlledCheckStore{document: controlledCheckDocument{SchemaVersion: controlledCheckSchemaVersion, Entries: []controlledCheckEvidence{}}}
 }
 
-func (f Facade) PreviewControlledCheck(ctx context.Context, request ControlledCheckRequest) (ControlledCheckPreview, error) {
+func PreviewControlledCheck(ctx context.Context, deps Deps, request ControlledCheckRequest) (ControlledCheckPreview, error) {
+	f := newEngine(deps)
 	identity, instructions, err := f.controlledCheckIdentity(ctx, request)
 	if err != nil {
 		return ControlledCheckPreview{}, err
@@ -146,14 +147,15 @@ func (f Facade) PreviewControlledCheck(ctx context.Context, request ControlledCh
 // RecordControlledCheck stores only an explicit positive or negative result.
 // It recomputes the preview so a changed Pack, selection, projection, adapter,
 // or host cannot receive evidence intended for the earlier identity.
-func (f Facade) RecordControlledCheck(ctx context.Context, preview ControlledCheckPreview, result ReadinessValue) (ControlledCheckStatus, error) {
+func RecordControlledCheck(ctx context.Context, deps Deps, preview ControlledCheckPreview, result ReadinessValue) (ControlledCheckStatus, error) {
+	f := newEngine(deps)
 	if result != ReadinessTrue && result != ReadinessFalse {
 		return ControlledCheckStatus{}, errors.New("controlled check result must be true or false")
 	}
 	if preview.request.PackyHome == "" || preview.ValidityIdentity == "" {
 		return ControlledCheckStatus{}, errors.New("controlled check record requires a preview returned by Packy")
 	}
-	fresh, err := f.PreviewControlledCheck(ctx, preview.request)
+	fresh, err := PreviewControlledCheck(ctx, deps, preview.request)
 	if err != nil {
 		return ControlledCheckStatus{}, err
 	}
@@ -163,9 +165,9 @@ func (f Facade) RecordControlledCheck(ctx context.Context, preview ControlledChe
 	return f.controlledCheckStore(preview.request.PackyHome).Record(ctx, fresh.identity(), result, f.observationTime())
 }
 
-func (f Facade) controlledCheckStore(packyHome string) ControlledCheckEvidenceStore {
-	if f.controlledChecks != nil {
-		return f.controlledChecks
+func (f engine) controlledCheckStore(packyHome string) ControlledCheckEvidenceStore {
+	if f.ControlledChecks != nil {
+		return f.ControlledChecks
 	}
 	if packyHome == "" {
 		return nil
@@ -181,7 +183,7 @@ func controlledCheckPreview(identity ControlledCheckIdentity, instructions []str
 	return ControlledCheckPreview{Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
 }
 
-func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
+func (f engine) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
 	if request.PackID == "" || request.Surface == "" || request.PackyHome == "" {
 		return ControlledCheckIdentity{}, nil, errors.New("controlled check requires Pack, surface, and Packy Home")
 	}
@@ -191,14 +193,14 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 		}
 		return f.projectControlledCheckIdentity(ctx, request)
 	}
-	if f.activation == nil || f.activation.store == nil {
+	if f.Receipts == nil {
 		return ControlledCheckIdentity{}, nil, errors.New("controlled check requires activation state")
 	}
-	state, err := f.activation.store.LoadSnapshot(ctx, request.Surface)
+	state, err := f.Receipts.LoadSnapshot(ctx, request.Surface)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
-	pack, err := f.catalog.catalogMetadata(request.PackID)
+	pack, err := f.Catalog.catalogMetadata(request.PackID)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -209,7 +211,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	if request.Selection.Client != "" && request.Selection.Client != intent.Selection.Client {
 		return ControlledCheckIdentity{}, nil, errors.New("requested client does not match the installed native role selection")
 	}
-	pack, err = f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+	pack, err = f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -219,7 +221,7 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	}
 	adapter := request.Adapter
 	if adapter == nil {
-		adapter = f.activation.adapters[request.Surface]
+		adapter = f.Adapters[request.Surface]
 	}
 	if adapter == nil {
 		return ControlledCheckIdentity{}, nil, fmt.Errorf("no activation adapter configured for CLI surface %q", request.Surface)
@@ -249,8 +251,8 @@ func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledC
 	return controlledCheckIdentityFor(pack, request.Surface, ControlledCheckGlobal, "", resources, observation, descriptor), descriptor.Instructions, nil
 }
 
-func (f Facade) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
-	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
+func (f engine) projectControlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
+	installation, err := LoadProjectInstallation(f.Contract, request.ProjectRoot)
 	if err != nil && failurecode.Of(err) != failurecode.NotInstalled {
 		return ControlledCheckIdentity{}, nil, err
 	}
@@ -267,7 +269,7 @@ func (f Facade) projectControlledCheckIdentity(ctx context.Context, request Cont
 			version = intent.Version
 		}
 	}
-	pack, err := f.catalog.resolveIntentPackAt(ctx, request.PackID, version, projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface))
+	pack, err := f.Catalog.resolveIntentPackAt(ctx, request.PackID, version, projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface))
 	if err != nil {
 		return ControlledCheckIdentity{}, nil, err
 	}

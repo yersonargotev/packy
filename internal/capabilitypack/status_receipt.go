@@ -11,7 +11,7 @@ import (
 
 // receiptStatusEntry observes installed evidence without consulting an unavailable
 // historical manifest. A current catalog entry describes only the update target.
-func (f Facade) receiptStatusEntry(ctx context.Context, entry StatusEntry, intent ActivationIntent, state ActivationState, adapter SurfaceAdapter) (StatusEntry, error) {
+func (f engine) receiptStatusEntry(ctx context.Context, entry StatusEntry, intent ActivationIntent, state ActivationState, adapter SurfaceAdapter) (StatusEntry, error) {
 	matches := 0
 	for _, active := range activeIntents(state) {
 		if active.PackID == intent.PackID && active.Surface == intent.Surface {

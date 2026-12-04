@@ -7,8 +7,8 @@ import (
 )
 
 func TestIssue762ConvergedUpdateRetainsCurrentContract(t *testing.T) {
-	facade := issue762UpdateFixture("2.0.0")
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
+	deps := issue762UpdateFixture("2.0.0")
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -16,7 +16,7 @@ func TestIssue762ConvergedUpdateRetainsCurrentContract(t *testing.T) {
 		t.Fatalf("disposition = %s", plan.Disposition())
 	}
 	diff := plan.ContractDiff()
-	result, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan})
+	result, err := Apply(context.Background(), deps, ApplyRequest{Plan: plan})
 	if err != nil || !result.Verified {
 		t.Fatalf("Apply converged update = %#v, err=%v", result, err)
 	}
@@ -26,8 +26,8 @@ func TestIssue762ConvergedUpdateRetainsCurrentContract(t *testing.T) {
 }
 
 func TestIssue762VersionChangingUpdateReportsUnavailableHistoricalContract(t *testing.T) {
-	facade := issue762UpdateFixture("1.0.0")
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
+	deps := issue762UpdateFixture("1.0.0")
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +46,10 @@ func TestIssue762VersionChangingUpdateReportsUnavailableHistoricalContract(t *te
 }
 
 func TestIssue762SameVersionMissingReceiptResourceHasUnavailableBaseline(t *testing.T) {
-	facade, store := issue762UpdateFixtureWithStore("2.0.0")
+	deps, store := issue762UpdateFixtureWithStore("2.0.0")
 	store.state.Intent.Resources = append(store.state.Intent.Resources, ResourceIdentity{Kind: "skill", ID: "missing"})
 	store.state.Intents = []ActivationIntent{store.state.Intent}
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,8 +60,8 @@ func TestIssue762SameVersionMissingReceiptResourceHasUnavailableBaseline(t *test
 }
 
 func TestIssue762UpdateAliasChangeHasSupportedContractDiff(t *testing.T) {
-	facade := issue762UpdateFixture("2.0.0")
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents, Aliases: []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}}})
+	deps := issue762UpdateFixture("2.0.0")
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "contract-fixture", Surface: SurfaceAgents, Aliases: []SurfaceAlias{{Kind: "skill", ID: "guide", Name: "renamed"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,14 +74,14 @@ func TestIssue762UpdateAliasChangeHasSupportedContractDiff(t *testing.T) {
 func TestIssue762ActivationAndDeactivationKeepCompleteContractDiffs(t *testing.T) {
 	for _, operation := range []Operation{OperationActivate, OperationDeactivate} {
 		t.Run(string(operation), func(t *testing.T) {
-			facade, store := issue762UpdateFixtureWithStore("2.0.0")
+			deps, store := issue762UpdateFixtureWithStore("2.0.0")
 			var plan ReconciliationPlan
 			var err error
 			if operation == OperationActivate {
 				store.state = ActivationState{}
-				plan, err = facade.Preview(context.Background(), ActivationRequest{PackID: "contract-fixture", Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+				plan, err = Preview(context.Background(), deps, ActivationRequest{PackID: "contract-fixture", Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 			} else {
-				plan, err = facade.PreviewDeactivate(context.Background(), DeactivationRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
+				plan, err = PreviewDeactivate(context.Background(), deps, DeactivationRequest{PackID: "contract-fixture", Surface: SurfaceAgents})
 			}
 			if err != nil {
 				t.Fatal(err)
@@ -108,8 +108,8 @@ func TestIssue762CustomSelectionDoesNotIncludeUnselectedOrUnrelatedResources(t *
 	selection := ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}
 	intent := ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Selection: selection, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}}
 	unrelated := ActivationIntent{PackID: "unrelated", Version: "1.0.0", Surface: SurfaceAgents, Active: true, Selection: ResourceSelection{Mode: SelectionAll}, Resources: []ResourceIdentity{{Kind: "skill", ID: "other"}}}
-	facade, _, _ := updateFixture([]Pack{pack}, ActivationState{Intent: intent, Intents: []ActivationIntent{intent, unrelated}})
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	deps, _, _ := updateFixture([]Pack{pack}, ActivationState{Intent: intent, Intents: []ActivationIntent{intent, unrelated}})
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,17 +120,17 @@ func TestIssue762CustomSelectionDoesNotIncludeUnselectedOrUnrelatedResources(t *
 	}
 }
 
-func issue762UpdateFixture(installedVersion string) Facade {
-	facade, _ := issue762UpdateFixtureWithStore(installedVersion)
-	return facade
+func issue762UpdateFixture(installedVersion string) Deps {
+	deps, _ := issue762UpdateFixtureWithStore(installedVersion)
+	return deps
 }
 
-func issue762UpdateFixtureWithStore(installedVersion string) (Facade, *fakeActivationStore) {
+func issue762UpdateFixtureWithStore(installedVersion string) (Deps, *fakeActivationStore) {
 	pack := Pack{ID: "contract-fixture", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Bindings: testCapabilityBindings("guide")}}}
 	explicit := true
 	intent := ActivationIntent{PackID: pack.ID, Version: installedVersion, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}, Resources: []ResourceIdentity{{Kind: "skill", ID: "guide"}}, Explicit: &explicit}
 	state := ActivationState{SchemaVersion: 3, Intent: intent, Intents: []ActivationIntent{intent}, snapshotManaged: true, Ownership: []ProjectionOwnership{{ID: "path:/tmp/contract-guide", ProjectionID: "skill:guide", Target: "/tmp/contract-guide", Fingerprint: "exact", PackID: pack.ID, Surface: SurfaceAgents}}}
 	observation := SurfaceInspection{Revision: "host", Projections: []ObservedProjection{{ID: "skill:guide", ProjectionKey: "path:/tmp/contract-guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/contract-guide", ProjectionKey: "path:/tmp/contract-guide"}}}}
-	facade, _, store := updateFixture([]Pack{pack}, state, observation)
-	return facade, store
+	deps, _, store := updateFixture([]Pack{pack}, state, observation)
+	return deps, store
 }

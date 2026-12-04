@@ -87,7 +87,7 @@ type Result struct {
 
 // Preview plans the installation of request.
 func Preview(ctx context.Context, deps Deps, request InstallRequest) (capabilitypack.ProjectInstallPlan, error) {
-	return deps.planner().PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{
+	return capabilitypack.PreviewProjectInstall(ctx, deps.core(), capabilitypack.ProjectInstallRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: deps.PackyHome,
 		Selection: request.Selection, Aliases: request.Aliases,
 	}, deps.Adapters[request.Surface])
@@ -95,7 +95,7 @@ func Preview(ctx context.Context, deps Deps, request InstallRequest) (capability
 
 // PreviewUpdate plans the update of request.
 func PreviewUpdate(ctx context.Context, deps Deps, request UpdateRequest) (capabilitypack.ProjectInstallPlan, error) {
-	return deps.planner().PreviewProjectUpdate(ctx, capabilitypack.ProjectUpdateRequest{
+	return capabilitypack.PreviewProjectUpdate(ctx, deps.core(), capabilitypack.ProjectUpdateRequest{
 		PackID: request.PackID, Surface: request.Surface, ProjectRoot: request.ProjectRoot, PackyHome: deps.PackyHome,
 		Selection: request.Selection, Force: request.Force,
 	}, deps.Adapters[request.Surface])
@@ -205,7 +205,7 @@ func confirmUninstallUnchanged(ctx context.Context, deps Deps, plan capabilitypa
 }
 
 func confirmUnchanged(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPlan, adapter capabilitypack.SurfaceAdapter) (capabilitypack.ProjectInstallPlan, error) {
-	fresh, err := deps.planner().RepreviewProjectInstall(ctx, plan, adapter)
+	fresh, err := capabilitypack.RepreviewProjectInstall(ctx, deps.core(), plan, adapter)
 	if err != nil {
 		return capabilitypack.ProjectInstallPlan{}, err
 	}
@@ -216,19 +216,15 @@ func confirmUnchanged(ctx context.Context, deps Deps, plan capabilitypack.Projec
 }
 
 func verify(ctx context.Context, deps Deps, plan capabilitypack.ProjectInstallPlan, adapter capabilitypack.SurfaceAdapter) (capabilitypack.ProjectInstallPlan, error) {
-	verified, err := deps.planner().RepreviewProjectInstall(ctx, plan, adapter)
+	verified, err := capabilitypack.RepreviewProjectInstall(ctx, deps.core(), plan, adapter)
 	if err == nil && verified.Disposition != capabilitypack.ProjectInstallConverged {
 		err = fmt.Errorf("%w: disposition=%s blockers=%v", capabilitypack.ErrVerificationFailed, verified.Disposition, verified.Blockers)
 	}
 	return verified, err
 }
 
-func (d Deps) planner() capabilitypack.Facade {
-	return capabilitypack.NewFacade(d.Catalog,
-		capabilitypack.WithClock(d.Clock),
-		capabilitypack.WithProjectContract(d.Contract),
-		capabilitypack.WithExternalEffects(d.Tools, nil, nil),
-	)
+func (d Deps) core() capabilitypack.Deps {
+	return capabilitypack.Deps{Catalog: d.Catalog, Contract: d.Contract, Tools: d.Tools, Clock: d.Clock}
 }
 
 func (d Deps) observedAt() time.Time { return d.Clock().UTC().Truncate(time.Second) }

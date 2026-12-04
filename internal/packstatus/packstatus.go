@@ -50,18 +50,18 @@ type ProjectRequest struct {
 
 // Status reports the global status of request.
 func Status(ctx context.Context, deps Deps, request capabilitypack.StatusRequest) (capabilitypack.StatusReport, error) {
-	return deps.engine().Status(ctx, request)
+	return capabilitypack.Status(ctx, deps.core(), request)
 }
 
 // ActiveStatus reports the global status of every active Pack.
 func ActiveStatus(ctx context.Context, deps Deps) (capabilitypack.StatusReport, error) {
-	return deps.engine().ActiveStatus(ctx)
+	return capabilitypack.ActiveStatus(ctx, deps.core())
 }
 
 // ProjectStatus reports the project installation and personal runtime of
 // request.
 func ProjectStatus(ctx context.Context, deps Deps, request ProjectRequest) (capabilitypack.ProjectStatusReport, error) {
-	return deps.engine().InspectProjectStatus(ctx, capabilitypack.ProjectStatusRequest{
+	return capabilitypack.ProjectStatus(ctx, deps.core(), capabilitypack.ProjectStatusRequest{
 		ProjectRoot: request.ProjectRoot, PackID: request.PackID, Surface: request.Surface,
 		RequireInstalled: request.RequireInstalled, RequireUsable: request.RequireUsable,
 		PackyHome: deps.PackyHome, Adapters: deps.ProjectAdapters, Resolver: deps.Tools,
@@ -81,19 +81,12 @@ func List(ctx context.Context, deps Deps) ([]capabilitypack.Pack, error) {
 
 // Show reports the catalog contract and surface intents of the Pack id.
 func Show(ctx context.Context, deps Deps, id string) (capabilitypack.ShowReport, error) {
-	return deps.engine().Show(ctx, id)
+	return capabilitypack.Show(ctx, deps.core(), id)
 }
 
-func (d Deps) engine() capabilitypack.Facade {
-	options := []capabilitypack.FacadeOption{
-		capabilitypack.WithClock(d.Clock),
-		capabilitypack.WithProjectContract(d.Contract),
-		capabilitypack.WithActivation(d.Receipts, d.Adapters),
-		capabilitypack.WithControlledCheckEvidence(d.ControlledChecks),
-		capabilitypack.WithExternalEffects(d.Tools, nil, nil),
+func (d Deps) core() capabilitypack.Deps {
+	return capabilitypack.Deps{
+		Catalog: d.Catalog, RegisteredCatalogs: d.RegisteredCatalogs, Contract: d.Contract, Receipts: d.Receipts,
+		Adapters: d.Adapters, ControlledChecks: d.ControlledChecks, Tools: d.Tools, Clock: d.Clock,
 	}
-	if d.RegisteredCatalogs != nil {
-		options = append(options, capabilitypack.WithRegisteredCatalogs(d.RegisteredCatalogs))
-	}
-	return capabilitypack.NewFacade(d.Catalog, options...)
 }

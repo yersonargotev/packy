@@ -13,15 +13,15 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 	ref := testAcmeRef("c")
 	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: ref, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
 	store := NewFileActivationStore(filepath.Join(t.TempDir(), "packs.json"))
-	facade := func(trust string) Facade {
-		return NewFacade(Catalog{snapshots: []SelectedSnapshot{{Ref: testCatalogRef("a"), Trust: "attested"}, {Ref: ref, Trust: trust}}, packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}))
+	deps := func(trust string) Deps {
+		return Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: testCatalogRef("a"), Trust: "attested"}, {Ref: ref, Trust: trust}}, packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 	}
-	attested, accessControlled := facade("attested"), facade("access-controlled")
-	attestedPlan, err := attested.Preview(ctx, ActivationRequest{PackID: "app", Surface: SurfaceAgents})
+	attested, accessControlled := deps("attested"), deps("access-controlled")
+	attestedPlan, err := Preview(ctx, attested, ActivationRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
-	accessControlledPlan, err := accessControlled.Preview(ctx, ActivationRequest{PackID: "app", Surface: SurfaceAgents})
+	accessControlledPlan, err := Preview(ctx, accessControlled, ActivationRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 	if attestedPlan.Digest() == accessControlledPlan.Digest() {
 		t.Fatal("the plan digest does not change with the catalog trust policy")
 	}
-	_, err = accessControlled.Apply(ctx, ApplyRequest{Plan: attestedPlan, Approvals: []ApprovalReceipt{attestedPlan.Approve(ConsentReversibleLocal)}})
+	_, err = Apply(ctx, accessControlled, ApplyRequest{Plan: attestedPlan, Approvals: []ApprovalReceipt{attestedPlan.Approve(ConsentReversibleLocal)}})
 	if !errors.As(err, new(StalePlanError)) || !strings.Contains(err.Error(), "catalog trust policy changed after Preview") {
 		t.Fatalf("Apply after the catalog trust policy changed = %v, want a stale plan", err)
 	}
@@ -61,18 +61,18 @@ func TestProjectInstallPreviewDisclosesAndSealsCatalogTrust(t *testing.T) {
 		ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	preview := func(facade Facade) ProjectInstallPlan {
+	preview := func(deps Deps) ProjectInstallPlan {
 		t.Helper()
-		report, err := facade.PreviewProjectInstall(ctx, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+		report, err := PreviewProjectInstall(ctx, deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 		if err != nil || report.Disposition != ProjectInstallPreviewable {
 			t.Fatalf("project install preview = %#v, %v", report, err)
 		}
 		return report
 	}
-	facade := func(trust string) Facade {
-		return NewFacade(Catalog{snapshots: []SelectedSnapshot{{Ref: ref, Trust: trust}}, packs: []Pack{pack}})
+	deps := func(trust string) Deps {
+		return Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: ref, Trust: trust}}, packs: []Pack{pack}}}
 	}
-	attested, accessControlled := facade("attested"), facade("access-controlled")
+	attested, accessControlled := deps("attested"), deps("access-controlled")
 	attestedPreview, accessControlledPreview := preview(attested), preview(accessControlled)
 	for report, want := range map[*ProjectInstallPlan]string{&attestedPreview: "attested", &accessControlledPreview: "access-controlled"} {
 		if report.Catalog == nil || *report.Catalog != (CatalogDisclosure{Repository: "acme/packs", Trust: want}) {

@@ -643,13 +643,14 @@ func orphanedProjectRequirement(request ProjectStatusRequest) string {
 	return ""
 }
 
-func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (ProjectStatusReport, error) {
-	request.ObservedAt, request.Contract = f.observationTime(), f.contract
+func ProjectStatus(ctx context.Context, deps Deps, request ProjectStatusRequest) (ProjectStatusReport, error) {
+	f := newEngine(deps)
+	request.ObservedAt, request.Contract = f.observationTime(), f.Contract
 	report, err := InspectProjectStatus(ctx, request)
 	if err != nil {
 		return report, err
 	}
-	installation, installationErr := LoadProjectInstallation(f.contract, request.ProjectRoot)
+	installation, installationErr := LoadProjectInstallation(f.Contract, request.ProjectRoot)
 	catalogAvailable := make(map[string]bool, len(report.Packs))
 	for i := range report.Packs {
 		status := &report.Packs[i]
@@ -665,9 +666,9 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 			if !f.catalogRegistered(ref.Repository) {
 				return report, unregisteredCatalogError(status.Pack.ID, ref.Repository)
 			}
-			pack, err = f.catalog.resolveIntentPackAt(ctx, status.Pack.ID, status.Pack.Version, ref)
+			pack, err = f.Catalog.resolveIntentPackAt(ctx, status.Pack.ID, status.Pack.Version, ref)
 		} else {
-			pack, err = f.catalog.Show(ctx, status.Pack.ID)
+			pack, err = f.Catalog.Show(ctx, status.Pack.ID)
 		}
 		if err != nil {
 			// The installed receipt remains authoritative when the reviewed
@@ -709,7 +710,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 			status.RequirementSatisfied = status.Installation == ProjectInstallationInstalled && status.Readiness.SatisfiesUsable() && (!status.RuntimeRequired || status.Runtime == ProjectRuntimeActive || status.Runtime == ProjectRuntimeInheritedGlobal)
 		}
 	}
-	if f.activation == nil || f.activation.store == nil {
+	if f.Receipts == nil {
 		return report, nil
 	}
 	hasInstalledRuntime := false
@@ -719,7 +720,7 @@ func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusR
 	if !hasInstalledRuntime {
 		return report, nil
 	}
-	installation, err = LoadProjectInstallation(f.contract, request.ProjectRoot)
+	installation, err = LoadProjectInstallation(f.Contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}

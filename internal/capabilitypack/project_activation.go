@@ -124,7 +124,8 @@ type projectActivationDocument struct {
 	SensitiveLockIdentity string                      `json:"sensitive_lock_identity"`
 }
 
-func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectActivationRequest) (ProjectActivationPlan, error) {
+func PreviewProjectActivation(ctx context.Context, deps Deps, request ProjectActivationRequest) (ProjectActivationPlan, error) {
+	f := newEngine(deps)
 	report := ProjectActivationPlan{ProjectRoot: "<project-root>", Categories: []ProjectActivationCategoryPreview{}, RuntimeEffects: []ProjectRuntimeEffectStatus{}, projectRoot: request.ProjectRoot, packyHome: request.PackyHome}
 	if err := ValidateSurface(request.Surface); err != nil {
 		return report, err
@@ -132,14 +133,14 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 	if request.ProjectRoot == "" || request.PackyHome == "" || request.PackID == "" || request.Adapter == nil {
 		return report, errors.New("project activation preview requires the project root, Packy Home, pack, and surface adapter")
 	}
-	manifestMissing, lockMissing, err := projectContractMissing(f.contract, request.ProjectRoot)
+	manifestMissing, lockMissing, err := projectContractMissing(f.Contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
 	if manifestMissing || lockMissing {
 		return report, failurecode.Error{Code: failurecode.NotInstalled, Message: "project activation requires a valid project installation"}
 	}
-	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
+	installation, err := LoadProjectInstallation(f.Contract, request.ProjectRoot)
 	if err != nil {
 		return report, err
 	}
@@ -155,11 +156,7 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 		return report, errors.New(orphanBlockers[0].Detail + "; " + orphanBlockers[0].Remediation)
 	}
 	pack.CatalogRef = projectReceiptCatalogRef(installation.Lock, pack.ID, request.Surface)
-	var resolver ExecutableResolver
-	if f.activation != nil {
-		resolver = f.activation.resolver
-	}
-	status, err := f.InspectProjectStatus(ctx, ProjectStatusRequest{ProjectRoot: request.ProjectRoot, PackID: request.PackID, Surface: request.Surface, PackyHome: request.PackyHome, RequireInstalled: true, Adapters: map[Surface]SurfaceAdapter{request.Surface: request.Adapter}, Resolver: resolver})
+	status, err := ProjectStatus(ctx, deps, ProjectStatusRequest{ProjectRoot: request.ProjectRoot, PackID: request.PackID, Surface: request.Surface, PackyHome: request.PackyHome, RequireInstalled: true, Adapters: map[Surface]SurfaceAdapter{request.Surface: request.Adapter}, Resolver: f.Tools})
 	if err != nil {
 		return report, err
 	}
@@ -217,7 +214,8 @@ func ProjectPackRequiresActivation(lock ProjectLockProposal, packID string, surf
 	return len(projectActivationCategories(projectLockForPack(lock, packID), surface)) > 0
 }
 
-func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActivationApplyRequest) (ProjectActivationResult, error) {
+func ApplyProjectActivation(ctx context.Context, deps Deps, request ProjectActivationApplyRequest) (ProjectActivationResult, error) {
+	f := newEngine(deps)
 	preview := request.Plan
 	if preview.projectRoot == "" || preview.packyHome == "" || request.Adapter == nil {
 		return ProjectActivationResult{}, errors.New("project activation Apply requires the exact preview and surface adapter")
@@ -231,7 +229,7 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 	if preview.Disposition == ProjectActivationBlocked {
 		return ProjectActivationResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project activation preview is blocked"}
 	}
-	fresh, err := f.PreviewProjectActivation(ctx, ProjectActivationRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot, PackyHome: preview.packyHome, Adapter: request.Adapter})
+	fresh, err := PreviewProjectActivation(ctx, deps, ProjectActivationRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot, PackyHome: preview.packyHome, Adapter: request.Adapter})
 	if err != nil {
 		return ProjectActivationResult{}, err
 	}
@@ -250,7 +248,7 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 	for _, category := range preview.Categories {
 		receipts = append(receipts, projectActivationReceipt{Category: category.Kind, Digest: preview.Digest, Details: append([]ProjectSensitiveDisclosure(nil), category.Details...)})
 	}
-	installation, err := LoadProjectInstallation(f.contract, preview.projectRoot)
+	installation, err := LoadProjectInstallation(f.Contract, preview.projectRoot)
 	if err != nil {
 		return ProjectActivationResult{}, err
 	}
@@ -264,11 +262,7 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 		return ProjectActivationResult{}, err
 	}
 	readinessPack := projectReadinessPack(scopedInstallation.Lock, preview.Surface, preview.Pack)
-	var resolver ExecutableResolver
-	if f.activation != nil {
-		resolver = f.activation.resolver
-	}
-	resolutions, unobservedRequirements := observeProjectRequirements(ctx, readinessPack.Requires.Tools, resolver)
+	resolutions, unobservedRequirements := observeProjectRequirements(ctx, readinessPack.Requires.Tools, f.Tools)
 	readiness, conditions := evaluateReadiness(readinessEvaluation{
 		Pack: readinessPack, Surface: preview.Surface, Scope: ReadinessScopeProject,
 		Projections: expectedProjectReadinessProjections(scopedInstallation.Lock.Projections), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,

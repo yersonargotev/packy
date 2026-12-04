@@ -152,8 +152,8 @@ func TestIssue1020NeverActivatedDeactivationPointsAtThePreservedPaths(t *testing
 	state := ActivationState{snapshotManaged: true}
 	userSkill := ObservedProjection{ID: "skill:guide", Exists: true, ObservedFingerprint: "user", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: "skill:guide", Target: "/agents/guide", Description: "remove guide", AdapterProvenance: "test-adapter/v1"}}
 
-	facade, _, _ := deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{userSkill}})
-	plan, err := facade.PreviewDeactivate(context.Background(), DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
+	deps, _, _ := deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{userSkill}})
+	plan, err := PreviewDeactivate(context.Background(), deps, DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,8 +168,8 @@ func TestIssue1020NeverActivatedDeactivationPointsAtThePreservedPaths(t *testing
 	removed := userSkill
 	removed.Exists = false
 	removed.ObservedFingerprint = ""
-	facade, _, _ = deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{removed}})
-	plan, err = facade.PreviewDeactivate(context.Background(), DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
+	deps, _, _ = deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{removed}})
+	plan, err = PreviewDeactivate(context.Background(), deps, DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,8 +188,8 @@ func TestIssue1020TargetCollisionRemediationNamesTheCommandsThatTakeAlias(t *tes
 	projection := func(id string) ObservedProjection {
 		return ObservedProjection{ID: id, Exists: true, ObservedFingerprint: "exact", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: id, Target: "/agents/shared", Description: "remove " + id, AdapterProvenance: "test-adapter/v1"}}
 	}
-	facade, _, _ := deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{projection("skill:one"), projection("skill:two")}})
-	plan, err := facade.PreviewDeactivate(context.Background(), DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
+	deps, _, _ := deactivationFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{projection("skill:one"), projection("skill:two")}})
+	plan, err := PreviewDeactivate(context.Background(), deps, DeactivationRequest{PackID: "app", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,8 +220,8 @@ func TestIssue1020UpdateBlockersNameUpdateAsTheRetry(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			state := ActivationState{Intent: intent, Intents: []ActivationIntent{intent}, Ownership: tc.ownership, snapshotManaged: true}
 			projection := ObservedProjection{ID: "skill:guide", Exists: true, ObservedFingerprint: tc.observed, DesiredFingerprint: "exact", AdapterProvenance: "test-adapter/v1", Action: ProjectionAction{ID: "skill:guide", Target: "/agents/guide", Description: "install guide", AdapterProvenance: "test-adapter/v1"}}
-			facade, _, _ := updateFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{projection}})
-			plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: "app", Surface: SurfaceAgents})
+			deps, _, _ := updateFixture([]Pack{pack}, state, SurfaceInspection{Revision: "host", Projections: []ObservedProjection{projection}})
+			plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func receiptStatusFixture(t *testing.T, mutate func(*ActivationState), inspect func(SurfaceTransition) SurfaceInspection) (Facade, *fakeActivationStore, *fakeSurfaceAdapter) {
+func receiptStatusFixture(t *testing.T, mutate func(*ActivationState), inspect func(SurfaceTransition) SurfaceInspection) (Deps, *fakeActivationStore, *fakeSurfaceAdapter) {
 	t.Helper()
 	identity := ResourceIdentity{Kind: "skill", ID: "retired-guide"}
 	intent := ActivationIntent{PackID: "changing", Version: "1.0.0", Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionCustom, Roots: []ResourceIdentity{identity}}, Resources: []ResourceIdentity{identity}, ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization}, ExternalRequirements: []string{}}
@@ -30,12 +30,12 @@ func receiptStatusFixture(t *testing.T, mutate func(*ActivationState), inspect f
 		}
 	}
 	current := Pack{ID: "changing", Version: "2.0.0", Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "replacement"}}, ReadinessObligations: []ReadinessObligation{}}
-	return NewFacade(Catalog{packs: []Pack{current}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: adapter})), store, adapter
+	return Deps{Catalog: Catalog{packs: []Pack{current}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}, store, adapter
 }
 
 func TestReceiptStatusRetainsHistoricalFactsWithoutCurrentResourceGraph(t *testing.T) {
-	facade, store, adapter := receiptStatusFixture(t, nil, nil)
-	report, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: SurfaceAgents})
+	deps, store, adapter := receiptStatusFixture(t, nil, nil)
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func TestReceiptStatusRetainsHistoricalFactsWithoutCurrentResourceGraph(t *testi
 	if len(store.saves) != 0 || len(adapter.applied) != 0 {
 		t.Fatal("status mutated installed state")
 	}
-	active, err := facade.ActiveStatus(context.Background())
+	active, err := ActiveStatus(context.Background(), deps)
 	if err != nil || len(active.Entries) != 1 || active.Entries[0].InspectionFailed {
 		t.Fatalf("active status = %+v, %v", active, err)
 	}
@@ -61,11 +61,11 @@ func TestReceiptStatusRetainsHistoricalFactsWithoutCurrentResourceGraph(t *testi
 func TestReceiptStatusRetainsMissingAndDriftedProjectionEvidence(t *testing.T) {
 	for _, health := range []ProjectionHealth{ProjectionMissing, ProjectionDrifted} {
 		t.Run(string(health), func(t *testing.T) {
-			facade, _, _ := receiptStatusFixture(t, nil, func(transition SurfaceTransition) SurfaceInspection {
+			deps, _, _ := receiptStatusFixture(t, nil, func(transition SurfaceTransition) SurfaceInspection {
 				owner := transition.ReceiptOwnership[0]
 				return SurfaceInspection{Revision: "changed", Projections: []ObservedProjection{{ID: owner.ID, Exists: health != ProjectionMissing, DesiredFingerprint: owner.Fingerprint, ObservedFingerprint: "changed", Action: ProjectionAction{ID: owner.ID, Target: owner.Target}}}}
 			})
-			report, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: SurfaceAgents})
+			report, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -97,8 +97,8 @@ func TestReceiptStatusRejectsCorruptHistoricalReceipt(t *testing.T) {
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
-			facade, _, adapter := receiptStatusFixture(t, mutate, nil)
-			if _, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: SurfaceAgents}); err == nil {
+			deps, _, adapter := receiptStatusFixture(t, mutate, nil)
+			if _, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents}); err == nil {
 				t.Fatal("accepted corrupt receipt")
 			}
 			if adapter.inspectCalls != 0 {
@@ -111,7 +111,7 @@ func TestReceiptStatusRejectsCorruptHistoricalReceipt(t *testing.T) {
 func TestReceiptStatusRejectsAdapterThatOmitsOrReinterpretsReceipt(t *testing.T) {
 	for _, kind := range []string{"omitted", "target", "digest"} {
 		t.Run(kind, func(t *testing.T) {
-			facade, _, _ := receiptStatusFixture(t, nil, func(transition SurfaceTransition) SurfaceInspection {
+			deps, _, _ := receiptStatusFixture(t, nil, func(transition SurfaceTransition) SurfaceInspection {
 				if kind == "omitted" {
 					return SurfaceInspection{}
 				}
@@ -124,7 +124,7 @@ func TestReceiptStatusRejectsAdapterThatOmitsOrReinterpretsReceipt(t *testing.T)
 				}
 				return SurfaceInspection{Projections: []ObservedProjection{projection}}
 			})
-			if _, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: SurfaceAgents}); err == nil {
+			if _, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents}); err == nil {
 				t.Fatal("accepted reinterpreted receipt")
 			}
 		})
@@ -132,8 +132,8 @@ func TestReceiptStatusRejectsAdapterThatOmitsOrReinterpretsReceipt(t *testing.T)
 }
 
 func TestReceiptStatusExplainsUnavailableFocusedResource(t *testing.T) {
-	facade, _, _ := receiptStatusFixture(t, nil, nil)
-	_, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: SurfaceAgents, Resource: "skill:retired-guide"})
+	deps, _, _ := receiptStatusFixture(t, nil, nil)
+	_, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents, Resource: "skill:retired-guide"})
 	if err == nil || !strings.Contains(err.Error(), "selected in the installed receipt") || !strings.Contains(err.Error(), "historical resource semantics are unavailable") {
 		t.Fatalf("focused resource error = %v", err)
 	}
@@ -146,11 +146,11 @@ func TestReceiptStatusRetainsSurfaceRemovedFromCurrentCatalog(t *testing.T) {
 			name = "targeted"
 		}
 		t.Run(name, func(t *testing.T) {
-			facade, store, _ := receiptStatusFixture(t, nil, nil)
-			facade.catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
-			facade.catalog.packs[0].Resources = nil
-			facade.activation.adapters[SurfaceClaude] = &fakeSurfaceAdapter{}
-			report, err := facade.Status(context.Background(), request)
+			deps, store, _ := receiptStatusFixture(t, nil, nil)
+			deps.Catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
+			deps.Catalog.packs[0].Resources = nil
+			deps.Adapters[SurfaceClaude] = &fakeSurfaceAdapter{}
+			report, err := Status(context.Background(), deps, request)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -177,10 +177,10 @@ func TestReceiptStatusRetainsSurfaceRemovedFromCurrentCatalog(t *testing.T) {
 func TestReceiptStatusRejectsUnsupportedSurfaceWithoutActiveReceipt(t *testing.T) {
 	for _, surface := range []Surface{SurfaceAgents, Surface("unrecognized")} {
 		t.Run(string(surface), func(t *testing.T) {
-			facade, store, adapter := receiptStatusFixture(t, nil, nil)
-			facade.catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
+			deps, store, adapter := receiptStatusFixture(t, nil, nil)
+			deps.Catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
 			store.state.Intent.Active = false
-			_, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: surface})
+			_, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: surface})
 			if err == nil || (!strings.Contains(err.Error(), "does not support CLI surface") && !strings.Contains(err.Error(), "unsupported CLI surface")) {
 				t.Fatalf("unsupported surface error = %v", err)
 			}
@@ -192,10 +192,10 @@ func TestReceiptStatusRejectsUnsupportedSurfaceWithoutActiveReceipt(t *testing.T
 }
 
 func TestReceiptStatusRejectsSurfaceInconsistentWithMatchingManifest(t *testing.T) {
-	facade, _, adapter := receiptStatusFixture(t, nil, nil)
-	facade.catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
-	facade.catalog.packs[0].Version = "1.0.0"
-	_, err := facade.Status(context.Background(), StatusRequest{PackID: "changing", Surface: SurfaceAgents})
+	deps, _, adapter := receiptStatusFixture(t, nil, nil)
+	deps.Catalog.packs[0].Surfaces = []Surface{SurfaceClaude}
+	deps.Catalog.packs[0].Version = "1.0.0"
+	_, err := Status(context.Background(), deps, StatusRequest{PackID: "changing", Surface: SurfaceAgents})
 	if err == nil || !strings.Contains(err.Error(), "absent from matching catalog Pack") {
 		t.Fatalf("inconsistent surface error = %v", err)
 	}

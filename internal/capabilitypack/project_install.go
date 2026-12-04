@@ -185,30 +185,30 @@ func (ProjectInstallNotActionableError) FailureCode() failurecode.Code {
 	return failurecode.PlanBlocked
 }
 
-func (f Facade) PreviewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (ProjectInstallPlan, error) {
+func PreviewProjectInstall(ctx context.Context, deps Deps, request ProjectInstallRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ProjectInstallPlan, error) {
 		return locked.previewProjectInstall(ctx, request, adapter)
 	})
 }
 
 // PreviewProjectUpdate updates one project Pack surface to the current bundled
 // version, preserving its selected intent unless a replacement is supplied.
-func (f Facade) PreviewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (ProjectInstallPlan, error) {
+func PreviewProjectUpdate(ctx context.Context, deps Deps, request ProjectUpdateRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ProjectInstallPlan, error) {
 		return locked.previewProjectUpdate(ctx, request, adapter)
 	})
 }
 
 // RepreviewProjectInstall previews the exact request of plan again against the
 // catalog and the project as they are now.
-func (f Facade) RepreviewProjectInstall(ctx context.Context, plan ProjectInstallPlan, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+func RepreviewProjectInstall(ctx context.Context, deps Deps, plan ProjectInstallPlan, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	if plan.updateRequest.PackID != "" {
-		return f.PreviewProjectUpdate(ctx, plan.updateRequest, adapter)
+		return PreviewProjectUpdate(ctx, deps, plan.updateRequest, adapter)
 	}
-	return f.PreviewProjectInstall(ctx, plan.request, adapter)
+	return PreviewProjectInstall(ctx, deps, plan.request, adapter)
 }
 
-func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+func (f engine) previewProjectUpdate(ctx context.Context, request ProjectUpdateRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	if request.ProjectRoot == "" || request.PackyHome == "" || request.PackID == "" || request.Surface == "" {
 		return ProjectInstallPlan{}, errors.New("project update requires the project root, Packy Home, Pack, and surface")
 	}
@@ -219,7 +219,7 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 		}
 		request.Selection = &selection
 	}
-	installation, err := LoadProjectInstallation(f.contract, request.ProjectRoot)
+	installation, err := LoadProjectInstallation(f.Contract, request.ProjectRoot)
 	if err != nil {
 		return ProjectInstallPlan{}, err
 	}
@@ -227,7 +227,7 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 	if !installed {
 		return ProjectInstallPlan{}, fmt.Errorf("project does not declare capability Pack %q", request.PackID)
 	}
-	if repository := projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface).Repository; repository != "" && !f.catalog.registers(repository) {
+	if repository := projectReceiptCatalogRef(installation.Lock, request.PackID, request.Surface).Repository; repository != "" && !f.Catalog.registers(repository) {
 		return ProjectInstallPlan{}, unregisteredCatalogError(request.PackID, repository)
 	}
 	targetPack, err := f.resolveProjectPackUnlocked(request.PackID)
@@ -278,7 +278,7 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 	if err != nil {
 		return ProjectInstallPlan{}, err
 	}
-	combined, err := finalizeProjectSurfaceUpdate(f.contract, request.ProjectRoot, report.Pack, report)
+	combined, err := finalizeProjectSurfaceUpdate(f.Contract, request.ProjectRoot, report.Pack, report)
 	if err != nil {
 		return ProjectInstallPlan{}, err
 	}
@@ -287,7 +287,7 @@ func (f Facade) previewProjectUpdate(ctx context.Context, request ProjectUpdateR
 	return f.addProjectUpdateRetirements(ctx, projectInstallationForPack(installation, prior.ID), combined, adapter)
 }
 
-func (f Facade) addProjectUpdateRetirements(ctx context.Context, prior ProjectInstallation, combined ProjectInstallPlan, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+func (f engine) addProjectUpdateRetirements(ctx context.Context, prior ProjectInstallation, combined ProjectInstallPlan, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	desired := map[string]bool{}
 	for _, projection := range combined.Lock.Projections {
 		desired[string(projection.Surface)+"\x00"+projection.Resource.String()+"\x00"+filepath.Clean(projection.Target)] = true
@@ -494,7 +494,7 @@ func coalesceProjectComposableActions(actions []ProjectionAction) []ProjectionAc
 	return result
 }
 
-func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
+func (f engine) previewProjectInstall(ctx context.Context, request ProjectInstallRequest, adapter SurfaceAdapter) (ProjectInstallPlan, error) {
 	if err := ValidateSurface(request.Surface); err != nil {
 		return ProjectInstallPlan{}, err
 	}
@@ -503,9 +503,9 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	pack, err := f.resolveProjectPackUnlocked(request.PackID)
 	if err != nil {
-		if lock, exists, lockErr := readExistingProjectLock(f.contract, request.ProjectRoot); lockErr == nil && exists {
+		if lock, exists, lockErr := readExistingProjectLock(f.Contract, request.ProjectRoot); lockErr == nil && exists {
 			for _, receipt := range lock.Receipts {
-				if repository := receipt.Pack.CatalogRef.Repository; receipt.Pack.ID == request.PackID && !f.catalog.registers(repository) {
+				if repository := receipt.Pack.CatalogRef.Repository; receipt.Pack.ID == request.PackID && !f.Catalog.registers(repository) {
 					return ProjectInstallPlan{}, unregisteredCatalogError(request.PackID, repository)
 				}
 			}
@@ -528,7 +528,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	intentPack := selectedPack
 	if request.Aliases == nil && !request.update {
-		request.Aliases = recordedProjectAliases(f.contract, request.ProjectRoot, pack.ID, request.Surface)
+		request.Aliases = recordedProjectAliases(f.Contract, request.ProjectRoot, pack.ID, request.Surface)
 	}
 	aliases := cloneAliases(request.Aliases)
 	if err := canonicalizeAliases(&aliases); err != nil {
@@ -568,7 +568,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	actions := make([]ProjectionAction, 0, len(observation.Projections))
 	blockers := append([]ProjectInstallBlocker(nil), compositionBlockers...)
 	blockers = append(blockers, projectCompositionBlockers(skillDiscoveryBlockers(observation.SkillDiscovery))...)
-	existingLock, lockExists, lockErr := readExistingProjectLock(f.contract, request.ProjectRoot)
+	existingLock, lockExists, lockErr := readExistingProjectLock(f.Contract, request.ProjectRoot)
 	var existingInstallation ProjectInstallation
 	existingContract := false
 	if lockErr != nil {
@@ -578,7 +578,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		}
 		blockers = append(blockers, ProjectInstallBlocker{Code: "invalid_project_lock", Target: "packy.lock.json", Detail: lockErr.Error(), Remediation: remediation})
 	} else if lockExists {
-		installation, contractErr := LoadProjectInstallation(f.contract, request.ProjectRoot)
+		installation, contractErr := LoadProjectInstallation(f.Contract, request.ProjectRoot)
 		if contractErr != nil {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "invalid_project_contract", Target: "packy.json", Detail: contractErr.Error(), Remediation: "restore the supported project manifest and lock before installation"})
 			lockExists = false
@@ -592,7 +592,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		if receipt.Pack.ID != pack.ID || installed == "" || installed == pack.CatalogRef.Repository {
 			continue
 		}
-		if !f.catalog.registers(installed) {
+		if !f.Catalog.registers(installed) {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "unregistered_catalog", Target: "packy.lock.json", Detail: fmt.Sprintf("the project lock installs Pack %q from catalog %s, which is not registered on this workstation", pack.ID, installed), Remediation: fmt.Sprintf("register the catalog with `packy catalog add %s`, or uninstall the Pack from this project before you install it from %s", installed, pack.CatalogRef.Repository)})
 		} else {
 			blockers = append(blockers, ProjectInstallBlocker{Code: "catalog_conflict", Target: "packy.lock.json", Detail: fmt.Sprintf("the project lock installs Pack %q from catalog %s, not %s", pack.ID, installed, pack.CatalogRef.Repository), Remediation: fmt.Sprintf("uninstall the Pack from this project with `packy uninstall %s --surface %s`, then install it again from %s", pack.ID, receipt.Surface, pack.CatalogRef.Repository)})
@@ -710,7 +710,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 			manifestPack = prior
 			if !projectSupportsSurface(prior.Surfaces, request.Surface) {
 				manifestPack = withProjectSurfaceIntent(manifestPack, ProjectSurfaceIntent{Surface: request.Surface, Version: pack.Version, Selection: selection, Aliases: aliases})
-			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, f.contract, request.ProjectRoot, existingInstallation, prior, request.Surface, selection, f.observationTime()); err != nil {
+			} else if selectionBlocker, err = installedSelectionBlocker(ctx, adapter, f.Contract, request.ProjectRoot, existingInstallation, prior, request.Surface, selection, f.observationTime()); err != nil {
 				return ProjectInstallPlan{}, err
 			}
 		}
@@ -761,7 +761,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	})
 	report := ProjectInstallPlan{
 		ResourceDefinitions: ResourceDefinitionsFor(selectedPack, request.Surface),
-		ProjectRoot:         "<project-root>", Pack: manifestPack, Catalog: f.catalog.Disclosure(pack.CatalogRef), Surface: request.Surface, projectRoot: request.ProjectRoot, pack: selectedPack, actions: actions, request: request,
+		ProjectRoot:         "<project-root>", Pack: manifestPack, Catalog: f.Catalog.Disclosure(pack.CatalogRef), Surface: request.Surface, projectRoot: request.ProjectRoot, pack: selectedPack, actions: actions, request: request,
 		Selection:   ProjectSelectionPreview{Mode: selection.Mode, Resources: graph.Resources},
 		Manifest:    ProjectContractProposal{Path: "packy.json", SchemaVersion: projectManifestSchemaVersion, Packs: manifestPacks},
 		Lock:        ProjectLockProposal{Path: "packy.lock.json", SchemaVersion: projectLockSchemaVersion, ResourceGraph: graph, Bindings: lockBindings, Degradations: lockDegradations, Modes: lockModes, Sensitive: lockSensitive, Projections: lockProjections},
@@ -781,7 +781,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 		priorNoticeDigest = lockedNotice.Digest
 	}
 	noticeReplacementAllowed := request.update || !priorFound || !projectSupportsSurface(prior.Surfaces, request.Surface)
-	noticeContent, noticeMode, noticeBefore, noticeIntact, noticeBlockers, err := planProjectNotices(f.contract, report, lockExists, noticeReplacementAllowed, priorNoticeDigest)
+	noticeContent, noticeMode, noticeBefore, noticeIntact, noticeBlockers, err := planProjectNotices(f.Contract, report, lockExists, noticeReplacementAllowed, priorNoticeDigest)
 	if err != nil {
 		return ProjectInstallPlan{}, err
 	}
@@ -801,7 +801,7 @@ func (f Facade) previewProjectInstall(ctx context.Context, request ProjectInstal
 	}
 	if len(blockers) == 0 {
 		allowRefresh := request.update || existingContract && (!priorFound || !projectSupportsSurface(prior.Surfaces, request.Surface))
-		converged, contractBlockers, err := inspectProjectContract(f.contract, report, existingLock, lockExists, allowRefresh)
+		converged, contractBlockers, err := inspectProjectContract(f.Contract, report, existingLock, lockExists, allowRefresh)
 		if err != nil {
 			return ProjectInstallPlan{}, err
 		}
@@ -1038,8 +1038,8 @@ func selectProjectPackResources(pack Pack, selection ResourceSelection, surface 
 	return selectPackResourcesForSurface(pack, selection, surface)
 }
 
-func (f Facade) resolveProjectPackUnlocked(id string) (Pack, error) {
-	return f.catalog.showUnlocked(id)
+func (f engine) resolveProjectPackUnlocked(id string) (Pack, error) {
+	return f.Catalog.showUnlocked(id)
 }
 
 func projectRequirements(pack Pack) []string {
