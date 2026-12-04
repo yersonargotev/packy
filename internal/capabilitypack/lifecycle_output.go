@@ -2,16 +2,12 @@ package capabilitypack
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
 
-	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/reportredaction"
 )
-
-const LifecycleJSONSchemaVersion = 17
 
 type ResourceRole string
 
@@ -561,99 +557,44 @@ func sortedUnique(values []string) []string {
 	return result
 }
 
-type JSONLifecyclePhase struct {
-	Kind             ConsentKind        `json:"kind"`
-	Digest           string             `json:"digest"`
-	ApprovalRequired bool               `json:"approval_required"`
-	Actions          []ProjectionAction `json:"actions"`
+// DocumentRevision is the revision of the installed Pack receipt document
+// this plan was previewed from.
+func (p ReconciliationPlan) DocumentRevision() int { return p.documentRevision }
+
+// CanonicalSelection is the plan's resource selection in canonical form: an
+// all selection has no roots and custom roots are distinct and ordered.
+func (p ReconciliationPlan) CanonicalSelection() ResourceSelection {
+	selection, _ := canonicalSelection(p.selection)
+	return selection
 }
 
-type JSONLifecyclePlan struct {
-	SchemaVersion       int                     `json:"schema_version"`
-	Report              string                  `json:"report"`
-	PlanID              string                  `json:"plan_id"`
-	Operation           Operation               `json:"operation"`
-	Disposition         PlanDisposition         `json:"disposition"`
-	Digest              string                  `json:"digest"`
-	Pack                string                  `json:"pack"`
-	PackVersion         string                  `json:"pack_version"`
-	Catalog             *CatalogDisclosure      `json:"catalog,omitempty"`
-	Surface             Surface                 `json:"surface"`
-	IntentRevision      int                     `json:"intent_revision"`
-	DocumentRevision    int                     `json:"document_revision"`
-	Selection           ResourceSelection       `json:"selection"`
-	ResourceGraph       ResourceGraph           `json:"resource_graph"`
-	SensitiveEffects    []SensitiveEffectOrigin `json:"sensitive_effects"`
-	Contract            LifecycleContract       `json:"contract"`
-	Aliases             []SurfaceAlias          `json:"aliases"`
-	Blockers            []PlanBlocker           `json:"blockers"`
-	Phases              []JSONLifecyclePhase    `json:"phases"`
-	PendingHumanActions []string                `json:"pending_human_actions"`
-	ExpectedReadiness   ReadinessStatus         `json:"expected_readiness"`
-	Conditions          []ReadinessCondition    `json:"conditions"`
-	Evidence            []string                `json:"evidence"`
-	PendingEvidence     []string                `json:"pending_evidence"`
-	RuntimeModes        []RuntimeModeResult     `json:"runtime_modes,omitempty"`
-	MandatoryActions    []ProjectionAction      `json:"mandatory_actions"`
-	ContractDiff        JSONContractDiff        `json:"contract_diff"`
-	DryRun              bool                    `json:"dry_run"`
+// ContractDiff classifies the Pack resources this plan adds, changes,
+// removes, and retains against the contract the surface had before it.
+type ContractDiff struct {
+	BaselineAvailable bool
+	UnavailableReason string
+	Added             []string
+	Changed           []string
+	Removed           []string
+	Retained          []string
 }
 
-type JSONContractDiff struct {
-	BaselineAvailable bool     `json:"baseline_available"`
-	UnavailableReason string   `json:"unavailable_reason,omitempty"`
-	Added             []string `json:"added"`
-	Changed           []string `json:"changed"`
-	Removed           []string `json:"removed"`
-	Retained          []string `json:"retained"`
-}
-
-func (p ReconciliationPlan) JSONReport(dryRun bool) JSONLifecyclePlan {
-	phases := make([]JSONLifecyclePhase, 0, len(p.phases))
-	mandatory := []ProjectionAction{}
-	for _, phase := range p.Phases() {
-		actions := append([]ProjectionAction{}, phase.Actions...)
-		for i := range actions {
-			actions[i] = actionForReport(actions[i])
-		}
-		phases = append(phases, JSONLifecyclePhase{Kind: phase.Kind, Digest: phase.Digest, ApprovalRequired: phase.ApprovalRequired, Actions: actions})
-		mandatory = append(mandatory, actions...)
-	}
-	blockers := append([]PlanBlocker{}, p.Blockers()...)
-	sort.Slice(blockers, func(i, j int) bool {
-		if blockers[i].Kind != blockers[j].Kind {
-			return blockers[i].Kind < blockers[j].Kind
-		}
-		if blockers[i].Subject != blockers[j].Subject {
-			return blockers[i].Subject < blockers[j].Subject
-		}
-		if blockers[i].Detail != blockers[j].Detail {
-			return blockers[i].Detail < blockers[j].Detail
-		}
-		return blockers[i].Remediation < blockers[j].Remediation
-	})
-	contract := p.LifecycleContract()
+// ContractDiff compares the plan's contract with the surface's prior one. An
+// update whose prior contract is unknown reports no baseline.
+func (p ReconciliationPlan) ContractDiff() ContractDiff {
 	before := p.beforeCompositionFacts
 	if p.operation != OperationDeactivate {
 		before = p.contractBaselineFacts
 	}
 	baselineAvailable := p.operation != OperationUpdate || p.contractBaselineFacts != nil
-	diff := lifecycleContractDiff(before, p.compositionFacts, baselineAvailable)
-	selection, _ := canonicalSelection(p.selection)
-	return JSONLifecyclePlan{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-preview", PlanID: p.id,
-		Operation: p.operation, Disposition: p.Disposition(), Digest: p.digest, Pack: p.pack.ID, PackVersion: p.pack.Version, Catalog: p.Catalog(),
-		Surface: p.surface, IntentRevision: p.intentRevision, DocumentRevision: p.documentRevision, Selection: selection, ResourceGraph: ResourceGraphForSurface(p.pack, selection, p.surface, false),
-		SensitiveEffects: p.SensitiveEffects(), Contract: contract, Aliases: contract.Aliases,
-		Blockers: blockers, Phases: phases, PendingHumanActions: sortedCopy(p.pendingHumanActions),
-		ExpectedReadiness: p.readiness, Conditions: append([]ReadinessCondition{}, p.Conditions()...), Evidence: sortedCopy(p.observedEvidence), PendingEvidence: sortedCopy(p.pendingEvidence),
-		RuntimeModes:     sortedRuntimeModeResults(p.runtimeModeResults),
-		MandatoryActions: mandatory, ContractDiff: diff, DryRun: dryRun}
+	return lifecycleContractDiff(before, p.compositionFacts, baselineAvailable)
 }
 
-func actionForReport(action ProjectionAction) ProjectionAction {
-	// Host effects can carry complete merged documents so an adapter can apply
-	// the sealed plan. Structured reports disclose the ordered redacted effect,
-	// never raw owned or mixed-store content.
+// RedactedAction is action as a lifecycle report discloses it. Host effects
+// can carry complete merged documents so an adapter can apply the sealed plan;
+// a report discloses the ordered effect without raw owned or mixed-store
+// content, environment values, or host paths.
+func RedactedAction(action ProjectionAction) ProjectionAction {
 	originalSource, originalTarget, originalCommand := action.Source, action.Target, action.Command
 	action.Content = ""
 	action.Args = reportredaction.EnvironmentArguments(action.Args)
@@ -679,8 +620,8 @@ func actionForReport(action ProjectionAction) ProjectionAction {
 	return action
 }
 
-func lifecycleContractDiff(before, after []Pack, baselineAvailable bool) JSONContractDiff {
-	diff := JSONContractDiff{BaselineAvailable: baselineAvailable, Added: []string{}, Changed: []string{}, Removed: []string{}, Retained: []string{}}
+func lifecycleContractDiff(before, after []Pack, baselineAvailable bool) ContractDiff {
+	diff := ContractDiff{BaselineAvailable: baselineAvailable, Added: []string{}, Changed: []string{}, Removed: []string{}, Retained: []string{}}
 	if !baselineAvailable {
 		diff.UnavailableReason = "historical_contract_unavailable"
 		return diff
@@ -716,30 +657,6 @@ func lifecycleContractDiff(before, after []Pack, baselineAvailable bool) JSONCon
 	return diff
 }
 
-type JSONLifecycleFailure struct {
-	SchemaVersion     int                `json:"schema_version"`
-	Report            string             `json:"report"`
-	Stage             string             `json:"stage"`
-	Error             failurecode.Error  `json:"error"`
-	Plan              *JSONLifecyclePlan `json:"plan,omitempty"`
-	ActionsExecuted   *int               `json:"actions_executed,omitempty"`
-	ApprovalRequested *bool              `json:"approval_requested,omitempty"`
-}
-
-func JSONFailureFor(stage string, err error, plan *ReconciliationPlan, dryRun bool, approvalRequested *bool, actionsExecuted *int) JSONLifecycleFailure {
-	err = ReportSafeError(err, plan)
-	result := JSONLifecycleFailure{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-failure", Stage: stage, Error: failurecode.For(err)}
-	result.ApprovalRequested, result.ActionsExecuted = approvalRequested, actionsExecuted
-	if plan != nil {
-		report := plan.JSONReport(dryRun)
-		if errors.Is(err, ErrStalePlan) && report.Contract.CompatibilityObserved {
-			report.Contract.Compatibility = CompatibilityBlocked
-		}
-		result.Plan = &report
-	}
-	return result
-}
-
 // ReportSafeError removes sealed action payloads and environment values from
 // lifecycle diagnostics without changing their errors.Is/As identity.
 func ReportSafeError(err error, plan *ReconciliationPlan) error {
@@ -765,43 +682,4 @@ func reportSafeObservationText(value string, projections []ObservedProjection) s
 		sealedPayloads = append(sealedPayloads, projection.Action.Content)
 	}
 	return reportredaction.Text(value, argumentSets, sealedPayloads)
-}
-
-type JSONApplyResult struct {
-	SchemaVersion       int                  `json:"schema_version"`
-	Report              string               `json:"report"`
-	Plan                JSONLifecyclePlan    `json:"plan"`
-	Verified            bool                 `json:"verified"`
-	Projections         int                  `json:"projections"`
-	Readiness           JSONReadiness        `json:"readiness"`
-	Conditions          []ReadinessCondition `json:"conditions"`
-	PendingHumanActions []string             `json:"pending_human_actions"`
-}
-
-// JSONLifecycleNoOp reports a converged deactivation. It changed nothing, so
-// it names the plan instead of embedding it.
-type JSONLifecycleNoOp struct {
-	SchemaVersion int       `json:"schema_version"`
-	Report        string    `json:"report"`
-	Status        string    `json:"status"`
-	Operation     Operation `json:"operation"`
-	Pack          string    `json:"pack"`
-	PackVersion   string    `json:"pack_version"`
-	Surface       Surface   `json:"surface"`
-	PlanID        string    `json:"plan_id"`
-}
-
-// JSONNoOpReport reports only a converged deactivation; any other no-op
-// writes its preview.
-func (p ReconciliationPlan) JSONNoOpReport() (JSONLifecycleNoOp, bool) {
-	if !p.noOp || p.operation != OperationDeactivate {
-		return JSONLifecycleNoOp{}, false
-	}
-	return JSONLifecycleNoOp{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-apply", Status: "no-op", Operation: p.operation, Pack: p.pack.ID, PackVersion: p.oldVersion, Surface: p.surface, PlanID: p.id}, true
-}
-
-func JSONApplyResultFor(plan ReconciliationPlan, applied ApplyResult) JSONApplyResult {
-	return JSONApplyResult{SchemaVersion: LifecycleJSONSchemaVersion, Report: "pack-lifecycle-apply", Plan: plan.JSONReport(false),
-		Verified: applied.Verified, Projections: applied.Projections,
-		Readiness: applied.Readiness, Conditions: append([]ReadinessCondition{}, applied.Conditions...), PendingHumanActions: sortedCopy(applied.PendingHumanActions)}
 }

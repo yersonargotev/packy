@@ -34,7 +34,7 @@ func TestIssue817ApprovedActivationPreservesUnaliasedContract(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				result, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{facade.Approve(plan, ConsentReversibleLocal)}})
+				result, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)}})
 				if err != nil || !result.Verified {
 					t.Fatalf("approved activation: verified=%v err=%v", result.Verified, err)
 				}
@@ -64,7 +64,7 @@ func TestIssue817AliasedActivationRejectsRealFreshnessChanges(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			approval := facade.Approve(plan, ConsentReversibleLocal)
+			approval := plan.Approve(ConsentReversibleLocal)
 			if change == "catalog" {
 				facade.catalog.packs[0].Resources[0].Bindings[0].Name = "changed"
 			} else {

@@ -54,7 +54,7 @@ func TestIssue966YesKeepsJSONOutputParseable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("activate --yes --json: %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONApplyResult
+	var report lifecycleApplyReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Report != "pack-lifecycle-apply" || report.Plan.Operation != capabilitypack.OperationActivate {
 		t.Fatalf("want one apply report embedding its plan: %v\n%s", err, out)
 	}

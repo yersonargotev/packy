@@ -86,11 +86,11 @@ func TestPackLifecycleJSONPreviewUsesCanonicalStructuredContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var report capabilitypack.JSONLifecyclePlan
+	var report lifecyclePreviewReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("invalid lifecycle JSON: %v\n%s", err, out)
 	}
-	if report.SchemaVersion != capabilitypack.LifecycleJSONSchemaVersion || report.Report != "pack-lifecycle-preview" || !report.DryRun || report.Operation != capabilitypack.OperationActivate || report.Contract.Bindings == nil || report.Contract.Exclusions == nil || report.Contract.OptionalModes == nil || report.Contract.PromptAuthorities == nil || report.Aliases == nil || report.Phases == nil || report.Blockers == nil || report.PendingHumanActions == nil || report.Evidence == nil || report.PendingEvidence == nil {
+	if report.SchemaVersion != lifecycleJSONSchemaVersion || report.Report != "pack-lifecycle-preview" || !report.DryRun || report.Operation != capabilitypack.OperationActivate || report.Contract.Bindings == nil || report.Contract.Exclusions == nil || report.Contract.OptionalModes == nil || report.Contract.PromptAuthorities == nil || report.Aliases == nil || report.Phases == nil || report.Blockers == nil || report.PendingHumanActions == nil || report.Evidence == nil || report.PendingEvidence == nil {
 		t.Fatalf("incomplete lifecycle contract: %#v", report)
 	}
 	if terminal.calls != 0 || snapshotTree(t, fixture.home) != before {
@@ -107,7 +107,7 @@ func TestPackLifecycleJSONFailureIsStructuredAndEffectFree(t *testing.T) {
 	if err == nil {
 		t.Fatal("invalid alias unexpectedly succeeded")
 	}
-	var failure capabilitypack.JSONLifecycleFailure
+	var failure lifecycleFailureReport
 	if json.Unmarshal([]byte(out), &failure) != nil || failure.Report != "pack-lifecycle-failure" || failure.Stage != "preview" || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 || failure.ApprovalRequested == nil || *failure.ApprovalRequested {
 		t.Fatalf("failure contract=%#v\n%s", failure, out)
 	}
@@ -125,7 +125,7 @@ func TestPackLifecycleJSONCancellationReportsRequestedApprovalAndZeroEffects(t *
 	if err == nil {
 		t.Fatal("cancelled activation unexpectedly succeeded")
 	}
-	var failure capabilitypack.JSONLifecycleFailure
+	var failure lifecycleFailureReport
 	if json.Unmarshal([]byte(out), &failure) != nil || failure.Stage != "approval" || failure.Plan == nil || failure.ApprovalRequested == nil || !*failure.ApprovalRequested || failure.ActionsExecuted == nil || *failure.ActionsExecuted != 0 {
 		t.Fatalf("cancellation report: %#v\n%s", failure, out)
 	}

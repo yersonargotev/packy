@@ -406,7 +406,7 @@ func TestSyntheticExternalRequirementsDrivePreviewApplyStatusAndMissingGate(t *t
 	approvals := make([]ApprovalReceipt, 0, len(preview.Phases()))
 	for _, phase := range preview.Phases() {
 		if phase.ApprovalRequired {
-			approvals = append(approvals, presentFacade.Approve(preview, phase.Kind))
+			approvals = append(approvals, preview.Approve(phase.Kind))
 		}
 	}
 	result, err := presentFacade.Apply(context.Background(), ApplyRequest{Plan: preview, Approvals: approvals})

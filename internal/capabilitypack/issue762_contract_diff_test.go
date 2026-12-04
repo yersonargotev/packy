@@ -2,7 +2,6 @@ package capabilitypack
 
 import (
 	"context"
-	"encoding/json"
 	"reflect"
 	"testing"
 )
@@ -13,11 +12,10 @@ func TestIssue762ConvergedUpdateRetainsCurrentContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report := plan.JSONReport(true)
-	if report.Disposition != PlanConverged {
-		t.Fatalf("disposition = %s", report.Disposition)
+	if plan.Disposition() != PlanConverged {
+		t.Fatalf("disposition = %s", plan.Disposition())
 	}
-	diff := report.ContractDiff
+	diff := plan.ContractDiff()
 	result, err := facade.Apply(context.Background(), ApplyRequest{Plan: plan})
 	if err != nil || !result.Verified {
 		t.Fatalf("Apply converged update = %#v, err=%v", result, err)
@@ -33,24 +31,16 @@ func TestIssue762VersionChangingUpdateReportsUnavailableHistoricalContract(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff := plan.JSONReport(true).ContractDiff
+	diff := plan.ContractDiff()
 	if len(diff.Added) != 0 || len(diff.Changed) != 0 || len(diff.Removed) != 0 || len(diff.Retained) != 0 {
 		t.Fatalf("unavailable historical contract fabricated classifications: %#v", diff)
 	}
-	encoded, err := json.Marshal(diff)
-	if err != nil {
-		t.Fatal(err)
+	if diff.BaselineAvailable || diff.UnavailableReason != "historical_contract_unavailable" {
+		t.Fatalf("historical comparison availability = %#v", diff)
 	}
-	var wire map[string]any
-	if err := json.Unmarshal(encoded, &wire); err != nil {
-		t.Fatal(err)
-	}
-	if wire["baseline_available"] != false || wire["unavailable_reason"] != "historical_contract_unavailable" {
-		t.Fatalf("historical comparison availability = %s", encoded)
-	}
-	for _, category := range []string{"added", "changed", "removed", "retained"} {
-		if _, ok := wire[category].([]any); !ok {
-			t.Fatalf("%s is not an array: %s", category, encoded)
+	for category, values := range map[string][]string{"added": diff.Added, "changed": diff.Changed, "removed": diff.Removed, "retained": diff.Retained} {
+		if values == nil {
+			t.Fatalf("%s is not an empty list: %#v", category, diff)
 		}
 	}
 }
@@ -63,7 +53,7 @@ func TestIssue762SameVersionMissingReceiptResourceHasUnavailableBaseline(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff := plan.JSONReport(true).ContractDiff
+	diff := plan.ContractDiff()
 	if diff.BaselineAvailable || len(diff.Retained) != 0 || diff.UnavailableReason != "historical_contract_unavailable" {
 		t.Fatalf("missing receipt resource baseline = %#v", diff)
 	}
@@ -75,7 +65,7 @@ func TestIssue762UpdateAliasChangeHasSupportedContractDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff := plan.JSONReport(true).ContractDiff
+	diff := plan.ContractDiff()
 	if !diff.BaselineAvailable || !reflect.DeepEqual(diff.Changed, []string{"skill:guide"}) || len(diff.Added) != 0 || len(diff.Removed) != 0 || len(diff.Retained) != 0 {
 		t.Fatalf("alias contract diff = %#v", diff)
 	}
@@ -96,8 +86,8 @@ func TestIssue762ActivationAndDeactivationKeepCompleteContractDiffs(t *testing.T
 			if err != nil {
 				t.Fatal(err)
 			}
-			diff := plan.JSONReport(true).ContractDiff
-			expected := JSONContractDiff{BaselineAvailable: true, Added: []string{}, Changed: []string{}, Removed: []string{}, Retained: []string{}}
+			diff := plan.ContractDiff()
+			expected := ContractDiff{BaselineAvailable: true, Added: []string{}, Changed: []string{}, Removed: []string{}, Retained: []string{}}
 			if operation == OperationActivate {
 				expected.Added = []string{"skill:guide"}
 			} else {
@@ -123,8 +113,8 @@ func TestIssue762CustomSelectionDoesNotIncludeUnselectedOrUnrelatedResources(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	diff := plan.JSONReport(true).ContractDiff
-	expected := JSONContractDiff{BaselineAvailable: true, Added: []string{}, Changed: []string{}, Removed: []string{}, Retained: []string{"skill:guide"}}
+	diff := plan.ContractDiff()
+	expected := ContractDiff{BaselineAvailable: true, Added: []string{}, Changed: []string{}, Removed: []string{}, Retained: []string{"skill:guide"}}
 	if !reflect.DeepEqual(diff, expected) {
 		t.Fatalf("selected contract diff = %#v, want %#v", diff, expected)
 	}

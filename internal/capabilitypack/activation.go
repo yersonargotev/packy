@@ -1211,10 +1211,12 @@ func isPackResourceProjection(id string) bool {
 	}
 }
 
-func (f Facade) Approve(plan ReconciliationPlan, kind ConsentKind) ApprovalReceipt {
-	for _, phase := range plan.phases {
+// Approve records approval of the phase kind of exactly this plan. A phase
+// that needs no approval yields an empty receipt.
+func (p ReconciliationPlan) Approve(kind ConsentKind) ApprovalReceipt {
+	for _, phase := range p.phases {
 		if phase.Kind == kind && phase.ApprovalRequired {
-			return ApprovalReceipt{planDigest: plan.digest, phaseDigest: phase.Digest, kind: kind}
+			return ApprovalReceipt{planDigest: p.digest, phaseDigest: phase.Digest, kind: kind}
 		}
 	}
 	return ApprovalReceipt{}

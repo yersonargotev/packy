@@ -79,13 +79,13 @@ Invariants:
 
 | From | Trigger | Guard | To | Code |
 |---|---|---|---|---|
-| none | `Preview`, `PreviewUpdate`, `PreviewDeactivate` | inputs valid | one of the five dispositions | `capabilitypack/activation.go:662-1095` |
+| none | `packactivation.Preview`, `PreviewUpdate`, `PreviewDeactivate` | inputs valid | one of the five dispositions | `capabilitypack/activation.go:662-1095` |
 | any | projection exists, differs from desired, not owned, no `--force` | - | `blocked` or `mixed` | `capabilitypack/activation.go:991-993` |
 | any | projection exists and equals desired, this Pack's receipt owns it | - | no action, no blocker | `capabilitypack/activation.go:977-978` |
 | any | projection equals desired, no receipt or another Pack's receipt owns it | - | `blocked` with an `ownership` blocker that names the path to remove | `adoptionBlocker` |
 | `converged`, `noOp` | CLI apply | - | exit, no Apply | `cli/pack.go:777-779`, `cli/pack.go:1401-1403` |
 | `converged`, not `noOp` | CLI apply | no approval-required phase, so no prompt | Apply runs and saves the receipt, with no projection write | `cli/pack.go:785-802` |
-| `applicable` | approve each phase | receipts match phase digests | Global Apply | `capabilitypack/activation.go:1157-1394` |
+| `applicable` | approve each phase | `packactivation.Approve` names exactly the approval-required phases, and receipts match phase digests | Global Apply | `packactivation.Apply`, `capabilitypack/activation.go:1157-1394` |
 | any | Apply after a concurrent change | preflight mismatch | `StalePlanError`, nothing written | `capabilitypack/activation.go:1522-1651` |
 
 ### Global Apply phases
@@ -794,7 +794,8 @@ Invariants:
 The backend re-previews before every Apply and rejects a request whose plan ID
 or digest changed (`cli/tui_backend.go:424-430` and the matching checks for
 each operation). It requires the approved phase kinds to equal the required
-kinds in order (`validateTUIApprovals`, `cli/tui_backend.go:943-954`). A
+kinds in order (`packactivation.Approve` for a global operation,
+`validateTUIApprovals` for a project one). A
 project Apply refuses a root that is not the current Git project
 (`cli/tui_backend.go:664-683`). The check compares only kinds, so the TUI keeps
 approvals tied to their preview: a result for another request is dropped, and

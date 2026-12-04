@@ -124,7 +124,7 @@ func TestIssue1082ConvergedDeactivationWritesShortNoOp(t *testing.T) {
 		t.Fatalf("no-op report = %v; want %v", fields, want)
 	}
 
-	var preview capabilitypack.JSONLifecyclePlan
+	var preview lifecyclePreviewReport
 	dryRun := issue990Run(t, opts, "deactivate", packID, "--surface", "claude", "--dry-run", "--json")
 	if err := json.Unmarshal([]byte(dryRun), &preview); err != nil || preview.Report != "pack-lifecycle-preview" || !preview.DryRun || preview.PlanID != planID {
 		t.Fatalf("converged deactivation dry run = %v\n%s", err, dryRun)
@@ -138,10 +138,10 @@ func TestIssue1082ConvergedDeactivationWritesShortNoOp(t *testing.T) {
 func TestIssue1082DeactivationPendingHumanActionsFollowRemainingProjections(t *testing.T) {
 	fixture, packID := issue1082Fixture(t)
 	opts := fixture.options
-	apply := func(args ...string) capabilitypack.JSONApplyResult {
+	apply := func(args ...string) lifecycleApplyReport {
 		t.Helper()
 		out := issue990Run(t, opts, append(args, "--surface", "claude", "--yes", "--json")...)
-		var result capabilitypack.JSONApplyResult
+		var result lifecycleApplyReport
 		if err := json.Unmarshal([]byte(out), &result); err != nil || !result.Verified {
 			t.Fatalf("%v: %v\n%s", args, err, out)
 		}

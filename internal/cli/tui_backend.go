@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/setuphealth"
@@ -303,11 +304,11 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 	if request.Scope != "global" {
 		return tui.Preview{}, fmt.Errorf("preview scope %q is unsupported", request.Scope)
 	}
-	facade, err := b.app.ActivationFacade(ctx)
-	if err != nil {
-		return tui.Preview{}, err
-	}
 	if operation == "check" {
+		facade, err := b.app.ActivationFacade(ctx)
+		if err != nil {
+			return tui.Preview{}, err
+		}
 		snapshot, snapshotErr := b.app.Workstation().Resolve(workstation.Options{})
 		if snapshotErr != nil {
 			return tui.Preview{}, snapshotErr
@@ -324,11 +325,15 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 		}
 		return controlledCheckPreviewForTUI(preview, ""), nil
 	}
-	plan, err := globalPlanForTUI(ctx, facade, operation, request.PackID, surface, request.Selection)
+	deps, err := b.app.PackActivation(ctx)
 	if err != nil {
 		return tui.Preview{}, err
 	}
-	preview := globalPreviewForTUI(plan.JSONReport(true))
+	plan, err := globalPlanForTUI(ctx, deps, operation, request.PackID, surface, request.Selection)
+	if err != nil {
+		return tui.Preview{}, err
+	}
+	preview := globalPreviewForTUI(newLifecyclePreviewReport(plan, true))
 	preview.Operation = operation
 	if operation == string(capabilitypack.OperationDeactivate) || operation == "configure" {
 		preview.Selection = tui.Selection{Client: request.Selection.Client, Mode: request.Selection.Mode, Roots: slices.Clone(request.Selection.Roots)}
@@ -414,35 +419,35 @@ func (b *tuiBackend) Apply(ctx context.Context, request tui.ApplyRequest, progre
 		return tui.ApplyResult{Stage: "revalidation"}, fmt.Errorf("TUI Apply scope %q is unsupported", request.Preview.Scope)
 	}
 	progress(tui.ApplyProgress{Phase: "revalidation"})
-	facade, err := b.app.ActivationFacade(ctx)
+	if request.Preview.Operation == "check" {
+		facade, err := b.app.ActivationFacade(ctx)
+		if err != nil {
+			return tui.ApplyResult{Stage: "revalidation"}, err
+		}
+		return b.applyGlobalControlledCheck(ctx, facade, request, progress)
+	}
+	deps, err := b.app.PackActivation(ctx)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
-	if request.Preview.Operation == "check" {
-		return b.applyGlobalControlledCheck(ctx, facade, request, progress)
-	}
 	surface := capabilitypack.Surface(request.Preview.Surface)
-	plan, err := globalPlanForTUI(ctx, facade, request.Preview.Operation, request.Preview.PackID, surface, request.Preview.Selection)
+	plan, err := globalPlanForTUI(ctx, deps, request.Preview.Operation, request.Preview.PackID, surface, request.Preview.Selection)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
 	if plan.ID() != request.Preview.ID || plan.Digest() != request.Preview.Digest {
 		return tui.ApplyResult{Stage: "revalidation"}, errors.New("approved preview is stale; create a fresh preview before Apply")
 	}
-	required := make([]string, 0)
-	receipts := make([]capabilitypack.ApprovalReceipt, 0)
-	for _, phase := range plan.Phases() {
-		if !phase.ApprovalRequired {
-			continue
-		}
-		required = append(required, string(phase.Kind))
-		receipts = append(receipts, facade.Approve(plan, phase.Kind))
+	approved := make([]capabilitypack.ConsentKind, 0, len(request.ApprovedPhases))
+	for _, phase := range request.ApprovedPhases {
+		approved = append(approved, capabilitypack.ConsentKind(phase))
 	}
-	if !slices.Equal(request.ApprovedPhases, required) {
-		return tui.ApplyResult{Stage: "approval"}, fmt.Errorf("approved effect classes %v do not match required classes %v", request.ApprovedPhases, required)
+	consent, err := packactivation.Approve(plan, approved)
+	if err != nil {
+		return tui.ApplyResult{Stage: "approval"}, err
 	}
 	progress(tui.ApplyProgress{Phase: "apply"})
-	applied, err := facade.Apply(ctx, capabilitypack.ApplyRequest{Plan: plan, Approvals: receipts})
+	applied, err := packactivation.Apply(ctx, deps, plan, consent)
 	if err != nil {
 		return tui.ApplyResult{Stage: "apply", Summary: lifecyclePastTense(request.Preview.Operation) + " stopped before verification"}, err
 	}
@@ -744,28 +749,28 @@ func (b *tuiBackend) requireCurrentProject(expectedRoot string) (workstation.Sna
 	return snapshot, projectRoot, nil
 }
 
-func globalPlanForTUI(ctx context.Context, facade capabilitypack.Facade, operation, packID string, surface capabilitypack.Surface, selection tui.Selection) (capabilitypack.ReconciliationPlan, error) {
+func globalPlanForTUI(ctx context.Context, deps packactivation.Deps, operation, packID string, surface capabilitypack.Surface, selection tui.Selection) (capabilitypack.ReconciliationPlan, error) {
 	switch operation {
 	case string(capabilitypack.OperationActivate):
 		selected, err := selectionForTUI(selection)
 		if err != nil {
 			return capabilitypack.ReconciliationPlan{}, err
 		}
-		return facade.Preview(ctx, capabilitypack.ActivationRequest{PackID: packID, Surface: surface, Selection: selected})
+		return packactivation.Preview(ctx, deps, capabilitypack.ActivationRequest{PackID: packID, Surface: surface, Selection: selected})
 	case "configure":
 		selected, err := selectionForTUI(selection)
 		if err != nil {
 			return capabilitypack.ReconciliationPlan{}, err
 		}
-		return facade.PreviewUpdate(ctx, capabilitypack.UpdateRequest{PackID: packID, Surface: surface, Selection: &selected})
+		return packactivation.PreviewUpdate(ctx, deps, capabilitypack.UpdateRequest{PackID: packID, Surface: surface, Selection: &selected})
 	case string(capabilitypack.OperationUpdate):
-		return facade.PreviewUpdate(ctx, capabilitypack.UpdateRequest{PackID: packID, Surface: surface})
+		return packactivation.PreviewUpdate(ctx, deps, capabilitypack.UpdateRequest{PackID: packID, Surface: surface})
 	case string(capabilitypack.OperationDeactivate):
 		resources, err := resourceIdentitiesFromTUI(selection.Roots)
 		if err != nil {
 			return capabilitypack.ReconciliationPlan{}, err
 		}
-		return facade.PreviewDeactivate(ctx, capabilitypack.DeactivationRequest{PackID: packID, Surface: surface, Resources: resources})
+		return packactivation.PreviewDeactivate(ctx, deps, capabilitypack.DeactivationRequest{PackID: packID, Surface: surface, Resources: resources})
 	default:
 		return capabilitypack.ReconciliationPlan{}, fmt.Errorf("preview operation %q is unsupported", operation)
 	}
@@ -808,7 +813,7 @@ func resourceIdentitiesFromTUI(values []string) ([]capabilitypack.ResourceIdenti
 	return result, nil
 }
 
-func globalPreviewForTUI(report capabilitypack.JSONLifecyclePlan) tui.Preview {
+func globalPreviewForTUI(report lifecyclePreviewReport) tui.Preview {
 	preview := tui.Preview{
 		ID: report.PlanID, Digest: report.Digest, Operation: string(report.Operation), Disposition: string(report.Disposition),
 		PackID: report.Pack, PackVersion: report.PackVersion, Surface: string(report.Surface), Scope: "global",

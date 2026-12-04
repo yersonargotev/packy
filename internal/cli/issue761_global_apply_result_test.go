@@ -58,7 +58,7 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deactivate second Pack: %v\n%s", err, output)
 	}
-	var applied capabilitypack.JSONApplyResult
+	var applied lifecycleApplyReport
 	if err := json.Unmarshal([]byte(output), &applied); err != nil {
 		t.Fatalf("decode deactivation result: %v\n%s", err, output)
 	}

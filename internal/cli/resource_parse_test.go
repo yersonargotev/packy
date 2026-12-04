@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -21,7 +20,7 @@ func TestResourceParseFailuresUseJSONLifecycleFailure(t *testing.T) {
 		if err == nil {
 			t.Fatalf("malformed resource unexpectedly succeeded: %v", args)
 		}
-		var failure capabilitypack.JSONLifecycleFailure
+		var failure lifecycleFailureReport
 		if decodeErr := json.Unmarshal([]byte(out), &failure); decodeErr != nil || failure.Report != "pack-lifecycle-failure" || failure.Stage != "preview" {
 			t.Fatalf("malformed resource JSON = %q decode=%v", out, decodeErr)
 		}

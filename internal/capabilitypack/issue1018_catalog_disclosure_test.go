@@ -26,14 +26,14 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	for plan, want := range map[*ReconciliationPlan]string{&attestedPlan: "attested", &accessControlledPlan: "access-controlled"} {
-		if got := plan.JSONReport(true).Catalog; got == nil || *got != (CatalogDisclosure{Repository: "acme/packs", Trust: want}) {
+		if got := plan.Catalog(); got == nil || *got != (CatalogDisclosure{Repository: "acme/packs", Trust: want}) {
 			t.Fatalf("plan catalog = %+v, want acme/packs (%s)", got, want)
 		}
 	}
 	if attestedPlan.Digest() == accessControlledPlan.Digest() {
 		t.Fatal("the plan digest does not change with the catalog trust policy")
 	}
-	_, err = accessControlled.Apply(ctx, ApplyRequest{Plan: attestedPlan, Approvals: []ApprovalReceipt{accessControlled.Approve(attestedPlan, ConsentReversibleLocal)}})
+	_, err = accessControlled.Apply(ctx, ApplyRequest{Plan: attestedPlan, Approvals: []ApprovalReceipt{attestedPlan.Approve(ConsentReversibleLocal)}})
 	if !errors.As(err, new(StalePlanError)) || !strings.Contains(err.Error(), "catalog trust policy changed after Preview") {
 		t.Fatalf("Apply after the catalog trust policy changed = %v, want a stale plan", err)
 	}
