@@ -79,10 +79,6 @@ func (s *FileActivationStore) LoadSnapshot(_ context.Context, surface Surface) (
 }
 
 func (s *FileActivationStore) SaveSnapshot(_ context.Context, surface Surface, expectedDocumentRevision int, state ActivationState) (int, error) {
-	return s.save(surface, expectedDocumentRevision, state.Intent.Revision, state, true)
-}
-
-func (s *FileActivationStore) save(surface Surface, expectedDocumentRevision, expectedIntentRevision int, state ActivationState, compareDocument bool) (int, error) {
 	if err := ValidateSurface(surface); err != nil {
 		return 0, err
 	}
@@ -104,12 +100,8 @@ func (s *FileActivationStore) save(surface Surface, expectedDocumentRevision, ex
 	if err != nil {
 		return 0, err
 	}
-	if compareDocument && document.Revision != expectedDocumentRevision {
+	if document.Revision != expectedDocumentRevision {
 		return document.Revision, StalePlanError{Precondition: fmt.Sprintf("capability-pack state revision changed from %d to %d before persistence; rerun activation to preview a fresh plan", expectedDocumentRevision, document.Revision)}
-	}
-	current := activationForSurface(document, surface)
-	if !compareDocument && current.Intent.Revision != expectedIntentRevision {
-		return document.Revision, StalePlanError{Precondition: fmt.Sprintf("activation intent revision changed from %d to %d before persistence; rerun activation to preview a fresh plan", expectedIntentRevision, current.Intent.Revision)}
 	}
 	state.SchemaVersion = 3
 	state.Intent.Surface = surface
