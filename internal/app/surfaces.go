@@ -9,7 +9,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
@@ -23,6 +22,7 @@ import (
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
+	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
 // PackActivation is the dependencies of global Pack activation, update, and

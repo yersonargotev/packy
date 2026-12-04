@@ -3,11 +3,11 @@ package cli
 import (
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
+	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
 // cliTestFixture gathers owner-derived layout values for CLI integration tests.

@@ -13,13 +13,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
+	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
 type alwaysUsableAdapter struct{ delegate capabilitypack.SurfaceAdapter }

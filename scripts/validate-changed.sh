@@ -15,7 +15,7 @@ readonly packages=(
   ./internal/ci
   ./internal/cli
   ./internal/claudesmoke
-  ./internal/agents
+  ./internal/surface/agents
   ./internal/platform/engrambin
   ./internal/localprojection
   ./internal/setuphealth

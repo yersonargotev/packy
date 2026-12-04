@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	catalogcandidate "github.com/yersonargotev/packy/internal/catalog/candidate"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
@@ -22,6 +21,7 @@ import (
 	"github.com/yersonargotev/packy/internal/platform/toolbin"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
+	"github.com/yersonargotev/packy/internal/surface/agents"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
 )
 
