@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -22,7 +23,7 @@ type skillAccessReport struct {
 	Error *failurecode.Error `json:"error,omitempty"`
 }
 
-func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command {
+func newGetCommand(a app.App) *cobra.Command {
 	get := &cobra.Command{Use: "get", Short: "Obtain reviewed resources without installation"}
 	var surface, snapshotID string
 	var jsonOutput bool
@@ -44,25 +45,13 @@ func newGetCommand(opts Options, resolver *workstation.Resolver) *cobra.Command 
 			if err := skillaccess.ValidateRequest(args[0], host); err != nil {
 				return failure(cmd, failurecode.InvalidArguments, err)
 			}
-			station, err := resolver.Resolve(workstation.Options{})
+			station, err := a.Workstation().Resolve(workstation.Options{})
 			if err != nil {
 				return failure(cmd, failurecode.CatalogUnavailable, err)
 			}
 			dataRoot := catalogstore.DefaultDataRoot(station.Home())
-			var root string
-			var identity capabilitypack.CatalogRef
-			if opts.localCandidate != nil {
-				identity, err = snapshotCatalogRef(opts.localCandidate.Snapshot)
-				if snapshotID != "" {
-					identity.Commit = snapshotID
-				}
-				if err == nil {
-					root, err = opts.localCandidate.Resolve(cmd.Context(), identity.Commit)
-				}
-			} else {
-				packID, _, _ := strings.Cut(args[0], ":")
-				root, identity, err = packSnapshot(catalogstore.New(dataRoot, nil, opts.Clock), packID, snapshotID)
-			}
+			packID, _, _ := strings.Cut(args[0], ":")
+			root, identity, err := a.PackSnapshot(cmd.Context(), station, packID, snapshotID)
 			if err != nil {
 				if errors.Is(err, catalogstore.ErrEarlierLayout) || errors.Is(err, catalogstore.ErrAmbiguousPack) {
 					return failure(cmd, failurecode.CatalogUnavailable, err)

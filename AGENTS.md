@@ -8,7 +8,8 @@
   `./scripts/validate-packy.sh` for cross-cutting changes and keep `go test ./...`
   green while the repository has no vendored upstream Go content.
 - Keep tests deterministic. Take time from the injected clock (`Options.Clock`
-  in `internal/cli`, fixed by its `TestMain`), never from `time.Now()` or
+  in `internal/app`, fixed by the CLI `TestMain` through `app.DefaultClock`),
+  never from `time.Now()` or
   wall-clock seconds. Assert on exact fields, not on substrings that can also
   appear in hashes, temp paths, or timestamps.
 - Before opening a PR, run every new or changed test with

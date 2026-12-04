@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
@@ -44,7 +45,7 @@ func TestIssue851ReviewedSkillTemplatesCoexistThroughCompleteLifecycle(t *testin
 					} else {
 						commit := strings.Repeat("a", 40)
 						source = &catalogSourceFixture{release: issue851CatalogRelease(t, commit, "1.0.0", "v1")}
-						opts.catalogRootOverride = ""
+						opts.CatalogRoot = ""
 						opts.CatalogSource = source
 						catalogRoot = retainedOfficialSnapshot(fixture.home, commit)
 					}
@@ -285,7 +286,7 @@ func TestIssue851ProjectCollisionRemediationKeepsExistingSkills(t *testing.T) {
 
 // issue851RemediationCommand runs a blocked lifecycle preview and returns the
 // one remediation command its blockers carry.
-func issue851RemediationCommand(t *testing.T, opts Options, args ...string) string {
+func issue851RemediationCommand(t *testing.T, opts app.Options, args ...string) string {
 	t.Helper()
 	out, err := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
 	if err == nil {
@@ -373,7 +374,7 @@ func TestIssue851UpdateAdoptsTemplateNamingBeforeInstallingLegacyNeighbor(t *tes
 						issue851CatalogPack{ID: migrating.ID(), Version: "1.0.0", Revision: "v1"},
 						issue851CatalogPack{ID: neighbor.ID(), Version: "1.0.0", Revision: "v1"},
 					)}
-					opts.catalogRootOverride = ""
+					opts.CatalogRoot = ""
 					opts.CatalogSource = source
 				}
 				run := func(args ...string) string {

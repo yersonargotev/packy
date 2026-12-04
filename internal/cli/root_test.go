@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/setuphealth"
@@ -73,7 +74,7 @@ func TestNoArgumentExecutionStartsTUIOnlyWithInteractiveInputAndOutput(t *testin
 			terminal := &fakeTerminal{interactive: tt.interactive}
 			opts.Terminal = terminal
 			runs := 0
-			opts.TUIRunner = func(_ context.Context, _ Options, input io.Reader, output io.Writer) error {
+			opts.TUIRunner = func(_ context.Context, _ app.App, input io.Reader, output io.Writer) error {
 				runs++
 				if input == nil || output == nil {
 					t.Fatal("TUI did not receive command input and output")
@@ -106,7 +107,7 @@ func TestNoArgumentExecutionPropagatesCommandContextToTUI(t *testing.T) {
 	opts.Terminal = &fakeTerminal{interactive: true}
 	type contextKey struct{}
 	ctx := context.WithValue(context.Background(), contextKey{}, "command-context")
-	opts.TUIRunner = func(got context.Context, _ Options, _ io.Reader, _ io.Writer) error {
+	opts.TUIRunner = func(got context.Context, _ app.App, _ io.Reader, _ io.Writer) error {
 		if got.Value(contextKey{}) != "command-context" {
 			t.Fatalf("TUI context value = %v; want command context", got.Value(contextKey{}))
 		}
@@ -121,7 +122,7 @@ func TestNoArgumentExecutionPropagatesCommandContextToTUI(t *testing.T) {
 func TestRemovedSkillsSourceEnvironmentOverrideDoesNotBypassCatalogInitialization(t *testing.T) {
 	home := t.TempDir()
 	sourceRoot := createSkillSource(t)
-	opts := Options{Env: MapEnv{
+	opts := app.Options{Env: app.MapEnv{
 		"HOME":                home,
 		"XDG_CONFIG_HOME":     filepath.Join(home, "xdg-config"),
 		"PATH":                "",
@@ -433,7 +434,7 @@ func readFileString(t *testing.T, path string) string {
 	return string(data)
 }
 
-func sandboxOptions(t *testing.T) (Options, *fakeRunner, string) {
+func sandboxOptions(t *testing.T) (app.Options, *fakeRunner, string) {
 	t.Helper()
 	home := t.TempDir()
 	sourceRoot := createSkillSource(t)
@@ -441,8 +442,8 @@ func sandboxOptions(t *testing.T) (Options, *fakeRunner, string) {
 	homebrewBin := filepath.Join(homebrewPrefix, "bin")
 	engram := writeEngramExecutable(t, homebrewBin, "engram version 1.19.0")
 	runner := &fakeRunner{path: map[string]string{"engram": engram}}
-	return Options{
-		Env: MapEnv{
+	return app.Options{
+		Env: app.MapEnv{
 			"HOME":            home,
 			"XDG_CONFIG_HOME": filepath.Join(home, "xdg-config"),
 			"XDG_CACHE_HOME":  filepath.Join(home, "xdg-cache"),
@@ -450,8 +451,8 @@ func sandboxOptions(t *testing.T) (Options, *fakeRunner, string) {
 			"PATH":            homebrewBin,
 			"HOMEBREW_PREFIX": homebrewPrefix,
 		},
-		Runner:              runner,
-		catalogRootOverride: sourceRoot,
+		Runner:      runner,
+		CatalogRoot: sourceRoot,
 	}, runner, home
 }
 
@@ -555,7 +556,7 @@ func TestHelpAndVersionDoNotResolveWorkstation(t *testing.T) {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			env := &countingEnv{values: map[string]string{}, calls: map[string]int{}}
 			getwdCalls := 0
-			opts := Options{
+			opts := app.Options{
 				Env: env,
 				Getwd: func() (string, error) {
 					getwdCalls++

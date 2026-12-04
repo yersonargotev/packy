@@ -7,12 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
 type issue993Project struct {
-	options  Options
+	options  app.Options
 	terminal *fakeTerminal
 	home     string
 	project  string

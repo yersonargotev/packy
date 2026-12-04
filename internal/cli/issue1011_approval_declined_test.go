@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -22,7 +23,7 @@ const issue1011ApprovalDeclined = failurecode.Code("approval_declined")
 // the workstation and the terminal answers, and args is the declined command.
 type issue1011Decline struct {
 	name    string
-	setup   func(*testing.T) (Options, *fakeTerminal, []string)
+	setup   func(*testing.T) (app.Options, *fakeTerminal, []string)
 	report  string
 	schema  string
 	project bool
@@ -30,7 +31,7 @@ type issue1011Decline struct {
 }
 
 // issue1011ProjectInstalled installs a synthetic Pack in a Git project.
-func issue1011ProjectInstalled(t *testing.T, pack testsupport.Fixture, installArgs ...string) (Options, *fakeTerminal) {
+func issue1011ProjectInstalled(t *testing.T, pack testsupport.Fixture, installArgs ...string) (app.Options, *fakeTerminal) {
 	t.Helper()
 	terminal := &fakeTerminal{interactive: true, approve: true}
 	fixture := newSyntheticCLIFixture(t, terminal, pack)
@@ -47,7 +48,7 @@ func issue1011ProjectInstalled(t *testing.T, pack testsupport.Fixture, installAr
 
 // issue1011ProjectActivationPending installs a Pack whose project lock
 // declares a personal activation consent that is not yet given.
-func issue1011ProjectActivationPending(t *testing.T) (Options, *fakeTerminal, string) {
+func issue1011ProjectActivationPending(t *testing.T) (app.Options, *fakeTerminal, string) {
 	t.Helper()
 	pack := testsupport.CapabilityRich("issue1011")
 	opts, terminal := issue1011ProjectInstalled(t, pack, "install", pack.ID(), "--surface", "claude", "--resource", "skill:helper")
@@ -73,7 +74,7 @@ func issue1011ProjectActivationPending(t *testing.T) (Options, *fakeTerminal, st
 	return opts, terminal, pack.ID()
 }
 
-func issue1011ProjectActivated(t *testing.T) (Options, *fakeTerminal, string) {
+func issue1011ProjectActivated(t *testing.T) (app.Options, *fakeTerminal, string) {
 	t.Helper()
 	opts, terminal, packID := issue1011ProjectActivationPending(t)
 	if out, err := executeCommand(t, NewRootCommand(opts), "activate", packID, "--surface", "claude", "--project"); err != nil {
@@ -85,13 +86,13 @@ func issue1011ProjectActivated(t *testing.T) (Options, *fakeTerminal, string) {
 // issue1011ProjectUpdateWithRetirement installs a Pack whose candidate
 // retires an installed dependency, so its update has a destructive-cleanup
 // phase.
-func issue1011ProjectUpdateWithRetirement(t *testing.T) (Options, *fakeTerminal, string) {
+func issue1011ProjectUpdateWithRetirement(t *testing.T) (app.Options, *fakeTerminal, string) {
 	t.Helper()
 	workflow := testsupport.ResourceIdentity{Kind: "skill", ID: "workflow"}
 	helper := testsupport.ResourceIdentity{Kind: "skill", ID: "helper"}
 	pack := testsupport.CapabilityRich("issue1011").WithRetainedRequirements(workflow, helper)
 	opts, terminal := issue1011ProjectInstalled(t, pack, "install", pack.ID(), "--surface", "claude", "--resource", workflow.String())
-	if err := pack.Candidate().WithRetainedRequirements(workflow).WriteCatalog(opts.catalogRootOverride); err != nil {
+	if err := pack.Candidate().WithRetainedRequirements(workflow).WriteCatalog(opts.CatalogRoot); err != nil {
 		t.Fatal(err)
 	}
 	return opts, terminal, pack.ID()
@@ -104,13 +105,13 @@ func issue1011Answers(terminal *fakeTerminal, answers ...bool) {
 // issue1011Declines lists every explicit decline of an approval prompt in
 // internal/cli/pack.go that a command reaches with --json.
 func issue1011Declines() []issue1011Decline {
-	projectFailure := func(name string, message string, setup func(*testing.T) (Options, *fakeTerminal, []string)) issue1011Decline {
+	projectFailure := func(name string, message string, setup func(*testing.T) (app.Options, *fakeTerminal, []string)) issue1011Decline {
 		return issue1011Decline{name: name, setup: setup, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true, message: regexp.MustCompile("^" + regexp.QuoteMeta(message) + "\n$")}
 	}
 	return []issue1011Decline{
 		{
 			name: "global activation plan",
-			setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
+			setup: func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 				terminal := &fakeTerminal{interactive: true}
 				pack := testsupport.SkillVariants("issue1011")
 				fixture := newSyntheticCLIFixture(t, terminal, pack)
@@ -120,45 +121,45 @@ func issue1011Declines() []issue1011Decline {
 			report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json",
 			message: regexp.MustCompile("^activation cancelled; plan plan-[0-9a-f]+ was not approved\n$"),
 		},
-		projectFailure("project installation", "project installation was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("project installation", "project installation was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			pack := testsupport.CapabilityRich("issue1011")
 			opts, terminal := issue1011ProjectInstalled(t, pack)
 			issue1011Answers(terminal, false)
 			return opts, terminal, []string{"install", pack.ID(), "--surface", "claude", "--resource", "skill:helper"}
 		}),
-		projectFailure("project activation consent", "project activation cancelled; trust was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("project activation consent", "project activation cancelled; trust was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			opts, terminal, packID := issue1011ProjectActivationPending(t)
 			issue1011Answers(terminal, false)
 			return opts, terminal, []string{"activate", packID, "--surface", "claude", "--project"}
 		}),
-		projectFailure("personal project deactivation", "personal project deactivation was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("personal project deactivation", "personal project deactivation was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			opts, terminal, packID := issue1011ProjectActivated(t)
 			issue1011Answers(terminal, false)
 			return opts, terminal, []string{"deactivate", packID, "--surface", "claude", "--project"}
 		}),
-		projectFailure("project uninstall deactivation", "personal project deactivation was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("project uninstall deactivation", "personal project deactivation was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			opts, terminal, packID := issue1011ProjectActivated(t)
 			issue1011Answers(terminal, false)
 			return opts, terminal, []string{"uninstall", packID}
 		}),
-		projectFailure("project uninstall", "project uninstall was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("project uninstall", "project uninstall was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			opts, terminal, packID := issue1011ProjectActivated(t)
 			issue1011Answers(terminal, true, false)
 			return opts, terminal, []string{"uninstall", packID}
 		}),
-		projectFailure("project update", "project update was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("project update", "project update was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			opts, terminal, packID := issue1011ProjectUpdateWithRetirement(t)
 			issue1011Answers(terminal, false)
 			return opts, terminal, []string{"update", packID, "--surface", "claude", "--project"}
 		}),
-		projectFailure("project update destructive cleanup", "project update destructive-cleanup phase was not approved", func(t *testing.T) (Options, *fakeTerminal, []string) {
+		projectFailure("project update destructive cleanup", "project update destructive-cleanup phase was not approved", func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 			opts, terminal, packID := issue1011ProjectUpdateWithRetirement(t)
 			issue1011Answers(terminal, true, false)
 			return opts, terminal, []string{"update", packID, "--surface", "claude", "--project"}
 		}),
 		{
 			name: "controlled check result",
-			setup: func(t *testing.T) (Options, *fakeTerminal, []string) {
+			setup: func(t *testing.T) (app.Options, *fakeTerminal, []string) {
 				check := newIssue977Check(t)
 				check.terminal.echo = false
 				issue1011Answers(check.terminal, false)
@@ -175,7 +176,7 @@ func TestIssue1011DeclinedApprovalReportsApprovalDeclined(t *testing.T) {
 		t.Run(decline.name, func(t *testing.T) {
 			opts, terminal, args := decline.setup(t)
 			last := assertFailureReport(t, failureTrigger{
-				options: func(*testing.T) Options { return opts },
+				options: func(*testing.T) app.Options { return opts },
 				args:    args, report: decline.report, schema: decline.schema,
 				project: decline.project, code: issue1011ApprovalDeclined,
 			}, args[0])

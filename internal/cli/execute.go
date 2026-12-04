@@ -10,13 +10,14 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 // Execute runs the Packy command line and returns its exit status. When args
 // request --json, a failed command leaves exactly one Failure Report on stdout.
 // Every failure also writes one human-readable line to stderr.
-func Execute(ctx context.Context, opts Options, args []string, stdout, stderr io.Writer) int {
+func Execute(ctx context.Context, opts app.Options, args []string, stdout, stderr io.Writer) int {
 	root := NewRootCommand(opts)
 	root.SetOut(stdout)
 	root.SetErr(stderr)

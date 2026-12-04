@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/agents"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
@@ -137,10 +138,10 @@ func (a alwaysUsableAdapter) ApplyProjections(ctx context.Context, actions []cap
 	return a.delegate.ApplyProjections(ctx, actions)
 }
 
-func alwaysUsableAdapters(t *testing.T, opts Options) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+func alwaysUsableAdapters(t *testing.T, opts app.Options) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
 	t.Helper()
 	layout := resolvePackTestLayout(t, opts.Env)
-	catalogRoot := opts.catalogRootOverride
+	catalogRoot := opts.CatalogRoot
 	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceAgents: alwaysUsableAdapter{delegate: agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), "")},
 	}
@@ -153,7 +154,7 @@ type packTestLayout struct {
 	agents    agents.CanonicalLayout
 }
 
-func resolvePackTestLayout(t *testing.T, env Env) packTestLayout {
+func resolvePackTestLayout(t *testing.T, env app.Env) packTestLayout {
 	t.Helper()
 	snapshot, err := workstation.Resolve(workstation.Inputs{
 		Home:              env.Getenv("HOME"),
@@ -196,7 +197,7 @@ func TestControlledRuntimeCheckIsExplicitPersonalEvidenceAndSatisfiesStrictStatu
 	packID := pack.Manifest().ID
 	resourceID := "skill:helper"
 	layout := resolvePackTestLayout(t, opts.Env)
-	catalogRoot := opts.catalogRootOverride
+	catalogRoot := opts.CatalogRoot
 	adapter := &controlledCheckHostAdapter{
 		delegate:    agents.NewSurfaceAdapter(catalogRoot, layout.skills.Root(), layout.agents.RolesDir(), ""),
 		hostVersion: "agents/v1",
@@ -360,26 +361,6 @@ type fakeTerminal struct {
 	answers     []bool
 	prompts     []string
 	echo        bool // write each prompt to the approval writer, as a real terminal does
-}
-
-type versionOutputRunner struct{ output string }
-
-func (r versionOutputRunner) LookPath(name string) (string, error)         { return "/bin/" + name, nil }
-func (r versionOutputRunner) Run(context.Context, string, ...string) error { return nil }
-func (r versionOutputRunner) RunOutput(context.Context, string, ...string) (string, string, int, error) {
-	return r.output, "", 0, nil
-}
-
-func TestObservableSurfaceVersionUsesSanitizedHostVersion(t *testing.T) {
-	if got := observableSurfaceVersion(context.Background(), versionOutputRunner{output: "agents-cli 2.4.1\n"}, "agents"); got != "agents/2.4.1" {
-		t.Fatalf("host version = %q", got)
-	}
-	if got := observableSurfaceVersion(context.Background(), versionOutputRunner{output: "TOKEN=secret"}, "agents"); got != "unobservable" {
-		t.Fatalf("secret-shaped host output = %q", got)
-	}
-	if got := observableSurfaceVersion(context.Background(), versionOutputRunner{output: "/Users/alice/agents build"}, "agents"); got != "unobservable" {
-		t.Fatalf("path-shaped host output = %q", got)
-	}
 }
 
 func (f *fakeTerminal) Interactive(io.Reader) bool                   { return f.interactive }

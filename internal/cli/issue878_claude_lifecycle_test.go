@@ -20,7 +20,7 @@ func TestIssue878ClaudeRequiredRoleLifecycleAtBothScopes(t *testing.T) {
 			fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 			issue878PrepareCatalog(t, fixture.catalogRoot, pack.ID(), []string{"global", "project"}, "initial")
 			source := &catalogSourceFixture{release: issue878Release(t, fixture.catalogRoot, pack, strings.Repeat("a", 40))}
-			fixture.options.catalogRootOverride = ""
+			fixture.options.CatalogRoot = ""
 			fixture.options.CatalogSource = source
 			project, _ := fixture.options.Getwd()
 			root, install, remove := fixture.home, "activate", "deactivate"

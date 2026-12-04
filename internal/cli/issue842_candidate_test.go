@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -19,7 +20,7 @@ func TestCandidateTransitionPreservesInstalledBaselineForTargetedUpdate(t *testi
 	baseline, digest := candidateTestAssets(t, strings.Repeat("a", 40), pack)
 	candidate, _ := candidateTestAssets(t, strings.Repeat("b", 40), pack.WithVersion("2.0.0").WithVariantBytes(testsupport.SurfaceAgents, "references/detail.md", []byte("updated agents\n")))
 	workspace := filepath.Join(t.TempDir(), "workspace")
-	opts := Options{Terminal: &fakeTerminal{interactive: true, approve: true}}
+	opts := app.Options{Terminal: &fakeTerminal{interactive: true, approve: true}}
 	run := func(assets string, args ...string) string {
 		t.Helper()
 		prefix := []string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--"}
@@ -51,7 +52,7 @@ func TestCandidateTransitionOutputFailurePreservesPriorUsableWorkspace(t *testin
 	baseline, digest := candidateTestAssets(t, strings.Repeat("a", 40), pack)
 	candidate, _ := candidateTestAssets(t, strings.Repeat("b", 40), pack.Candidate())
 	workspace := filepath.Join(t.TempDir(), "workspace")
-	opts := Options{Terminal: &fakeTerminal{}}
+	opts := app.Options{Terminal: &fakeTerminal{}}
 	prefix := func(assets string) []string {
 		return []string{"catalog", "candidate", "--snapshot", assets, "--workspace", workspace, "--"}
 	}

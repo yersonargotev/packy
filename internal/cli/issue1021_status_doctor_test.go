@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -57,7 +58,7 @@ func TestIssue1021StatusSurfaceFiltersGlobalOverview(t *testing.T) {
 
 func TestIssue1021DoctorReportsMissingOfficialCatalogSnapshot(t *testing.T) {
 	home := t.TempDir()
-	opts := Options{Env: MapEnv{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, "xdg"), "PATH": ""}}
+	opts := app.Options{Env: app.MapEnv{"HOME": home, "XDG_CONFIG_HOME": filepath.Join(home, "xdg"), "PATH": ""}}
 
 	human, err := executeCommand(t, NewRootCommand(opts), "doctor")
 	if !errors.Is(err, ErrDoctorUnhealthy) {

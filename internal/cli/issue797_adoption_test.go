@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/testprocess"
 )
@@ -40,7 +41,7 @@ func TestIssue797CleanAdoptionRehearsesPreviousCLIHandoffWithoutTouchingPersonal
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
 	terminal := &fakeTerminal{interactive: true, approve: true}
-	opts := Options{Env: env, Getwd: func() (string, error) { return project, nil }, Runner: &fakeRunner{}, Terminal: terminal, catalogRootOverride: catalogRoot}
+	opts := app.Options{Env: env, Getwd: func() (string, error) { return project, nil }, Runner: &fakeRunner{}, Terminal: terminal, CatalogRoot: catalogRoot}
 
 	protectedContent := map[string]string{
 		filepath.Join(env["HOME"], "personal.txt"):                  "personal\n",
@@ -107,7 +108,7 @@ func TestIssue797CleanAdoptionRehearsesPreviousCLIHandoffWithoutTouchingPersonal
 
 	// The same packaged artifact resolves only the selected snapshot even while
 	// the obsolete environment variable remains set.
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	snapshotID := strings.Repeat("f", 40)
 	opts.CatalogSource = &catalogSourceFixture{release: catalogReleaseFixture(t, snapshotID, pack)}
 	if output, err := executeCommand(t, NewRootCommand(opts), "init"); err != nil || !strings.Contains(output, "selected official Catalog Snapshot") {
@@ -136,8 +137,8 @@ func TestIssue797CleanAdoptionRehearsesPreviousCLIHandoffWithoutTouchingPersonal
 	assertAdoptionProtectedFiles(t, protected)
 }
 
-func adoptionEnvironmentMap(environment []string) MapEnv {
-	result := MapEnv{}
+func adoptionEnvironmentMap(environment []string) app.MapEnv {
+	result := app.MapEnv{}
 	for _, entry := range environment {
 		key, value, ok := strings.Cut(entry, "=")
 		if ok {

@@ -13,7 +13,7 @@ func TestIssue1042OneInvocationChecksEachCatalogSnapshotOnce(t *testing.T) {
 	initialCommit, updatedCommit := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, initialCommit, first, second)}
 	opts := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, first, second).options
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.CatalogSource = source
 	if out, err := executeCommand(t, NewRootCommand(opts), "init"); err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
@@ -41,7 +41,7 @@ func TestIssue1042OneInvocationChecksEachCatalogSnapshotOnce(t *testing.T) {
 	} {
 		checks := map[string]int{}
 		invocation := opts
-		invocation.observeIntegrityCheck = func(repository catalogstore.Repository, id string) {
+		invocation.ObserveIntegrityCheck = func(repository catalogstore.Repository, id string) {
 			checks[repository.String()+"@"+id]++
 		}
 		if out, err := executeCommand(t, NewRootCommand(invocation), test.args...); err != nil {

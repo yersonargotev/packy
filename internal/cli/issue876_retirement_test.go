@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -91,7 +92,7 @@ func assertOfflineContractsAndAuditRejectRetiredState(t *testing.T, retiredSurfa
 			}
 			// Offline readers must reject the retired contract independently of catalog availability.
 			if state != "global receipt" {
-				opts.catalogRootOverride = filepath.Join(t.TempDir(), "missing-catalog")
+				opts.CatalogRoot = filepath.Join(t.TempDir(), "missing-catalog")
 			}
 			beforeHome, beforeProject := snapshotTree(t, fixture.home), snapshotTree(t, project)
 			status := []string{"status", "--json"}
@@ -122,8 +123,8 @@ func TestIssue876TUIRejectsRetiredSurfaceBeforeObservation(t *testing.T) {
 func assertTUIRejectsRetiredSurfaceBeforeObservation(t *testing.T, retiredSurface string) {
 	t.Helper()
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, testsupport.SkillVariants("retirement"))
-	opts := fixture.options.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	opts := fixture.options
+	backend := newTUIBackend(app.New(opts))
 	before := snapshotTree(t, fixture.home)
 	for _, scope := range []string{"global", "project"} {
 		for _, operation := range []string{"install", "configure", "activate", "deactivate", "update", "uninstall", "check"} {

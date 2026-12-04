@@ -9,13 +9,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 )
 
 func TestCatalogUpstreamRefreshUpdatesExactCopiesAndProvenance(t *testing.T) {
 	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipExactCopy)
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}),
 		"catalog", "upstream-refresh", "seed",
 		"--project", fixture.project,
 		"--origin-id", "upstream",
@@ -50,7 +51,7 @@ func TestCatalogUpstreamRefreshRejectsUnexpectedExactCopyChanges(t *testing.T) {
 	writeAuthoringFile(t, filepath.Join(fixture.project, "packs", "seed", "skills", "seed", "SKILL.md"), "# Local edit\n")
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}),
 		"catalog", "upstream-refresh", "seed",
 		"--project", fixture.project,
 		"--origin-id", "upstream",
@@ -70,7 +71,7 @@ func TestCatalogUpstreamRefreshLeavesProjectUnchangedOnAcquisitionFailure(t *tes
 	resolver := failingRefreshResolver{delegate: fixture.resolver, commit: fixture.newCommit}
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: resolver}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: resolver}),
 		"catalog", "upstream-refresh", "seed",
 		"--project", fixture.project,
 		"--origin-id", "upstream",
@@ -93,7 +94,7 @@ func TestCatalogUpstreamRefreshLeavesProjectUnchangedOnValidationFailure(t *test
 	writeAuthoringFile(t, filepath.Join(fixture.newRoot, "skills", "seed", "README.md"), "missing skill entrypoint\n")
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}),
 		"catalog", "upstream-refresh", "seed",
 		"--project", fixture.project,
 		"--origin-id", "upstream",
@@ -112,7 +113,7 @@ func TestCatalogUpstreamRefreshRejectsAdaptedResourcesWithoutChanges(t *testing.
 	fixture := writeUpstreamRefreshFixture(t, cataloglayout.RelationshipAdapted)
 	before := snapshotTree(t, filepath.Join(fixture.project, "packs"))
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: fixture.resolver}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: fixture.resolver}),
 		"catalog", "upstream-refresh", "seed",
 		"--project", fixture.project,
 		"--origin-id", "upstream",
@@ -146,7 +147,7 @@ func TestCatalogUpstreamRefreshPreservesConcurrentCatalogChange(t *testing.T) {
 		}
 	}
 
-	out, err := executeCommand(t, NewRootCommand(Options{CatalogOriginResolver: resolver}),
+	out, err := executeCommand(t, NewRootCommand(app.Options{CatalogOriginResolver: resolver}),
 		"catalog", "upstream-refresh", "seed",
 		"--project", fixture.project,
 		"--origin-id", "upstream",

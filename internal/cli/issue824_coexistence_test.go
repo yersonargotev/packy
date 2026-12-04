@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -57,9 +58,9 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 	project := t.TempDir()
 	writeTestGitWorktree(t, project)
-	opts := fixture.options.withDefaults()
+	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	facade, err := activationFacade(context.Background(), opts, newWorkstationResolver(opts))
+	facade, err := app.New(opts).ActivationFacade(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestIssue824AgentsClaudeVariantsCoexistAcrossUpdateAndRemoval(t *testing.T)
 			source := &catalogSourceFixture{release: catalogReleaseFixture(t, strings.Repeat("c", 40), pack)}
 			fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 			opts := fixture.options
-			opts.catalogRootOverride = ""
+			opts.CatalogRoot = ""
 			opts.CatalogSource = source
 			project := t.TempDir()
 			writeTestGitWorktree(t, project)

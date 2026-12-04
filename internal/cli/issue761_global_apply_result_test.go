@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
@@ -73,8 +74,8 @@ func TestIssue761GlobalApplyReportsSelectedPackProjectionCount(t *testing.T) {
 		t.Fatalf("deactivation changed unrelated Pack ownership: %#v", state.Ownership)
 	}
 
-	opts := fixture.options.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	opts := fixture.options
+	backend := newTUIBackend(app.New(opts))
 	tuiPreview, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "activate", PackID: second.ID(), Surface: "agents", Scope: "global", Selection: tui.Selection{Mode: "all"},
 	})
@@ -100,8 +101,8 @@ func TestIssue761PartialDeactivationReportsSelectedPackRemainingProjections(t *t
 	if output, err := executeCommand(t, NewRootCommand(fixture.options), "activate", unrelated.ID(), "--surface", "agents"); err != nil {
 		t.Fatalf("activate unrelated Pack: %v\n%s", err, output)
 	}
-	opts := fixture.options.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	opts := fixture.options
+	backend := newTUIBackend(app.New(opts))
 	activate, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "activate", PackID: selected.ID(), Surface: "agents", Scope: "global", Selection: tui.Selection{Mode: "custom", Client: "codex", Roots: []string{"agent:reviewer", "skill:helper"}},
 	})

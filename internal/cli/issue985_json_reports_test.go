@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalogstore"
@@ -31,7 +32,7 @@ func (s issue985Source) Release(_ context.Context, registration catalogstore.Reg
 
 // issue985Catalogs serves the official catalog with Pack issue985-official and
 // acme/packs with Pack issue985 in a sandboxed HOME.
-func issue985Catalogs(t *testing.T) Options {
+func issue985Catalogs(t *testing.T) app.Options {
 	t.Helper()
 	opts := bareOptions(t)
 	opts.Terminal = &fakeTerminal{interactive: true, approve: true}
@@ -42,7 +43,7 @@ func issue985Catalogs(t *testing.T) Options {
 	return opts
 }
 
-func issue985WithAcme(t *testing.T) Options {
+func issue985WithAcme(t *testing.T) app.Options {
 	t.Helper()
 	opts := issue985Catalogs(t)
 	if stdout, stderr, status := runIssue985(t, opts, "catalog", "add", issue985Acme); status != 0 {
@@ -51,7 +52,7 @@ func issue985WithAcme(t *testing.T) Options {
 	return opts
 }
 
-func runIssue985(t *testing.T, opts Options, args ...string) (stdout, stderr string, status int) {
+func runIssue985(t *testing.T, opts app.Options, args ...string) (stdout, stderr string, status int) {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	status = Execute(context.Background(), opts, args, &out, &errOut)
@@ -103,7 +104,7 @@ func TestIssue985CatalogAddReportsItsCatalogListEntry(t *testing.T) {
 
 func TestIssue985CatalogAddFailuresAreCoded(t *testing.T) {
 	for name, test := range map[string]struct {
-		options func(*testing.T) Options
+		options func(*testing.T) app.Options
 		args    []string
 		code    failurecode.Code
 	}{
@@ -136,7 +137,7 @@ func TestIssue985CatalogRemoveReportsTheRemovedRepository(t *testing.T) {
 }
 
 func TestIssue985CatalogRemoveRefusalsAreCoded(t *testing.T) {
-	inUse := func(t *testing.T) Options {
+	inUse := func(t *testing.T) app.Options {
 		opts := issue985WithAcme(t)
 		if stdout, stderr, status := runIssue985(t, opts, "activate", "issue985", "--surface", "claude", "--yes"); status != 0 {
 			t.Fatalf("activate: status=%d stdout=%s stderr=%q", status, stdout, stderr)
@@ -144,7 +145,7 @@ func TestIssue985CatalogRemoveRefusalsAreCoded(t *testing.T) {
 		return opts
 	}
 	for name, test := range map[string]struct {
-		options    func(*testing.T) Options
+		options    func(*testing.T) app.Options
 		repository string
 		code       failurecode.Code
 		message    string
@@ -239,7 +240,7 @@ func TestIssue985CheckDryRunReportsTheControlledCheckPreview(t *testing.T) {
 		{args: []string{"check", "issue985", "--surface", "claude", "--result", "positive"}, report: "command-failure", schema: "command-failure.schema.json"},
 		{args: []string{"check", "issue985", "--surface", "agents", "--project", "--result", "negative"}, report: "project-lifecycle-failure", schema: "project-failure.schema.json", project: true},
 	} {
-		trigger.options, trigger.code = func(*testing.T) Options { return opts }, failurecode.UsageError
+		trigger.options, trigger.code = func(*testing.T) app.Options { return opts }, failurecode.UsageError
 		report := assertFailureReport(t, trigger, "check")
 		var failure commandFailureReport
 		if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != errControlledCheckInteractiveRequired.Message {

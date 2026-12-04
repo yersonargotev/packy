@@ -1,14 +1,11 @@
 package cli
 
 import (
-	"bufio"
 	"fmt"
 	"io"
-	"os"
-	"strings"
 
-	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
@@ -26,14 +23,14 @@ func approvalDeclined(format string, args ...any) error {
 // terminal asks. Under --json the prompt goes to stderr so stdout holds only
 // JSON documents.
 type approver struct {
-	terminal Terminal
+	terminal app.Terminal
 	in       io.Reader
 	out      io.Writer
 	yes      bool
 	echo     bool
 }
 
-func newApprover(cmd *cobra.Command, terminal Terminal) approver {
+func newApprover(cmd *cobra.Command, terminal app.Terminal) approver {
 	yes, _ := cmd.Flags().GetBool("yes")
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	out := cmd.OutOrStdout()
@@ -67,40 +64,4 @@ func (a approver) approve(prompt string) (bool, error) {
 		}
 	}
 	return true, nil
-}
-
-type Terminal interface {
-	Interactive(io.Reader) bool
-	InteractiveSession(io.Reader, io.Writer) bool
-	Approve(io.Reader, io.Writer, string) (bool, error)
-}
-
-type processTerminal struct{}
-
-func (processTerminal) Interactive(in io.Reader) bool {
-	input, ok := in.(*os.File)
-	if !ok {
-		return false
-	}
-	return term.IsTerminal(input.Fd())
-}
-
-func (processTerminal) InteractiveSession(in io.Reader, out io.Writer) bool {
-	input, inputOK := in.(*os.File)
-	output, outputOK := out.(*os.File)
-	if !inputOK || !outputOK {
-		return false
-	}
-	return term.IsTerminal(input.Fd()) && term.IsTerminal(output.Fd())
-}
-
-func (processTerminal) Approve(in io.Reader, out io.Writer, prompt string) (bool, error) {
-	if _, err := fmt.Fprintf(out, "%s [y/N] ", prompt); err != nil {
-		return false, err
-	}
-	answer, err := bufio.NewReader(in).ReadString('\n')
-	if err != nil && err != io.EOF {
-		return false, err
-	}
-	return strings.EqualFold(strings.TrimSpace(answer), "y") || strings.EqualFold(strings.TrimSpace(answer), "yes"), nil
 }

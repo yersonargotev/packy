@@ -1,0 +1,270 @@
+package app
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+
+	"github.com/yersonargotev/packy/internal/agents"
+	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/skilldiscovery"
+	"github.com/yersonargotev/packy/internal/skilllayout"
+	"github.com/yersonargotev/packy/internal/toolbin"
+	packyversion "github.com/yersonargotev/packy/internal/version"
+	"github.com/yersonargotev/packy/internal/workstation"
+)
+
+// ActivationFacade is the facade for global activation, update, deactivation,
+// status, and controlled checks, with the global Agents and Claude surfaces.
+func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error) {
+	composition, err := a.Compose(ctx)
+	if err != nil {
+		return capabilitypack.Facade{}, err
+	}
+	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), filepath.Dir(composition.state.File()))
+
+	store := capabilitypack.NewFileActivationStore(composition.state.File())
+	claudeLayout := composition.claude
+	claudeExecutable, _ := a.options.ClaudeLookPath("claude")
+	ownership := claudecode.NewCapabilityPackOwnershipProvider(store, composition.Catalog.IntentPackResolver(), claudeLayout, composition.catalogRoot)
+	var claudeAdapter *claudecode.SurfaceAdapter
+	if a.options.ClaudeAuthorization != nil {
+		claudeAdapter = claudecode.NewSurfaceAdapterWithAuthorization(composition.catalogRoot, claudeLayout, filepath.Dir(composition.state.File()), claudeExecutable, a.options.ClaudeRunner, ownership, a.options.ClaudeAuthorization)
+	} else {
+		claudeAdapter = claudecode.NewSurfaceAdapter(composition.catalogRoot, claudeLayout, filepath.Dir(composition.state.File()), claudeExecutable, a.options.ClaudeRunner, ownership)
+	}
+	if a.options.ClaudeRuntimeEvidence != nil {
+		claudeAdapter = claudeAdapter.WithRuntimeEvidence(a.options.ClaudeRuntimeEvidence)
+	}
+	cwd, err := a.options.Getwd()
+	if err != nil {
+		return capabilitypack.Facade{}, err
+	}
+	adapters := a.options.SurfaceAdapters
+	if adapters == nil {
+		adapters = map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
+			capabilitypack.SurfaceAgents: a.withControlledCheckFacts(ctx, capabilitypack.SurfaceAgents, discoveryAdapter(capabilitypack.SurfaceAgents, agentsAdapter, composition.claude.Home, cwd)),
+
+			capabilitypack.SurfaceClaude: a.withControlledCheckFacts(ctx, capabilitypack.SurfaceClaude, discoveryAdapter(capabilitypack.SurfaceClaude, claudeAdapter, composition.claude.Home, cwd)),
+		}
+	}
+	acquirers := externalToolAcquirers(composition.engram)
+	var executor capabilitypack.ExternalExecutor = runnerExternalExecutor{runner: a.options.Runner}
+	if a.options.candidate != nil {
+		acquirers = nil
+		executor = nil
+	}
+	return capabilitypack.NewFacade(composition.Catalog,
+		capabilitypack.WithClock(a.options.Clock),
+		capabilitypack.WithActivation(store, adapters),
+		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
+		capabilitypack.WithExternalEffects(
+			composition.tools,
+			acquirers,
+			executor,
+		),
+	), nil
+}
+
+// ProjectFacade is the facade for project installation, update, and the
+// project lifecycle of the TUI over composition's catalog.
+func (a App) ProjectFacade(composition Composition) capabilitypack.Facade {
+	return capabilitypack.NewFacade(composition.Catalog,
+		capabilitypack.WithClock(a.options.Clock),
+		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
+		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
+		capabilitypack.WithExternalEffects(composition.tools, nil, nil),
+	)
+}
+
+// InstallAdapter is the surface adapter that projects composition's catalog
+// into a project, or every surface's adapter when surface is empty.
+func (c Composition) InstallAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
+	skillsRoot := c.skills.Root()
+	home := filepath.Dir(filepath.Dir(skillsRoot))
+	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
+		capabilitypack.SurfaceClaude: claudeProjectAdapter(c.catalogRoot),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(c.catalogRoot, skillsRoot, c.agents.RolesDir(), ""),
+	}
+	for host, adapter := range adapters {
+		adapters[host] = discoveryAdapter(host, adapter, home, "")
+	}
+	if surface == "" {
+		return capabilitypack.NewProjectSurfaceAdapterSet(adapters, capabilitypack.SurfaceAgents)
+	}
+	return adapters[surface]
+}
+
+// ProjectActivationFacade inspects project receipts against the registered
+// catalogs without loading any Catalog Snapshot or global activation state.
+func (a App) ProjectActivationFacade(snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
+	repositories, err := a.registeredCatalogRepositories(snapshot)
+	if err != nil {
+		return capabilitypack.Facade{}, err
+	}
+	return capabilitypack.NewFacade(capabilitypack.Catalog{}, capabilitypack.WithClock(a.options.Clock), capabilitypack.WithRegisteredCatalogs(repositories), capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil)), nil
+}
+
+// ProjectStatusFacade inspects project status with the global activation
+// state and the personal runtime surfaces, without loading any Catalog
+// Snapshot.
+func (a App) ProjectStatusFacade(ctx context.Context, snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
+	repositories, err := a.registeredCatalogRepositories(snapshot)
+	if err != nil {
+		return capabilitypack.Facade{}, err
+	}
+	adapters := a.ProjectStatusAdapters(ctx, snapshot)
+	return capabilitypack.NewFacade(capabilitypack.Catalog{},
+		capabilitypack.WithClock(a.options.Clock),
+		capabilitypack.WithRegisteredCatalogs(repositories),
+		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File()), adapters),
+		capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil),
+		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
+	), nil
+}
+
+// ExecutableResolver finds host executables on the injected runner's PATH.
+func (a App) ExecutableResolver() capabilitypack.ExecutableResolver {
+	return toolbin.NewPATHResolver(a.options.Runner.LookPath)
+}
+
+// ProjectRuntimeAdapter is the personal runtime adapter of surface at
+// snapshot's home.
+func (a App) ProjectRuntimeAdapter(ctx context.Context, surface capabilitypack.Surface, snapshot workstation.Snapshot) capabilitypack.SurfaceAdapter {
+	if surface == "" {
+		return ProjectOfflineAdapter(surface)
+	}
+	return discoveryAdapter(surface, a.nativeProjectRuntimeAdapter(ctx, surface, snapshot), snapshot.Home(), "")
+}
+
+func (a App) nativeProjectRuntimeAdapter(ctx context.Context, surface capabilitypack.Surface, snapshot workstation.Snapshot) capabilitypack.SurfaceAdapter {
+	if adapter := a.options.SurfaceAdapters[surface]; adapter != nil {
+		return adapter
+	}
+	home := snapshot.Home()
+	if surface == capabilitypack.SurfaceAgents && home != "" {
+		layout := agents.NewCanonicalLayout(home)
+		return a.withControlledCheckFacts(ctx, surface, agents.NewSurfaceAdapter("", "", layout.RolesDir(), ""))
+	}
+	if surface == capabilitypack.SurfaceClaude && home != "" {
+		executable, _ := a.options.ClaudeLookPath("claude")
+		layout := claudecode.NewCanonicalLayout(home)
+		var adapter *claudecode.SurfaceAdapter
+		if a.options.ClaudeAuthorization != nil {
+			adapter = claudecode.NewSurfaceAdapterWithAuthorization("", layout, snapshot.PackyHome(), executable, a.options.ClaudeRunner, nil, a.options.ClaudeAuthorization)
+		} else {
+			adapter = claudecode.NewSurfaceAdapter("", layout, snapshot.PackyHome(), executable, a.options.ClaudeRunner, nil)
+		}
+		if a.options.ClaudeRuntimeEvidence != nil {
+			adapter = adapter.WithRuntimeEvidence(a.options.ClaudeRuntimeEvidence)
+		}
+		return a.withControlledCheckFacts(ctx, surface, adapter)
+	}
+	return a.withControlledCheckFacts(ctx, surface, nativeProjectOfflineAdapter(surface))
+}
+
+// ProjectStatusAdapters are the personal runtime adapters of every surface.
+func (a App) ProjectStatusAdapters(ctx context.Context, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
+		capabilitypack.SurfaceClaude: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceClaude, snapshot),
+		capabilitypack.SurfaceAgents: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceAgents, snapshot),
+	}
+}
+
+// ProjectOfflineAdapter is the surface adapter that removes or recovers
+// project projections without any catalog, or every surface's adapter when
+// surface is empty.
+func ProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
+	if surface != "" {
+		return discoveryAdapter(surface, nativeProjectOfflineAdapter(surface), "", "")
+	}
+	return capabilitypack.NewProjectSurfaceAdapterSet(ProjectOfflineAdapters(), capabilitypack.SurfaceAgents)
+}
+
+// ProjectOfflineAdapters are the offline adapters of every surface.
+func ProjectOfflineAdapters() map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
+		capabilitypack.SurfaceAgents: ProjectOfflineAdapter(capabilitypack.SurfaceAgents),
+		capabilitypack.SurfaceClaude: ProjectOfflineAdapter(capabilitypack.SurfaceClaude),
+	}
+}
+
+func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
+	if surface == capabilitypack.SurfaceClaude {
+		return claudeProjectAdapter("")
+	}
+	return agents.NewSurfaceAdapter("", "", "", "")
+}
+
+func claudeProjectAdapter(catalogRoot string) capabilitypack.SurfaceAdapter {
+	return claudecode.NewSurfaceAdapter(catalogRoot, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
+}
+
+func discoveryAdapter(surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter, home, cwd string) capabilitypack.SurfaceAdapter {
+	roots := map[capabilitypack.Surface]string{}
+	if home != "" && home != "." {
+		roots[capabilitypack.SurfaceAgents] = skilllayout.NewGlobalLayout(home).Root()
+		roots[capabilitypack.SurfaceClaude] = claudecode.NewCanonicalLayout(home).SkillsDir
+	}
+	observer := skilldiscovery.Observer{Surface: surface, GlobalRoots: roots, WorkingDirectory: cwd}
+	return capabilitypack.WithSkillDiscoveryObserver(adapter, observer.Observe)
+}
+
+func externalToolAcquirers(engram engrambin.Acquirer) map[capabilitypack.SurfaceCapabilityType]capabilitypack.ExecutableAcquirer {
+	return map[capabilitypack.SurfaceCapabilityType]capabilitypack.ExecutableAcquirer{
+		capabilitypack.SurfaceCapabilityExternalExecutableAcquisition: engram,
+	}
+}
+
+func (a App) withControlledCheckFacts(ctx context.Context, surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter) capabilitypack.SurfaceAdapter {
+	if surface == capabilitypack.SurfaceAgents {
+		return capabilitypack.WithControlledCheckDescriptor(adapter, func() capabilitypack.ControlledCheckDescriptor {
+			return capabilitypack.ControlledCheckDescriptor{
+				AdapterVersion: "packy/" + packyversion.Value + "/agents-surface/v1",
+				HostVersion:    "unobservable",
+				Instructions:   []string{"In your explicitly selected client, exercise the selected Pack behavior. Projected content alone does not establish authorization or runtime usability."},
+			}
+		})
+	}
+	return capabilitypack.WithControlledCheckDescriptor(adapter, sync.OnceValue(func() capabilitypack.ControlledCheckDescriptor {
+		return capabilitypack.ControlledCheckDescriptor{
+			AdapterVersion: "packy/" + packyversion.Value + "/" + string(surface) + "-surface/v1",
+			HostVersion:    observableSurfaceVersion(ctx, a.options.Runner, string(surface)),
+			Instructions:   []string{fmt.Sprintf("In a fresh %s session, exercise the selected Pack behavior and record whether it succeeds.", surface)},
+		}
+	}))
+}
+
+func observableSurfaceVersion(ctx context.Context, runner Runner, command string) string {
+	path, err := runner.LookPath(command)
+	if err != nil {
+		return "unobservable"
+	}
+	output, ok := runner.(outputRunner)
+	if !ok {
+		return "unobservable"
+	}
+	stdout, stderr, exitCode, err := output.RunOutput(ctx, path, "--version")
+	if err != nil || exitCode != 0 {
+		return "unobservable"
+	}
+	outputText := strings.TrimSpace(stdout)
+	if outputText == "" {
+		outputText = strings.TrimSpace(stderr)
+	}
+	if index := strings.IndexByte(outputText, '\n'); index >= 0 {
+		outputText = outputText[:index]
+	}
+	version := observableVersionPattern.FindString(outputText)
+	if version == "" {
+		return "unobservable"
+	}
+	return command + "/" + version
+}
+
+var observableVersionPattern = regexp.MustCompile(`\bv?[0-9]+(?:\.[0-9]+)+(?:[-+][0-9A-Za-z.-]+)?\b`)

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/setuphealth"
@@ -18,23 +19,20 @@ import (
 )
 
 // RunTUI composes the terminal application from Packy's production owners.
-func RunTUI(ctx context.Context, opts Options, input io.Reader, output io.Writer) error {
-	opts = opts.withDefaults()
-	resolver := newWorkstationResolver(opts)
-	return tui.Run(ctx, newTUIBackend(opts, resolver), opts.Clock, input, output)
+func RunTUI(ctx context.Context, a app.App, input io.Reader, output io.Writer) error {
+	return tui.Run(ctx, newTUIBackend(a), a.Now, input, output)
 }
 
 type tuiBackend struct {
-	opts     Options
-	resolver *workstation.Resolver
+	app app.App
 }
 
-func newTUIBackend(opts Options, resolver *workstation.Resolver) *tuiBackend {
-	return &tuiBackend{opts: opts, resolver: resolver}
+func newTUIBackend(a app.App) *tuiBackend {
+	return &tuiBackend{app: a}
 }
 
 func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
-	health, err := diagnoseSetupHealth(ctx, b.opts, b.resolver)
+	health, err := diagnoseSetupHealth(ctx, b.app)
 	if err != nil {
 		return tui.Dashboard{}, fmt.Errorf("diagnose Packy health: %w", err)
 	}
@@ -42,14 +40,14 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		Health: healthForTUI(health),
 		Global: tui.Scope{Available: true},
 	}
-	snapshot, err := b.resolver.Resolve(workstation.Options{})
+	snapshot, err := b.app.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return tui.Dashboard{}, fmt.Errorf("resolve workstation context: %w", err)
 	}
-	sources, err := resolveInvocationSources(ctx, b.opts, snapshot)
+	sources, err := b.app.Sources(ctx, snapshot)
 	if err != nil {
 		dashboard.Setup = tui.Setup{
-			InitializationAvailable: strings.TrimSpace(b.opts.catalogRootOverride) == "",
+			InitializationAvailable: !b.app.ExplicitCatalogRoot(),
 			Blockers: []tui.SetupBlocker{{
 				Cause:           fmt.Sprintf("discover reviewed Pack catalog: %v", err),
 				AffectedActions: []string{"Pack catalog inspection", "Pack lifecycle actions"},
@@ -57,10 +55,10 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		}
 		return dashboard, nil
 	}
-	catalog, err := loadInvocationCatalog(ctx, sources)
+	catalog, err := sources.LoadCatalog(ctx)
 	if err != nil {
 		dashboard.Setup = tui.Setup{
-			InitializationAvailable: strings.TrimSpace(b.opts.catalogRootOverride) == "",
+			InitializationAvailable: !b.app.ExplicitCatalogRoot(),
 			Blockers: []tui.SetupBlocker{{
 				Cause:           fmt.Sprintf("discover reviewed Pack catalog: %v", err),
 				AffectedActions: []string{"Pack catalog inspection", "Pack lifecycle actions"},
@@ -71,7 +69,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	details, err := catalog.ListDetails(ctx)
 	if err != nil {
 		dashboard.Setup = tui.Setup{
-			InitializationAvailable: strings.TrimSpace(b.opts.catalogRootOverride) == "",
+			InitializationAvailable: !b.app.ExplicitCatalogRoot(),
 			Blockers: []tui.SetupBlocker{{
 				Cause:           fmt.Sprintf("load reviewed Pack catalog: %v", err),
 				AffectedActions: []string{"Pack catalog inspection", "Pack lifecycle actions"},
@@ -79,7 +77,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		}
 		return dashboard, nil
 	}
-	if sources.isDefault {
+	if sources.Default {
 		dashboard.Catalogs, err = catalogsForTUI(sources)
 		if err != nil {
 			dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
@@ -94,7 +92,7 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 		currentPackIDs[detail.Pack.ID] = true
 	}
 	dashboard.Global.Packs = catalogPacksForTUI(details, nil, nil)
-	lifecycleFacade, lifecycleErr := activationFacade(ctx, b.opts, b.resolver)
+	lifecycleFacade, lifecycleErr := b.app.ActivationFacade(ctx)
 	if lifecycleErr != nil {
 		dashboard.Setup.Blockers = append(dashboard.Setup.Blockers, tui.SetupBlocker{
 			Cause:           fmt.Sprintf("compose global Pack status: %v", lifecycleErr),
@@ -151,12 +149,12 @@ func (b *tuiBackend) Load(ctx context.Context) (tui.Dashboard, error) {
 	request := capabilitypack.ProjectStatusRequest{
 		ProjectRoot: projectRoot,
 		PackyHome:   snapshot.PackyHome(),
-		Adapters:    projectStatusAdapters(ctx, b.opts, snapshot),
-		Resolver:    projectExecutableResolver(b.opts, snapshot),
+		Adapters:    b.app.ProjectStatusAdapters(ctx, snapshot),
+		Resolver:    b.app.ExecutableResolver(),
 	}
 	statusFacade := lifecycleFacade
 	if lifecycleErr != nil {
-		statusFacade, err = projectStatusFacade(ctx, b.opts, snapshot)
+		statusFacade, err = b.app.ProjectStatusFacade(ctx, snapshot)
 	}
 	var status capabilitypack.JSONProjectStatusReport
 	if err == nil {
@@ -203,7 +201,7 @@ func (b *tuiBackend) Initialize(ctx context.Context, progress func(string)) erro
 		return ctx.Err()
 	default:
 	}
-	result, err := initializeCatalog(ctx, b.opts, b.resolver, "")
+	result, err := initializeCatalog(ctx, b.app, "")
 	if err != nil {
 		return err
 	}
@@ -211,14 +209,14 @@ func (b *tuiBackend) Initialize(ctx context.Context, progress func(string)) erro
 	return nil
 }
 
-func catalogsForTUI(sources invocationSources) ([]tui.Catalog, error) {
-	registrations, err := sources.store.Registrations()
+func catalogsForTUI(sources app.Sources) ([]tui.Catalog, error) {
+	registrations, err := sources.Store.Registrations()
 	if err != nil {
 		return nil, err
 	}
 	selected := make(map[string]catalogstore.Snapshot, len(registrations))
-	for _, snapshot := range append([]catalogstore.Snapshot{sources.snapshot}, sources.others...) {
-		ref, err := snapshotCatalogRef(snapshot)
+	for _, snapshot := range append([]catalogstore.Snapshot{sources.Snapshot}, sources.Others...) {
+		ref, err := app.SnapshotCatalogRef(snapshot)
 		if err != nil {
 			return nil, err
 		}
@@ -246,7 +244,7 @@ func catalogsForTUI(sources invocationSources) ([]tui.Catalog, error) {
 }
 
 func (b *tuiBackend) RefreshCatalogs(ctx context.Context, progress func(string)) ([]tui.CatalogRefresh, error) {
-	store, _, err := registryStore(b.opts, b.resolver)
+	store, _, err := registryStore(b.app)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +286,7 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 		}
 		var recovery capabilitypack.ProjectRecovery
 		if slices.Contains([]string{"install", "update", "configure", "uninstall"}, operation) {
-			recovery, err = capabilitypack.RecoverProjectApply(ctx, capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: projectOfflineAdapter("")})
+			recovery, err = capabilitypack.RecoverProjectApply(ctx, capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter("")})
 			if err != nil {
 				return tui.Preview{}, err
 			}
@@ -300,12 +298,12 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 	if request.Scope != "global" {
 		return tui.Preview{}, fmt.Errorf("preview scope %q is unsupported", request.Scope)
 	}
-	facade, err := activationFacade(ctx, b.opts, b.resolver)
+	facade, err := b.app.ActivationFacade(ctx)
 	if err != nil {
 		return tui.Preview{}, err
 	}
 	if operation == "check" {
-		snapshot, snapshotErr := b.resolver.Resolve(workstation.Options{})
+		snapshot, snapshotErr := b.app.Workstation().Resolve(workstation.Options{})
 		if snapshotErr != nil {
 			return tui.Preview{}, snapshotErr
 		}
@@ -334,23 +332,18 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 }
 
 func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequest, operation string, surface capabilitypack.Surface, snapshot workstation.Snapshot, projectRoot string) (tui.Preview, error) {
-	composition, err := resolvePackComposition(ctx, b.opts, b.resolver)
+	composition, err := b.app.Compose(ctx)
 	if err != nil {
 		return tui.Preview{}, err
 	}
-	facade := capabilitypack.NewFacade(composition.catalog,
-		capabilitypack.WithClock(b.opts.Clock),
-		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
-		capabilitypack.WithExternalEffects(projectExecutableResolver(b.opts, snapshot), nil, nil),
-	)
+	facade := b.app.ProjectFacade(composition)
 	switch operation {
 	case "install":
 		selection, selectionErr := selectionForTUI(request.Selection)
 		if selectionErr != nil {
 			return tui.Preview{}, selectionErr
 		}
-		adapter := projectInstallAdapter(surface, composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+		adapter := composition.InstallAdapter(surface)
 		preview, previewErr := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{
 			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection,
 		}, adapter)
@@ -367,7 +360,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 			}
 			selection = &selected
 		}
-		adapter := projectInstallAdapter(surface, composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+		adapter := composition.InstallAdapter(surface)
 		preview, previewErr := facade.PreviewProjectUpdate(ctx, capabilitypack.ProjectUpdateRequest{PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection}, adapter)
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
@@ -379,7 +372,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		return view, nil
 	case "activate":
 		preview, previewErr := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{
-			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot),
+			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
 		})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
@@ -388,7 +381,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 	case "check":
 		preview, previewErr := facade.PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
 			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot,
-			PackyHome: snapshot.PackyHome(), Adapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot),
+			PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
 		})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
@@ -396,7 +389,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		return controlledCheckPreviewForTUI(preview, projectRoot), nil
 	case "deactivate":
 		preview, previewErr := capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
-			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot),
+			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
 		})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
@@ -418,7 +411,7 @@ func (b *tuiBackend) Apply(ctx context.Context, request tui.ApplyRequest, progre
 		return tui.ApplyResult{Stage: "revalidation"}, fmt.Errorf("TUI Apply scope %q is unsupported", request.Preview.Scope)
 	}
 	progress(tui.ApplyProgress{Phase: "revalidation"})
-	facade, err := activationFacade(ctx, b.opts, b.resolver)
+	facade, err := b.app.ActivationFacade(ctx)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
@@ -465,22 +458,17 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
-	composition, err := resolvePackComposition(ctx, b.opts, b.resolver)
+	composition, err := b.app.Compose(ctx)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
-	facade := capabilitypack.NewFacade(composition.catalog,
-		capabilitypack.WithClock(b.opts.Clock),
-		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
-		capabilitypack.WithExternalEffects(projectExecutableResolver(b.opts, snapshot), nil, nil),
-	)
+	facade := b.app.ProjectFacade(composition)
 	surface := capabilitypack.Surface(request.Preview.Surface)
 	switch request.Preview.Operation {
 	case "check":
 		fresh, previewErr := facade.PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
 			PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot,
-			PackyHome: snapshot.PackyHome(), Adapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot),
+			PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
 		})
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
@@ -503,7 +491,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		if selectionErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, selectionErr
 		}
-		adapter := projectInstallAdapter(surface, composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+		adapter := composition.InstallAdapter(surface)
 		fresh, previewErr := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection}, adapter)
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
@@ -523,7 +511,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		progress(tui.ApplyProgress{Phase: "verification"})
 		result := tui.ApplyResult{Stage: "verification", Verified: applied.Status == "verified" || applied.Status == "no-op", Summary: fmt.Sprintf("Installed %s in the current project", request.Preview.PackID), Details: []string{"Project installation verified separately from personal runtime activation"}, RuntimeActivation: "not required"}
 		if capabilitypack.ProjectPackRequiresActivation(fresh.Lock, request.Preview.PackID, surface) {
-			activation, activationErr := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot)})
+			activation, activationErr := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot)})
 			if activationErr != nil {
 				result.RuntimeActivation = "unknown"
 				result.PendingActions = append(result.PendingActions, "Reload project status before personal activation: "+activationErr.Error())
@@ -549,7 +537,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			}
 			selection = &selected
 		}
-		adapter := projectInstallAdapter(capabilitypack.Surface(request.Preview.Surface), composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir())
+		adapter := composition.InstallAdapter(capabilitypack.Surface(request.Preview.Surface))
 		fresh, previewErr := facade.PreviewProjectUpdate(ctx, capabilitypack.ProjectUpdateRequest{PackID: request.Preview.PackID, Surface: capabilitypack.Surface(request.Preview.Surface), ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection}, adapter)
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
@@ -572,7 +560,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		progress(tui.ApplyProgress{Phase: "verification"})
 		return tui.ApplyResult{Stage: "verification", Verified: applied.Status == "verified" || applied.Status == "no-op", Summary: fmt.Sprintf("%s %s in the current project", lifecyclePastTense(request.Preview.Operation), request.Preview.PackID), Details: []string{"Reviewed project intent and personal runtime activation remain separate"}}, nil
 	case "activate":
-		adapter := projectRuntimeAdapter(ctx, b.opts, surface, snapshot)
+		adapter := b.app.ProjectRuntimeAdapter(ctx, surface, snapshot)
 		fresh, previewErr := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter})
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
@@ -598,7 +586,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		progress(tui.ApplyProgress{Phase: "verification"})
 		return tui.ApplyResult{Stage: "verification", Verified: applied.Status == "active", Summary: fmt.Sprintf("Personally activated %s for the current project", request.Preview.PackID), Details: []string{"Project installation remains independently installed"}}, nil
 	case "deactivate":
-		adapter := projectRuntimeAdapter(ctx, b.opts, surface, snapshot)
+		adapter := b.app.ProjectRuntimeAdapter(ctx, surface, snapshot)
 		fresh, previewErr := capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
 			PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter,
 		})
@@ -659,7 +647,7 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 func (b *tuiBackend) previewProjectUninstall(ctx context.Context, snapshot workstation.Snapshot, packID string, surface capabilitypack.Surface, projectRoot string) (tui.Preview, capabilitypack.ProjectPackUninstallPreview, error) {
 	preview, err := capabilitypack.PreviewProjectPackUninstall(ctx, capabilitypack.ProjectPackUninstallRequest{
 		PackID: packID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(),
-		UninstallAdapter: projectOfflineAdapter(surface), RuntimeAdapter: projectRuntimeAdapter(ctx, b.opts, surface, snapshot), ObservedAt: b.opts.Clock(),
+		UninstallAdapter: app.ProjectOfflineAdapter(surface), RuntimeAdapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot), ObservedAt: b.app.Now(),
 	})
 	if err != nil {
 		return tui.Preview{}, capabilitypack.ProjectPackUninstallPreview{}, err
@@ -668,7 +656,7 @@ func (b *tuiBackend) previewProjectUninstall(ctx context.Context, snapshot works
 }
 
 func (b *tuiBackend) requireCurrentProject(expectedRoot string) (workstation.Snapshot, string, error) {
-	snapshot, err := b.resolver.Resolve(workstation.Options{})
+	snapshot, err := b.app.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return workstation.Snapshot{}, "", err
 	}
@@ -997,7 +985,7 @@ func controlledCheckResultValue(result string) capabilitypack.ReadinessValue {
 }
 
 func (b *tuiBackend) applyGlobalControlledCheck(ctx context.Context, facade capabilitypack.Facade, request tui.ApplyRequest, progress func(tui.ApplyProgress)) (tui.ApplyResult, error) {
-	snapshot, err := b.resolver.Resolve(workstation.Options{})
+	snapshot, err := b.app.Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}

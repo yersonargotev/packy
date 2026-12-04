@@ -14,7 +14,7 @@ func TestIssue822SkillVariantsThroughAcquiredCatalogAndGlobalLifecycle(t *testin
 	source := &catalogSourceFixture{release: catalogReleaseFixture(t, strings.Repeat("a", 40), pack)}
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{interactive: true, approve: true}, pack)
 	opts := fixture.options
-	opts.catalogRootOverride = ""
+	opts.CatalogRoot = ""
 	opts.CatalogSource = source
 	run := func(args ...string) string {
 		t.Helper()

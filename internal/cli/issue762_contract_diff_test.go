@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
@@ -76,8 +77,7 @@ func TestGlobalUpdateContractDiffPresentations(t *testing.T) {
 				if !strings.Contains(human, want) {
 					t.Fatalf("human preview missing %q:\n%s", want, human)
 				}
-				configured := opts.withDefaults()
-				backend := newTUIBackend(configured, newWorkstationResolver(configured))
+				backend := newTUIBackend(app.New(opts))
 				preview, err := backend.Preview(context.Background(), tui.PreviewRequest{Operation: "update", PackID: pack.ID(), Surface: surface, Scope: "global"})
 				if err != nil {
 					t.Fatal(err)

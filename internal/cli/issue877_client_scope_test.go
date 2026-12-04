@@ -4,12 +4,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
 func TestIssue877ClientRejectionReportsItsCode(t *testing.T) {
-	catalog := func(t *testing.T) Options {
+	catalog := func(t *testing.T) app.Options {
 		return newSyntheticCLIFixture(t, &fakeTerminal{}, testsupport.SkillVariants("shared-only")).options
 	}
 	assertFailureReport(t, failureTrigger{options: catalog, args: []string{"activate", "shared-only", "--surface", "agents", "--client", "codex"}, report: "pack-lifecycle-failure", schema: "pack-lifecycle.schema.json", code: failurecode.InvalidArguments}, "activate")

@@ -8,11 +8,11 @@ import (
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
-func newSkillSearchCommand(opts Options, workstationResolver *workstation.Resolver) *cobra.Command {
+func newSkillSearchCommand(a app.App) *cobra.Command {
 	var surface string
 	var jsonOutput bool
 	cmd := &cobra.Command{
@@ -25,7 +25,7 @@ func newSkillSearchCommand(opts Options, workstationResolver *workstation.Resolv
 			if err != nil {
 				return err
 			}
-			catalog, err := discoverPackCatalog(cmd.Context(), opts, workstationResolver)
+			catalog, err := discoverPackCatalog(cmd.Context(), a)
 			if err != nil {
 				return err
 			}

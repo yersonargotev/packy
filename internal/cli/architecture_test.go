@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -90,15 +91,16 @@ func TestCLIWorkstationLayoutOwnershipIsContracted(t *testing.T) {
 }
 
 func TestCLISourceSelectionHasOneSharedProductionRoute(t *testing.T) {
+	route := regexp.MustCompile(`(^|[^A-Za-z])CatalogStore\(`)
 	var catalogStoreResolutions int
-	for _, source := range cliGoSources(t) {
+	for _, source := range append(cliGoSources(t), productionGoSourcesBelow(t, filepath.Join("..", "app"))...) {
 		if strings.HasSuffix(source.name, "_test.go") {
 			continue
 		}
-		catalogStoreResolutions += strings.Count(source.text, "newCatalogStore(")
+		catalogStoreResolutions += len(route.FindAllString(source.text, -1))
 	}
 	if catalogStoreResolutions != 4 {
-		t.Fatalf("CLI has %d Catalog Store resolution routes, want constructor, init acquisition, one shared command route, and one catalog registry route", catalogStoreResolutions)
+		t.Fatalf("CLI and its composition root have %d Catalog Store resolution routes, want constructor, init acquisition, one shared command route, and one catalog registry route", catalogStoreResolutions)
 	}
 }
 
@@ -126,8 +128,8 @@ func containsArtifactLiteral(node ast.Node, known map[string]bool) bool {
 
 func TestAmbientWorkstationReadsStayAtApprovedProcessEdges(t *testing.T) {
 	allowed := map[string]map[string]bool{
-		filepath.Join("..", "cli", "env.go"):                 {"Getenv": true},
-		filepath.Join("..", "cli", "root.go"):                {"Getwd": true},
+		filepath.Join("..", "app", "process.go"):             {"Getenv": true},
+		filepath.Join("..", "app", "app.go"):                 {"Getwd": true},
 		filepath.Join("..", "testprocess", "environment.go"): {"Getenv": true},
 	}
 	files, err := filepath.Glob(filepath.Join("..", "*", "*.go"))

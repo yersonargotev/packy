@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/catalogstore"
@@ -92,22 +93,21 @@ func TestTUIBackendListsEveryCatalogAndRefreshesEachIndependently(t *testing.T) 
 	}
 }
 
-func registeredCatalogsBackend(t *testing.T, source catalogstore.Source, officialPack testsupport.Fixture) (Options, *tuiBackend) {
+func registeredCatalogsBackend(t *testing.T, source catalogstore.Source, officialPack testsupport.Fixture) (app.Options, *tuiBackend) {
 	t.Helper()
 	opts := newSyntheticCLIFixture(t, &fakeTerminal{}, officialPack).options
-	env := MapEnv{}
-	for key, value := range opts.Env.(MapEnv) {
+	env := app.MapEnv{}
+	for key, value := range opts.Env.(app.MapEnv) {
 		env[key] = value
 	}
-	opts.catalogRootOverride, opts.Env, opts.CatalogSource = "", env, source
-	opts = opts.withDefaults()
-	resolver := newWorkstationResolver(opts)
-	backend := newTUIBackend(opts, resolver)
+	opts.CatalogRoot, opts.Env, opts.CatalogSource = "", env, source
+	application := app.New(opts)
+	backend := newTUIBackend(application)
 	ctx := context.Background()
 	if err := backend.Initialize(ctx, func(string) {}); err != nil {
 		t.Fatal(err)
 	}
-	store, _, err := registryStore(opts, resolver)
+	store, _, err := registryStore(application)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +205,7 @@ func TestCatalogRefreshReportsTheSameOutcomesInCLIAndTUI(t *testing.T) {
 		`{"repository":"`+private+`","result":"selected","snapshot_id":"`+b+`"}]}`)
 
 	source.errs[private] = errors.New("latest release of zeta/private returned HTTP 404")
-	if err := os.WriteFile(filepath.Join(opts.Env.(MapEnv)["HOME"], ".local", "share", "packy", "catalog", "v2", "zeta", "private", "selected.json"), []byte("{}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(opts.Env.(app.MapEnv)["HOME"], ".local", "share", "packy", "catalog", "v2", "zeta", "private", "selected.json"), []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	unreadable := "selected Catalog Snapshot of zeta/private has invalid identity"
@@ -276,8 +276,7 @@ func TestTUIBackendPreviewsAndRecordsControlledRuntimeCheck(t *testing.T) {
 	if _, err := executeCommand(t, NewRootCommand(opts), "activate", manifest.ID, "--surface", "agents", "--resource", resourceID); err != nil {
 		t.Fatal(err)
 	}
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	beforeCheck, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -322,8 +321,7 @@ func TestTUIBackendPreservesProjectControlledCheckActionMeaning(t *testing.T) {
 	if output, err := executeCommand(t, NewRootCommand(opts), "install", manifest.ID, "--surface", "agents", "--resource", resourceID); err != nil {
 		t.Fatalf("install synthetic project Pack: %v\n%s", err, output)
 	}
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -366,13 +364,12 @@ func TestTUIProductionBackendKeepsProjectInspectionWhenGlobalStatusIsBlocked(t *
 	}
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	opts = opts.withDefaults()
 	projectRoot, err := filepath.EvalSymlinks(project)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	dashboard, err := newTUIBackend(opts, newWorkstationResolver(opts)).Load(context.Background())
+	dashboard, err := newTUIBackend(app.New(opts)).Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,8 +390,7 @@ func TestTUIProductionBackendPreviewsFullAndPartialSelectionWithoutMutatingState
 	home := fixture.home
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return projectRoot, nil }
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	dashboard, err := backend.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -474,8 +470,7 @@ func TestTUIProductionBackendRejectsStaleApprovalAndAppliesAnExactGlobalActivati
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, synthetic)
 	home := fixture.home
 	opts := fixture.options
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	preview, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "activate", PackID: manifest.ID, Surface: "agents", Scope: "global", Selection: tui.Selection{Mode: "all"},
 	})
@@ -535,8 +530,7 @@ func TestTUIProductionBackendInstallsThenPersonallyActivatesInTheCurrentProject(
 	home := fixture.home
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return currentDirectory, nil }
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	if _, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "install", PackID: manifest.ID, Surface: "agents", Scope: "project", ProjectRoot: otherProject, Selection: tui.Selection{Mode: "all"},
 	}); err == nil || !strings.Contains(err.Error(), "current Git project") {
@@ -608,8 +602,7 @@ func TestTUIProductionBackendCoordinatesPersonalDeactivationAndUninstallsAnInsta
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, synthetic)
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 
 	install, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "install", PackID: manifest.ID, Surface: "claude", Scope: "project", ProjectRoot: project, Selection: tui.Selection{Mode: "all"},
@@ -681,8 +674,7 @@ func TestTUIProductionBackendShowsProjectUninstallDriftAndRefusesApply(t *testin
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, synthetic)
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	install, err := backend.Preview(context.Background(), tui.PreviewRequest{Operation: "install", PackID: manifest.ID, Surface: "claude", Scope: "project", ProjectRoot: project, Selection: tui.Selection{Mode: "all"}})
 	if err != nil {
 		t.Fatal(err)
@@ -736,8 +728,7 @@ func TestTUIBackendUninstallSelectedSurfaceRetainsOtherSurface(t *testing.T) {
 			t.Fatalf("install %s synthetic Pack: %v\n%s", current.surface, installErr, output)
 		}
 	}
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	before, err := capabilitypack.LoadProjectInstallation(project)
 	if err != nil {
 		t.Fatal(err)
@@ -809,8 +800,7 @@ func TestTUIProductionBackendUpdatesAnOlderGlobalPack(t *testing.T) {
 			opts := fixture.options
 			outsideProject := t.TempDir()
 			opts.Getwd = func() (string, error) { return outsideProject, nil }
-			opts = opts.withDefaults()
-			backend := newTUIBackend(opts, newWorkstationResolver(opts))
+			backend := newTUIBackend(app.New(opts))
 			activate, err := backend.Preview(context.Background(), tui.PreviewRequest{
 				Operation: "activate", PackID: manifest.ID, Surface: surface, Scope: "global", Selection: tui.Selection{Mode: "all"},
 			})
@@ -878,7 +868,7 @@ func TestTUIProductionBackendUpdatesAnInstalledProjectPack(t *testing.T) {
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, synthetic)
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	backend := newTUIBackend(opts.withDefaults(), newWorkstationResolver(opts.withDefaults()))
+	backend := newTUIBackend(app.New(opts))
 
 	install, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "install", PackID: manifest.ID, Surface: "agents", Scope: "project", ProjectRoot: project, Selection: tui.Selection{Mode: "all"},
@@ -936,8 +926,7 @@ func TestTUIProductionBackendPreviewsNoOpUpdateAndAppliesPartialThenCompleteDeac
 	manifest := synthetic.Manifest()
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, synthetic)
 	opts := fixture.options
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 
 	activate, err := backend.Preview(context.Background(), tui.PreviewRequest{
 		Operation: "activate", PackID: manifest.ID, Surface: "agents", Scope: "global", Selection: tui.Selection{Mode: "custom", Client: "codex", Roots: []string{"agent:reviewer", "skill:helper"}},
@@ -1037,8 +1026,7 @@ func TestTUIProductionBackendShowsDriftAndFailsDeactivationClosed(t *testing.T) 
 	home := fixture.home
 	opts := fixture.options
 	makeSyntheticExternalToolObservable(t, &opts)
-	opts = opts.withDefaults()
-	backend := newTUIBackend(opts, newWorkstationResolver(opts))
+	backend := newTUIBackend(app.New(opts))
 	resource := syntheticResource(t, synthetic, "skill", "memory")
 	resourceID := resource.Kind + ":" + resource.ID
 	activate, err := backend.Preview(context.Background(), tui.PreviewRequest{Operation: "activate", PackID: manifest.ID, Surface: "agents", Scope: "global", Selection: tui.Selection{Mode: "custom", Roots: []string{resourceID}}})
@@ -1090,11 +1078,11 @@ func requiredTUIPhases(preview tui.Preview) []string {
 	return result
 }
 
-func makeSyntheticExternalToolObservable(t *testing.T, opts *Options) {
+func makeSyntheticExternalToolObservable(t *testing.T, opts *app.Options) {
 	t.Helper()
 	executable := writeEngramExecutable(t, filepath.Join(t.TempDir(), "bin"), "engram version 1.19.0")
 	opts.Runner = &fakeRunner{path: map[string]string{"engram": executable}}
-	env := opts.Env.(MapEnv)
+	env := opts.Env.(app.MapEnv)
 	env["PATH"] = filepath.Dir(executable)
 }
 

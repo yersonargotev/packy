@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/agents"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/workstation"
@@ -18,18 +19,9 @@ type cliTestFixture struct {
 	agents      agents.CanonicalLayout
 }
 
-func newCLITestFixture(t *testing.T, opts Options) cliTestFixture {
+func newCLITestFixture(t *testing.T, opts app.Options) cliTestFixture {
 	t.Helper()
-	opts = opts.withDefaults()
-	currentDirectory, currentDirectoryErr := opts.Getwd()
-	snapshot, err := workstation.Resolve(workstation.Inputs{
-		Home:                 opts.Env.Getenv("HOME"),
-		ConfigurationHome:    opts.Env.Getenv("XDG_CONFIG_HOME"),
-		ExecutableSearchPath: opts.Env.Getenv("PATH"),
-		HomebrewPrefix:       opts.Env.Getenv("HOMEBREW_PREFIX"),
-		CurrentDirectory:     currentDirectory,
-		CurrentDirectoryErr:  currentDirectoryErr,
-	}, workstation.Options{})
+	snapshot, err := app.New(opts).Workstation().Resolve(workstation.Options{})
 	if err != nil {
 		t.Fatalf("resolve workstation fixture: %v", err)
 	}

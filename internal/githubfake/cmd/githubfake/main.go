@@ -17,6 +17,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cli"
 	"github.com/yersonargotev/packy/internal/githubfake"
 	packyversion "github.com/yersonargotev/packy/internal/version"
@@ -101,7 +102,7 @@ func seed(ctx context.Context, fixtures string) error {
 		if err := githubfake.WriteCatalogProject(project, catalog.pack); err != nil {
 			return err
 		}
-		build := cli.NewRootCommand(cli.Options{})
+		build := cli.NewRootCommand(app.Options{})
 		build.SetArgs([]string{"catalog", "build", "--project", project, "--source-repository", catalog.repository, "--source-commit", catalog.commit, "--out-dir", dist})
 		if err := build.ExecuteContext(ctx); err != nil {
 			return err

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
@@ -41,7 +42,7 @@ func TestPackShowSummarizesSelectableResourcesByDefault(t *testing.T) {
 func TestPackShowRejectsVerboseWithJSON(t *testing.T) {
 	pack := testsupport.CapabilityRich("verbose-json-show").WithSurfaces(testsupport.SurfaceClaude)
 	fixture := newSyntheticCLIFixture(t, &fakeTerminal{}, pack)
-	options := func(*testing.T) Options { return fixture.options }
+	options := func(*testing.T) app.Options { return fixture.options }
 	report := assertFailureReport(t, failureTrigger{options: options, args: []string{"show", pack.ID(), "--verbose"}, report: "command-failure", schema: "command-failure.schema.json", code: failurecode.UsageError}, "show")
 	var failure commandFailureReport
 	if err := json.Unmarshal([]byte(report), &failure); err != nil || failure.Error.Message != verboseWithJSON {

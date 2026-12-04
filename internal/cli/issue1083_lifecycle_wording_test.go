@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
@@ -117,7 +118,7 @@ func TestIssue1083ForcedProjectUpdateReportsHandEditedProjectionAsDrifted(t *tes
 
 func TestIssue1083GlobalOwnershipBlockersNameUnmanagedAndDriftedApart(t *testing.T) {
 	type blocker struct{ Subject, Detail, Remediation string }
-	blockers := func(t *testing.T, opts Options, args ...string) []blocker {
+	blockers := func(t *testing.T, opts app.Options, args ...string) []blocker {
 		t.Helper()
 		out, err := executeCommand(t, NewRootCommand(opts), append(args, "--dry-run", "--json")...)
 		if err == nil {

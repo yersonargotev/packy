@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
@@ -329,7 +330,7 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 			m["resources"].([]any)[1].(map[string]any)["requires"] = []string{}
 		})
 		acquireSkillAccessCatalog(t, env, project, assets, id, "init")
-		opts := Options{Env: env, Getwd: func() (string, error) { return project, nil }, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
+		opts := app.Options{Env: env, Getwd: func() (string, error) { return project, nil }, Runner: &fakeRunner{}, Terminal: &fakeTerminal{interactive: true, approve: true}}
 		for _, verb := range []string{"activate", "install"} {
 			if out, err := executeCommand(t, NewRootCommand(opts), verb, "reviewed", "--surface", "agents", "--resource", "skill:guide"); err != nil {
 				t.Fatalf("seed receipted installation: %v %s", err, out)
@@ -488,7 +489,7 @@ func TestIssue860SkillAccessExecutable(t *testing.T) {
 	})
 }
 
-func acquireSkillAccessCatalog(t *testing.T, env MapEnv, directory, assets, commit string, args ...string) {
+func acquireSkillAccessCatalog(t *testing.T, env app.MapEnv, directory, assets, commit string, args ...string) {
 	t.Helper()
 	release := catalogstore.Release{Repository: "yersonargotev/packy-catalog", Tag: "catalog-" + commit, Commit: commit, Publisher: "github-actions[bot]", Published: true, Immutable: true, AttestationVerified: true}
 	for _, name := range []string{"catalog-snapshot.tar.gz", "SHA256SUMS"} {
@@ -498,7 +499,7 @@ func acquireSkillAccessCatalog(t *testing.T, env MapEnv, directory, assets, comm
 		}
 		release.Assets = append(release.Assets, catalogstore.Asset{Name: name, Data: data, SHA256: catalogFixtureDigest(data)})
 	}
-	opts := Options{Env: env, Getwd: func() (string, error) { return directory, nil }, CatalogSource: &catalogSourceFixture{release: release}}
+	opts := app.Options{Env: env, Getwd: func() (string, error) { return directory, nil }, CatalogSource: &catalogSourceFixture{release: release}}
 	if out, err := executeCommand(t, NewRootCommand(opts), args...); err != nil {
 		t.Fatalf("explicit acquisition: %v %s", err, out)
 	}
