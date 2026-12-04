@@ -152,9 +152,8 @@ func renderProjectUninstallNoOp(cmd *cobra.Command, report capabilitypack.Projec
 func previewProjectUninstallDeactivations(cmd *cobra.Command, a app.App, snapshot workstation.Snapshot, packID string, surfaces []capabilitypack.Surface, projectRoot string, dryRun, jsonOutput, verbose bool) ([]capabilitypack.JSONProjectDeactivationPreview, error) {
 	var deactivations []capabilitypack.JSONProjectDeactivationPreview
 	for _, projectSurface := range surfaces {
-		adapter := a.ProjectRuntimeAdapter(cmd.Context(), projectSurface, snapshot)
 		preview, previewErr := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{
-			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome(), Adapter: adapter,
+			PackID: packID, Surface: projectSurface, ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome(),
 		})
 		if previewErr != nil {
 			return nil, previewErr
@@ -507,8 +506,7 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			adapter := a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
-			preview, err := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome(), Adapter: adapter})
+			preview, err := capabilitypack.PreviewProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationRequest{PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Contract: a.ProjectContract(), PackyHome: snapshot.PackyHome()})
 			if err != nil {
 				return err
 			}
@@ -526,7 +524,7 @@ func newPackDeactivateCommand(a app.App) *cobra.Command {
 			if dryRun || preview.Disposition == capabilitypack.ProjectDeactivationConverged {
 				return encodeJSONWhen(cmd, jsonOutput, outputPreview)
 			}
-			return approveAndApplyProjectDeactivation(cmd, a, preview, adapter, jsonOutput, verbose)
+			return approveAndApplyProjectDeactivation(cmd, a, preview, jsonOutput, verbose)
 		}
 		resources := make([]capabilitypack.ResourceIdentity, 0, len(resourceValues))
 		for _, value := range resourceValues {
@@ -578,7 +576,7 @@ func renderProjectDeactivationPreview(cmd *cobra.Command, preview capabilitypack
 	return nil
 }
 
-func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, preview capabilitypack.JSONProjectDeactivationPreview, adapter capabilitypack.SurfaceAdapter, jsonOutput, verbose bool) error {
+func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, preview capabilitypack.JSONProjectDeactivationPreview, jsonOutput, verbose bool) error {
 	approver := newApprover(cmd, a.Terminal())
 	if err := approver.ready(); err != nil {
 		return err
@@ -586,7 +584,7 @@ func approveAndApplyProjectDeactivation(cmd *cobra.Command, a app.App, preview c
 	if err := approveProjectDeactivation(approver, preview); err != nil {
 		return err
 	}
-	result, err := capabilitypack.ApplyProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationApplyRequest{Preview: preview, Adapter: adapter, DestructiveCleanupApproved: true})
+	result, err := capabilitypack.ApplyProjectDeactivation(cmd.Context(), capabilitypack.ProjectDeactivationApplyRequest{Preview: preview, DestructiveCleanupApproved: true})
 	if err != nil {
 		return err
 	}

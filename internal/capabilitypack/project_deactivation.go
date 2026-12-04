@@ -31,7 +31,6 @@ type ProjectDeactivationRequest struct {
 	ProjectRoot string
 	Contract    projectcontract.Store
 	PackyHome   string
-	Adapter     SurfaceAdapter
 }
 
 type JSONProjectDeactivationPreview struct {
@@ -53,7 +52,6 @@ type JSONProjectDeactivationPreview struct {
 
 type ProjectDeactivationApplyRequest struct {
 	Preview                    JSONProjectDeactivationPreview
-	Adapter                    SurfaceAdapter
 	DestructiveCleanupApproved bool
 }
 
@@ -73,8 +71,8 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	if err := ValidateSurface(request.Surface); err != nil {
 		return report, err
 	}
-	if request.ProjectRoot == "" || request.Contract == nil || request.PackyHome == "" || request.PackID == "" || request.Adapter == nil {
-		return report, errors.New("project deactivation preview requires the project root, contract store, Packy Home, pack, and surface adapter")
+	if request.ProjectRoot == "" || request.Contract == nil || request.PackyHome == "" || request.PackID == "" {
+		return report, errors.New("project deactivation preview requires the project root, contract store, Packy Home, and pack")
 	}
 	document, exists, err := loadProjectActivationDocumentForSurface(request.PackyHome, request.ProjectRoot, request.PackID, request.Surface)
 	if err != nil {
@@ -145,8 +143,8 @@ func ApplyProjectDeactivation(ctx context.Context, request ProjectDeactivationAp
 	if !request.DestructiveCleanupApproved {
 		return ProjectDeactivationApplyResult{}, errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
 	}
-	if preview.projectRoot == "" || preview.packyHome == "" || request.Adapter == nil {
-		return ProjectDeactivationApplyResult{}, errors.New("project deactivation Apply requires the exact preview and surface adapter")
+	if preview.projectRoot == "" || preview.packyHome == "" {
+		return ProjectDeactivationApplyResult{}, errors.New("project deactivation Apply requires the exact preview")
 	}
 	if preview.Disposition == ProjectDeactivationBlocked {
 		return ProjectDeactivationApplyResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project deactivation preview is blocked"}
@@ -196,14 +194,7 @@ func ApplyProjectDeactivationAfterUninstall(ctx context.Context, approved JSONPr
 	if projectDeactivationConsentDigest(current) != projectDeactivationConsentDigest(approved) {
 		return ProjectDeactivationApplyResult{}, errors.New("personal deactivation consent changed after project-owned removal")
 	}
-	deactivated, err := ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Preview: current, Adapter: approved.request.Adapter, DestructiveCleanupApproved: true})
-	if err != nil {
-		return deactivated, err
-	}
-	if deactivated.Status != "inactive" {
-		return deactivated, errors.New("personal project deactivation was not verified")
-	}
-	return deactivated, nil
+	return ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Preview: current, DestructiveCleanupApproved: true})
 }
 
 func projectDeactivationConsentDigest(preview JSONProjectDeactivationPreview) string {
