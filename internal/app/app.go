@@ -16,12 +16,12 @@ import (
 	catalogcandidate "github.com/yersonargotev/packy/internal/catalog/candidate"
 	"github.com/yersonargotev/packy/internal/catalog/layout"
 	"github.com/yersonargotev/packy/internal/catalog/store"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/platform/engrambin"
 	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 // DefaultClock is the clock of an App whose Options leave Clock nil. Tests
@@ -40,10 +40,10 @@ type Options struct {
 	SurfaceAdapters        map[capabilitypack.Surface]capabilitypack.SurfaceAdapter
 	EngramFormulaInspector func(context.Context, string) (engrambin.FormulaMetadata, error)
 	SetupHealthDiagnose    func() (setuphealth.Report, error)
-	ClaudeRunner           claudecode.Runner
-	ClaudeLookPath         claudecode.LookPath
-	ClaudeAuthorization    claudecode.AuthorizationObserver
-	ClaudeRuntimeEvidence  claudecode.RuntimeEvidenceObserver
+	ClaudeRunner           claude.Runner
+	ClaudeLookPath         claude.LookPath
+	ClaudeAuthorization    claude.AuthorizationObserver
+	ClaudeRuntimeEvidence  claude.RuntimeEvidenceObserver
 	TUIRunner              func(context.Context, App, io.Reader, io.Writer) error
 	CatalogSource          store.Source
 	HTTPClient             *http.Client
@@ -78,7 +78,7 @@ func (o Options) withDefaults() Options {
 		}
 	}
 	if o.ClaudeLookPath == nil {
-		o.ClaudeLookPath = claudecode.LookPath(o.Runner.LookPath)
+		o.ClaudeLookPath = claude.LookPath(o.Runner.LookPath)
 	}
 	if o.Getwd == nil {
 		o.Getwd = os.Getwd
@@ -119,7 +119,7 @@ func (a App) ForCandidate(workspace *catalogcandidate.Workspace) App {
 	options.Getwd = func() (string, error) { return workspace.Project, nil }
 	options.Runner = candidateRunner{}
 	options.ClaudeRunner = claudeRunner{runner: options.Runner}
-	options.ClaudeLookPath = claudecode.LookPath(options.Runner.LookPath)
+	options.ClaudeLookPath = claude.LookPath(options.Runner.LookPath)
 	options.candidate = workspace
 	options.CatalogRoot = ""
 	return New(options)

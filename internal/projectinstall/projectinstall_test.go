@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
 const packID = "slice"

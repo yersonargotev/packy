@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 func claudePackResolver(packs map[string]capabilitypack.Pack) capabilitypack.IntentPackResolver {
@@ -37,7 +37,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 				t.Fatal(err)
 			}
 			project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
-			adapter := claudecode.NewSurfaceAdapter(bundle, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
+			adapter := claude.NewSurfaceAdapter(bundle, claude.NewCanonicalLayout(""), "", "", nil, nil)
 			deps := capabilitypack.Deps{Catalog: catalog}
 			install, err := capabilitypack.PreviewProjectInstall(context.Background(), deps, capabilitypack.ProjectInstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: packyHome}, adapter)
 			if err != nil || install.Disposition != capabilitypack.ProjectInstallPreviewable {
@@ -60,7 +60,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if err != nil {
 				t.Fatal(err)
 			}
-			updatedAdapter := claudecode.NewSurfaceAdapter(updatedBundle, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
+			updatedAdapter := claude.NewSurfaceAdapter(updatedBundle, claude.NewCanonicalLayout(""), "", "", nil, nil)
 			updatedDeps := capabilitypack.Deps{Catalog: updatedCatalog}
 			update, err := capabilitypack.PreviewProjectUpdate(context.Background(), updatedDeps, capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: packyHome}, updatedAdapter)
 			if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable {
@@ -115,10 +115,10 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			}
 			oldPack := catalog.List()[0]
 			root := t.TempDir()
-			layout := claudecode.NewCanonicalLayout(root)
+			layout := claude.NewCanonicalLayout(root)
 			store := capabilitypack.NewMemoryActivationStore()
-			ownership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: oldPack, packID + "@1.0.0": oldPack}), layout, bundle)
-			adapter := claudecode.NewSurfaceAdapter(bundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, ownership)
+			ownership := claude.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: oldPack, packID + "@1.0.0": oldPack}), layout, bundle)
+			adapter := claude.NewSurfaceAdapter(bundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, ownership)
 			deps := capabilitypack.Deps{Catalog: catalog, Receipts: store, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}}
 
 			activation, err := capabilitypack.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, Selection: capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll}})
@@ -143,8 +143,8 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 				t.Fatal(err)
 			}
 			newPack := updatedCatalog.List()[0]
-			updatedOwnership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: newPack, packID + "@1.0.0": oldPack, packID + "@1.0.1": newPack}), layout, updatedBundle)
-			updatedAdapter := claudecode.NewSurfaceAdapter(updatedBundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, updatedOwnership)
+			updatedOwnership := claude.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: newPack, packID + "@1.0.0": oldPack, packID + "@1.0.1": newPack}), layout, updatedBundle)
+			updatedAdapter := claude.NewSurfaceAdapter(updatedBundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, updatedOwnership)
 			updatedDeps := capabilitypack.Deps{Catalog: updatedCatalog, Receipts: store, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter}}
 			update, err := capabilitypack.PreviewUpdate(context.Background(), updatedDeps, capabilitypack.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
 			if err != nil || !update.Applicable() {
@@ -190,8 +190,8 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 
 type claudeCapabilityRunner struct{}
 
-func (claudeCapabilityRunner) Run(context.Context, claudecode.Command) claudecode.Result {
-	return claudecode.Result{Stdout: claudecode.MinimumSupportedVersion}
+func (claudeCapabilityRunner) Run(context.Context, claude.Command) claude.Result {
+	return claude.Result{Stdout: claude.MinimumSupportedVersion}
 }
 
 func assertClaudeGlobalVerified(t *testing.T, deps capabilitypack.Deps, packID string) {

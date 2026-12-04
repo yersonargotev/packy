@@ -9,9 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
@@ -23,6 +21,8 @@ import (
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
+	"github.com/yersonargotev/packy/internal/surface/agents"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 // PackActivation is the dependencies of global Pack activation, update, and
@@ -80,12 +80,12 @@ func (a App) globalActivation(ctx context.Context) (packactivation.Deps, string,
 	store := a.Receipts(composition.packyHome)
 	claudeLayout := composition.claude
 	claudeExecutable, _ := a.options.ClaudeLookPath("claude")
-	ownership := claudecode.NewCapabilityPackOwnershipProvider(store, composition.Catalog.IntentPackResolver(), claudeLayout, composition.catalogRoot)
-	var claudeAdapter *claudecode.SurfaceAdapter
+	ownership := claude.NewCapabilityPackOwnershipProvider(store, composition.Catalog.IntentPackResolver(), claudeLayout, composition.catalogRoot)
+	var claudeAdapter *claude.SurfaceAdapter
 	if a.options.ClaudeAuthorization != nil {
-		claudeAdapter = claudecode.NewSurfaceAdapterWithAuthorization(composition.catalogRoot, claudeLayout, composition.packyHome, claudeExecutable, a.options.ClaudeRunner, ownership, a.options.ClaudeAuthorization)
+		claudeAdapter = claude.NewSurfaceAdapterWithAuthorization(composition.catalogRoot, claudeLayout, composition.packyHome, claudeExecutable, a.options.ClaudeRunner, ownership, a.options.ClaudeAuthorization)
 	} else {
-		claudeAdapter = claudecode.NewSurfaceAdapter(composition.catalogRoot, claudeLayout, composition.packyHome, claudeExecutable, a.options.ClaudeRunner, ownership)
+		claudeAdapter = claude.NewSurfaceAdapter(composition.catalogRoot, claudeLayout, composition.packyHome, claudeExecutable, a.options.ClaudeRunner, ownership)
 	}
 	if a.options.ClaudeRuntimeEvidence != nil {
 		claudeAdapter = claudeAdapter.WithRuntimeEvidence(a.options.ClaudeRuntimeEvidence)
@@ -240,12 +240,12 @@ func (a App) nativeProjectRuntimeAdapter(ctx context.Context, surface capability
 	}
 	if surface == capabilitypack.SurfaceClaude && home != "" {
 		executable, _ := a.options.ClaudeLookPath("claude")
-		layout := claudecode.NewCanonicalLayout(home)
-		var adapter *claudecode.SurfaceAdapter
+		layout := claude.NewCanonicalLayout(home)
+		var adapter *claude.SurfaceAdapter
 		if a.options.ClaudeAuthorization != nil {
-			adapter = claudecode.NewSurfaceAdapterWithAuthorization("", layout, snapshot.PackyHome(), executable, a.options.ClaudeRunner, nil, a.options.ClaudeAuthorization)
+			adapter = claude.NewSurfaceAdapterWithAuthorization("", layout, snapshot.PackyHome(), executable, a.options.ClaudeRunner, nil, a.options.ClaudeAuthorization)
 		} else {
-			adapter = claudecode.NewSurfaceAdapter("", layout, snapshot.PackyHome(), executable, a.options.ClaudeRunner, nil)
+			adapter = claude.NewSurfaceAdapter("", layout, snapshot.PackyHome(), executable, a.options.ClaudeRunner, nil)
 		}
 		if a.options.ClaudeRuntimeEvidence != nil {
 			adapter = adapter.WithRuntimeEvidence(a.options.ClaudeRuntimeEvidence)
@@ -283,14 +283,14 @@ func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.
 }
 
 func claudeProjectAdapter(catalogRoot string) capabilitypack.SurfaceAdapter {
-	return claudecode.NewSurfaceAdapter(catalogRoot, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
+	return claude.NewSurfaceAdapter(catalogRoot, claude.NewCanonicalLayout(""), "", "", nil, nil)
 }
 
 func discoveryAdapter(surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter, home, cwd string) capabilitypack.SurfaceAdapter {
 	roots := map[capabilitypack.Surface]string{}
 	if home != "" && home != "." {
 		roots[capabilitypack.SurfaceAgents] = skilllayout.NewGlobalLayout(home).Root()
-		roots[capabilitypack.SurfaceClaude] = claudecode.NewCanonicalLayout(home).SkillsDir
+		roots[capabilitypack.SurfaceClaude] = claude.NewCanonicalLayout(home).SkillsDir
 	}
 	observer := skilldiscovery.Observer{Surface: surface, GlobalRoots: roots, WorkingDirectory: cwd}
 	return capabilitypack.WithSkillDiscoveryObserver(adapter, observer.Observe)

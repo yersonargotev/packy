@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/surface/agents"
 )
 
 type issue977Check struct {

@@ -13,7 +13,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 // Env provides environment lookup behind a small interface so tests can run
@@ -67,13 +67,13 @@ type outputRunner interface {
 
 type claudeRunner struct{ runner Runner }
 
-func (r claudeRunner) Run(ctx context.Context, command claudecode.Command) claudecode.Result {
+func (r claudeRunner) Run(ctx context.Context, command claude.Command) claude.Result {
 	if runner, ok := r.runner.(outputRunner); ok {
 		stdout, stderr, exitCode, err := runner.RunOutput(ctx, command.Executable, command.Args...)
-		return claudecode.Result{Stdout: stdout, Stderr: stderr, ExitCode: exitCode, Err: err}
+		return claude.Result{Stdout: stdout, Stderr: stderr, ExitCode: exitCode, Err: err}
 	}
 	err := r.runner.Run(ctx, command.Executable, command.Args...)
-	return claudecode.Result{Err: err}
+	return claude.Result{Err: err}
 }
 
 // execClaudeRunner is the bounded output-capturing boundary required by
@@ -81,7 +81,7 @@ func (r claudeRunner) Run(ctx context.Context, command claudecode.Command) claud
 // only renderable description, so environment values never enter errors.
 type execClaudeRunner struct{}
 
-func (execClaudeRunner) Run(ctx context.Context, command claudecode.Command) claudecode.Result {
+func (execClaudeRunner) Run(ctx context.Context, command claude.Command) claude.Result {
 	if command.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, command.Timeout)
@@ -92,14 +92,14 @@ func (execClaudeRunner) Run(ctx context.Context, command claudecode.Command) cla
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	err := cmd.Run()
-	result := claudecode.Result{Stdout: stdout.String(), Stderr: stderr.String(), Err: err, TimedOut: ctx.Err() == context.DeadlineExceeded}
+	result := claude.Result{Stdout: stdout.String(), Stderr: stderr.String(), Err: err, TimedOut: ctx.Err() == context.DeadlineExceeded}
 	if exitErr, ok := err.(*exec.ExitError); ok {
 		result.ExitCode = exitErr.ExitCode()
 	}
 	return result
 }
 
-var _ claudecode.Runner = execClaudeRunner{}
+var _ claude.Runner = execClaudeRunner{}
 
 type candidateRunner struct{}
 

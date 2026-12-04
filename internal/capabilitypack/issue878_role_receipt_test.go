@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/projectinstall"
+	"github.com/yersonargotev/packy/internal/surface/claude"
 )
 
 func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalComposition(t *testing.T) {
@@ -50,10 +50,10 @@ func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalCompositio
 	}
 	pack := catalog.List()[0]
 	home, project := t.TempDir(), t.TempDir()
-	layout := claudecode.NewCanonicalLayout(home)
+	layout := claude.NewCanonicalLayout(home)
 	store := capabilitypack.NewMemoryActivationStore()
-	ownership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{pack.ID: pack}), layout, bundle)
-	adapter := claudecode.NewSurfaceAdapter(bundle, layout, "", "", nil, ownership)
+	ownership := claude.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{pack.ID: pack}), layout, bundle)
+	adapter := claude.NewSurfaceAdapter(bundle, layout, "", "", nil, ownership)
 	deps := capabilitypack.Deps{Catalog: catalog, Receipts: store, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}}
 	global, err := capabilitypack.Preview(ctx, deps, capabilitypack.ActivationRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude})
 	if err != nil {
