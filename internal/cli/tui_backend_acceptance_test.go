@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/yersonargotev/packy/internal/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
 )
 
 func testIssue929TUI(t *testing.T, transport string) {

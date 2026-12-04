@@ -24,8 +24,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/filelock"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/tools/catalogorigin"
 )
 

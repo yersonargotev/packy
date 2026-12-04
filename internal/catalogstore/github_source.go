@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/githubauth"
+	"github.com/yersonargotev/packy/internal/platform/githubauth"
 )
 
 const privateCatalogGuide = "https://github.com/yersonargotev/packy/blob/main/docs/private-catalogs.md"

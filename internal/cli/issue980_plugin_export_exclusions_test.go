@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestIssue980PluginExportReportsExcludedSkills(t *testing.T) {

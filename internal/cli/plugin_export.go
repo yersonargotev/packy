@@ -15,8 +15,8 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skilllayout"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 type pluginExportReport struct {

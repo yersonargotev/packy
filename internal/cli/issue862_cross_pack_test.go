@@ -18,8 +18,8 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/skillaccess"
-	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
 func crossPackAccessProject(t *testing.T, revision string) string {

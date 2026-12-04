@@ -16,7 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestIssue879PluginExportExecutable(t *testing.T) {

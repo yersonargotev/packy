@@ -21,7 +21,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
 	"github.com/yersonargotev/packy/internal/tui"
 )
 

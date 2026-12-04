@@ -10,7 +10,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 type adoptionSentinel struct {

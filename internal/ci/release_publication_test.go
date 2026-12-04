@@ -11,7 +11,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestReleasePublicationRequiresFourPlatformCatalogContracts(t *testing.T) {
@@ -139,7 +139,7 @@ func TestReleaseArtifactsAreArchivesWithOneChecksumManifest(t *testing.T) {
 			t.Errorf("release validation is missing %q", required)
 		}
 	}
-	for _, required := range []string{"git -C", "rev-parse HEAD", "archive \"$source_commit\"", "internal/version.SourceCommit=${source_commit}", "clean source checkout", "GOWORK=off GOFLAGS= GOENV=off"} {
+	for _, required := range []string{"git -C", "rev-parse HEAD", "archive \"$source_commit\"", "internal/platform/version.SourceCommit=${source_commit}", "clean source checkout", "GOWORK=off GOFLAGS= GOENV=off"} {
 		if !strings.Contains(build, required) {
 			t.Errorf("release build omits source identity guarantee %q", required)
 		}

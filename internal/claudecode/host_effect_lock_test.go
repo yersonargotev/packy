@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/filelock"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 type blockingOwnershipProvider struct{ ready string }

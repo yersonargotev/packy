@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func testCatalogPublicationContract(t *testing.T, executable string) {

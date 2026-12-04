@@ -20,12 +20,12 @@ import (
 	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/tui"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 // RunTUI composes the terminal application from Packy's production owners.

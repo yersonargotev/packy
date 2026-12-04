@@ -10,7 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/catalogcandidate"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 func newCatalogCandidateCommand(a app.App) *cobra.Command {

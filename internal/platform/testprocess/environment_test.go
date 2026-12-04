@@ -361,16 +361,16 @@ func TestGoOfflineEnvFailsLocallyWhenAModuleIsAbsent(t *testing.T) {
 }
 
 func TestOnlyTestFilesImportTheTestProcessModule(t *testing.T) {
-	repositoryRoot, err := filepath.Abs(filepath.Join("..", ".."))
+	repositoryRoot, err := filepath.Abs(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	moduleImport := strconv.Quote("github.com/yersonargotev/packy/internal/testprocess")
+	moduleImport := strconv.Quote("github.com/yersonargotev/packy/internal/platform/testprocess")
 	if err := filepath.WalkDir(filepath.Join(repositoryRoot, "internal"), func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
-		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == filepath.Join(repositoryRoot, "internal", "testprocess") {
+		if entry.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Dir(path) == filepath.Join(repositoryRoot, "internal", "platform", "testprocess") {
 			return nil
 		}
 		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
@@ -379,7 +379,7 @@ func TestOnlyTestFilesImportTheTestProcessModule(t *testing.T) {
 		}
 		for _, imported := range file.Imports {
 			if imported.Path.Value == moduleImport {
-				t.Errorf("non-test Go file imports internal/testprocess: %s", path)
+				t.Errorf("non-test Go file imports internal/platform/testprocess: %s", path)
 			}
 		}
 		return nil

@@ -8,7 +8,7 @@ The complete Catalog build resolves exact upstream sources over the network.
 Build the implementation under review with its local source identity:
 
 ```sh
-go build -ldflags "-X github.com/yersonargotev/packy/internal/version.Value=v0.0.0-skill-template-probe -X github.com/yersonargotev/packy/internal/version.SourceCommit=$(git rev-parse HEAD)" \
+go build -ldflags "-X github.com/yersonargotev/packy/internal/platform/version.Value=v0.0.0-skill-template-probe -X github.com/yersonargotev/packy/internal/platform/version.SourceCommit=$(git rev-parse HEAD)" \
   -o /tmp/packy-skill-template-probe ./cmd/packy
 python3 -B scripts/probes/skill-template-catalog.py \
   --catalog /path/to/reviewed/packy-catalog \

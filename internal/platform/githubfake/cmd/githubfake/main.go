@@ -19,8 +19,8 @@ import (
 
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cli"
-	"github.com/yersonargotev/packy/internal/githubfake"
-	packyversion "github.com/yersonargotev/packy/internal/version"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
+	packyversion "github.com/yersonargotev/packy/internal/platform/version"
 )
 
 const (

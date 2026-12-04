@@ -17,8 +17,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/skillaccess"
-	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
 func testCatalogOnDemandExecutable(t *testing.T, executable string) {

@@ -15,9 +15,9 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/packstatus"
+	packyversion "github.com/yersonargotev/packy/internal/platform/version"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/setuphealth"
-	packyversion "github.com/yersonargotev/packy/internal/version"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 // NewRootCommand constructs the Packy CLI command tree.

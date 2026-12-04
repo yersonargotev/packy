@@ -4,7 +4,7 @@ package version
 //
 // Release builds override this with:
 //
-//	go build -ldflags "-X github.com/yersonargotev/packy/internal/version.Value=v0.x.y"
+//	go build -ldflags "-X github.com/yersonargotev/packy/internal/platform/version.Value=v0.x.y"
 var Value = "dev"
 
 // SourceCommit is the exact source revision embedded by release builds.

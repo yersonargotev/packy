@@ -13,8 +13,8 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 	"github.com/yersonargotev/packy/internal/projectcontract"
-	"github.com/yersonargotev/packy/internal/testprocess"
 )
 
 func installSyntheticVerificationProject(t *testing.T, pack testsupport.Fixture) (app.Options, string) {

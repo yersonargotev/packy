@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func testAccessCatalogFailures(t *testing.T, executable string, buildEnvironment []string, project, assets, archive string) {

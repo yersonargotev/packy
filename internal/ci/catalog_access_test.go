@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func testCandidateAccessWithoutGit(t *testing.T, executable, assets string) {

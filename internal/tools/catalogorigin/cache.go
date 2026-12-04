@@ -18,7 +18,7 @@ import (
 	"github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 const retention = 7 * 24 * time.Hour

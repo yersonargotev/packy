@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
 )
 
 func TestIssue938TamperedOfficialSnapshotIsRestoredByTheHintedCommand(t *testing.T) {

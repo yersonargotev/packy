@@ -15,8 +15,8 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/catalogstore"
-	"github.com/yersonargotev/packy/internal/githubauth"
-	"github.com/yersonargotev/packy/internal/githubfake"
+	"github.com/yersonargotev/packy/internal/platform/githubauth"
+	"github.com/yersonargotev/packy/internal/platform/githubfake"
 )
 
 const (

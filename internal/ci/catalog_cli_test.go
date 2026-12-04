@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestCatalogExecutable(t *testing.T) {
@@ -433,7 +433,7 @@ func buildCatalogCLI(t *testing.T) (string, string) {
 	sourceCommit := strings.TrimSpace(string(commitOutput))
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
-	build := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags=-X github.com/yersonargotev/packy/internal/version.Value=v0.0.0 -X github.com/yersonargotev/packy/internal/version.SourceCommit="+sourceCommit, "-o", executable, "./cmd/packy")
+	build := exec.CommandContext(ctx, "go", "build", "-trimpath", "-ldflags=-X github.com/yersonargotev/packy/internal/platform/version.Value=v0.0.0 -X github.com/yersonargotev/packy/internal/platform/version.SourceCommit="+sourceCommit, "-o", executable, "./cmd/packy")
 	build.Env = buildEnvironment
 	build.Dir = root
 	if output, err := build.CombinedOutput(); err != nil {

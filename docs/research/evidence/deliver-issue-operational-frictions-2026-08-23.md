@@ -40,7 +40,7 @@ Both repository wrappers already encode the missing ordering. They resolve
 The test helper has the same dependency. `GoOfflineEnv` uses an explicit outer
 `GOMODCACHE` when present; otherwise `outerModuleCache` runs the absolute Go
 executable with the current outer `HOME` to obtain `go env GOMODCACHE`
-([`environment.go`](../../../internal/testprocess/environment.go), lines
+([`environment.go`](../../../internal/platform/testprocess/environment.go), lines
 130-164). The accepted issue-724 research defines that outer download cache as
 a provisioned build input, not ambient mutable configuration, and requires it
 to be resolved before the child environment is constructed

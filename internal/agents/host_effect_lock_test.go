@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 func TestApplyWaitsForTheHeldAgentsHostEffectLock(t *testing.T) {

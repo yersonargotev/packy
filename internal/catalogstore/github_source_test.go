@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/githubauth"
+	"github.com/yersonargotev/packy/internal/platform/githubauth"
 )
 
 type recordingVerifier struct {

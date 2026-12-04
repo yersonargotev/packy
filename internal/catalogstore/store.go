@@ -26,7 +26,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 const (

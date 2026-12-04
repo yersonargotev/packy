@@ -16,13 +16,13 @@ readonly packages=(
   ./internal/cli
   ./internal/claudesmoke
   ./internal/agents
-  ./internal/engrambin
+  ./internal/platform/engrambin
   ./internal/localprojection
   ./internal/setuphealth
   ./internal/skillbundle
   ./internal/tools/claudesmoke
-  ./internal/version
-  ./internal/workstation
+  ./internal/platform/version
+  ./internal/platform/workstation
 )
 
 general() {

@@ -368,7 +368,7 @@ Before the journal, an interrupted update left M at the new version and L at
 the old one, which `validateProjectInstallation` rejects (PRJ-2). Now recovery
 restores both. Staged files and trees are synced before they are renamed into
 place, and every rename and removal syncs its parent directory
-(`internal/durablefs`), so power loss cannot truncate the lock (PRJ-4).
+(`internal/platform/durablefs`), so power loss cannot truncate the lock (PRJ-4).
 `TestInterruptedProjectApplyRecoversBeforeTheNextCommandConverges` covers
 first install, second-Pack install, update, partial uninstall, and last-Pack
 uninstall at four crash phases, and
@@ -671,7 +671,7 @@ current registration.
 ### Store and observation locks
 
 The store lock (`filelock.Guard`) polls `flock(LOCK_NB)` every 5 ms and dies
-with the process, so no stale state exists (`filelock/filelock.go:19-47`).
+with the process, so no stale state exists (`platform/filelock/filelock.go:19-47`).
 Mutations take the store lock on
 `catalog/v2`. Pack lifecycle commands take the observation locks on each
 snapshot root (`capabilitypack/catalog.go:661-692`). Neither takes the other

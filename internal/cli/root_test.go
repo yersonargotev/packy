@@ -16,8 +16,8 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	packyversion "github.com/yersonargotev/packy/internal/platform/version"
 	"github.com/yersonargotev/packy/internal/setuphealth"
-	packyversion "github.com/yersonargotev/packy/internal/version"
 )
 
 func TestRootHelpExposesPackLifecycleCommandsWithoutPackGroup(t *testing.T) {

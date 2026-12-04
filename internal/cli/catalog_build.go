@@ -8,7 +8,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/cataloglayout"
 	"github.com/yersonargotev/packy/internal/failurecode"
-	packyversion "github.com/yersonargotev/packy/internal/version"
+	packyversion "github.com/yersonargotev/packy/internal/platform/version"
 )
 
 type catalogBuildReport struct {

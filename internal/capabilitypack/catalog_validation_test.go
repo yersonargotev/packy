@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 func TestValidatedCatalogRejectsSourceBeforeManifestDiscovery(t *testing.T) {

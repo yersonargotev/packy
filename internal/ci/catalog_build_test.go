@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/cataloglayout"
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func testCatalogBuildExecutable(t *testing.T, executable, builderCommit string) {

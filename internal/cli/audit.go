@@ -13,9 +13,9 @@ import (
 	"github.com/yersonargotev/packy/internal/audit"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/packstatus"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 var ErrAuditFailures = errors.New("Packy audit found confirmed failures")

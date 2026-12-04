@@ -11,8 +11,8 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/platform/workstation"
 	"github.com/yersonargotev/packy/internal/skillaccess"
-	"github.com/yersonargotev/packy/internal/workstation"
 )
 
 type skillAccessReport struct {

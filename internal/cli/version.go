@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/spf13/cobra"
-	packyversion "github.com/yersonargotev/packy/internal/version"
+	packyversion "github.com/yersonargotev/packy/internal/platform/version"
 )
 
 func newVersionCommand() *cobra.Command {

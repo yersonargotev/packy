@@ -60,7 +60,7 @@ for platform in "${platforms[@]}"; do
   echo "building $archive"
   GOWORK=off GOFLAGS= GOENV=off CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
     go build -trimpath \
-      -ldflags="-s -w -X github.com/yersonargotev/packy/internal/version.Value=${version} -X github.com/yersonargotev/packy/internal/version.SourceCommit=${source_commit}" \
+      -ldflags="-s -w -X github.com/yersonargotev/packy/internal/platform/version.Value=${version} -X github.com/yersonargotev/packy/internal/platform/version.SourceCommit=${source_commit}" \
       -o "$platform_dir/packy" ./cmd/packy
   COPYFILE_DISABLE=1 tar -C "$platform_dir" -czf "$out_dir/$archive" packy
   archives+=("$archive")

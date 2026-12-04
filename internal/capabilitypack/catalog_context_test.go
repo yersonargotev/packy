@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 func TestCatalogListCurrentHonorsCancellationWhileWaitingForBundle(t *testing.T) {

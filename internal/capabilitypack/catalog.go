@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/filelock"
+	"github.com/yersonargotev/packy/internal/platform/filelock"
 )
 
 // CatalogAdoptionGuide is the public procedure for state that predates

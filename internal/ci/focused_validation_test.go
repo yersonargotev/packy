@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/yersonargotev/packy/internal/testprocess"
+	"github.com/yersonargotev/packy/internal/platform/testprocess"
 )
 
 func TestFocusedValidationRoutesChecksAndPropagatesFailures(t *testing.T) {
