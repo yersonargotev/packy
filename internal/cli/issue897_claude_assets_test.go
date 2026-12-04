@@ -49,7 +49,7 @@ func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
 				}
 				return out
 			}
-			status := func(targeted bool) capabilitypack.JSONStatusReport {
+			status := func(targeted bool) packStatusReport {
 				t.Helper()
 				args := []string{"status", "--json"}
 				if targeted {
@@ -57,7 +57,7 @@ func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
 				}
 				out := run(args...)
 				assertStructuredOutput(t, repository, "pack-status.schema.json", string(out))
-				var report capabilitypack.JSONStatusReport
+				var report packStatusReport
 				if err := json.Unmarshal(out, &report); err != nil {
 					t.Fatal(err)
 				}
@@ -153,7 +153,7 @@ func TestIssue897ClaudeAssetClosureExecutable(t *testing.T) {
 		if err != nil {
 			t.Fatalf("old unrelated receipt blocked corrected status: %v %s %s", err, out, stderr)
 		}
-		var report capabilitypack.JSONStatusOverviewReport
+		var report packStatusOverviewReport
 		if err := json.Unmarshal(out, &report); err != nil {
 			t.Fatal(err)
 		}

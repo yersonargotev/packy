@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 )
 
@@ -88,7 +87,7 @@ func TestIssue518StatusReportsCurrentReceiptWithoutHistoricalAttempts(t *testing
 	if err != nil {
 		t.Fatalf("JSON status synthetic Pack: %v\n%s", err, encoded)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report packStatusReport
 	if err := json.Unmarshal([]byte(encoded), &report); err != nil || len(report.Entries) != 1 {
 		t.Fatalf("decode JSON status: %v\n%s", err, encoded)
 	}

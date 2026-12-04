@@ -159,7 +159,7 @@ func renderPackStatusHeader(w io.Writer, entry capabilitypack.StatusEntry, proje
 	return err
 }
 
-func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
+func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.ProjectStatusReport) error {
 	if finding, absent := report.ContractAbsentFinding(); absent {
 		return renderProjectContractAbsent(cmd, finding)
 	}
@@ -186,7 +186,7 @@ func renderProjectStatusSummary(cmd *cobra.Command, report capabilitypack.JSONPr
 	return writeSummary(cmd, &b)
 }
 
-func renderProjectStatusHeader(w io.Writer, status capabilitypack.JSONProjectPackStatus) error {
+func renderProjectStatusHeader(w io.Writer, status capabilitypack.ProjectPackStatus) error {
 	_, err := fmt.Fprintf(w, "%s %s on %s (project)\nInstallation: %s\nRuntime activation: %s\nReadiness: configured=%s, authorized=%s, usable=%s\nControlled runtime check: %s result=%s observed_at=%s\nProjections: %d\nBlockers: %s\nPending human actions: %s\nEvidence: %s\n", status.Pack.ID, status.Pack.Version, status.Surface, status.Installation, status.Runtime, status.Readiness.Configured, status.Readiness.Authorized, status.Readiness.Usable, status.ControlledCheck.State, status.ControlledCheck.Result, status.ControlledCheck.ObservedAt, len(status.Projections), renderProjectInstallBlockers(status.Blockers), renderPendingAction(status.PendingHumanActions), renderPendingAction(status.Evidence))
 	return err
 }

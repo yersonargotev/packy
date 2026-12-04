@@ -10,8 +10,6 @@ import (
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
-const ProjectVerificationSchemaVersion = 2
-
 type ProjectVerificationResult string
 
 const (
@@ -49,16 +47,15 @@ type ProjectVerificationSummary struct {
 	Findings    int `json:"findings"`
 }
 
+// ProjectVerificationReport is the portable verification of one Project Pack
+// contract and its projections.
 type ProjectVerificationReport struct {
-	SchemaVersion int                          `json:"schema_version"`
-	Report        string                       `json:"report"`
-	ProjectRoot   string                       `json:"project_root"`
-	Result        ProjectVerificationResult    `json:"result"`
-	Summary       ProjectVerificationSummary   `json:"summary"`
-	Entries       []ProjectVerificationEntry   `json:"entries"`
-	Findings      []ProjectVerificationFinding `json:"findings"`
-	// Error is present exactly when Result is failed.
-	Error *failurecode.Error `json:"error,omitempty"`
+	// ProjectRoot is the disclosed project root, never a host path.
+	ProjectRoot string
+	Result      ProjectVerificationResult
+	Summary     ProjectVerificationSummary
+	Entries     []ProjectVerificationEntry
+	Findings    []ProjectVerificationFinding
 }
 
 // HasProjectContract reports whether either file in Packy's shared project
@@ -76,26 +73,11 @@ func HasProjectContract(contract projectcontract.Store, projectRoot string) (boo
 // It deliberately excludes personal activation, executable discovery, runtime
 // readiness, and controlled-check evidence so the result is portable in CI.
 func VerifyProject(ctx context.Context, contract projectcontract.Store, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
-	report := verifyProject(ctx, contract, projectRoot, adapters, observedAt)
-	if report.Result != ProjectVerificationFailed {
-		return report
-	}
-	if len(report.Entries) == 0 && len(report.Findings) == 1 && report.Findings[0].Code == string(failurecode.ProjectContractAbsent) {
-		report.Error = &failurecode.Error{Code: failurecode.ProjectContractAbsent, Message: "the project has no Pack contract; run packy install <pack> --surface <surface> first"}
-	} else {
-		report.Error = &failurecode.Error{Code: failurecode.VerificationFailed, Message: "project Pack verification failed; each finding names its remediation"}
-	}
-	return report
-}
-
-func verifyProject(ctx context.Context, contract projectcontract.Store, projectRoot string, adapters map[Surface]SurfaceAdapter, observedAt time.Time) ProjectVerificationReport {
 	report := ProjectVerificationReport{
-		SchemaVersion: ProjectVerificationSchemaVersion,
-		Report:        "project-verification",
-		ProjectRoot:   "<project-root>",
-		Result:        ProjectVerificationPassed,
-		Entries:       []ProjectVerificationEntry{},
-		Findings:      []ProjectVerificationFinding{},
+		ProjectRoot: "<project-root>",
+		Result:      ProjectVerificationPassed,
+		Entries:     []ProjectVerificationEntry{},
+		Findings:    []ProjectVerificationFinding{},
 	}
 	status, err := InspectProjectStatus(ctx, ProjectStatusRequest{ProjectRoot: projectRoot, Contract: contract, Adapters: adapters, InspectionScope: ProjectInspectionScopeContract, ObservedAt: observedAt})
 	if err != nil {

@@ -131,7 +131,7 @@ func TestIssue1053StatusTableOmitsActivationWithoutReceipt(t *testing.T) {
 		}
 	}
 	encoded, err := executeCommand(t, NewRootCommand(fixture.options), "status", "--project", "--json")
-	var report capabilitypack.JSONProjectStatusReport
+	var report projectStatusReport
 	if err != nil || json.Unmarshal([]byte(encoded), &report) != nil || len(report.Packs) != 1 || report.Packs[0].Installation != capabilitypack.ProjectInstallationAbsent {
 		t.Fatalf("fixture lost its orphaned project activation: %v\n%s", err, encoded)
 	}

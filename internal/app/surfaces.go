@@ -14,6 +14,7 @@ import (
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
@@ -30,8 +31,8 @@ func (a App) PackActivation(ctx context.Context) (packactivation.Deps, error) {
 	return deps, err
 }
 
-// ActivationFacade is the facade for global status and controlled checks,
-// with the global Agents and Claude surfaces.
+// ActivationFacade is the facade for global controlled checks, with the
+// global Agents and Claude surfaces.
 func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error) {
 	deps, packyHome, err := a.globalActivation(ctx)
 	if err != nil {
@@ -44,6 +45,25 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(packyHome)),
 		capabilitypack.WithExternalEffects(deps.Tools, deps.Acquirers, deps.Executor),
 	), nil
+}
+
+// PackStatus is the dependencies of global status, Pack show, and project
+// status over the loaded Catalog Snapshots, with the global Agents and Claude
+// surfaces and the personal runtime surfaces.
+func (a App) PackStatus(ctx context.Context) (packstatus.Deps, error) {
+	deps, packyHome, err := a.globalActivation(ctx)
+	if err != nil {
+		return packstatus.Deps{}, err
+	}
+	snapshot, err := a.workstation.Resolve(workstation.Options{})
+	if err != nil {
+		return packstatus.Deps{}, err
+	}
+	return packstatus.Deps{
+		Catalog: deps.Catalog, Contract: a.options.ProjectContract, Receipts: deps.Receipts,
+		ControlledChecks: capabilitypack.NewFileControlledCheckStore(packyHome), Tools: deps.Tools, Clock: deps.Clock,
+		Adapters: deps.Adapters, ProjectAdapters: a.projectStatusAdapters(ctx, snapshot), PackyHome: packyHome,
+	}, nil
 }
 
 func (a App) globalActivation(ctx context.Context) (packactivation.Deps, string, error) {
@@ -132,7 +152,7 @@ func (a App) ProjectUninstall(snapshot workstation.Snapshot) projectinstall.Deps
 func (a App) ProjectActivation(ctx context.Context, composition Composition, snapshot workstation.Snapshot) projectactivation.Deps {
 	return projectactivation.Deps{
 		Catalog: composition.Catalog, Contract: a.options.ProjectContract, Receipts: a.Receipts(composition.packyHome),
-		Tools: composition.tools, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.ProjectStatusAdapters(ctx, snapshot),
+		Tools: composition.tools, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.projectStatusAdapters(ctx, snapshot),
 	}
 }
 
@@ -159,8 +179,8 @@ func (a App) ProjectActivationOf(ctx context.Context, snapshot workstation.Snaps
 		return a.ProjectActivation(ctx, composition, snapshot), nil
 	}
 	return projectactivation.Deps{
-		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Tools: a.ExecutableResolver(),
-		Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.ProjectStatusAdapters(ctx, snapshot),
+		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Tools: a.executableResolver(),
+		Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: a.projectStatusAdapters(ctx, snapshot),
 	}, nil
 }
 
@@ -171,27 +191,38 @@ func (a App) ProjectDeactivation(snapshot workstation.Snapshot) projectactivatio
 	return projectactivation.Deps{Contract: a.options.ProjectContract, Clock: a.options.Clock, PackyHome: snapshot.PackyHome()}
 }
 
-// ProjectStatusFacade inspects project status with the global activation
-// state and the personal runtime surfaces, without loading any Catalog
-// Snapshot.
-func (a App) ProjectStatusFacade(ctx context.Context, snapshot workstation.Snapshot) (capabilitypack.Facade, error) {
+// ProjectPackStatus is the dependencies of project status with the global
+// activation state and the personal runtime surfaces, without loading any
+// Catalog Snapshot.
+func (a App) ProjectPackStatus(ctx context.Context, snapshot workstation.Snapshot) (packstatus.Deps, error) {
 	repositories, err := a.registeredCatalogRepositories(snapshot)
 	if err != nil {
-		return capabilitypack.Facade{}, err
+		return packstatus.Deps{}, err
 	}
-	adapters := a.ProjectStatusAdapters(ctx, snapshot)
-	return capabilitypack.NewFacade(capabilitypack.Catalog{},
-		capabilitypack.WithClock(a.options.Clock),
-		capabilitypack.WithProjectContract(a.options.ProjectContract),
-		capabilitypack.WithRegisteredCatalogs(repositories),
-		capabilitypack.WithActivation(a.Receipts(snapshot.PackyHome()), adapters),
-		capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
-	), nil
+	return packstatus.Deps{
+		RegisteredCatalogs: repositories, Contract: a.options.ProjectContract, Receipts: a.Receipts(snapshot.PackyHome()),
+		ControlledChecks: capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome()), Tools: a.executableResolver(), Clock: a.options.Clock,
+		ProjectAdapters: a.projectStatusAdapters(ctx, snapshot), PackyHome: snapshot.PackyHome(),
+	}, nil
 }
 
-// ExecutableResolver finds host executables on the injected runner's PATH.
-func (a App) ExecutableResolver() capabilitypack.ExecutableResolver {
+// ProjectVerification is the dependencies of portable project verification,
+// which observes project projections without any catalog or personal runtime.
+func (a App) ProjectVerification() packstatus.Deps {
+	return packstatus.Deps{Contract: a.options.ProjectContract, Clock: a.options.Clock, ProjectAdapters: ProjectOfflineAdapters()}
+}
+
+// PackList is the dependencies of the catalog-current Pack list.
+func (a App) PackList(ctx context.Context) (packstatus.Deps, error) {
+	composition, err := a.Compose(ctx)
+	if err != nil {
+		return packstatus.Deps{}, err
+	}
+	return packstatus.Deps{Catalog: composition.Catalog}, nil
+}
+
+// executableResolver finds host executables on the injected runner's PATH.
+func (a App) executableResolver() capabilitypack.ExecutableResolver {
 	return toolbin.NewPATHResolver(a.options.Runner.LookPath)
 }
 
@@ -230,8 +261,8 @@ func (a App) nativeProjectRuntimeAdapter(ctx context.Context, surface capability
 	return a.withControlledCheckFacts(ctx, surface, nativeProjectOfflineAdapter(surface))
 }
 
-// ProjectStatusAdapters are the personal runtime adapters of every surface.
-func (a App) ProjectStatusAdapters(ctx context.Context, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
+// projectStatusAdapters are the personal runtime adapters of every surface.
+func (a App) projectStatusAdapters(ctx context.Context, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
 	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceClaude: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceClaude, snapshot),
 		capabilitypack.SurfaceAgents: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceAgents, snapshot),

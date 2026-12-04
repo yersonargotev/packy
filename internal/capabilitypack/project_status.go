@@ -2,7 +2,6 @@ package capabilitypack
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -17,8 +16,6 @@ import (
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
-
-const ProjectStatusSchemaVersion = 6
 
 type ProjectInstallationState string
 
@@ -78,42 +75,42 @@ type ProjectProjectionStatus struct {
 	Surface             Surface          `json:"surface"`
 }
 
-type JSONProjectPackStatus struct {
-	Pack                           ProjectManifestPack          `json:"pack"`
-	Surface                        Surface                      `json:"surface"`
-	Installation                   ProjectInstallationState     `json:"installation"`
-	Runtime                        ProjectRuntimeState          `json:"runtime"`
-	RuntimeRequired                bool                         `json:"runtime_required"`
-	RuntimeEffects                 []ProjectRuntimeEffectStatus `json:"runtime_effects"`
-	Readiness                      ReadinessStatus              `json:"readiness"`
-	Conditions                     []ReadinessCondition         `json:"conditions"`
-	Projections                    []ProjectProjectionStatus    `json:"projections"`
-	Blockers                       []ProjectInstallBlocker      `json:"blockers"`
-	PendingHumanActions            []string                     `json:"pending_human_actions"`
-	Evidence                       []string                     `json:"evidence"`
-	ControlledCheck                ControlledCheckStatus        `json:"controlled_check"`
-	ControlledCheckActionAvailable bool                         `json:"-"`
-	Requirement                    string                       `json:"requirement,omitempty"`
-	RequirementSatisfied           bool                         `json:"requirement_satisfied"`
+// ProjectPackStatus is the shared project installation and personal runtime
+// of one Pack surface of a project.
+type ProjectPackStatus struct {
+	Pack                           ProjectManifestPack
+	Surface                        Surface
+	Installation                   ProjectInstallationState
+	Runtime                        ProjectRuntimeState
+	RuntimeRequired                bool
+	RuntimeEffects                 []ProjectRuntimeEffectStatus
+	Readiness                      ReadinessStatus
+	Conditions                     []ReadinessCondition
+	Projections                    []ProjectProjectionStatus
+	Blockers                       []ProjectInstallBlocker
+	PendingHumanActions            []string
+	Evidence                       []string
+	ControlledCheck                ControlledCheckStatus
+	ControlledCheckActionAvailable bool
+	Requirement                    string
+	RequirementSatisfied           bool
 	readinessObservation           ReadinessObservation
 	readinessRevision              string
 	controlledCheckObservation     SurfaceInspection
 }
 
-type JSONProjectStatusReport struct {
-	SchemaVersion int                     `json:"schema_version"`
-	Report        string                  `json:"report"`
-	ProjectRoot   string                  `json:"project_root"`
-	Packs         []JSONProjectPackStatus `json:"packs"`
-	// Error is present exactly when an unmet --require fails the command.
-	Error *failurecode.Error `json:"error,omitempty"`
+// ProjectStatusReport is the status of the Pack surfaces of one project.
+type ProjectStatusReport struct {
+	// ProjectRoot is the disclosed project root, never a host path.
+	ProjectRoot string
+	Packs       []ProjectPackStatus
 
 	contractAbsent bool
 }
 
 // ContractAbsentFinding returns the project verification finding for a report
 // that has no Pack to show because the project has no Pack contract.
-func (r JSONProjectStatusReport) ContractAbsentFinding() (ProjectVerificationFinding, bool) {
+func (r ProjectStatusReport) ContractAbsentFinding() (ProjectVerificationFinding, bool) {
 	return projectContractAbsentFinding(), r.contractAbsent && len(r.Packs) == 0
 }
 
@@ -294,8 +291,8 @@ func LoadProjectInstallation(contract projectcontract.Store, projectRoot string)
 	return ProjectInstallation{Manifest: manifest, Lock: lock}, nil
 }
 
-func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JSONProjectStatusReport, error) {
-	report := JSONProjectStatusReport{SchemaVersion: ProjectStatusSchemaVersion, Report: "project-status", ProjectRoot: "<project-root>", Packs: []JSONProjectPackStatus{}}
+func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (ProjectStatusReport, error) {
+	report := ProjectStatusReport{ProjectRoot: "<project-root>", Packs: []ProjectPackStatus{}}
 	if request.Surface != "" {
 		if err := ValidateSurface(request.Surface); err != nil {
 			return report, err
@@ -350,7 +347,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 				Pack:    Pack{ID: request.PackID, Version: version, ReadinessObligations: []ReadinessObligation{}},
 				Surface: request.Surface, Scope: ReadinessScopeProject, Revision: "project-installation-absent", ObservedAt: request.ObservedAt,
 			})
-			report.Packs = append(report.Packs, JSONProjectPackStatus{
+			report.Packs = append(report.Packs, ProjectPackStatus{
 				Pack:    ProjectManifestPack{ID: request.PackID, Version: version, CatalogRef: catalogRef, Surfaces: []Surface{request.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}},
 				Surface: request.Surface, Installation: ProjectInstallationAbsent, Runtime: runtime, RuntimeRequired: len(effects) > 0,
 				RuntimeEffects: effects, Readiness: readiness, Conditions: conditions, Projections: []ProjectProjectionStatus{}, Blockers: blockers, PendingHumanActions: sortedUnique(pendingActions), Evidence: []string{}, Requirement: requirement, RequirementSatisfied: requirementSatisfied,
@@ -473,7 +470,7 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JS
 			if runtimeRequired {
 				runtime, effects = projectPersonalRuntimeStatus(ctx, adapter, request.PackyHome, request.ProjectRoot, surfacePack, surface, state, packLock, categories)
 			}
-			status := JSONProjectPackStatus{Pack: surfacePack, Surface: surface, Installation: state, Runtime: runtime, RuntimeRequired: runtimeRequired, RuntimeEffects: effects, Readiness: readiness, Conditions: conditions, Projections: projections, Blockers: blockers, PendingHumanActions: append([]string{}, observation.Readiness.PendingHumanActions...), Evidence: append([]string{}, observation.Readiness.Evidence...), ControlledCheck: controlledCheck, ControlledCheckActionAvailable: controlledCheckActionAvailable(readiness, conditions), RequirementSatisfied: true, readinessObservation: observation.Readiness, readinessRevision: observation.Revision, controlledCheckObservation: SurfaceInspection{Projections: observation.Projections, SkillDiscovery: observation.SkillDiscovery, ControlledCheck: observation.ControlledCheck}}
+			status := ProjectPackStatus{Pack: surfacePack, Surface: surface, Installation: state, Runtime: runtime, RuntimeRequired: runtimeRequired, RuntimeEffects: effects, Readiness: readiness, Conditions: conditions, Projections: projections, Blockers: blockers, PendingHumanActions: append([]string{}, observation.Readiness.PendingHumanActions...), Evidence: append([]string{}, observation.Readiness.Evidence...), ControlledCheck: controlledCheck, ControlledCheckActionAvailable: controlledCheckActionAvailable(readiness, conditions), RequirementSatisfied: true, readinessObservation: observation.Readiness, readinessRevision: observation.Revision, controlledCheckObservation: SurfaceInspection{Projections: observation.Projections, SkillDiscovery: observation.SkillDiscovery, ControlledCheck: observation.ControlledCheck}}
 			switch runtime {
 			case ProjectRuntimePending, ProjectRuntimeStale:
 				if runtimeRequired {
@@ -554,19 +551,19 @@ func observeProjectRequirements(ctx context.Context, requirements []string, reso
 	return resolutions, unobserved
 }
 
-func inspectOrphanedProjectActivations(ctx context.Context, request ProjectStatusRequest, excluded map[string]bool) ([]JSONProjectPackStatus, error) {
+func inspectOrphanedProjectActivations(ctx context.Context, request ProjectStatusRequest, excluded map[string]bool) ([]ProjectPackStatus, error) {
 	directory, err := projectActivationDirectory(request.PackyHome, request.ProjectRoot)
 	if err != nil {
 		return nil, err
 	}
 	entries, err := os.ReadDir(directory)
 	if errors.Is(err, fs.ErrNotExist) {
-		return []JSONProjectPackStatus{}, nil
+		return []ProjectPackStatus{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	statuses := make([]JSONProjectPackStatus, 0, len(entries))
+	statuses := make([]ProjectPackStatus, 0, len(entries))
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.HasPrefix(entry.Name(), "state-") || !strings.HasSuffix(entry.Name(), ".json") {
 			continue
@@ -614,7 +611,7 @@ func inspectOrphanedProjectActivations(ctx context.Context, request ProjectStatu
 	return statuses, nil
 }
 
-func inspectOrphanedProjectActivationDocument(ctx context.Context, request ProjectStatusRequest, document projectActivationDocument) (JSONProjectPackStatus, error) {
+func inspectOrphanedProjectActivationDocument(ctx context.Context, request ProjectStatusRequest, document projectActivationDocument) (ProjectPackStatus, error) {
 	runtime := ProjectRuntimeOrphaned
 	effects := []ProjectRuntimeEffectStatus{}
 	for _, receipt := range document.Receipts {
@@ -627,7 +624,7 @@ func inspectOrphanedProjectActivationDocument(ctx context.Context, request Proje
 		Pack: Pack{ID: document.State.PackID, Version: document.State.Version, ReadinessObligations: []ReadinessObligation{}}, Surface: document.State.Surface,
 		Scope: ReadinessScopeProject, Revision: "project-installation-absent", ObservedAt: request.ObservedAt,
 	})
-	return JSONProjectPackStatus{
+	return ProjectPackStatus{
 		Pack:    ProjectManifestPack{ID: document.State.PackID, Version: document.State.Version, CatalogRef: document.State.CatalogRef, Surfaces: []Surface{document.State.Surface}, Selection: ResourceSelection{Roots: []ResourceIdentity{}}, Aliases: []SurfaceAlias{}},
 		Surface: document.State.Surface, Installation: ProjectInstallationAbsent, Runtime: runtime, RuntimeRequired: len(effects) > 0, RuntimeEffects: effects,
 		Readiness: readiness, Conditions: conditions, Projections: []ProjectProjectionStatus{}, Blockers: blockers,
@@ -646,7 +643,7 @@ func orphanedProjectRequirement(request ProjectStatusRequest) string {
 	return ""
 }
 
-func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (JSONProjectStatusReport, error) {
+func (f Facade) InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (ProjectStatusReport, error) {
 	request.ObservedAt, request.Contract = f.observationTime(), f.contract
 	report, err := InspectProjectStatus(ctx, request)
 	if err != nil {
@@ -1189,16 +1186,4 @@ func inspectProjectNoticeFile(contract projectcontract.Store, projectRoot string
 		return false, []ProjectInstallBlocker{{Code: "project_drift", Target: "PACKY-NOTICES.md", Detail: "the mandatory project notice contribution or mode differs from the lock", Remediation: "restore the exact locked notice contribution"}}, nil
 	}
 	return true, nil, nil
-}
-
-func (r JSONProjectStatusReport) MarshalJSON() ([]byte, error) {
-	type report JSONProjectStatusReport
-	packs := r.Packs
-	if packs == nil {
-		packs = []JSONProjectPackStatus{}
-	}
-	return json.Marshal(report{
-		SchemaVersion: r.SchemaVersion, Report: r.Report, ProjectRoot: r.ProjectRoot,
-		Packs: packs, Error: r.Error,
-	})
 }

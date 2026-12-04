@@ -435,7 +435,7 @@ func TestPackActivateAgentsSelectsOneV4ResourceThroughLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("selected JSON status failed: %v\n%s", err, jsonStatus)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report packStatusReport
 	if err := json.Unmarshal([]byte(jsonStatus), &report); err != nil {
 		t.Fatalf("invalid selected JSON status: %v\n%s", err, jsonStatus)
 	}
@@ -722,7 +722,7 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var all capabilitypack.JSONStatusOverviewReport
+	var all packStatusOverviewReport
 	if err := json.Unmarshal([]byte(overview), &all); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, overview)
 	}
@@ -764,7 +764,7 @@ func TestPackStatusJSONOverviewAndTargetedAbsenceAreStable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report packStatusReport
 	if err := json.Unmarshal([]byte(detail), &report); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
@@ -805,7 +805,7 @@ func TestPackStatusJSONOverviewOmitsActivePackEvidenceAndProjectionIntegrity(t *
 	if err != nil {
 		t.Fatalf("overview: %v\n%s", err, overview)
 	}
-	var all capabilitypack.JSONStatusOverviewReport
+	var all packStatusOverviewReport
 	if err := json.Unmarshal([]byte(overview), &all); err != nil || len(all.Entries) != 1 || len(all.Entries[0].Resources) == 0 {
 		t.Fatalf("overview: %v\n%s", err, overview)
 	}
@@ -828,12 +828,12 @@ func TestPackStatusJSONOverviewOmitsActivePackEvidenceAndProjectionIntegrity(t *
 	if err != nil {
 		t.Fatalf("targeted: %v\n%s", err, detail)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report packStatusReport
 	if err := json.Unmarshal([]byte(detail), &report); err != nil || len(report.Entries) != 1 {
 		t.Fatalf("targeted: %v\n%s", err, detail)
 	}
 	entry := report.Entries[0]
-	if len(entry.Evidence) == 0 || !hasProjectionIntegrity(entry.Conditions) || !slices.ContainsFunc(entry.Resources, func(resource capabilitypack.JSONResourceStatus) bool {
+	if len(entry.Evidence) == 0 || !hasProjectionIntegrity(entry.Conditions) || !slices.ContainsFunc(entry.Resources, func(resource resourceStatusReport) bool {
 		return hasProjectionIntegrity(resource.Conditions)
 	}) {
 		t.Fatalf("targeted entry lost evidence or projection-integrity conditions:\n%s", detail)
@@ -874,7 +874,7 @@ func TestPackStatusJSONRequireEmitsDocumentBeforeGateError(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not freshly observed usable") {
 		t.Fatalf("gate error=%v", err)
 	}
-	var report capabilitypack.JSONStatusReport
+	var report packStatusReport
 	if json.Unmarshal([]byte(out), &report) != nil || len(report.Entries) != 1 || report.Error == nil || report.Error.Code != failurecode.RequirementUnmet || report.Error.Message != err.Error() {
 		t.Fatalf("unmet gate report lacks error requirement_unmet: %s", out)
 	}
@@ -885,7 +885,7 @@ func TestPackStatusJSONRequireEmitsDocumentBeforeGateError(t *testing.T) {
 		t.Fatalf("activate: %v\n%s", activateErr, activation)
 	}
 	out, err = executeCommand(t, NewRootCommand(opts), "status", packID, "--surface", "agents", "--require", "usable", "--json")
-	report = capabilitypack.JSONStatusReport{}
+	report = packStatusReport{}
 	if err != nil || json.Unmarshal([]byte(out), &report) != nil || report.Entries[0].Readiness.Usable != capabilitypack.ReadinessTrue || report.Error != nil {
 		t.Fatalf("successful JSON gate: err=%v\n%s", err, out)
 	}

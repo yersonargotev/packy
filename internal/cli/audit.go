@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/audit"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/workstation"
@@ -94,7 +95,7 @@ func observeAuditProject(ctx context.Context, a app.App) audit.ProjectObservatio
 	if !present {
 		return audit.ProjectObservation{State: audit.ProjectAbsent, Detail: "the current Git project has no Pack contract"}
 	}
-	verification := capabilitypack.VerifyProject(ctx, a.ProjectContract(), projectRoot, app.ProjectOfflineAdapters(), a.Now())
+	verification := packstatus.Verify(ctx, a.ProjectVerification(), projectRoot)
 	observation := audit.ProjectObservation{Summary: audit.VerificationSummary{
 		Packs: verification.Summary.Packs, Surfaces: verification.Summary.Surfaces,
 		Projections: verification.Summary.Projections, Verified: verification.Summary.Verified, Findings: verification.Summary.Findings,

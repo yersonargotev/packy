@@ -40,7 +40,7 @@ func TestOlderReceiptStatusPresentationsBeforeApply(t *testing.T) {
 				t.Fatalf("status JSON: %v\n%s", err, out)
 			}
 			assertStructuredOutput(t, repoRoot, "pack-status.schema.json", out)
-			var report capabilitypack.JSONStatusReport
+			var report packStatusReport
 			if err := json.Unmarshal([]byte(out), &report); err != nil {
 				t.Fatal(err)
 			}
@@ -79,11 +79,11 @@ func TestOlderReceiptStatusPresentationsBeforeApply(t *testing.T) {
 				t.Fatalf("multi-Pack overview: %v\n%s", err, overview)
 			}
 			assertStructuredOutput(t, repoRoot, "pack-status.schema.json", overview)
-			var all capabilitypack.JSONStatusOverviewReport
+			var all packStatusOverviewReport
 			if err := json.Unmarshal([]byte(overview), &all); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.ContainsFunc(all.Entries, func(value capabilitypack.JSONStatusOverviewEntry) bool {
+			if !slices.ContainsFunc(all.Entries, func(value packStatusOverviewEntry) bool {
 				return value.Pack == pack.ID() && string(value.Surface) == surface && value.Intent.Version == pack.CurrentVersion() && value.UpdateAvailable
 			}) {
 				t.Fatalf("multi-Pack overview dropped historical receipt: %#v", all)
@@ -126,7 +126,7 @@ func TestOlderReceiptStatusPresentationsBeforeApply(t *testing.T) {
 			if err := json.Unmarshal([]byte(overview), &all); err != nil {
 				t.Fatal(err)
 			}
-			if !slices.ContainsFunc(all.Entries, func(value capabilitypack.JSONStatusOverviewEntry) bool {
+			if !slices.ContainsFunc(all.Entries, func(value packStatusOverviewEntry) bool {
 				return value.Pack == pack.ID() && string(value.Surface) == surface && value.Intent.Version == pack.CurrentVersion() && value.UpdateAvailable
 			}) {
 				t.Fatalf("removed-surface overview dropped receipt: %#v", all)

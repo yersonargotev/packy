@@ -14,6 +14,7 @@ import (
 	"github.com/yersonargotev/packy/internal/catalogauthor"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/failurecode"
+	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	packyversion "github.com/yersonargotev/packy/internal/version"
 	"github.com/yersonargotev/packy/internal/workstation"
@@ -381,13 +382,13 @@ func diagnoseSetupHealth(ctx context.Context, a app.App) (setuphealth.Report, er
 	if len(intentObservation.Intents) == 0 {
 		return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
 	}
-	facade, err := a.ActivationFacade(ctx)
+	deps, err := a.PackStatus(ctx)
 	if err != nil {
 		observation.CatalogFailure = err.Error()
 		observation.ActivePacks = failedActivePackObservations(intentObservation.Intents)
 		return setuphealth.Diagnose(snapshot.Home(), snapshot.ConfigurationHome(), observation), nil
 	}
-	status, err := facade.ActiveStatus(ctx)
+	status, err := packstatus.ActiveStatus(ctx, deps)
 	if err != nil {
 		observation.CatalogFailure = err.Error()
 		observation.ActivePacks = failedActivePackObservations(intentObservation.Intents)

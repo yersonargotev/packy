@@ -30,6 +30,13 @@ type IntentStatus struct {
 	Resources []ResourceIdentity
 }
 
+// CanonicalSelection is the intent's resource selection in canonical form: an
+// all selection has no roots and custom roots are distinct and ordered.
+func (s IntentStatus) CanonicalSelection() ResourceSelection {
+	selection, _ := canonicalSelection(s.Selection)
+	return selection
+}
+
 type PackLifecycleState string
 
 const (

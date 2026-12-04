@@ -15,7 +15,7 @@ func TestIssue461ProjectRuntimeCompositionUsesOneHumanAndStructuredVocabulary(t 
 		Category: capabilitypack.ProjectActivationTrust, Resource: capabilitypack.ResourceIdentity{Kind: "agent", ID: "reviewer"}, Detail: "reviewed-agent-trust",
 		Coverage: capabilitypack.ProjectRuntimeCoverageInheritedGlobal, GlobalVersion: "1.0.0",
 	}
-	status := capabilitypack.JSONProjectStatusReport{SchemaVersion: capabilitypack.ProjectStatusSchemaVersion, Report: "project-status", ProjectRoot: "<project-root>", Packs: []capabilitypack.JSONProjectPackStatus{{
+	status := capabilitypack.ProjectStatusReport{ProjectRoot: "<project-root>", Packs: []capabilitypack.ProjectPackStatus{{
 		Pack: capabilitypack.ProjectManifestPack{ID: "runtime-pack", Version: "1.0.0"}, Surface: capabilitypack.SurfaceAgents,
 		Installation: capabilitypack.ProjectInstallationInstalled, Runtime: capabilitypack.ProjectRuntimeInheritedGlobal, RuntimeRequired: true,
 		Readiness: capabilitypack.ReadinessStatus{Configured: capabilitypack.ReadinessTrue, Authorized: capabilitypack.ReadinessUnknown, Usable: capabilitypack.ReadinessUnknown}, Conditions: []capabilitypack.ReadinessCondition{},
@@ -32,7 +32,7 @@ func TestIssue461ProjectRuntimeCompositionUsesOneHumanAndStructuredVocabulary(t 
 			t.Fatalf("human status omitted %q:\n%s", want, human.String())
 		}
 	}
-	encoded, err := json.Marshal(status)
+	encoded, err := json.Marshal(newProjectStatusReport(status))
 	if err != nil {
 		t.Fatal(err)
 	}

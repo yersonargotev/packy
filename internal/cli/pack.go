@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/packactivation"
+	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/projectactivation"
 	"github.com/yersonargotev/packy/internal/projectcontract"
 	"github.com/yersonargotev/packy/internal/projectinstall"
@@ -1510,11 +1511,7 @@ host reports still fails the gate.`,
 				if err != nil {
 					return err
 				}
-				statusRequest := capabilitypack.ProjectStatusRequest{
-					ProjectRoot: projectRoot, PackID: packID, Surface: capabilitypack.Surface(surface), RequireInstalled: require == "installed", RequireUsable: require == "usable", PackyHome: snapshot.PackyHome(),
-					Adapters: a.ProjectStatusAdapters(cmd.Context(), snapshot), Resolver: a.ExecutableResolver(),
-				}
-				facade, err := a.ProjectStatusFacade(cmd.Context(), snapshot)
+				deps, err := a.ProjectPackStatus(cmd.Context(), snapshot)
 				if err != nil {
 					return err
 				}
@@ -1528,13 +1525,13 @@ host reports still fails the gate.`,
 					globalRelevant = globalRelevant || intent.PackID == packID && (surface == "" || intent.Surface == capabilitypack.Surface(surface))
 				}
 				if globalRelevant {
-					fullFacade, facadeErr := a.ActivationFacade(cmd.Context())
-					if facadeErr != nil {
-						return facadeErr
+					if deps, err = a.PackStatus(cmd.Context()); err != nil {
+						return err
 					}
-					facade = fullFacade
 				}
-				report, err := facade.InspectProjectStatus(cmd.Context(), statusRequest)
+				report, err := packstatus.ProjectStatus(cmd.Context(), deps, packstatus.ProjectRequest{
+					ProjectRoot: projectRoot, PackID: packID, Surface: capabilitypack.Surface(surface), RequireInstalled: require == "installed", RequireUsable: require == "usable",
+				})
 				var interrupted capabilitypack.ProjectApplyInterruptedError
 				if !jsonOutput && errors.As(err, &interrupted) {
 					if _, writeErr := fmt.Fprintf(cmd.OutOrStdout(), "Installation: interrupted\nFailure: %s\nInterrupted: %s of %s\nRemediation: %s\nJournal: %s\n", failurecode.ProjectApplyInterrupted, interrupted.Operation, interrupted.PackID, capabilitypack.ProjectApplyInterruptedRemediation, interrupted.Journal); writeErr != nil {
@@ -1547,10 +1544,11 @@ host reports still fails the gate.`,
 				}
 				requirementErr := projectRequirementError(report, require)
 				if jsonOutput {
+					document := newProjectStatusReport(report)
 					if requirementErr != nil {
-						report.Error = failureObject(requirementErr)
+						document.Error = failureObject(requirementErr)
 					}
-					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
+					if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 						return err
 					}
 				} else if verbose {
@@ -1568,11 +1566,11 @@ host reports still fails the gate.`,
 			if resource != "" && (packID == "" || surface == "") {
 				return usageErrorf("--resource is valid only for status of one pack and surface")
 			}
-			facade, err := a.ActivationFacade(cmd.Context())
+			deps, err := a.PackStatus(cmd.Context())
 			if err != nil {
 				return err
 			}
-			report, err := facade.Status(cmd.Context(), capabilitypack.StatusRequest{
+			report, err := packstatus.Status(cmd.Context(), deps, capabilitypack.StatusRequest{
 				PackID: packID, Surface: capabilitypack.Surface(surface),
 				Resource: resource, RequireUsable: require == "usable",
 			})
@@ -1588,9 +1586,9 @@ host reports still fails the gate.`,
 				requirementErr = failurecode.Error{Code: failurecode.RequirementUnmet, Message: message}
 			}
 			if jsonOutput {
-				var document any = report.JSONOverviewReport()
+				var document any = newPackStatusOverviewReport(report)
 				if packID != "" && surface != "" {
-					targeted := report.JSONTargetedReport()
+					targeted := newPackStatusReport(report)
 					if requirementErr != nil {
 						targeted.Error = failureObject(requirementErr)
 					}
@@ -1600,9 +1598,9 @@ host reports still fails the gate.`,
 					return err
 				}
 			} else if packID == "" {
-				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, a, facade, capabilitypack.Surface(surface)))
+				return renderPackStatusOverview(cmd, report, currentProjectStatuses(cmd, a, deps, capabilitypack.Surface(surface)))
 			} else if surface == "" && (!verbose || len(report.Entries) == 0) {
-				project := slices.DeleteFunc(currentProjectStatuses(cmd, a, facade, ""), func(status capabilitypack.JSONProjectPackStatus) bool {
+				project := slices.DeleteFunc(currentProjectStatuses(cmd, a, deps, ""), func(status capabilitypack.ProjectPackStatus) bool {
 					return status.Pack.ID != packID
 				})
 				if len(report.Entries) == 0 && len(project) == 0 {
@@ -1635,7 +1633,7 @@ host reports still fails the gate.`,
 
 // projectRequirementError reports the first Pack of report that fails the
 // --require dimension, or nil when require is empty or met.
-func projectRequirementError(report capabilitypack.JSONProjectStatusReport, require string) error {
+func projectRequirementError(report capabilitypack.ProjectStatusReport, require string) error {
 	if require == "" {
 		return nil
 	}
@@ -1666,16 +1664,17 @@ func newProjectVerifyCommand(a app.App) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			report := capabilitypack.VerifyProject(cmd.Context(), a.ProjectContract(), projectRoot, app.ProjectOfflineAdapters(), a.Now())
+			report := packstatus.Verify(cmd.Context(), a.ProjectVerification(), projectRoot)
+			document := newProjectVerificationReport(report)
 			if jsonOutput {
-				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(report); err != nil {
+				if err := json.NewEncoder(cmd.OutOrStdout()).Encode(document); err != nil {
 					return err
 				}
 			} else if err := renderProjectVerification(cmd, report); err != nil {
 				return err
 			}
-			if report.Error != nil {
-				return reportedWhen(jsonOutput, *report.Error)
+			if document.Error != nil {
+				return reportedWhen(jsonOutput, *document.Error)
 			}
 			return nil
 		},
@@ -1726,7 +1725,7 @@ func recoverProjectApply(cmd *cobra.Command, a app.App, snapshot workstation.Sna
 	return err
 }
 
-func renderProjectStatus(cmd *cobra.Command, report capabilitypack.JSONProjectStatusReport) error {
+func renderProjectStatus(cmd *cobra.Command, report capabilitypack.ProjectStatusReport) error {
 	if finding, absent := report.ContractAbsentFinding(); absent {
 		return renderProjectContractAbsent(cmd, finding)
 	}
@@ -1784,7 +1783,7 @@ func renderProjectInstallBlockers(blockers []capabilitypack.ProjectInstallBlocke
 
 // Project inspection never fails global status: a failure is reported on
 // stderr so the global rows still print.
-func currentProjectStatuses(cmd *cobra.Command, a app.App, facade capabilitypack.Facade, surface capabilitypack.Surface) []capabilitypack.JSONProjectPackStatus {
+func currentProjectStatuses(cmd *cobra.Command, a app.App, deps packstatus.Deps, surface capabilitypack.Surface) []capabilitypack.ProjectPackStatus {
 	snapshot, err := a.Workstation().Resolve(workstation.Options{})
 	if err == nil {
 		var projectRoot string
@@ -1794,13 +1793,10 @@ func currentProjectStatuses(cmd *cobra.Command, a app.App, facade capabilitypack
 			return nil
 		}
 		if err == nil {
-			var report capabilitypack.JSONProjectStatusReport
-			report, err = facade.InspectProjectStatus(cmd.Context(), capabilitypack.ProjectStatusRequest{
-				ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(),
-				Adapters: a.ProjectStatusAdapters(cmd.Context(), snapshot), Resolver: a.ExecutableResolver(),
-			})
+			var report capabilitypack.ProjectStatusReport
+			report, err = packstatus.ProjectStatus(cmd.Context(), deps, packstatus.ProjectRequest{ProjectRoot: projectRoot})
 			if err == nil {
-				return slices.DeleteFunc(report.Packs, func(status capabilitypack.JSONProjectPackStatus) bool {
+				return slices.DeleteFunc(report.Packs, func(status capabilitypack.ProjectPackStatus) bool {
 					return status.Installation == capabilitypack.ProjectInstallationAbsent || surface != "" && status.Surface != surface
 				})
 			}
@@ -1810,7 +1806,7 @@ func currentProjectStatuses(cmd *cobra.Command, a app.App, facade capabilitypack
 	return nil
 }
 
-func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusReport, project []capabilitypack.JSONProjectPackStatus) error {
+func renderPackStatusOverview(cmd *cobra.Command, report capabilitypack.StatusReport, project []capabilitypack.ProjectPackStatus) error {
 	writer := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 4, 2, ' ', 0)
 	fmt.Fprintln(writer, "PACK\tCATALOG\tSURFACE\tSCOPE\tINTENT\tCONFIGURED\tAUTHORIZED\tUSABLE\tACTION")
 	for _, entry := range report.Entries {
@@ -2075,11 +2071,11 @@ func newPackListCommand(a app.App) *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "list", Short: "List available capability packs", Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			catalog, err := discoverPackCatalog(cmd.Context(), a)
+			deps, err := a.PackList(cmd.Context())
 			if err != nil {
 				return err
 			}
-			packs, err := catalog.ListCurrent(cmd.Context())
+			packs, err := packstatus.List(cmd.Context(), deps)
 			if err != nil {
 				return err
 			}
@@ -2094,7 +2090,7 @@ func newPackListCommand(a app.App) *cobra.Command {
 				for i, surface := range pack.Surfaces {
 					surfaces[i] = string(surface)
 				}
-				label, marked := catalogColumn(catalog, pack.CatalogRef)
+				label, marked := catalogColumn(deps.Catalog, pack.CatalogRef)
 				weaker = weaker || marked
 				fmt.Fprintf(writer, "%s\t%s\t%s\t%s\t%s\n", pack.ID, pack.Version, label, pack.Description, strings.Join(surfaces, ", "))
 			}
@@ -2136,11 +2132,11 @@ func newPackShowCommand(a app.App) *cobra.Command {
 				}
 				return renderSkillDiscovery(cmd.OutOrStdout(), report, jsonOutput)
 			}
-			facade, err := a.ActivationFacade(cmd.Context())
+			deps, err := a.PackStatus(cmd.Context())
 			if err != nil {
 				return err
 			}
-			report, err := facade.Show(cmd.Context(), args[0])
+			report, err := packstatus.Show(cmd.Context(), deps, args[0])
 			if err != nil {
 				return err
 			}
