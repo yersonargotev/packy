@@ -44,7 +44,7 @@ func TestIssue518FailedApplicationDoesNotReplaceInstalledReceipt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = Apply(ctx, deps, ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)}})
+	_, err = Apply(ctx, deps, ApplyRequest{Plan: plan, Approvals: []Consent{plan.Approve(ConsentReversibleLocal)}})
 	if err == nil {
 		t.Fatal("failed application unexpectedly succeeded")
 	}

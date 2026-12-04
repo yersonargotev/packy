@@ -110,7 +110,7 @@ type projectActivationState struct {
 	Active                bool    `json:"active"`
 }
 
-type projectActivationReceipt struct {
+type projectDisclosureApproval struct {
 	Category ProjectActivationCategory    `json:"category"`
 	Digest   string                       `json:"digest"`
 	Details  []ProjectSensitiveDisclosure `json:"details"`
@@ -120,7 +120,7 @@ type projectActivationDocument struct {
 	SchemaVersion         int                         `json:"schema_version"`
 	State                 projectActivationState      `json:"state"`
 	Approvals             []ProjectActivationApproval `json:"approvals"`
-	Receipts              []projectActivationReceipt  `json:"receipts"`
+	DisclosureApprovals   []projectDisclosureApproval `json:"receipts"`
 	SensitiveLockIdentity string                      `json:"sensitive_lock_identity"`
 }
 
@@ -244,9 +244,9 @@ func ApplyProjectActivation(ctx context.Context, deps Deps, request ProjectActiv
 		return ProjectActivationResult{}, err
 	}
 	state := projectActivationState{SchemaVersion: projectActivationDocumentSchemaVersion, PackID: preview.Pack.ID, Version: preview.Pack.Version, CatalogRef: preview.Pack.CatalogRef, Surface: preview.Surface, ProjectRootDigest: rootDigest, SensitiveLockIdentity: preview.SensitiveLockIdentity}
-	receipts := make([]projectActivationReceipt, 0, len(preview.Categories))
+	disclosures := make([]projectDisclosureApproval, 0, len(preview.Categories))
 	for _, category := range preview.Categories {
-		receipts = append(receipts, projectActivationReceipt{Category: category.Kind, Digest: preview.Digest, Details: append([]ProjectSensitiveDisclosure(nil), category.Details...)})
+		disclosures = append(disclosures, projectDisclosureApproval{Category: category.Kind, Digest: preview.Digest, Details: append([]ProjectSensitiveDisclosure(nil), category.Details...)})
 	}
 	installation, err := LoadProjectInstallation(f.Contract, preview.projectRoot)
 	if err != nil {
@@ -258,7 +258,7 @@ func ApplyProjectActivation(ctx context.Context, deps Deps, request ProjectActiv
 		return ProjectActivationResult{}, err
 	}
 	state.Active = true
-	if err := saveProjectActivationRecords(preview.packyHome, preview.projectRoot, state, request.Approvals, receipts); err != nil {
+	if err := saveProjectActivationRecords(preview.packyHome, preview.projectRoot, state, request.Approvals, disclosures); err != nil {
 		return ProjectActivationResult{}, err
 	}
 	readinessPack := projectReadinessPack(scopedInstallation.Lock, preview.Surface, preview.Pack)
@@ -504,7 +504,7 @@ func loadProjectActivationDocumentForSurface(packyHome, projectRoot, packID stri
 	if document.SchemaVersion < projectActivationDocumentSchemaVersion {
 		return projectActivationDocument{}, false, fmt.Errorf("personal project activation at schema_version %d does not name its catalog; follow %s to reactivate it", document.SchemaVersion, CatalogAdoptionGuide)
 	}
-	if document.SchemaVersion != projectActivationDocumentSchemaVersion || document.State.SchemaVersion != projectActivationDocumentSchemaVersion || !document.State.CatalogRef.paired() || document.State.Surface != surface || document.State.ProjectRootDigest != rootDigest || document.SensitiveLockIdentity == "" || document.SensitiveLockIdentity != document.State.SensitiveLockIdentity || len(document.Approvals) == 0 || len(document.Approvals) != len(document.Receipts) {
+	if document.SchemaVersion != projectActivationDocumentSchemaVersion || document.State.SchemaVersion != projectActivationDocumentSchemaVersion || !document.State.CatalogRef.paired() || document.State.Surface != surface || document.State.ProjectRootDigest != rootDigest || document.SensitiveLockIdentity == "" || document.SensitiveLockIdentity != document.State.SensitiveLockIdentity || len(document.Approvals) == 0 || len(document.Approvals) != len(document.DisclosureApprovals) {
 		return projectActivationDocument{}, false, errors.New("project activation state is incomplete or unsupported")
 	}
 	approvalDigests := map[ProjectActivationCategory]string{}
@@ -514,22 +514,22 @@ func loadProjectActivationDocumentForSurface(packyHome, projectRoot, packID stri
 		}
 		approvalDigests[approval.Category] = approval.Digest
 	}
-	receipts := map[ProjectActivationCategory]bool{}
-	for _, receipt := range document.Receipts {
-		canonicalDetails := deduplicateProjectSensitiveDisclosures(receipt.Details)
-		validDetails := len(receipt.Details) > 0 && digestJSON(canonicalDetails) == digestJSON(receipt.Details)
-		for _, detail := range receipt.Details {
-			validDetails = validDetails && detail.Category == receipt.Category && detail.Surface == surface && detail.Detail != ""
+	disclosed := map[ProjectActivationCategory]bool{}
+	for _, disclosure := range document.DisclosureApprovals {
+		canonicalDetails := deduplicateProjectSensitiveDisclosures(disclosure.Details)
+		validDetails := len(disclosure.Details) > 0 && digestJSON(canonicalDetails) == digestJSON(disclosure.Details)
+		for _, detail := range disclosure.Details {
+			validDetails = validDetails && detail.Category == disclosure.Category && detail.Surface == surface && detail.Detail != ""
 		}
-		if receipts[receipt.Category] || approvalDigests[receipt.Category] == "" || receipt.Digest != approvalDigests[receipt.Category] || !validDetails {
+		if disclosed[disclosure.Category] || approvalDigests[disclosure.Category] == "" || disclosure.Digest != approvalDigests[disclosure.Category] || !validDetails {
 			return projectActivationDocument{}, false, errors.New("project activation receipts do not match exact approvals")
 		}
-		receipts[receipt.Category] = true
+		disclosed[disclosure.Category] = true
 	}
 	return document, true, nil
 }
 
-func saveProjectActivationRecords(packyHome, projectRoot string, state projectActivationState, approvals []ProjectActivationApproval, receipts []projectActivationReceipt) error {
+func saveProjectActivationRecords(packyHome, projectRoot string, state projectActivationState, approvals []ProjectActivationApproval, disclosures []projectDisclosureApproval) error {
 	if err := ValidateSurface(state.Surface); err != nil {
 		return err
 	}
@@ -541,7 +541,7 @@ func saveProjectActivationRecords(packyHome, projectRoot string, state projectAc
 		return err
 	}
 	document := projectActivationDocument{
-		SchemaVersion: projectActivationDocumentSchemaVersion, State: state, Approvals: approvals, Receipts: receipts,
+		SchemaVersion: projectActivationDocumentSchemaVersion, State: state, Approvals: approvals, DisclosureApprovals: disclosures,
 		SensitiveLockIdentity: state.SensitiveLockIdentity,
 	}
 	data, err := json.Marshal(document)

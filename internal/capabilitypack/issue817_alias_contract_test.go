@@ -34,7 +34,7 @@ func TestIssue817ApprovedActivationPreservesUnaliasedContract(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				result, err := Apply(context.Background(), deps, ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)}})
+				result, err := Apply(context.Background(), deps, ApplyRequest{Plan: plan, Approvals: []Consent{plan.Approve(ConsentReversibleLocal)}})
 				if err != nil || !result.Verified {
 					t.Fatalf("approved activation: verified=%v err=%v", result.Verified, err)
 				}
@@ -70,7 +70,7 @@ func TestIssue817AliasedActivationRejectsRealFreshnessChanges(t *testing.T) {
 			} else {
 				store.state.documentRevision++
 			}
-			_, err = Apply(context.Background(), deps, ApplyRequest{Plan: plan, Approvals: []ApprovalReceipt{approval}})
+			_, err = Apply(context.Background(), deps, ApplyRequest{Plan: plan, Approvals: []Consent{approval}})
 			if !errors.Is(err, ErrStalePlan) || !strings.Contains(err.Error(), "changed") {
 				t.Fatalf("freshness error = %v", err)
 			}

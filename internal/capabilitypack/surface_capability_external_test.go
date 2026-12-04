@@ -124,9 +124,9 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 	}
 }
 
-func approvalsFor(t *testing.T, deps capabilitypack.Deps, plan capabilitypack.ReconciliationPlan) []capabilitypack.ApprovalReceipt {
+func approvalsFor(t *testing.T, deps capabilitypack.Deps, plan capabilitypack.ReconciliationPlan) []capabilitypack.Consent {
 	t.Helper()
-	var approvals []capabilitypack.ApprovalReceipt
+	var approvals []capabilitypack.Consent
 	for _, phase := range plan.Phases() {
 		if phase.ApprovalRequired {
 			approvals = append(approvals, plan.Approve(phase.Kind))

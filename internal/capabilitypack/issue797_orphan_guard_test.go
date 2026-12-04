@@ -36,7 +36,7 @@ func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.
 	}
 	if err := saveProjectActivationRecords(packyHome, project, state,
 		[]ProjectActivationApproval{{Category: ProjectActivationTrust, Digest: "approved"}},
-		[]projectActivationReceipt{{Category: ProjectActivationTrust, Digest: "approved", Details: []ProjectSensitiveDisclosure{detail}}},
+		[]projectDisclosureApproval{{Category: ProjectActivationTrust, Digest: "approved", Details: []ProjectSensitiveDisclosure{detail}}},
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func saveIssue797Orphan(t *testing.T, packyHome, projectRoot, packID string, sur
 	detail := ProjectSensitiveDisclosure{Category: ProjectActivationTrust, Surface: surface, Resource: resource, Detail: "project-trust"}
 	if err := saveProjectActivationRecords(packyHome, projectRoot, state,
 		[]ProjectActivationApproval{{Category: ProjectActivationTrust, Digest: "approved"}},
-		[]projectActivationReceipt{{Category: ProjectActivationTrust, Digest: "approved", Details: []ProjectSensitiveDisclosure{detail}}},
+		[]projectDisclosureApproval{{Category: ProjectActivationTrust, Digest: "approved", Details: []ProjectSensitiveDisclosure{detail}}},
 	); err != nil {
 		t.Fatal(err)
 	}

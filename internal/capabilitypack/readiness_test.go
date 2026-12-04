@@ -400,7 +400,7 @@ func TestSyntheticExternalRequirementsDrivePreviewApplyStatusAndMissingGate(t *t
 	if preview.Disposition() != PlanApplicable || preview.Readiness().Usable != ReadinessTrue || presentAdapter.applyCalls != 0 || len(presentStore.saves) != 0 {
 		t.Fatalf("present preview = disposition=%s readiness=%#v apply_calls=%d saves=%d", preview.Disposition(), preview.Readiness(), presentAdapter.applyCalls, len(presentStore.saves))
 	}
-	approvals := make([]ApprovalReceipt, 0, len(preview.Phases()))
+	approvals := make([]Consent, 0, len(preview.Phases()))
 	for _, phase := range preview.Phases() {
 		if phase.ApprovalRequired {
 			approvals = append(approvals, preview.Approve(phase.Kind))

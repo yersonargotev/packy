@@ -105,9 +105,9 @@ func TestProjectActivationDocumentsAreSurfaceScoped(t *testing.T) {
 	}
 	approval := []ProjectActivationApproval{{Category: ProjectActivationTrust, Digest: "approved"}}
 	for _, surface := range []Surface{SurfaceAgents, SurfaceClaude} {
-		receipt := []projectActivationReceipt{{Category: ProjectActivationTrust, Digest: "approved", Details: []ProjectSensitiveDisclosure{{Category: ProjectActivationTrust, Surface: surface, Resource: ResourceIdentity{Kind: "agent", ID: "memory"}, Detail: "permission:filesystem"}}}}
+		disclosures := []projectDisclosureApproval{{Category: ProjectActivationTrust, Digest: "approved", Details: []ProjectSensitiveDisclosure{{Category: ProjectActivationTrust, Surface: surface, Resource: ResourceIdentity{Kind: "agent", ID: "memory"}, Detail: "permission:filesystem"}}}}
 		state := projectActivationState{SchemaVersion: projectActivationDocumentSchemaVersion, PackID: "pack", Version: "1.0.0", Surface: surface, ProjectRootDigest: rootDigest, SensitiveLockIdentity: "lock-" + string(surface)}
-		if err := saveProjectActivationRecords(home, root, state, approval, receipt); err != nil {
+		if err := saveProjectActivationRecords(home, root, state, approval, disclosures); err != nil {
 			t.Fatal(err)
 		}
 	}

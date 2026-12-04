@@ -335,9 +335,9 @@ func InspectProjectStatus(ctx context.Context, request ProjectStatusRequest) (Pr
 					version = document.State.Version
 					catalogRef = document.State.CatalogRef
 					runtime = ProjectRuntimeOrphaned
-					for _, receipt := range document.Receipts {
-						for _, detail := range receipt.Details {
-							effects = append(effects, ProjectRuntimeEffectStatus{Category: receipt.Category, Resource: detail.Resource, Detail: detail.Detail, Coverage: ProjectRuntimeCoverageProject})
+					for _, disclosure := range document.DisclosureApprovals {
+						for _, detail := range disclosure.Details {
+							effects = append(effects, ProjectRuntimeEffectStatus{Category: disclosure.Category, Resource: detail.Resource, Detail: detail.Detail, Coverage: ProjectRuntimeCoverageProject})
 						}
 					}
 					pendingActions = append(pendingActions, fmt.Sprintf("packy deactivate %s --surface %s --project", request.PackID, request.Surface))
@@ -614,9 +614,9 @@ func inspectOrphanedProjectActivations(ctx context.Context, request ProjectStatu
 func inspectOrphanedProjectActivationDocument(ctx context.Context, request ProjectStatusRequest, document projectActivationDocument) (ProjectPackStatus, error) {
 	runtime := ProjectRuntimeOrphaned
 	effects := []ProjectRuntimeEffectStatus{}
-	for _, receipt := range document.Receipts {
-		for _, detail := range receipt.Details {
-			effects = append(effects, ProjectRuntimeEffectStatus{Category: receipt.Category, Resource: detail.Resource, Detail: detail.Detail, Coverage: ProjectRuntimeCoverageProject})
+	for _, disclosure := range document.DisclosureApprovals {
+		for _, detail := range disclosure.Details {
+			effects = append(effects, ProjectRuntimeEffectStatus{Category: disclosure.Category, Resource: detail.Resource, Detail: detail.Detail, Coverage: ProjectRuntimeCoverageProject})
 		}
 	}
 	blockers := []ProjectInstallBlocker{}
@@ -884,9 +884,9 @@ func projectPersonalRuntimeStatus(ctx context.Context, adapter SurfaceAdapter, p
 		return ProjectRuntimeStale, effects
 	}
 	approved := map[string]bool{}
-	for _, receipt := range document.Receipts {
-		for _, detail := range receipt.Details {
-			approved[projectRuntimeDisclosureKey(receipt.Category, detail.Resource, detail.Detail)] = true
+	for _, disclosure := range document.DisclosureApprovals {
+		for _, detail := range disclosure.Details {
+			approved[projectRuntimeDisclosureKey(disclosure.Category, detail.Resource, detail.Detail)] = true
 		}
 	}
 	matched := 0

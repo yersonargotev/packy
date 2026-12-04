@@ -538,14 +538,14 @@ func (p ReconciliationPlan) PendingEvidence() []string {
 	return append([]string(nil), p.pendingEvidence...)
 }
 
-type ApprovalReceipt struct {
+type Consent struct {
 	planDigest, phaseDigest string
 	kind                    ConsentKind
 }
 
 type ApplyRequest struct {
 	Plan      ReconciliationPlan
-	Approvals []ApprovalReceipt
+	Approvals []Consent
 }
 
 type ApplyResult struct {
@@ -1148,14 +1148,14 @@ func isPackResourceProjection(id string) bool {
 }
 
 // Approve records approval of the phase kind of exactly this plan. A phase
-// that needs no approval yields an empty receipt.
-func (p ReconciliationPlan) Approve(kind ConsentKind) ApprovalReceipt {
+// that needs no approval yields an empty consent.
+func (p ReconciliationPlan) Approve(kind ConsentKind) Consent {
 	for _, phase := range p.phases {
 		if phase.Kind == kind && phase.ApprovalRequired {
-			return ApprovalReceipt{planDigest: p.digest, phaseDigest: phase.Digest, kind: kind}
+			return Consent{planDigest: p.digest, phaseDigest: phase.Digest, kind: kind}
 		}
 	}
-	return ApprovalReceipt{}
+	return Consent{}
 }
 
 func Apply(ctx context.Context, deps Deps, request ApplyRequest) (ApplyResult, error) {
@@ -1184,8 +1184,8 @@ func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 			continue
 		}
 		approved := false
-		for _, receipt := range request.Approvals {
-			if receipt.planDigest == request.Plan.digest && receipt.phaseDigest == phase.Digest && receipt.kind == phase.Kind {
+		for _, consent := range request.Approvals {
+			if consent.planDigest == request.Plan.digest && consent.phaseDigest == phase.Digest && consent.kind == phase.Kind {
 				approved = true
 				break
 			}

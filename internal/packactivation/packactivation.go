@@ -29,7 +29,7 @@ type Deps struct {
 
 // Consent approves the approval-required phases of one exact plan.
 type Consent struct {
-	approvals []capabilitypack.ApprovalReceipt
+	approvals []capabilitypack.Consent
 }
 
 // Preview plans the activation of request.
