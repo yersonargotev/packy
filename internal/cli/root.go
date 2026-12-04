@@ -361,7 +361,7 @@ func diagnoseSetupHealth(ctx context.Context, a app.App) (setuphealth.Report, er
 	if err != nil {
 		return setuphealth.Report{}, err
 	}
-	store := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File())
+	store := a.Receipts(snapshot.PackyHome())
 	intentObservation := capabilitypack.ObserveActiveIntents(ctx, store)
 	observation := setuphealth.Observation{}
 	for _, surface := range intentObservation.FailedSurfaces {

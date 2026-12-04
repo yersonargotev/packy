@@ -878,7 +878,7 @@ func newPackActivateCommand(a app.App) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				store := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File())
+				store := a.Receipts(snapshot.PackyHome())
 				global := capabilitypack.ObserveActiveIntents(cmd.Context(), store)
 				globalRelevant := slices.Contains(global.FailedSurfaces, capabilitypack.Surface(surface))
 				for _, intent := range global.Intents {
@@ -1532,7 +1532,7 @@ host reports still fails the gate.`,
 				if err != nil {
 					return err
 				}
-				store := capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File())
+				store := a.Receipts(snapshot.PackyHome())
 				global := capabilitypack.ObserveActiveIntents(cmd.Context(), store)
 				globalRelevant := packID == "" && (len(global.FailedSurfaces) > 0 || len(global.Intents) > 0)
 				for _, failed := range global.FailedSurfaces {

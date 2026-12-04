@@ -27,17 +27,17 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 	if err != nil {
 		return capabilitypack.Facade{}, err
 	}
-	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), filepath.Dir(composition.state.File()))
+	agentsAdapter := agents.NewSurfaceAdapter(composition.catalogRoot, composition.skills.Root(), composition.agents.RolesDir(), composition.packyHome)
 
-	store := capabilitypack.NewFileActivationStore(composition.state.File())
+	store := a.Receipts(composition.packyHome)
 	claudeLayout := composition.claude
 	claudeExecutable, _ := a.options.ClaudeLookPath("claude")
 	ownership := claudecode.NewCapabilityPackOwnershipProvider(store, composition.Catalog.IntentPackResolver(), claudeLayout, composition.catalogRoot)
 	var claudeAdapter *claudecode.SurfaceAdapter
 	if a.options.ClaudeAuthorization != nil {
-		claudeAdapter = claudecode.NewSurfaceAdapterWithAuthorization(composition.catalogRoot, claudeLayout, filepath.Dir(composition.state.File()), claudeExecutable, a.options.ClaudeRunner, ownership, a.options.ClaudeAuthorization)
+		claudeAdapter = claudecode.NewSurfaceAdapterWithAuthorization(composition.catalogRoot, claudeLayout, composition.packyHome, claudeExecutable, a.options.ClaudeRunner, ownership, a.options.ClaudeAuthorization)
 	} else {
-		claudeAdapter = claudecode.NewSurfaceAdapter(composition.catalogRoot, claudeLayout, filepath.Dir(composition.state.File()), claudeExecutable, a.options.ClaudeRunner, ownership)
+		claudeAdapter = claudecode.NewSurfaceAdapter(composition.catalogRoot, claudeLayout, composition.packyHome, claudeExecutable, a.options.ClaudeRunner, ownership)
 	}
 	if a.options.ClaudeRuntimeEvidence != nil {
 		claudeAdapter = claudeAdapter.WithRuntimeEvidence(a.options.ClaudeRuntimeEvidence)
@@ -64,7 +64,7 @@ func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error
 		capabilitypack.WithClock(a.options.Clock),
 		capabilitypack.WithProjectContract(a.options.ProjectContract),
 		capabilitypack.WithActivation(store, adapters),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
+		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(composition.packyHome)),
 		capabilitypack.WithExternalEffects(
 			composition.tools,
 			acquirers,
@@ -79,8 +79,8 @@ func (a App) ProjectFacade(composition Composition) capabilitypack.Facade {
 	return capabilitypack.NewFacade(composition.Catalog,
 		capabilitypack.WithClock(a.options.Clock),
 		capabilitypack.WithProjectContract(a.options.ProjectContract),
-		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(composition.state.File()), nil),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(filepath.Dir(composition.state.File()))),
+		capabilitypack.WithActivation(a.Receipts(composition.packyHome), nil),
+		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(composition.packyHome)),
 		capabilitypack.WithExternalEffects(composition.tools, nil, nil),
 	)
 }
@@ -133,7 +133,7 @@ func (a App) ProjectStatusFacade(ctx context.Context, snapshot workstation.Snaps
 		capabilitypack.WithClock(a.options.Clock),
 		capabilitypack.WithProjectContract(a.options.ProjectContract),
 		capabilitypack.WithRegisteredCatalogs(repositories),
-		capabilitypack.WithActivation(capabilitypack.NewFileActivationStore(capabilitypack.NewStateLayout(snapshot.PackyHome()).File()), adapters),
+		capabilitypack.WithActivation(a.Receipts(snapshot.PackyHome()), adapters),
 		capabilitypack.WithExternalEffects(a.ExecutableResolver(), nil, nil),
 		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(snapshot.PackyHome())),
 	), nil
