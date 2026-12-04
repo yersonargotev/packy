@@ -38,7 +38,7 @@ func TestSelectedDefinitionExplanationIsSharedAcrossPresentations(t *testing.T) 
 		if !strings.Contains(human.String(), definition.Summary()) {
 			t.Fatalf("human output omits selected body: %s", human.String())
 		}
-		preview := globalPreviewForTUI(capabilitypack.JSONLifecyclePlan{Contract: contract})
+		preview := globalPreviewForTUI(lifecyclePreviewReport{Contract: contract})
 		if !reflect.DeepEqual(preview.ResourceDefinitions, []string{definition.Summary()}) {
 			t.Fatalf("TUI definitions = %#v", preview.ResourceDefinitions)
 		}

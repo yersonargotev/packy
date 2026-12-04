@@ -125,7 +125,7 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			if err != nil || !activation.Applicable() {
 				t.Fatalf("activation = %#v, err=%v", activation.Blockers(), err)
 			}
-			assertClaudeGuideFact(t, activation.JSONReport(true).ResourceGraph.Resources)
+			assertClaudeGuideFact(t, activation.LifecycleContract().ResourceGraph.Resources)
 			activated, err := facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: activation, Approvals: approvalsFor(t, facade, activation)})
 			if err != nil || !activated.Verified {
 				t.Fatalf("activation result = %#v, err=%v", activated, err)

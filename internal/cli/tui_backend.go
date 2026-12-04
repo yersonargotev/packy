@@ -333,7 +333,7 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 	if err != nil {
 		return tui.Preview{}, err
 	}
-	preview := globalPreviewForTUI(plan.JSONReport(true))
+	preview := globalPreviewForTUI(newLifecyclePreviewReport(plan, true))
 	preview.Operation = operation
 	if operation == string(capabilitypack.OperationDeactivate) || operation == "configure" {
 		preview.Selection = tui.Selection{Client: request.Selection.Client, Mode: request.Selection.Mode, Roots: slices.Clone(request.Selection.Roots)}
@@ -813,7 +813,7 @@ func resourceIdentitiesFromTUI(values []string) ([]capabilitypack.ResourceIdenti
 	return result, nil
 }
 
-func globalPreviewForTUI(report capabilitypack.JSONLifecyclePlan) tui.Preview {
+func globalPreviewForTUI(report lifecyclePreviewReport) tui.Preview {
 	preview := tui.Preview{
 		ID: report.PlanID, Digest: report.Digest, Operation: string(report.Operation), Disposition: string(report.Disposition),
 		PackID: report.Pack, PackVersion: report.PackVersion, Surface: string(report.Surface), Scope: "global",

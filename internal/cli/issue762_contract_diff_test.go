@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/yersonargotev/packy/internal/app"
-	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/tui"
 )
@@ -44,7 +43,7 @@ func TestGlobalUpdateContractDiffPresentations(t *testing.T) {
 				if err != nil {
 					t.Fatalf("preview: %v\n%s", err, out)
 				}
-				var report capabilitypack.JSONLifecyclePlan
+				var report lifecyclePreviewReport
 				if err := json.Unmarshal([]byte(out), &report); err != nil {
 					t.Fatal(err)
 				}

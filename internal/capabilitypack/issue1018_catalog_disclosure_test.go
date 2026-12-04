@@ -26,7 +26,7 @@ func TestLifecyclePlanDisclosesAndSealsCatalogTrust(t *testing.T) {
 		t.Fatal(err)
 	}
 	for plan, want := range map[*ReconciliationPlan]string{&attestedPlan: "attested", &accessControlledPlan: "access-controlled"} {
-		if got := plan.JSONReport(true).Catalog; got == nil || *got != (CatalogDisclosure{Repository: "acme/packs", Trust: want}) {
+		if got := plan.Catalog(); got == nil || *got != (CatalogDisclosure{Repository: "acme/packs", Trust: want}) {
 			t.Fatalf("plan catalog = %+v, want acme/packs (%s)", got, want)
 		}
 	}

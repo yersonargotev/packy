@@ -59,7 +59,7 @@ func renderActivationPlanSummary(cmd *cobra.Command, plan capabilitypack.Reconci
 	for _, root := range selection.Roots {
 		fmt.Fprintf(&b, "Selection root: %s\n", root)
 	}
-	structured := plan.JSONReport(dryRun)
+	structured := newLifecyclePreviewReport(plan, dryRun)
 	if err := writeAuthorityOrigins(&b, structured.SensitiveEffects); err != nil {
 		return err
 	}

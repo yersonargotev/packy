@@ -793,11 +793,11 @@ func applyPackPlan(cmd *cobra.Command, a app.App, deps packactivation.Deps, plan
 	if !plan.Applicable() {
 		return lifecycleFailure(cmd, jsonOutput, "blocked", capabilitypack.PlanNotActionableError{Disposition: plan.Disposition()}, &plan)
 	}
-	if report, ok := plan.JSONNoOpReport(); ok && !dryRun {
+	if report, ok := newLifecycleNoOpReport(plan); ok && !dryRun {
 		return encodeJSONWhen(cmd, jsonOutput, report)
 	}
 	if dryRun || plan.NoOp() {
-		return encodeJSONWhen(cmd, jsonOutput, plan.JSONReport(dryRun))
+		return encodeJSONWhen(cmd, jsonOutput, newLifecyclePreviewReport(plan, dryRun))
 	}
 	approver := newApprover(cmd, a.Terminal())
 	if err := approver.ready(); err != nil {
@@ -830,7 +830,7 @@ func applyPackPlan(cmd *cobra.Command, a app.App, deps packactivation.Deps, plan
 		return lifecycleFailure(cmd, jsonOutput, "apply", err, &plan)
 	}
 	if jsonOutput {
-		return json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONApplyResultFor(plan, result))
+		return json.NewEncoder(cmd.OutOrStdout()).Encode(newLifecycleApplyReport(plan, result))
 	}
 	if !verbose && result.Verified {
 		return renderApplyResultSummary(cmd, plan, result)
@@ -1064,7 +1064,7 @@ func lifecycleFailure(cmd *cobra.Command, jsonOutput bool, stage string, err err
 			approval = &yes
 		}
 		dryRun, _ := cmd.Flags().GetBool("dry-run")
-		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(capabilitypack.JSONFailureFor(stage, err, plan, dryRun, approval, actions))
+		_ = json.NewEncoder(cmd.OutOrStdout()).Encode(newLifecycleFailureReport(stage, err, plan, dryRun, approval, actions))
 	}
 	return reportedWhen(jsonOutput, err)
 }
@@ -1228,13 +1228,13 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 			return err
 		}
 	}
-	if err := writeAuthorityOrigins(cmd.OutOrStdout(), plan.JSONReport(dryRun).SensitiveEffects); err != nil {
+	if err := writeAuthorityOrigins(cmd.OutOrStdout(), newLifecyclePreviewReport(plan, dryRun).SensitiveEffects); err != nil {
 		return err
 	}
 	if err := renderPackContract(cmd, plan.LifecycleContract()); err != nil {
 		return err
 	}
-	for _, resource := range plan.JSONReport(dryRun).ResourceGraph.Resources {
+	for _, resource := range newLifecyclePreviewReport(plan, dryRun).ResourceGraph.Resources {
 		if _, err := fmt.Fprintf(cmd.OutOrStdout(), "Resource graph: resource=%s role=%s dependency_chain=%s requires=%s notices=%s\n",
 			resource.Resource, resource.Role, renderIdentityChain(resource.DependencyChain),
 			renderIdentityChain(resource.Requires), renderIdentityChain(resource.Notices)); err != nil {
@@ -1251,7 +1251,7 @@ func renderActivationPlanVerbose(cmd *cobra.Command, plan capabilitypack.Reconci
 	if err := renderReadinessConditions(cmd.OutOrStdout(), plan.Conditions()); err != nil {
 		return err
 	}
-	structured := plan.JSONReport(dryRun)
+	structured := newLifecyclePreviewReport(plan, dryRun)
 	if structured.ContractDiff.BaselineAvailable {
 		if _, err := fmt.Fprintln(cmd.OutOrStdout(), "Contract diff baseline: available"); err != nil {
 			return err

@@ -176,44 +176,27 @@ func TestLifecycleCompatibilityBlocksExcludedDependencyAndRendersSurfaceExclusio
 	}
 }
 
-func TestReconciliationPlanJSONReportIsDeterministicAndComplete(t *testing.T) {
+func TestReconciliationPlanKeepsLifecycleFactsInPlanOrder(t *testing.T) {
 	plan := ReconciliationPlan{id: "p", digest: "d", pack: Pack{ID: "lifecycle-report", Version: "1.0.0"}, operation: OperationActivate,
 		surface: SurfaceAgents, intentRevision: 3, aliases: []SurfaceAlias{{Kind: "skill", ID: "z", Name: "z"}},
 		readiness: ReadinessStatus{Configured: ReadinessFalse, Authorized: ReadinessUnknown, Usable: ReadinessUnknown}, conditions: []ReadinessCondition{{Type: ConditionRuntimeUsability, Dimension: ReadinessUsable, Value: ReadinessUnknown, Reason: ReasonRuntimeUnobservable, Message: "runtime usability cannot be observed", Evidence: []string{}, Freshness: ReadinessFreshness{ObservedAt: "2026-08-09T00:00:00Z", ValidityIdentity: "lifecycle-report/usable"}}}, pendingEvidence: []string{"z", "a"},
 		blockers:            []PlanBlocker{{Kind: BlockerAlias, Subject: "z", Detail: "collision"}},
 		pendingHumanActions: []string{"z", "a"}, phases: []PlanPhase{{Kind: ConsentReversibleLocal, Digest: "phase", ApprovalRequired: true,
 			Actions: []ProjectionAction{{ID: "z"}, {ID: "a"}}}}}
-	first, err := json.Marshal(plan.JSONReport(true))
-	if err != nil {
-		t.Fatal(err)
+	if plan.Disposition() != PlanMixed || plan.IntentRevision() != 3 {
+		t.Fatalf("disposition=%s intent revision=%d", plan.Disposition(), plan.IntentRevision())
 	}
-	second, err := json.Marshal(plan.JSONReport(true))
-	if err != nil {
-		t.Fatal(err)
+	if plan.LifecycleContract().Compatibility != CompatibilityBlocked || plan.Readiness().Configured != ReadinessFalse {
+		t.Fatalf("planned lifecycle facts: contract=%#v readiness=%#v", plan.LifecycleContract(), plan.Readiness())
 	}
-	if string(first) != string(second) {
-		t.Fatalf("unstable JSON:\n%s\n%s", first, second)
+	if conditions := plan.Conditions(); len(conditions) != 1 || conditions[0].Value != ReadinessUnknown || conditions[0].Freshness.ValidityIdentity != "lifecycle-report/usable" {
+		t.Fatalf("conditions lost from lifecycle plan: %#v", conditions)
 	}
-	got := plan.JSONReport(true)
-	if got.SchemaVersion != LifecycleJSONSchemaVersion || got.Disposition != PlanMixed || got.IntentRevision != 3 {
-		t.Fatalf("facts = %#v", got)
+	if actions := plan.Phases()[0].Actions; !reflect.DeepEqual([]string{actions[0].ID, actions[1].ID}, []string{"z", "a"}) {
+		t.Fatalf("phase actions = %#v", actions)
 	}
-	if got.Contract.Compatibility != CompatibilityBlocked || got.ExpectedReadiness.Configured != ReadinessFalse || !reflect.DeepEqual(got.PendingEvidence, []string{"a", "z"}) {
-		t.Fatalf("planned lifecycle facts = %#v", got)
-	}
-	if len(got.Conditions) != 1 || got.Conditions[0].Value != ReadinessUnknown || got.Conditions[0].Freshness.ValidityIdentity != "lifecycle-report/usable" {
-		t.Fatalf("conditions lost from lifecycle plan: %#v", got.Conditions)
-	}
-	failure := JSONFailureFor("apply", ErrStalePlan, &plan, false, nil, nil)
-	if failure.SchemaVersion != LifecycleJSONSchemaVersion || failure.Plan.Contract.Compatibility != CompatibilityBlocked {
-		t.Fatalf("stale failure lifecycle facts = %#v", failure)
-	}
-	failureJSON, err := json.Marshal(failure)
-	if err != nil || !json.Valid(failureJSON) || !strings.Contains(string(failureJSON), `"compatibility":"blocked"`) {
-		t.Fatalf("stale failure wire contract = %s, err=%v", failureJSON, err)
-	}
-	if !reflect.DeepEqual([]string{got.MandatoryActions[0].ID, got.MandatoryActions[1].ID}, []string{"z", "a"}) {
-		t.Fatalf("canonical facts = %#v", got)
+	if selection := plan.CanonicalSelection(); selection.Mode != SelectionAll || selection.Roots == nil {
+		t.Fatalf("canonical selection = %#v", selection)
 	}
 }
 
@@ -222,7 +205,13 @@ func TestLifecycleReportRedactsSealedExternalHostContent(t *testing.T) {
 		{Kind: ConsentReversibleLocal, Actions: []ProjectionAction{{ID: "instruction:x", Content: "foreign-document"}}},
 		{Kind: ConsentExecutableExternal, Actions: []ProjectionAction{{ID: "hook:x", Consent: ConsentExecutableExternal, Content: "foreign-secret", Args: []string{"mcp", "add", "--env", "TOKEN=secret", "--env=OTHER=value"}, Description: "event=SessionStart command=example-tool"}}},
 	}}
-	encoded, err := json.Marshal(plan.JSONReport(true))
+	var redacted []ProjectionAction
+	for _, phase := range plan.Phases() {
+		for _, action := range phase.Actions {
+			redacted = append(redacted, RedactedAction(action))
+		}
+	}
+	encoded, err := json.Marshal(redacted)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,10 +222,6 @@ func TestLifecycleReportRedactsSealedExternalHostContent(t *testing.T) {
 	safe := ReportSafeError(cause, &plan)
 	if !errors.Is(safe, cause) || strings.Contains(safe.Error(), "secret") || strings.Contains(safe.Error(), "value") || strings.Contains(safe.Error(), "foreign-document") {
 		t.Fatalf("safe error = %q", safe)
-	}
-	failure := JSONFailureFor("apply", cause, &plan, false, nil, nil)
-	if strings.Contains(failure.Error.Message, "secret") || strings.Contains(failure.Error.Message, "value") || strings.Contains(failure.Error.Message, "foreign-document") {
-		t.Fatalf("failure = %#v", failure)
 	}
 }
 
@@ -249,7 +234,7 @@ func TestLifecycleReportRedactsOverlappingHostPathsDeterministically(t *testing.
 	}
 	const want = "copy <host-path>/source to <host-path>/target with <host-path>/command"
 	for i := 0; i < 100; i++ {
-		if got := actionForReport(action).Description; got != want {
+		if got := RedactedAction(action).Description; got != want {
 			t.Fatalf("redacted description changed on iteration %d: got %q, want %q", i, got, want)
 		}
 	}
