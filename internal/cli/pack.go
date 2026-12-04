@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
+	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/failurecode"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
@@ -1383,21 +1384,18 @@ approval prompt then go to stderr.`,
 				return err
 			}
 			projectRoot := ""
-			adapter := capabilitypack.SurfaceAdapter(nil)
 			if project {
 				projectRoot, err = currentProjectRoot(a, snapshot)
 				if err != nil {
 					return err
 				}
-				adapter = a.ProjectRuntimeAdapter(cmd.Context(), capabilitypack.Surface(surface), snapshot)
 			}
-			facade, err := a.ActivationFacade(cmd.Context())
+			deps, err := a.ControlledCheck(cmd.Context())
 			if err != nil {
 				return err
 			}
-			preview, err := facade.PreviewControlledCheck(cmd.Context(), capabilitypack.ControlledCheckRequest{
-				PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot,
-				PackyHome: snapshot.PackyHome(), Selection: selection, Adapter: adapter,
+			preview, err := controlledcheck.Preview(cmd.Context(), deps, controlledcheck.Request{
+				PackID: args[0], Surface: capabilitypack.Surface(surface), ProjectRoot: projectRoot, Selection: selection,
 			})
 			if err != nil {
 				return err
@@ -1423,11 +1421,11 @@ approval prompt then go to stderr.`,
 			if !approved {
 				return approvalDeclined("controlled runtime check result was not approved")
 			}
-			value := capabilitypack.ReadinessTrue
-			if result == "negative" {
-				value = capabilitypack.ReadinessFalse
+			consent, err := controlledcheck.Approve(preview, controlledCheckResultValue(result))
+			if err != nil {
+				return err
 			}
-			evidence, err := facade.RecordControlledCheck(cmd.Context(), preview, value)
+			evidence, err := controlledcheck.Apply(cmd.Context(), deps, preview, consent)
 			if err != nil {
 				return err
 			}
