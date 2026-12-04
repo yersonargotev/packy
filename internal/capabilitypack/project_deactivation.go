@@ -15,8 +15,6 @@ import (
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
-const ProjectDeactivationPreviewSchemaVersion = 3
-
 type ProjectDeactivationDisposition string
 
 const (
@@ -31,50 +29,40 @@ type ProjectDeactivationRequest struct {
 	ProjectRoot string
 	Contract    projectcontract.Store
 	PackyHome   string
-	Adapter     SurfaceAdapter
 }
 
-type JSONProjectDeactivationPreview struct {
-	SensitiveLockIdentity string                         `json:"sensitive_lock_identity,omitempty"`
-	SchemaVersion         int                            `json:"schema_version"`
-	Report                string                         `json:"report"`
-	DryRun                bool                           `json:"dry_run"`
-	ProjectRoot           string                         `json:"project_root"`
-	Pack                  ProjectManifestPack            `json:"pack"`
-	Surface               Surface                        `json:"surface"`
-	Runtime               ProjectRuntimeState            `json:"runtime"`
-	Blockers              []ProjectInstallBlocker        `json:"blockers"`
-	Disposition           ProjectDeactivationDisposition `json:"disposition"`
-	Digest                string                         `json:"digest"`
+// ProjectDeactivationPlan is the plan of one personal project deactivation.
+// Digest seals it, except for the project root.
+type ProjectDeactivationPlan struct {
+	// ProjectRoot is the disclosed project root, never a host path.
+	ProjectRoot           string
+	Pack                  ProjectManifestPack
+	Surface               Surface
+	Runtime               ProjectRuntimeState
+	Blockers              []ProjectInstallBlocker
+	Disposition           ProjectDeactivationDisposition
+	SensitiveLockIdentity string
+	Digest                string
 	projectRoot           string
 	packyHome             string
-	request               ProjectDeactivationRequest
 }
 
 type ProjectDeactivationApplyRequest struct {
-	Preview                    JSONProjectDeactivationPreview
-	Adapter                    SurfaceAdapter
+	Plan                       ProjectDeactivationPlan
+	Contract                   projectcontract.Store
 	DestructiveCleanupApproved bool
 }
 
-type ProjectDeactivationApplyResult struct {
-	SchemaVersion int    `json:"schema_version"`
-	Report        string `json:"report"`
-	Status        string `json:"status"`
-	Digest        string `json:"digest"`
-}
-
-func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivationRequest) (JSONProjectDeactivationPreview, error) {
-	report := JSONProjectDeactivationPreview{
-		SchemaVersion: ProjectDeactivationPreviewSchemaVersion, Report: "project-deactivation-preview", DryRun: true,
+func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivationRequest) (ProjectDeactivationPlan, error) {
+	report := ProjectDeactivationPlan{
 		ProjectRoot: "<project-root>", Surface: request.Surface, Blockers: []ProjectInstallBlocker{},
-		projectRoot: request.ProjectRoot, packyHome: request.PackyHome, request: request,
+		projectRoot: request.ProjectRoot, packyHome: request.PackyHome,
 	}
 	if err := ValidateSurface(request.Surface); err != nil {
 		return report, err
 	}
-	if request.ProjectRoot == "" || request.Contract == nil || request.PackyHome == "" || request.PackID == "" || request.Adapter == nil {
-		return report, errors.New("project deactivation preview requires the project root, contract store, Packy Home, pack, and surface adapter")
+	if request.ProjectRoot == "" || request.Contract == nil || request.PackyHome == "" || request.PackID == "" {
+		return report, errors.New("project deactivation preview requires the project root, contract store, Packy Home, and pack")
 	}
 	document, exists, err := loadProjectActivationDocumentForSurface(request.PackyHome, request.ProjectRoot, request.PackID, request.Surface)
 	if err != nil {
@@ -89,7 +77,7 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 				report.Runtime = ProjectRuntimeNotRequired
 			}
 		}
-		report.Digest = sealProjectDeactivationPreview(report)
+		report.Digest = sealProjectDeactivationPlan(report)
 		return report, nil
 	}
 	if document.State.PackID != request.PackID {
@@ -115,7 +103,7 @@ func PreviewProjectDeactivation(ctx context.Context, request ProjectDeactivation
 	} else {
 		report.Disposition = ProjectDeactivationPreviewable
 	}
-	report.Digest = sealProjectDeactivationPreview(report)
+	report.Digest = sealProjectDeactivationPlan(report)
 	return report, nil
 }
 
@@ -140,31 +128,35 @@ func installedProjectSurface(contract projectcontract.Store, projectRoot, packID
 	return "", false, false
 }
 
-func ApplyProjectDeactivation(ctx context.Context, request ProjectDeactivationApplyRequest) (ProjectDeactivationApplyResult, error) {
-	preview := request.Preview
+// ApplyProjectDeactivation removes the personal activation request.Plan
+// describes once it confirms the plan is unchanged.
+func ApplyProjectDeactivation(ctx context.Context, request ProjectDeactivationApplyRequest) error {
+	preview := request.Plan
 	if !request.DestructiveCleanupApproved {
-		return ProjectDeactivationApplyResult{}, errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
+		return errors.New("project deactivation requires approval of the exact destructive-cleanup phase")
 	}
-	if preview.projectRoot == "" || preview.packyHome == "" || request.Adapter == nil {
-		return ProjectDeactivationApplyResult{}, errors.New("project deactivation Apply requires the exact preview and surface adapter")
+	if preview.projectRoot == "" || preview.packyHome == "" {
+		return errors.New("project deactivation Apply requires the exact preview")
 	}
 	if preview.Disposition == ProjectDeactivationBlocked {
-		return ProjectDeactivationApplyResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project deactivation preview is blocked"}
+		return failurecode.Error{Code: failurecode.PlanBlocked, Message: "project deactivation preview is blocked"}
 	}
 	if preview.Disposition == ProjectDeactivationConverged {
-		return ProjectDeactivationApplyResult{SchemaVersion: 2, Report: "project-deactivation-apply", Status: "inactive", Digest: preview.Digest}, nil
+		return nil
 	}
-	fresh, err := PreviewProjectDeactivation(ctx, preview.request)
+	fresh, err := PreviewProjectDeactivation(ctx, preview.repreview(request.Contract))
 	if err != nil {
-		return ProjectDeactivationApplyResult{}, err
+		return err
 	}
 	if fresh.Digest != preview.Digest {
-		return ProjectDeactivationApplyResult{}, failurecode.Error{Code: failurecode.PlanStale, Message: "project deactivation preview is stale; run the deactivation preview again"}
+		return failurecode.Error{Code: failurecode.PlanStale, Message: "project deactivation preview is stale; run the deactivation preview again"}
 	}
-	if err := removeProjectActivationRecord(preview.packyHome, preview.projectRoot, preview.Pack.ID, preview.Surface); err != nil {
-		return ProjectDeactivationApplyResult{}, err
-	}
-	return ProjectDeactivationApplyResult{SchemaVersion: 2, Report: "project-deactivation-apply", Status: "inactive", Digest: preview.Digest}, nil
+	return removeProjectActivationRecord(preview.packyHome, preview.projectRoot, preview.Pack.ID, preview.Surface)
+}
+
+// repreview is the request that previews plan again against contract.
+func (plan ProjectDeactivationPlan) repreview(contract projectcontract.Store) ProjectDeactivationRequest {
+	return ProjectDeactivationRequest{PackID: plan.Pack.ID, Surface: plan.Surface, ProjectRoot: plan.projectRoot, Contract: contract, PackyHome: plan.packyHome}
 }
 
 func removeProjectActivationRecord(packyHome, projectRoot, packID string, surface Surface) error {
@@ -181,32 +173,47 @@ func removeProjectActivationRecord(packyHome, projectRoot, packID string, surfac
 	return nil
 }
 
-func sealProjectDeactivationPreview(preview JSONProjectDeactivationPreview) string {
-	preview.ProjectRoot, preview.Digest, preview.projectRoot, preview.packyHome, preview.request = "", "", "", "", ProjectDeactivationRequest{}
-	data, _ := json.Marshal(preview)
+// projectDeactivationSeal is what a ProjectDeactivationPlan digest seals. It
+// keeps the field layout of the schema 3 deactivation preview document. The
+// project root and digest fields are always zero.
+type projectDeactivationSeal struct {
+	SensitiveLockIdentity string                         `json:"sensitive_lock_identity,omitempty"`
+	SchemaVersion         int                            `json:"schema_version"`
+	Report                string                         `json:"report"`
+	DryRun                bool                           `json:"dry_run"`
+	ProjectRoot           string                         `json:"project_root"`
+	Pack                  ProjectManifestPack            `json:"pack"`
+	Surface               Surface                        `json:"surface"`
+	Runtime               ProjectRuntimeState            `json:"runtime"`
+	Blockers              []ProjectInstallBlocker        `json:"blockers"`
+	Disposition           ProjectDeactivationDisposition `json:"disposition"`
+	Digest                string                         `json:"digest"`
+}
+
+func sealProjectDeactivationPlan(plan ProjectDeactivationPlan) string {
+	data, _ := json.Marshal(projectDeactivationSeal{
+		SensitiveLockIdentity: plan.SensitiveLockIdentity, SchemaVersion: 3, Report: "project-deactivation-preview", DryRun: true,
+		Pack: plan.Pack, Surface: plan.Surface, Runtime: plan.Runtime, Blockers: plan.Blockers, Disposition: plan.Disposition,
+	})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
 
-func ApplyProjectDeactivationAfterUninstall(ctx context.Context, approved JSONProjectDeactivationPreview) (ProjectDeactivationApplyResult, error) {
-	current, err := PreviewProjectDeactivation(ctx, approved.request)
+// ApplyProjectDeactivationAfterUninstall removes the personal activation
+// approved describes after a project uninstall removed the Pack, provided
+// the consented personal effects did not change.
+func ApplyProjectDeactivationAfterUninstall(ctx context.Context, contract projectcontract.Store, approved ProjectDeactivationPlan) error {
+	current, err := PreviewProjectDeactivation(ctx, approved.repreview(contract))
 	if err != nil {
-		return ProjectDeactivationApplyResult{}, err
+		return err
 	}
 	if projectDeactivationConsentDigest(current) != projectDeactivationConsentDigest(approved) {
-		return ProjectDeactivationApplyResult{}, errors.New("personal deactivation consent changed after project-owned removal")
+		return errors.New("personal deactivation consent changed after project-owned removal")
 	}
-	deactivated, err := ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Preview: current, Adapter: approved.request.Adapter, DestructiveCleanupApproved: true})
-	if err != nil {
-		return deactivated, err
-	}
-	if deactivated.Status != "inactive" {
-		return deactivated, errors.New("personal project deactivation was not verified")
-	}
-	return deactivated, nil
+	return ApplyProjectDeactivation(ctx, ProjectDeactivationApplyRequest{Plan: current, Contract: contract, DestructiveCleanupApproved: true})
 }
 
-func projectDeactivationConsentDigest(preview JSONProjectDeactivationPreview) string {
+func projectDeactivationConsentDigest(preview ProjectDeactivationPlan) string {
 	data, _ := json.Marshal(struct {
 		Pack     ProjectManifestPack
 		Surface  Surface

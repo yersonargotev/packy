@@ -16,8 +16,6 @@ import (
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
-const ProjectActivationPreviewSchemaVersion = 3
-
 // ProjectActivationCategory separates consent for each class of sensitive
 // project runtime behavior. Its values are portable lock identities.
 type ProjectActivationCategory string
@@ -62,24 +60,23 @@ type ProjectActivationRequest struct {
 	Adapter     SurfaceAdapter
 }
 
-type JSONProjectActivationPreview struct {
-	SchemaVersion         int                                `json:"schema_version"`
-	Report                string                             `json:"report"`
-	DryRun                bool                               `json:"dry_run"`
-	ProjectRoot           string                             `json:"project_root"`
-	Pack                  ProjectManifestPack                `json:"pack"`
-	Surface               Surface                            `json:"surface"`
-	RuntimeRequired       bool                               `json:"runtime_required"`
-	Disposition           ProjectActivationDisposition       `json:"disposition"`
-	Categories            []ProjectActivationCategoryPreview `json:"categories"`
-	SensitiveLockIdentity string                             `json:"sensitive_lock_identity"`
-	RuntimeEffects        []ProjectRuntimeEffectStatus       `json:"runtime_effects"`
-	Digest                string                             `json:"digest"`
-	ExpectedReadiness     ReadinessStatus                    `json:"expected_readiness"`
-	Conditions            []ReadinessCondition               `json:"conditions"`
+// ProjectActivationPlan is the plan of one personal project activation.
+// Digest seals it, except for the project root and the expected readiness.
+type ProjectActivationPlan struct {
+	// ProjectRoot is the disclosed project root, never a host path.
+	ProjectRoot           string
+	Pack                  ProjectManifestPack
+	Surface               Surface
+	RuntimeRequired       bool
+	Disposition           ProjectActivationDisposition
+	Categories            []ProjectActivationCategoryPreview
+	SensitiveLockIdentity string
+	RuntimeEffects        []ProjectRuntimeEffectStatus
+	Digest                string
+	ExpectedReadiness     ReadinessStatus
+	Conditions            []ReadinessCondition
 	projectRoot           string
 	packyHome             string
-	request               ProjectActivationRequest
 }
 
 type ProjectActivationApproval struct {
@@ -88,18 +85,16 @@ type ProjectActivationApproval struct {
 }
 
 type ProjectActivationApplyRequest struct {
-	Preview   JSONProjectActivationPreview
+	Plan      ProjectActivationPlan
 	Approvals []ProjectActivationApproval
 	Adapter   SurfaceAdapter
 }
 
-type ProjectActivationApplyResult struct {
-	SchemaVersion int                  `json:"schema_version"`
-	Report        string               `json:"report"`
-	Status        string               `json:"status"`
-	Digest        string               `json:"digest"`
-	Readiness     ReadinessStatus      `json:"readiness"`
-	Conditions    []ReadinessCondition `json:"conditions"`
+// ProjectActivationResult is the verified outcome of an activation Apply.
+type ProjectActivationResult struct {
+	Digest     string
+	Readiness  ReadinessStatus
+	Conditions []ReadinessCondition
 }
 
 const projectActivationDocumentSchemaVersion = 2
@@ -129,8 +124,8 @@ type projectActivationDocument struct {
 	SensitiveLockIdentity string                      `json:"sensitive_lock_identity"`
 }
 
-func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectActivationRequest) (JSONProjectActivationPreview, error) {
-	report := JSONProjectActivationPreview{SchemaVersion: ProjectActivationPreviewSchemaVersion, Report: "project-activation-preview", DryRun: true, ProjectRoot: "<project-root>", Categories: []ProjectActivationCategoryPreview{}, RuntimeEffects: []ProjectRuntimeEffectStatus{}, projectRoot: request.ProjectRoot, packyHome: request.PackyHome, request: request}
+func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectActivationRequest) (ProjectActivationPlan, error) {
+	report := ProjectActivationPlan{ProjectRoot: "<project-root>", Categories: []ProjectActivationCategoryPreview{}, RuntimeEffects: []ProjectRuntimeEffectStatus{}, projectRoot: request.ProjectRoot, packyHome: request.PackyHome}
 	if err := ValidateSurface(request.Surface); err != nil {
 		return report, err
 	}
@@ -189,18 +184,18 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 	if status.Packs[0].Runtime == ProjectRuntimeBlocked {
 		report.Categories, report.RuntimeRequired, report.Disposition = categories, len(categories) != 0, ProjectActivationBlocked
 		report.SensitiveLockIdentity = projectSensitiveLockIdentity(scopedInstallation.Lock, categories)
-		report.Digest = sealProjectActivationPreview(report)
+		report.Digest = sealProjectActivationPlan(report)
 		return report, nil
 	}
 	report.Categories = projectRuntimePendingCategories(categories, report.RuntimeEffects)
 	report.RuntimeRequired = len(categories) != 0
 	report.SensitiveLockIdentity = projectSensitiveLockIdentity(scopedInstallation.Lock, categories)
 	if !report.RuntimeRequired {
-		report.Disposition, report.Digest = ProjectActivationNotRequired, sealProjectActivationPreview(report)
+		report.Disposition, report.Digest = ProjectActivationNotRequired, sealProjectActivationPlan(report)
 		return report, nil
 	}
 	if status.Packs[0].Runtime == ProjectRuntimeInheritedGlobal {
-		report.Disposition, report.Digest = ProjectActivationInheritedGlobal, sealProjectActivationPreview(report)
+		report.Disposition, report.Digest = ProjectActivationInheritedGlobal, sealProjectActivationPlan(report)
 		return report, nil
 	}
 	state := document.State
@@ -209,7 +204,7 @@ func (f Facade) PreviewProjectActivation(ctx context.Context, request ProjectAct
 	} else {
 		report.Disposition = ProjectActivationPreviewable
 	}
-	report.Digest = sealProjectActivationPreview(report)
+	report.Digest = sealProjectActivationPlan(report)
 	return report, nil
 }
 
@@ -222,37 +217,33 @@ func ProjectPackRequiresActivation(lock ProjectLockProposal, packID string, surf
 	return len(projectActivationCategories(projectLockForPack(lock, packID), surface)) > 0
 }
 
-func (f Facade) ApproveProjectActivation(preview JSONProjectActivationPreview, category ProjectActivationCategory) ProjectActivationApproval {
-	return ProjectActivationApproval{Category: category, Digest: preview.Digest}
-}
-
-func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActivationApplyRequest) (ProjectActivationApplyResult, error) {
-	preview := request.Preview
+func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActivationApplyRequest) (ProjectActivationResult, error) {
+	preview := request.Plan
 	if preview.projectRoot == "" || preview.packyHome == "" || request.Adapter == nil {
-		return ProjectActivationApplyResult{}, errors.New("project activation Apply requires the exact preview and surface adapter")
+		return ProjectActivationResult{}, errors.New("project activation Apply requires the exact preview and surface adapter")
 	}
 	if preview.Disposition == ProjectActivationNotRequired {
-		return ProjectActivationApplyResult{}, errors.New("project activation is not-required and cannot create empty personal state")
+		return ProjectActivationResult{}, errors.New("project activation is not-required and cannot create empty personal state")
 	}
 	if preview.Disposition == ProjectActivationInheritedGlobal {
-		return ProjectActivationApplyResult{}, errors.New("project activation is inherited-global and cannot create redundant personal state")
+		return ProjectActivationResult{}, errors.New("project activation is inherited-global and cannot create redundant personal state")
 	}
 	if preview.Disposition == ProjectActivationBlocked {
-		return ProjectActivationApplyResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project activation preview is blocked"}
+		return ProjectActivationResult{}, failurecode.Error{Code: failurecode.PlanBlocked, Message: "project activation preview is blocked"}
 	}
 	fresh, err := f.PreviewProjectActivation(ctx, ProjectActivationRequest{PackID: preview.Pack.ID, Surface: preview.Surface, ProjectRoot: preview.projectRoot, PackyHome: preview.packyHome, Adapter: request.Adapter})
 	if err != nil {
-		return ProjectActivationApplyResult{}, err
+		return ProjectActivationResult{}, err
 	}
 	if fresh.Digest != preview.Digest {
-		return ProjectActivationApplyResult{}, failurecode.Error{Code: failurecode.PlanStale, Message: "project activation preview is stale; run the activation preview again"}
+		return ProjectActivationResult{}, failurecode.Error{Code: failurecode.PlanStale, Message: "project activation preview is stale; run the activation preview again"}
 	}
 	if err := validateProjectActivationApprovals(preview, request.Approvals); err != nil {
-		return ProjectActivationApplyResult{}, err
+		return ProjectActivationResult{}, err
 	}
 	rootDigest, err := projectActivationRootDigest(preview.projectRoot)
 	if err != nil {
-		return ProjectActivationApplyResult{}, err
+		return ProjectActivationResult{}, err
 	}
 	state := projectActivationState{SchemaVersion: projectActivationDocumentSchemaVersion, PackID: preview.Pack.ID, Version: preview.Pack.Version, CatalogRef: preview.Pack.CatalogRef, Surface: preview.Surface, ProjectRootDigest: rootDigest, SensitiveLockIdentity: preview.SensitiveLockIdentity}
 	receipts := make([]projectActivationReceipt, 0, len(preview.Categories))
@@ -261,16 +252,16 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 	}
 	installation, err := LoadProjectInstallation(f.contract, preview.projectRoot)
 	if err != nil {
-		return ProjectActivationApplyResult{}, err
+		return ProjectActivationResult{}, err
 	}
 	scopedInstallation := projectInstallationForPack(installation, preview.Pack.ID)
 	verified, err := inspectSurface(ctx, request.Adapter, SurfaceTransition{ObservedAt: f.observationTime(), ProjectRoot: preview.projectRoot, ProjectInstallation: &scopedInstallation, ProjectGoal: ProjectionPresent})
 	if err != nil {
-		return ProjectActivationApplyResult{}, err
+		return ProjectActivationResult{}, err
 	}
 	state.Active = true
 	if err := saveProjectActivationRecords(preview.packyHome, preview.projectRoot, state, request.Approvals, receipts); err != nil {
-		return ProjectActivationApplyResult{}, err
+		return ProjectActivationResult{}, err
 	}
 	readinessPack := projectReadinessPack(scopedInstallation.Lock, preview.Surface, preview.Pack)
 	var resolver ExecutableResolver
@@ -283,7 +274,7 @@ func (f Facade) ApplyProjectActivation(ctx context.Context, request ProjectActiv
 		Projections: expectedProjectReadinessProjections(scopedInstallation.Lock.Projections), Resolutions: resolutions, UnobservedRequirements: unobservedRequirements,
 		Observation: verified.Readiness, Revision: verified.Revision, ObservedAt: f.observationTime(),
 	})
-	return ProjectActivationApplyResult{SchemaVersion: 2, Report: "project-activation-apply", Status: "active", Digest: preview.Digest, Readiness: readiness, Conditions: conditions}, nil
+	return ProjectActivationResult{Digest: preview.Digest, Readiness: readiness, Conditions: conditions}, nil
 }
 
 func projectActivationCategories(lock ProjectLockProposal, surface Surface) []ProjectActivationCategoryPreview {
@@ -418,19 +409,41 @@ func projectProjectionOwnedBySurface(projection ProjectProjectionPlan, surface S
 	return projection.Surface == surface
 }
 
-func sealProjectActivationPreview(preview JSONProjectActivationPreview) string {
-	catalogRef := preview.Pack.CatalogRef
-	preview.ProjectRoot, preview.Digest, preview.projectRoot, preview.packyHome, preview.request = "", "", "", "", ProjectActivationRequest{}
-	preview.ExpectedReadiness, preview.Conditions = ReadinessStatus{}, nil
+// projectActivationSeal is what a ProjectActivationPlan digest seals. It keeps
+// the field layout of the schema 3 activation preview document, so the
+// digests that Packy Home approvals record stay valid. The project root,
+// digest, and readiness fields are always zero.
+type projectActivationSeal struct {
+	SchemaVersion         int                                `json:"schema_version"`
+	Report                string                             `json:"report"`
+	DryRun                bool                               `json:"dry_run"`
+	ProjectRoot           string                             `json:"project_root"`
+	Pack                  ProjectManifestPack                `json:"pack"`
+	Surface               Surface                            `json:"surface"`
+	RuntimeRequired       bool                               `json:"runtime_required"`
+	Disposition           ProjectActivationDisposition       `json:"disposition"`
+	Categories            []ProjectActivationCategoryPreview `json:"categories"`
+	SensitiveLockIdentity string                             `json:"sensitive_lock_identity"`
+	RuntimeEffects        []ProjectRuntimeEffectStatus       `json:"runtime_effects"`
+	Digest                string                             `json:"digest"`
+	ExpectedReadiness     ReadinessStatus                    `json:"expected_readiness"`
+	Conditions            []ReadinessCondition               `json:"conditions"`
+}
+
+func sealProjectActivationPlan(plan ProjectActivationPlan) string {
 	data, _ := json.Marshal(struct {
-		Preview JSONProjectActivationPreview `json:"preview"`
+		Preview projectActivationSeal `json:"preview"`
 		CatalogRef
-	}{Preview: preview, CatalogRef: catalogRef})
+	}{Preview: projectActivationSeal{
+		SchemaVersion: 3, Report: "project-activation-preview", DryRun: true, Pack: plan.Pack, Surface: plan.Surface,
+		RuntimeRequired: plan.RuntimeRequired, Disposition: plan.Disposition, Categories: plan.Categories,
+		SensitiveLockIdentity: plan.SensitiveLockIdentity, RuntimeEffects: plan.RuntimeEffects,
+	}, CatalogRef: plan.Pack.CatalogRef})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
 
-func validateProjectActivationApprovals(preview JSONProjectActivationPreview, approvals []ProjectActivationApproval) error {
+func validateProjectActivationApprovals(preview ProjectActivationPlan, approvals []ProjectActivationApproval) error {
 	if len(approvals) != len(preview.Categories) {
 		return errors.New("project activation requires one exact approval for every disclosed category")
 	}
