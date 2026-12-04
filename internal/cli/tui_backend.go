@@ -16,6 +16,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
+	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
 	"github.com/yersonargotev/packy/internal/projectactivation"
@@ -300,21 +301,15 @@ func (b *tuiBackend) Preview(ctx context.Context, request tui.PreviewRequest) (t
 		return tui.Preview{}, fmt.Errorf("preview scope %q is unsupported", request.Scope)
 	}
 	if operation == "check" {
-		facade, err := b.app.ActivationFacade(ctx)
+		deps, err := b.app.ControlledCheck(ctx)
 		if err != nil {
 			return tui.Preview{}, err
-		}
-		snapshot, snapshotErr := b.app.Workstation().Resolve(workstation.Options{})
-		if snapshotErr != nil {
-			return tui.Preview{}, snapshotErr
 		}
 		selection, selectionErr := selectionForTUI(request.Selection)
 		if selectionErr != nil {
 			return tui.Preview{}, selectionErr
 		}
-		preview, previewErr := facade.PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
-			PackID: request.PackID, Surface: surface, PackyHome: snapshot.PackyHome(), Selection: selection,
-		})
+		preview, previewErr := controlledcheck.Preview(ctx, deps, controlledcheck.Request{PackID: request.PackID, Surface: surface, Selection: selection})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
 		}
@@ -341,7 +336,6 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 	if err != nil {
 		return tui.Preview{}, err
 	}
-	facade := b.app.ProjectFacade(composition)
 	switch operation {
 	case "install":
 		selection, selectionErr := selectionForTUI(request.Selection)
@@ -380,10 +374,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		}
 		return projectActivationPreviewForTUI(preview, projectRoot), nil
 	case "check":
-		preview, previewErr := facade.PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
-			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot,
-			PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
-		})
+		preview, previewErr := controlledcheck.Preview(ctx, b.app.ProjectControlledCheck(ctx, composition, snapshot), controlledcheck.Request{PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
 		}
@@ -411,11 +402,15 @@ func (b *tuiBackend) Apply(ctx context.Context, request tui.ApplyRequest, progre
 	}
 	progress(tui.ApplyProgress{Phase: "revalidation"})
 	if request.Preview.Operation == "check" {
-		facade, err := b.app.ActivationFacade(ctx)
+		deps, err := b.app.ControlledCheck(ctx)
 		if err != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, err
 		}
-		return b.applyGlobalControlledCheck(ctx, facade, request, progress)
+		selection, err := selectionForTUI(request.Preview.Selection)
+		if err != nil {
+			return tui.ApplyResult{Stage: "revalidation"}, err
+		}
+		return applyControlledCheck(ctx, deps, controlledcheck.Request{PackID: request.Preview.PackID, Surface: capabilitypack.Surface(request.Preview.Surface), Selection: selection}, request, progress)
 	}
 	deps, err := b.app.PackActivation(ctx)
 	if err != nil {
@@ -461,30 +456,10 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
-	facade := b.app.ProjectFacade(composition)
 	surface := capabilitypack.Surface(request.Preview.Surface)
 	switch request.Preview.Operation {
 	case "check":
-		fresh, previewErr := facade.PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
-			PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot,
-			PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
-		})
-		if previewErr != nil {
-			return tui.ApplyResult{Stage: "revalidation"}, previewErr
-		}
-		if controlledCheckPreviewForTUI(fresh, projectRoot).Digest != request.Preview.Digest {
-			return tui.ApplyResult{Stage: "revalidation"}, errors.New("approved controlled check preview is stale; create a fresh preview")
-		}
-		if err := validateControlledCheckTUIRequest(request); err != nil {
-			return tui.ApplyResult{Stage: "approval"}, err
-		}
-		progress(tui.ApplyProgress{Phase: "apply"})
-		evidence, recordErr := facade.RecordControlledCheck(ctx, fresh, controlledCheckResultValue(request.ControlledCheckResult))
-		if recordErr != nil {
-			return tui.ApplyResult{Stage: "apply", Summary: "Controlled runtime check was not recorded"}, recordErr
-		}
-		progress(tui.ApplyProgress{Phase: "verification"})
-		return tui.ApplyResult{Stage: "verification", Verified: evidence.State == capabilitypack.ControlledCheckCurrent, Summary: fmt.Sprintf("Recorded %s controlled runtime evidence for %s", request.ControlledCheckResult, request.Preview.PackID)}, nil
+		return applyControlledCheck(ctx, b.app.ProjectControlledCheck(ctx, composition, snapshot), controlledcheck.Request{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot}, request, progress)
 	case "install":
 		selection, selectionErr := selectionForTUI(request.Preview.Selection)
 		if selectionErr != nil {
@@ -1046,19 +1021,10 @@ func controlledCheckResultValue(result string) capabilitypack.ReadinessValue {
 	return capabilitypack.ReadinessFalse
 }
 
-func (b *tuiBackend) applyGlobalControlledCheck(ctx context.Context, facade capabilitypack.Facade, request tui.ApplyRequest, progress func(tui.ApplyProgress)) (tui.ApplyResult, error) {
-	snapshot, err := b.app.Workstation().Resolve(workstation.Options{})
-	if err != nil {
-		return tui.ApplyResult{Stage: "revalidation"}, err
-	}
-	selection, err := selectionForTUI(request.Preview.Selection)
-	if err != nil {
-		return tui.ApplyResult{Stage: "revalidation"}, err
-	}
-	fresh, err := facade.PreviewControlledCheck(ctx, capabilitypack.ControlledCheckRequest{
-		PackID: request.Preview.PackID, Surface: capabilitypack.Surface(request.Preview.Surface),
-		PackyHome: snapshot.PackyHome(), Selection: selection,
-	})
+// applyControlledCheck recomputes the controlled check the person approved in
+// the TUI and records their result when its identity is unchanged.
+func applyControlledCheck(ctx context.Context, deps controlledcheck.Deps, check controlledcheck.Request, request tui.ApplyRequest, progress func(tui.ApplyProgress)) (tui.ApplyResult, error) {
+	fresh, err := controlledcheck.Preview(ctx, deps, check)
 	if err != nil {
 		return tui.ApplyResult{Stage: "revalidation"}, err
 	}
@@ -1068,8 +1034,12 @@ func (b *tuiBackend) applyGlobalControlledCheck(ctx context.Context, facade capa
 	if err := validateControlledCheckTUIRequest(request); err != nil {
 		return tui.ApplyResult{Stage: "approval"}, err
 	}
+	consent, err := controlledcheck.Approve(fresh, controlledCheckResultValue(request.ControlledCheckResult))
+	if err != nil {
+		return tui.ApplyResult{Stage: "approval"}, err
+	}
 	progress(tui.ApplyProgress{Phase: "apply"})
-	evidence, err := facade.RecordControlledCheck(ctx, fresh, controlledCheckResultValue(request.ControlledCheckResult))
+	evidence, err := controlledcheck.Apply(ctx, deps, fresh, consent)
 	if err != nil {
 		return tui.ApplyResult{Stage: "apply", Summary: "Controlled runtime check was not recorded"}, err
 	}

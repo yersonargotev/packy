@@ -18,10 +18,7 @@ import (
 	"github.com/yersonargotev/packy/internal/failurecode"
 )
 
-const (
-	controlledCheckSchemaVersion       = 1
-	controlledCheckReportSchemaVersion = 1
-)
+const controlledCheckSchemaVersion = 1
 
 type ControlledCheckScope string
 
@@ -69,35 +66,19 @@ type ControlledCheckStatus struct {
 // The private request prevents callers from synthesizing a preview at Record
 // time; Record recomputes it and rejects an identity that has changed.
 type ControlledCheckPreview struct {
-	SchemaVersion      int                   `json:"schema_version"`
-	Report             string                `json:"report"`
-	Pack               string                `json:"pack"`
-	PackVersion        string                `json:"pack_version"`
-	Surface            Surface               `json:"surface"`
-	Scope              ControlledCheckScope  `json:"scope"`
-	ProjectDigest      string                `json:"project_digest,omitempty"`
-	Resources          []ResourceIdentity    `json:"resources"`
-	ProjectionRevision string                `json:"projection_revision"`
-	AdapterVersion     string                `json:"adapter_version"`
-	HostVersion        string                `json:"host_version"`
-	Instructions       []string              `json:"instructions"`
-	ValidityIdentity   string                `json:"validity_identity"`
-	CurrentEvidence    ControlledCheckStatus `json:"current_evidence"`
+	Pack               string
+	PackVersion        string
+	Surface            Surface
+	Scope              ControlledCheckScope
+	ProjectDigest      string
+	Resources          []ResourceIdentity
+	ProjectionRevision string
+	AdapterVersion     string
+	HostVersion        string
+	Instructions       []string
+	ValidityIdentity   string
+	CurrentEvidence    ControlledCheckStatus
 	request            ControlledCheckRequest
-}
-
-// ControlledCheckRecord is the controlled-check-record report: the preview a
-// person approved and the evidence recorded for it.
-type ControlledCheckRecord struct {
-	ControlledCheckPreview
-	RecordedEvidence ControlledCheckStatus `json:"recorded_evidence"`
-}
-
-// ControlledCheckRecordFor reports the evidence RecordControlledCheck returned
-// for preview.
-func ControlledCheckRecordFor(preview ControlledCheckPreview, recorded ControlledCheckStatus) ControlledCheckRecord {
-	preview.Report = "controlled-check-record"
-	return ControlledCheckRecord{ControlledCheckPreview: preview, RecordedEvidence: recorded}
 }
 
 type ControlledCheckRequest struct {
@@ -129,6 +110,13 @@ type FileControlledCheckStore struct {
 	mu   sync.Mutex
 }
 
+// MemoryControlledCheckStore keeps the controlled check evidence document in
+// memory, recorded exactly as FileControlledCheckStore records it.
+type MemoryControlledCheckStore struct {
+	mu       sync.Mutex
+	document controlledCheckDocument
+}
+
 type ControlledCheckEvidenceStore interface {
 	Status(context.Context, ControlledCheckIdentity) (ControlledCheckStatus, error)
 	Record(context.Context, ControlledCheckIdentity, ReadinessValue, time.Time) (ControlledCheckStatus, error)
@@ -136,6 +124,10 @@ type ControlledCheckEvidenceStore interface {
 
 func NewFileControlledCheckStore(packyHome string) *FileControlledCheckStore {
 	return &FileControlledCheckStore{path: filepath.Join(packyHome, "controlled-checks.json")}
+}
+
+func NewMemoryControlledCheckStore() *MemoryControlledCheckStore {
+	return &MemoryControlledCheckStore{document: controlledCheckDocument{SchemaVersion: controlledCheckSchemaVersion, Entries: []controlledCheckEvidence{}}}
 }
 
 func (f Facade) PreviewControlledCheck(ctx context.Context, request ControlledCheckRequest) (ControlledCheckPreview, error) {
@@ -186,7 +178,7 @@ func (p ControlledCheckPreview) identity() ControlledCheckIdentity {
 }
 
 func controlledCheckPreview(identity ControlledCheckIdentity, instructions []string, current ControlledCheckStatus, request ControlledCheckRequest) ControlledCheckPreview {
-	return ControlledCheckPreview{SchemaVersion: controlledCheckReportSchemaVersion, Report: "controlled-check-preview", Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
+	return ControlledCheckPreview{Pack: identity.Pack, PackVersion: identity.PackVersion, Surface: identity.Surface, Scope: identity.Scope, ProjectDigest: identity.ProjectDigest, Resources: append([]ResourceIdentity{}, identity.Resources...), ProjectionRevision: identity.ProjectionRevision, AdapterVersion: identity.AdapterVersion, HostVersion: identity.HostVersion, Instructions: append([]string{}, instructions...), ValidityIdentity: controlledCheckValidity(identity), CurrentEvidence: current, request: request}
 }
 
 func (f Facade) controlledCheckIdentity(ctx context.Context, request ControlledCheckRequest) (ControlledCheckIdentity, []string, error) {
@@ -395,12 +387,25 @@ func (s *FileControlledCheckStore) Status(ctx context.Context, identity Controll
 	if err != nil {
 		return ControlledCheckStatus{}, err
 	}
+	return document.status(identity), nil
+}
+
+func (s *MemoryControlledCheckStore) Status(_ context.Context, identity ControlledCheckIdentity) (ControlledCheckStatus, error) {
+	if err := ValidateSurface(identity.Surface); err != nil {
+		return ControlledCheckStatus{}, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.document.status(identity), nil
+}
+
+func (document controlledCheckDocument) status(identity ControlledCheckIdentity) ControlledCheckStatus {
 	validity := controlledCheckValidity(identity)
 	var stale *controlledCheckEvidence
 	for i := range document.Entries {
 		entry := document.Entries[i]
 		if entry.ValidityIdentity == validity {
-			return ControlledCheckStatus{State: ControlledCheckCurrent, Result: entry.Result, ObservedAt: entry.ObservedAt, ValidityIdentity: validity}, nil
+			return ControlledCheckStatus{State: ControlledCheckCurrent, Result: entry.Result, ObservedAt: entry.ObservedAt, ValidityIdentity: validity}
 		}
 		if controlledCheckSlot(entry.Identity) == controlledCheckSlot(identity) && (stale == nil || entry.ObservedAt > stale.ObservedAt) {
 			copy := entry
@@ -408,20 +413,60 @@ func (s *FileControlledCheckStore) Status(ctx context.Context, identity Controll
 		}
 	}
 	if stale != nil {
-		return ControlledCheckStatus{State: ControlledCheckStale, Result: stale.Result, ObservedAt: stale.ObservedAt, ValidityIdentity: stale.ValidityIdentity}, nil
+		return ControlledCheckStatus{State: ControlledCheckStale, Result: stale.Result, ObservedAt: stale.ObservedAt, ValidityIdentity: stale.ValidityIdentity}
 	}
-	return ControlledCheckStatus{State: ControlledCheckUnknown, ValidityIdentity: validity}, nil
+	return ControlledCheckStatus{State: ControlledCheckUnknown, ValidityIdentity: validity}
 }
 
 func controlledCheckSlot(identity ControlledCheckIdentity) string {
 	return string(identity.Scope) + "\x00" + identity.ProjectDigest + "\x00" + identity.Pack + "\x00" + string(identity.Surface)
 }
 
-func (s *FileControlledCheckStore) Record(ctx context.Context, identity ControlledCheckIdentity, result ReadinessValue, observedAt time.Time) (ControlledCheckStatus, error) {
+func newControlledCheckEvidence(identity ControlledCheckIdentity, result ReadinessValue, observedAt time.Time) (controlledCheckEvidence, error) {
 	evidence := controlledCheckEvidence{Identity: identity, ValidityIdentity: controlledCheckValidity(identity), Result: result, ObservedAt: observedAt.UTC().Truncate(time.Second).Format(time.RFC3339)}
+	return evidence, validateControlledCheckEvidence(evidence)
+}
+
+// record replaces the evidence of the slot of evidence, or adds it.
+func (document *controlledCheckDocument) record(evidence controlledCheckEvidence) (ControlledCheckStatus, error) {
+	replaced := false
+	for i := range document.Entries {
+		if controlledCheckSlot(document.Entries[i].Identity) == controlledCheckSlot(evidence.Identity) {
+			document.Entries[i] = evidence
+			replaced = true
+			break
+		}
+	}
+	if !replaced {
+		document.Entries = append(document.Entries, evidence)
+	}
+	if err := canonicalizeControlledCheckDocument(document); err != nil {
+		return ControlledCheckStatus{}, err
+	}
+	return ControlledCheckStatus{State: ControlledCheckCurrent, Result: evidence.Result, ObservedAt: evidence.ObservedAt, ValidityIdentity: evidence.ValidityIdentity}, nil
+}
+
+func (s *MemoryControlledCheckStore) Record(_ context.Context, identity ControlledCheckIdentity, result ReadinessValue, observedAt time.Time) (ControlledCheckStatus, error) {
+	evidence, err := newControlledCheckEvidence(identity, result, observedAt)
+	if err != nil {
+		return ControlledCheckStatus{}, err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := validateControlledCheckEvidence(evidence); err != nil {
+	document := controlledCheckDocument{SchemaVersion: s.document.SchemaVersion, Entries: slices.Clone(s.document.Entries)}
+	status, err := document.record(evidence)
+	if err != nil {
+		return ControlledCheckStatus{}, err
+	}
+	s.document = document
+	return status, nil
+}
+
+func (s *FileControlledCheckStore) Record(ctx context.Context, identity ControlledCheckIdentity, result ReadinessValue, observedAt time.Time) (ControlledCheckStatus, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	evidence, err := newControlledCheckEvidence(identity, result, observedAt)
+	if err != nil {
 		return ControlledCheckStatus{}, err
 	}
 	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
@@ -440,18 +485,8 @@ func (s *FileControlledCheckStore) Record(ctx context.Context, identity Controll
 	if err != nil {
 		return ControlledCheckStatus{}, err
 	}
-	replaced := false
-	for i := range document.Entries {
-		if controlledCheckSlot(document.Entries[i].Identity) == controlledCheckSlot(evidence.Identity) {
-			document.Entries[i] = evidence
-			replaced = true
-			break
-		}
-	}
-	if !replaced {
-		document.Entries = append(document.Entries, evidence)
-	}
-	if err := canonicalizeControlledCheckDocument(&document); err != nil {
+	status, err := document.record(evidence)
+	if err != nil {
 		return ControlledCheckStatus{}, err
 	}
 	data, err := json.MarshalIndent(document, "", "  ")
@@ -461,7 +496,7 @@ func (s *FileControlledCheckStore) Record(ctx context.Context, identity Controll
 	if err := atomicWriteState(s.path, append(data, '\n')); err != nil {
 		return ControlledCheckStatus{}, err
 	}
-	return ControlledCheckStatus{State: ControlledCheckCurrent, Result: evidence.Result, ObservedAt: evidence.ObservedAt, ValidityIdentity: evidence.ValidityIdentity}, nil
+	return status, nil
 }
 
 func (s *FileControlledCheckStore) Load(context.Context) (controlledCheckDocument, error) {

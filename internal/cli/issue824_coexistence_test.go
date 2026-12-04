@@ -11,6 +11,7 @@ import (
 	"github.com/yersonargotev/packy/internal/app"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
+	"github.com/yersonargotev/packy/internal/packactivation"
 )
 
 func TestIssue876RetiredDiscoveryRootsDoNotBlockRemainingSurfaces(t *testing.T) {
@@ -60,11 +61,21 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 	writeTestGitWorktree(t, project)
 	opts := fixture.options
 	opts.Getwd = func() (string, error) { return project, nil }
-	facade, err := app.New(opts).ActivationFacade(context.Background())
+	deps, err := app.New(opts).PackActivation(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := facade.Preview(context.Background(), capabilitypack.ActivationRequest{PackID: pack.ID(), Surface: capabilitypack.SurfaceAgents})
+	plan, err := packactivation.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: pack.ID(), Surface: capabilitypack.SurfaceAgents})
+	if err != nil {
+		t.Fatal(err)
+	}
+	required := []capabilitypack.ConsentKind{}
+	for _, phase := range plan.Phases() {
+		if phase.ApprovalRequired {
+			required = append(required, phase.Kind)
+		}
+	}
+	consent, err := packactivation.Approve(plan, required)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +87,7 @@ func TestIssue824SameSurfaceDiscoveryInvalidatesStaleGlobalPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := snapshotTree(t, fixture.home)
-	_, err = facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: plan, Approvals: []capabilitypack.ApprovalReceipt{plan.Approve(capabilitypack.ConsentReversibleLocal)}})
+	_, err = packactivation.Apply(context.Background(), deps, plan, consent)
 	if !errors.Is(err, capabilitypack.ErrStalePlan) {
 		t.Fatalf("new discovery did not invalidate plan: %v", err)
 	}

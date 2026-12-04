@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/controlledcheck"
 	"github.com/yersonargotev/packy/internal/engrambin"
 	"github.com/yersonargotev/packy/internal/packactivation"
 	"github.com/yersonargotev/packy/internal/packstatus"
@@ -31,20 +32,23 @@ func (a App) PackActivation(ctx context.Context) (packactivation.Deps, error) {
 	return deps, err
 }
 
-// ActivationFacade is the facade for global controlled checks, with the
-// global Agents and Claude surfaces.
-func (a App) ActivationFacade(ctx context.Context) (capabilitypack.Facade, error) {
+// ControlledCheck is the dependencies of global and project controlled
+// checks over the loaded Catalog Snapshots, with the global Agents and Claude
+// surfaces and the personal runtime surfaces.
+func (a App) ControlledCheck(ctx context.Context) (controlledcheck.Deps, error) {
 	deps, packyHome, err := a.globalActivation(ctx)
 	if err != nil {
-		return capabilitypack.Facade{}, err
+		return controlledcheck.Deps{}, err
 	}
-	return capabilitypack.NewFacade(deps.Catalog,
-		capabilitypack.WithClock(deps.Clock),
-		capabilitypack.WithProjectContract(a.options.ProjectContract),
-		capabilitypack.WithActivation(deps.Receipts, deps.Adapters),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(packyHome)),
-		capabilitypack.WithExternalEffects(deps.Tools, deps.Acquirers, deps.Executor),
-	), nil
+	snapshot, err := a.workstation.Resolve(workstation.Options{})
+	if err != nil {
+		return controlledcheck.Deps{}, err
+	}
+	return controlledcheck.Deps{
+		Catalog: deps.Catalog, Contract: a.options.ProjectContract, Receipts: deps.Receipts,
+		Evidence: capabilitypack.NewFileControlledCheckStore(packyHome), Tools: deps.Tools, Clock: deps.Clock, PackyHome: packyHome,
+		Adapters: deps.Adapters, ProjectAdapters: a.projectStatusAdapters(ctx, snapshot),
+	}, nil
 }
 
 // PackStatus is the dependencies of global status, Pack show, and project
@@ -110,16 +114,14 @@ func (a App) globalActivation(ctx context.Context) (packactivation.Deps, string,
 	}, composition.packyHome, nil
 }
 
-// ProjectFacade is the facade for the project controlled checks of the TUI
-// over composition's catalog.
-func (a App) ProjectFacade(composition Composition) capabilitypack.Facade {
-	return capabilitypack.NewFacade(composition.Catalog,
-		capabilitypack.WithClock(a.options.Clock),
-		capabilitypack.WithProjectContract(a.options.ProjectContract),
-		capabilitypack.WithActivation(a.Receipts(composition.packyHome), nil),
-		capabilitypack.WithControlledCheckEvidence(capabilitypack.NewFileControlledCheckStore(composition.packyHome)),
-		capabilitypack.WithExternalEffects(composition.tools, nil, nil),
-	)
+// ProjectControlledCheck is the dependencies of project controlled checks
+// over composition's catalog, with snapshot's personal runtime surfaces.
+func (a App) ProjectControlledCheck(ctx context.Context, composition Composition, snapshot workstation.Snapshot) controlledcheck.Deps {
+	return controlledcheck.Deps{
+		Catalog: composition.Catalog, Contract: a.options.ProjectContract, Receipts: a.Receipts(composition.packyHome),
+		Evidence: capabilitypack.NewFileControlledCheckStore(composition.packyHome), Tools: composition.tools, Clock: a.options.Clock,
+		PackyHome: snapshot.PackyHome(), ProjectAdapters: a.projectStatusAdapters(ctx, snapshot),
+	}
 }
 
 // ProjectInstall is the dependencies of project installation and update over
@@ -226,15 +228,6 @@ func (a App) executableResolver() capabilitypack.ExecutableResolver {
 	return toolbin.NewPATHResolver(a.options.Runner.LookPath)
 }
 
-// ProjectRuntimeAdapter is the personal runtime adapter of surface at
-// snapshot's home.
-func (a App) ProjectRuntimeAdapter(ctx context.Context, surface capabilitypack.Surface, snapshot workstation.Snapshot) capabilitypack.SurfaceAdapter {
-	if surface == "" {
-		return ProjectOfflineAdapter(surface)
-	}
-	return discoveryAdapter(surface, a.nativeProjectRuntimeAdapter(ctx, surface, snapshot), snapshot.Home(), "")
-}
-
 func (a App) nativeProjectRuntimeAdapter(ctx context.Context, surface capabilitypack.Surface, snapshot workstation.Snapshot) capabilitypack.SurfaceAdapter {
 	if adapter := a.options.SurfaceAdapters[surface]; adapter != nil {
 		return adapter
@@ -261,12 +254,14 @@ func (a App) nativeProjectRuntimeAdapter(ctx context.Context, surface capability
 	return a.withControlledCheckFacts(ctx, surface, nativeProjectOfflineAdapter(surface))
 }
 
-// projectStatusAdapters are the personal runtime adapters of every surface.
+// projectStatusAdapters are the personal runtime adapters of every surface at
+// snapshot's home.
 func (a App) projectStatusAdapters(ctx context.Context, snapshot workstation.Snapshot) map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
-	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceClaude: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceClaude, snapshot),
-		capabilitypack.SurfaceAgents: a.ProjectRuntimeAdapter(ctx, capabilitypack.SurfaceAgents, snapshot),
+	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{}
+	for _, surface := range []capabilitypack.Surface{capabilitypack.SurfaceClaude, capabilitypack.SurfaceAgents} {
+		adapters[surface] = discoveryAdapter(surface, a.nativeProjectRuntimeAdapter(ctx, surface, snapshot), snapshot.Home(), "")
 	}
+	return adapters
 }
 
 // ProjectOfflineAdapter is the surface adapter that removes or recovers
