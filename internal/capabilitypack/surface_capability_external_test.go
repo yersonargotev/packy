@@ -221,14 +221,15 @@ func projectInstructionAdapter(t *testing.T, bundle string, surface capabilitypa
 
 func uninstallProjectInstructionPack(t *testing.T, project, packyHome, packID string, surface capabilitypack.Surface, adapter capabilitypack.SurfaceAdapter) {
 	t.Helper()
-	preview, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, PackID: packID, Surface: surface, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
+	deps := projectUninstallDeps(nil, packyHome, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter})
+	preview, err := projectinstall.PreviewUninstall(context.Background(), deps, projectinstall.UninstallRequest{PackID: packID, Surface: surface, ProjectRoot: project})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		t.Fatalf("%s uninstall disposition = %s, blockers = %#v", packID, preview.Disposition, preview.Blockers)
 	}
-	if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter}}); err != nil {
+	if _, err := projectinstall.ApplyUninstall(context.Background(), deps, preview, projectinstall.ApproveUninstall(preview)); err != nil {
 		t.Fatal(err)
 	}
 }

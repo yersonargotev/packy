@@ -74,11 +74,12 @@ func TestProjectLifecycleWritesTheContractOnlyThroughItsStore(t *testing.T) {
 	for surface, offline := range adapters {
 		adapters[surface] = contractGuardAdapter{SurfaceAdapter: offline, t: t, project: project, batches: &batches}
 	}
-	uninstall, err := capabilitypack.PreviewProjectUninstall(ctx, capabilitypack.ProjectUninstallRequest{ObservedAt: testObservedAt, PackID: journalAlpha, ProjectRoot: project, Contract: contract}, adapters)
+	uninstallDeps := projectUninstallDeps(contract, packyHome, adapters)
+	uninstall, err := projectinstall.PreviewUninstall(ctx, uninstallDeps, projectinstall.UninstallRequest{PackID: journalAlpha, ProjectRoot: project})
 	if err != nil || uninstall.Disposition != capabilitypack.ProjectInstallPreviewable {
 		t.Fatalf("uninstall preview = %s %#v, %v", uninstall.Disposition, uninstall.Blockers, err)
 	}
-	if _, err := capabilitypack.ApplyProjectUninstall(ctx, capabilitypack.ProjectUninstallApplyRequest{Preview: uninstall, PackyHome: packyHome, Adapters: adapters}); err != nil {
+	if _, err := projectinstall.ApplyUninstall(ctx, uninstallDeps, uninstall, projectinstall.ApproveUninstall(uninstall)); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []projectcontract.Name{projectcontract.Manifest, projectcontract.Lock, projectcontract.Notices} {

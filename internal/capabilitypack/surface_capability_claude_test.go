@@ -87,11 +87,12 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if err := os.WriteFile(agentPath, agentBytes, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			uninstall, err := capabilitypack.PreviewProjectUninstall(context.Background(), capabilitypack.ProjectUninstallRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project}, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
+			deps := projectUninstallDeps(nil, packyHome, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
+			uninstall, err := projectinstall.PreviewUninstall(context.Background(), deps, projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project})
 			if err != nil || uninstall.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("uninstall = %#v, err=%v", uninstall, err)
 			}
-			if _, err := capabilitypack.ApplyProjectUninstall(context.Background(), capabilitypack.ProjectUninstallApplyRequest{Preview: uninstall, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter}}); err != nil {
+			if _, err := projectinstall.ApplyUninstall(context.Background(), deps, uninstall, projectinstall.ApproveUninstall(uninstall)); err != nil {
 				t.Fatal(err)
 			}
 			for _, target := range []string{agentPath, filepath.Join(project, ".claude", "skills", "workflow"), filepath.Join(project, ".claude", "assets", "guide", "RESOURCE")} {

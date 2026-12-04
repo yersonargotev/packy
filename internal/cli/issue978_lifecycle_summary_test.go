@@ -297,13 +297,13 @@ func TestIssue978LongProjectListsBecomeCountsUnlessVerbose(t *testing.T) {
 		t.Fatalf("install summary:\n%s", install)
 	}
 	uninstall := render(func(cmd *cobra.Command) error {
-		return renderProjectUninstallPreview(cmd, capabilitypack.JSONProjectUninstallPreview{Projections: removed}, true, false)
+		return renderProjectUninstallPreview(cmd, capabilitypack.ProjectUninstallPlan{Projections: removed}, true, false)
 	})
 	if !strings.Contains(uninstall, "Remove projections: 7 skills from .agents/skills; 1 agent from .claude/agents (--verbose for the list)\n") || strings.Contains(uninstall, "Remove projection: ") {
 		t.Fatalf("uninstall summary:\n%s", uninstall)
 	}
 	verbose := render(func(cmd *cobra.Command) error {
-		return renderProjectUninstallPreview(cmd, capabilitypack.JSONProjectUninstallPreview{Projections: removed}, true, true)
+		return renderProjectUninstallPreview(cmd, capabilitypack.ProjectUninstallPlan{Projections: removed}, true, true)
 	})
 	if strings.Count(verbose, "Remove projection: ") != 8 || strings.Contains(verbose, "--verbose for the list") {
 		t.Fatalf("verbose uninstall:\n%s", verbose)

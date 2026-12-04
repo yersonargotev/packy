@@ -91,7 +91,7 @@ func TestIssue1021UninstallOfAnAbsentProjectPackConverges(t *testing.T) {
 			}
 		}
 		out, err := executeCommand(t, NewRootCommand(opts), "uninstall", "missing", "--yes", "--json")
-		var result capabilitypack.ProjectUninstallApplyResult
+		var result projectUninstallApplyReport
 		if err != nil || json.Unmarshal([]byte(out), &result) != nil || result.Report != "project-uninstall-apply" || result.Status != "no-op" {
 			t.Fatalf("%s --json: err=%v\n%s", stage, err, out)
 		}
@@ -128,7 +128,7 @@ func TestIssue1021UninstallOfAnAbsentProjectSurfaceConverges(t *testing.T) {
 		if out := run("uninstall", pack.ID(), "--surface", "claude", "--yes"); out != want {
 			t.Fatalf("%s: got %q, want %q", stage, out, want)
 		}
-		var result capabilitypack.ProjectUninstallApplyResult
+		var result projectUninstallApplyReport
 		if out := run("uninstall", pack.ID(), "--surface", "claude", "--yes", "--json"); json.Unmarshal([]byte(out), &result) != nil || result.Status != "no-op" {
 			t.Fatalf("%s --json:\n%s", stage, out)
 		}

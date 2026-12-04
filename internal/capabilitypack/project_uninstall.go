@@ -18,8 +18,6 @@ import (
 	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
-const ProjectUninstallPreviewSchemaVersion = 3
-
 type ProjectUninstallRequest struct {
 	PackID      string
 	Surface     Surface
@@ -36,7 +34,29 @@ const (
 	ProjectUninstallPack    ProjectUninstallScope = "pack"
 )
 
-type JSONProjectUninstallPreview struct {
+// ProjectUninstallPlan is the Preview of one project uninstall. Observation
+// seals it, so Apply proceeds only while the project still matches the plan a
+// person approved.
+type ProjectUninstallPlan struct {
+	ProjectRoot    string
+	Pack           ProjectManifestPack
+	Surface        Surface
+	Scope          ProjectUninstallScope
+	Force          bool
+	Projections    []ProjectProjectionStatus
+	ForcedRemovals []ProjectProjectionStatus
+	Contracts      []string
+	Blockers       []ProjectInstallBlocker
+	Disposition    ProjectInstallDisposition
+	Observation    string
+	projectRoot    string
+	request        ProjectUninstallRequest
+	actions        []ProjectionAction
+}
+
+// sealedProjectUninstallPlan is the document whose digest seals a
+// ProjectUninstallPlan.
+type sealedProjectUninstallPlan struct {
 	SchemaVersion  int                       `json:"schema_version"`
 	Report         string                    `json:"report"`
 	DryRun         bool                      `json:"dry_run"`
@@ -51,25 +71,11 @@ type JSONProjectUninstallPreview struct {
 	Blockers       []ProjectInstallBlocker   `json:"blockers"`
 	Disposition    ProjectInstallDisposition `json:"disposition"`
 	Observation    string                    `json:"observation"`
-	projectRoot    string
-	request        ProjectUninstallRequest
-	actions        []ProjectionAction
 }
 
-type ProjectUninstallApplyRequest struct {
-	Preview   JSONProjectUninstallPreview
-	PackyHome string
-	Adapters  map[Surface]SurfaceAdapter
-}
-
-type ProjectUninstallApplyResult struct {
-	SchemaVersion int    `json:"schema_version"`
-	Report        string `json:"report"`
-	Status        string `json:"status"`
-	Observation   string `json:"observation"`
-	// Projections counts the projections whose removal this Apply verified. It
-	// is human-output evidence, not part of the JSON report.
-	Projections int `json:"-"`
+// ProjectUninstallEffect is one project file an uninstall changes or removes.
+type ProjectUninstallEffect struct {
+	Kind, Target, Description, Change string
 }
 
 type ProjectUninstallNotActionableError struct{ Disposition ProjectInstallDisposition }
@@ -82,9 +88,8 @@ func (ProjectUninstallNotActionableError) FailureCode() failurecode.Code {
 	return failurecode.PlanBlocked
 }
 
-func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallRequest, adapters map[Surface]SurfaceAdapter) (JSONProjectUninstallPreview, error) {
-	report := JSONProjectUninstallPreview{
-		SchemaVersion: ProjectUninstallPreviewSchemaVersion, Report: "project-uninstall-preview", DryRun: true,
+func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallRequest, adapters map[Surface]SurfaceAdapter) (ProjectUninstallPlan, error) {
+	report := ProjectUninstallPlan{
 		ProjectRoot: "<project-root>", projectRoot: request.ProjectRoot, request: request,
 		Contracts: []string{"PACKY-NOTICES.md", "packy.json", "packy.lock.json"}, Blockers: []ProjectInstallBlocker{},
 		Force: request.Force, ForcedRemovals: []ProjectProjectionStatus{},
@@ -324,10 +329,34 @@ func PreviewProjectUninstall(ctx context.Context, request ProjectUninstallReques
 	return report, nil
 }
 
+// RepreviewProjectUninstall previews the exact request of plan again against
+// the project as it is now.
+func RepreviewProjectUninstall(ctx context.Context, plan ProjectUninstallPlan, adapters map[Surface]SurfaceAdapter) (ProjectUninstallPlan, error) {
+	return PreviewProjectUninstall(ctx, plan.request, adapters)
+}
+
+// Effects lists the project files plan changes or removes, each target
+// relative to the project root.
+func (p ProjectUninstallPlan) Effects() ([]ProjectUninstallEffect, error) {
+	var effects []ProjectUninstallEffect
+	for _, action := range p.actions {
+		target, err := RelativeProjectTarget(p.projectRoot, action.Target)
+		if err != nil {
+			return nil, err
+		}
+		change := "changed"
+		if action.Mode == ProjectionDeleteTarget {
+			change = "removed"
+		}
+		effects = append(effects, ProjectUninstallEffect{Kind: string(action.Kind), Target: target, Description: action.Description, Change: change})
+	}
+	return effects, nil
+}
+
 // convergedProjectUninstall reports a Pack, or one surface of it, that the project
 // does not declare, with empty projections and contracts, keeping the requested
 // surface as the scope.
-func convergedProjectUninstall(report JSONProjectUninstallPreview) JSONProjectUninstallPreview {
+func convergedProjectUninstall(report ProjectUninstallPlan) ProjectUninstallPlan {
 	report.Pack = ProjectManifestPack{ID: report.request.PackID}
 	report.Surface, report.Scope = report.request.Surface, ProjectUninstallPack
 	if report.Surface != "" {
@@ -521,84 +550,79 @@ func withoutProjectSurface(projections []ProjectProjectionPlan, surface Surface)
 	return result
 }
 
-func ApplyProjectUninstall(ctx context.Context, request ProjectUninstallApplyRequest) (ProjectUninstallApplyResult, error) {
-	preview := request.Preview
-	if len(request.Adapters) == 0 || request.PackyHome == "" || preview.projectRoot == "" {
-		return ProjectUninstallApplyResult{}, errors.New("project uninstall Apply requires the exact preview, adapters, and Packy Home")
+// BeginProjectUninstall takes the guard of the project of plan for an
+// uninstall through adapters, as BeginProjectApply does for an install.
+func BeginProjectUninstall(ctx context.Context, packyHome string, plan ProjectUninstallPlan, adapters map[Surface]SurfaceAdapter) (*ProjectApply, error) {
+	if len(adapters) == 0 || packyHome == "" || plan.projectRoot == "" {
+		return nil, errors.New("project uninstall Apply requires the exact preview, adapters, and Packy Home")
 	}
-	if preview.Disposition != ProjectInstallPreviewable {
-		return ProjectUninstallApplyResult{}, ProjectUninstallNotActionableError{Disposition: preview.Disposition}
-	}
-	guard, err := acquireProjectInstallGuard(ctx, preview.projectRoot)
+	return beginProjectApply(ctx, packyHome, plan.projectRoot, NewProjectSurfaceAdapterSet(adapters))
+}
+
+// WriteUninstall journals and applies the removals of plan, verifies them, and
+// last writes or removes the lock. A failed write or verification restores the
+// project.
+func (a *ProjectApply) WriteUninstall(ctx context.Context, contract projectcontract.Store, plan ProjectUninstallPlan) error {
+	nonLock, lockAction, err := plan.splitLock()
 	if err != nil {
-		return ProjectUninstallApplyResult{}, err
+		return err
 	}
-	defer guard.Close()
-	if err := checkPendingProjectApply(request.PackyHome, preview.projectRoot); err != nil {
-		return ProjectUninstallApplyResult{}, err
-	}
-	fresh, err := PreviewProjectUninstall(ctx, preview.request, request.Adapters)
-	if err != nil {
-		return ProjectUninstallApplyResult{}, err
-	}
-	if fresh.Observation != preview.Observation {
-		return ProjectUninstallApplyResult{}, StalePlanError{Precondition: "project targets changed after preview"}
-	}
-	if fresh.Disposition != ProjectInstallPreviewable {
-		return ProjectUninstallApplyResult{}, ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
-	}
-	adapter := NewProjectSurfaceAdapterSet(request.Adapters)
-	contract := fresh.request.Contract
-	lockIndex := -1
-	for i, action := range fresh.actions {
-		if action.Kind == ActionProjectLockFile {
-			lockIndex = i
-			break
-		}
-	}
-	if lockIndex < 0 {
-		return ProjectUninstallApplyResult{}, errors.New("project uninstall plan omitted the final lock removal")
-	}
-	nonLock := append([]ProjectionAction(nil), fresh.actions[:lockIndex]...)
-	lockAction := fresh.actions[lockIndex]
 	forward := append(append([]ProjectionAction(nil), nonLock...), lockAction)
-	rollback, err := captureMutationRollback(fresh.projectRoot, contract, forward)
+	rollback, err := captureMutationRollback(plan.projectRoot, contract, forward)
 	if err != nil {
-		return ProjectUninstallApplyResult{}, err
+		return err
 	}
 	if err := rollback.plan(forward, lockAction.Target); err != nil {
-		return ProjectUninstallApplyResult{}, err
+		return err
 	}
-	if err := beginProjectApplyJournal(request.PackyHome, fresh.projectRoot, "uninstall", fresh.Pack.ID, rollback); err != nil {
-		return ProjectUninstallApplyResult{}, err
+	if err := beginProjectApplyJournal(a.packyHome, plan.projectRoot, "uninstall", plan.Pack.ID, rollback); err != nil {
+		return err
 	}
-	fail := func(cause error) (ProjectUninstallApplyResult, error) {
-		return ProjectUninstallApplyResult{}, rollbackProjectMutation(ctx, adapter, rollback, cause)
+	a.rollback = rollback
+	if actionErr := rollback.apply(ctx, a.adapter, nonLock); actionErr != nil {
+		return a.Restore(ctx, actionErr)
 	}
-	if actionErr := rollback.apply(ctx, adapter, nonLock); actionErr != nil {
-		return fail(actionErr)
+	if err := verifyProjectUninstallActions(contract, plan.projectRoot, nonLock); err != nil {
+		return a.Restore(ctx, err)
 	}
-	if err := verifyProjectUninstallActions(contract, fresh.projectRoot, nonLock); err != nil {
-		return fail(err)
+	if actionErr := rollback.apply(ctx, a.adapter, []ProjectionAction{lockAction}); actionErr != nil {
+		return a.Restore(ctx, actionErr)
 	}
-	if actionErr := rollback.apply(ctx, adapter, []ProjectionAction{lockAction}); actionErr != nil {
-		return fail(actionErr)
+	return nil
+}
+
+// VerifyProjectUninstall verifies that the lock of the project of plan was
+// removed or rewritten as plan describes.
+func VerifyProjectUninstall(contract projectcontract.Store, plan ProjectUninstallPlan) error {
+	_, lockAction, err := plan.splitLock()
+	if err != nil {
+		return err
 	}
-	if lockAction.Mode == ProjectionDeleteTarget {
-		if lock, err := contract.Stat(fresh.projectRoot, projectcontract.Lock); err != nil || lock.Exists {
-			if err == nil {
-				err = ErrVerificationFailed
-			}
-			return fail(err)
+	if lockAction.Mode != ProjectionDeleteTarget {
+		return verifyContractFile(contract, plan.projectRoot, projectcontract.Lock, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode))
+	}
+	lock, err := contract.Stat(plan.projectRoot, projectcontract.Lock)
+	if err == nil && lock.Exists {
+		err = ErrVerificationFailed
+	}
+	return err
+}
+
+// RemoveEmptyParents removes the project directories that the removals of
+// plan left empty.
+func (p ProjectUninstallPlan) RemoveEmptyParents() {
+	RemoveEmptyParents(p.projectRoot, p.actions)
+}
+
+// splitLock splits the actions of plan into the removals before the lock and
+// the final write or removal of the lock.
+func (p ProjectUninstallPlan) splitLock() ([]ProjectionAction, ProjectionAction, error) {
+	for i, action := range p.actions {
+		if action.Kind == ActionProjectLockFile {
+			return append([]ProjectionAction(nil), p.actions[:i]...), action, nil
 		}
-	} else if err := verifyContractFile(contract, fresh.projectRoot, projectcontract.Lock, []byte(lockAction.Content), fs.FileMode(lockAction.FileMode)); err != nil {
-		return fail(err)
 	}
-	if err := removeProjectApplyJournal(rollback.journal); err != nil {
-		return ProjectUninstallApplyResult{}, err
-	}
-	RemoveEmptyParents(fresh.projectRoot, fresh.actions)
-	return ProjectUninstallApplyResult{SchemaVersion: 2, Report: "project-uninstall-apply", Status: "verified", Observation: fresh.Observation, Projections: len(fresh.Projections)}, nil
+	return nil, ProjectionAction{}, errors.New("project uninstall plan omitted the final lock removal")
 }
 
 // RemoveEmptyParents removes each real directory between a deleted target and
@@ -655,12 +679,15 @@ func planProjectNoticeRemoval(contract projectcontract.Store, projectRoot string
 	return action, nil, nil
 }
 
-func sealProjectUninstallPreview(report JSONProjectUninstallPreview) string {
-	report.Observation = ""
+func sealProjectUninstallPreview(plan ProjectUninstallPlan) string {
 	data, _ := json.Marshal(struct {
-		Report  JSONProjectUninstallPreview
+		Report  sealedProjectUninstallPlan
 		Actions []ProjectionAction
-	}{Report: report, Actions: report.actions})
+	}{Report: sealedProjectUninstallPlan{
+		SchemaVersion: 3, Report: "project-uninstall-preview", DryRun: true,
+		ProjectRoot: plan.ProjectRoot, Pack: plan.Pack, Surface: plan.Surface, Scope: plan.Scope, Force: plan.Force,
+		Projections: plan.Projections, ForcedRemovals: plan.ForcedRemovals, Contracts: plan.Contracts, Blockers: plan.Blockers, Disposition: plan.Disposition,
+	}, Actions: plan.actions})
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }

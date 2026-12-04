@@ -2,6 +2,9 @@ package cli
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -396,7 +399,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		}
 		return projectDeactivationPreviewForTUI(preview, projectRoot), nil
 	case "uninstall":
-		preview, _, previewErr := b.previewProjectUninstall(ctx, snapshot, request.PackID, surface, projectRoot)
+		preview, _, previewErr := b.previewProjectUninstall(ctx, snapshot, b.app.ProjectUninstall(snapshot), request.PackID, surface, projectRoot)
 		return preview, previewErr
 	default:
 		return tui.Preview{}, fmt.Errorf("project preview operation %q is unsupported", operation)
@@ -605,7 +608,8 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		progress(tui.ApplyProgress{Phase: "verification"})
 		return tui.ApplyResult{Stage: "verification", Verified: applied.Status == "inactive", Summary: fmt.Sprintf("Personally deactivated %s for the current project", request.Preview.PackID), Details: []string{"Project installation remains independently installed"}}, nil
 	case "uninstall":
-		freshView, fresh, previewErr := b.previewProjectUninstall(ctx, snapshot, request.Preview.PackID, surface, projectRoot)
+		deps := b.app.ProjectUninstall(snapshot)
+		freshView, fresh, previewErr := b.previewProjectUninstall(ctx, snapshot, deps, request.Preview.PackID, surface, projectRoot)
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
 		}
@@ -616,17 +620,20 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			return tui.ApplyResult{Stage: "approval"}, err
 		}
 		progress(tui.ApplyProgress{Phase: "apply"})
-		applied, applyErr := capabilitypack.ApplyProjectPackUninstall(ctx, capabilitypack.ProjectPackUninstallApplyRequest{Preview: fresh, DestructiveCleanupApproved: true})
-		if applyErr != nil {
-			result := tui.ApplyResult{Stage: applied.Stage, Summary: "Project uninstall stopped before verification", RollbackVerified: applied.RollbackVerified, PendingActions: []string{"Reload project status and create a fresh uninstall preview"}}
-			if applied.Status == "partial" {
-				result.Summary = "Project Pack uninstalled with pending personal effects"
-				result.PendingActions = nil
-				for _, pending := range applied.PendingSurfaces {
-					result.PendingActions = append(result.PendingActions, "Personal runtime on "+string(pending)+" still requires deactivation")
-				}
+		stopped := tui.ApplyResult{Stage: "revalidation", Summary: "Project uninstall stopped before verification", PendingActions: []string{"Reload project status and create a fresh uninstall preview"}}
+		if fresh.Disposition != capabilitypack.ProjectInstallPreviewable {
+			return stopped, capabilitypack.ProjectUninstallNotActionableError{Disposition: fresh.Disposition}
+		}
+		if _, applyErr := projectinstall.ApplyUninstall(ctx, deps, fresh.Uninstall, projectinstall.ApproveUninstall(fresh.Uninstall)); applyErr != nil {
+			var mutationErr capabilitypack.ProjectMutationError
+			stopped.Stage, stopped.RollbackVerified = "apply", errors.As(applyErr, &mutationErr) && mutationErr.RollbackVerified
+			return stopped, applyErr
+		}
+		if fresh.Deactivation.Disposition != capabilitypack.ProjectDeactivationConverged {
+			if _, err := capabilitypack.ApplyProjectDeactivationAfterUninstall(ctx, fresh.Deactivation); err != nil {
+				pending := "Personal runtime on " + string(fresh.Deactivation.Surface) + " still requires deactivation"
+				return tui.ApplyResult{Stage: "verification", Summary: "Project Pack uninstalled with pending personal effects", PendingActions: []string{pending}}, err
 			}
-			return result, applyErr
 		}
 		progress(tui.ApplyProgress{Phase: "verification"})
 		summary := fmt.Sprintf("Uninstalled %s from %s in the current project", request.Preview.PackID, request.Preview.Surface)
@@ -635,21 +642,85 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			summary = fmt.Sprintf("Uninstalled %s from the current project", request.Preview.PackID)
 			details = []string{"Personal runtime deactivation and complete project-owned removal verified"}
 		}
-		return tui.ApplyResult{Stage: applied.Stage, Verified: applied.Status == "verified", Summary: summary, Details: details}, nil
+		return tui.ApplyResult{Stage: "verification", Verified: true, Summary: summary, Details: details}, nil
 	default:
 		return tui.ApplyResult{Stage: "revalidation"}, fmt.Errorf("project Apply operation %q is unsupported", request.Preview.Operation)
 	}
 }
 
-func (b *tuiBackend) previewProjectUninstall(ctx context.Context, snapshot workstation.Snapshot, packID string, surface capabilitypack.Surface, projectRoot string) (tui.Preview, capabilitypack.ProjectPackUninstallPreview, error) {
-	preview, err := capabilitypack.PreviewProjectPackUninstall(ctx, capabilitypack.ProjectPackUninstallRequest{
-		PackID: packID, Surface: surface, ProjectRoot: projectRoot, Contract: b.app.ProjectContract(), PackyHome: snapshot.PackyHome(),
-		UninstallAdapter: app.ProjectOfflineAdapter(surface), RuntimeAdapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot), ObservedAt: b.app.Now(),
+// projectPackUninstall is a TUI project uninstall: the uninstall of one
+// surface together with the personal deactivation it requires.
+type projectPackUninstall struct {
+	Pack         capabilitypack.ProjectManifestPack
+	Disposition  capabilitypack.ProjectInstallDisposition
+	Uninstall    capabilitypack.ProjectUninstallPlan
+	Deactivation capabilitypack.JSONProjectDeactivationPreview
+	Effects      []capabilitypack.ProjectUninstallEffect
+	Retained     []string
+	Observation  string
+}
+
+func (b *tuiBackend) previewProjectUninstall(ctx context.Context, snapshot workstation.Snapshot, deps projectinstall.Deps, packID string, surface capabilitypack.Surface, projectRoot string) (tui.Preview, projectPackUninstall, error) {
+	var plan projectPackUninstall
+	if packID == "" || surface == "" {
+		return tui.Preview{}, plan, errors.New("project Pack uninstall preview requires the Pack, surface, project root, contract store, Packy Home, and lifecycle adapters")
+	}
+	installation, err := capabilitypack.LoadProjectInstallation(deps.Contract, projectRoot)
+	if err != nil {
+		return tui.Preview{}, plan, err
+	}
+	index := slices.IndexFunc(installation.Manifest.Packs, func(pack capabilitypack.ProjectManifestPack) bool { return pack.ID == packID })
+	if index < 0 {
+		return tui.Preview{}, plan, fmt.Errorf("capability pack %q is not declared by this project installation", packID)
+	}
+	plan.Pack = installation.Manifest.Packs[index]
+	plan.Deactivation, err = capabilitypack.PreviewProjectDeactivation(ctx, capabilitypack.ProjectDeactivationRequest{
+		PackID: packID, Surface: surface, ProjectRoot: projectRoot, Contract: deps.Contract, PackyHome: deps.PackyHome, Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot),
 	})
 	if err != nil {
-		return tui.Preview{}, capabilitypack.ProjectPackUninstallPreview{}, err
+		return tui.Preview{}, plan, err
 	}
-	return projectUninstallPreviewForTUI(preview, projectRoot), preview, nil
+	plan.Uninstall, err = projectinstall.PreviewUninstall(ctx, deps, projectinstall.UninstallRequest{PackID: packID, Surface: surface, ProjectRoot: projectRoot})
+	if err != nil {
+		return tui.Preview{}, plan, err
+	}
+	if plan.Effects, err = plan.Uninstall.Effects(); err != nil {
+		return tui.Preview{}, plan, err
+	}
+	planned := make(map[string]bool, len(plan.Effects))
+	for _, effect := range plan.Effects {
+		planned[effect.Target] = true
+	}
+	for _, projection := range plan.Uninstall.Projections {
+		if !planned[projection.Target] {
+			plan.Retained = append(plan.Retained, projection.Target)
+		}
+	}
+	plan.Disposition = plan.Uninstall.Disposition
+	if plan.Deactivation.Disposition == capabilitypack.ProjectDeactivationBlocked {
+		plan.Disposition = capabilitypack.ProjectInstallBlocked
+	}
+	plan.Observation = sealProjectPackUninstall(plan)
+	return projectUninstallPreviewForTUI(plan, projectRoot), plan, nil
+}
+
+// sealProjectPackUninstall is the digest that identifies plan to the TUI.
+func sealProjectPackUninstall(plan projectPackUninstall) string {
+	data, _ := json.Marshal(struct {
+		ProjectRoot    string                                        `json:"project_root"`
+		Pack           capabilitypack.ProjectManifestPack            `json:"pack"`
+		Disposition    capabilitypack.ProjectInstallDisposition      `json:"disposition"`
+		Uninstall      projectUninstallPreviewReport                 `json:"uninstall"`
+		Deactivation   capabilitypack.JSONProjectDeactivationPreview `json:"deactivation"`
+		ProjectEffects []capabilitypack.ProjectUninstallEffect       `json:"project_effects"`
+		Retained       []string                                      `json:"retained"`
+		Observation    string                                        `json:"observation"`
+	}{
+		Pack: plan.Pack, Disposition: plan.Disposition, Uninstall: newProjectUninstallPreviewReport(plan.Uninstall, true),
+		Deactivation: plan.Deactivation, ProjectEffects: plan.Effects, Retained: plan.Retained,
+	})
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 func (b *tuiBackend) requireCurrentProject(expectedRoot string) (workstation.Snapshot, string, error) {
@@ -872,7 +943,7 @@ func projectDeactivationPreviewForTUI(report capabilitypack.JSONProjectDeactivat
 	return preview
 }
 
-func projectUninstallPreviewForTUI(plan capabilitypack.ProjectPackUninstallPreview, projectRoot string) tui.Preview {
+func projectUninstallPreviewForTUI(plan projectPackUninstall, projectRoot string) tui.Preview {
 	report := plan.Uninstall
 	preview := tui.Preview{
 		ID: plan.Observation, Digest: plan.Observation, Operation: "uninstall", Disposition: string(plan.Disposition), PackID: plan.Pack.ID, PackVersion: plan.Pack.Version,
@@ -881,7 +952,7 @@ func projectUninstallPreviewForTUI(plan capabilitypack.ProjectPackUninstallPrevi
 	if preview.Surface == "" && len(plan.Pack.Surfaces) == 1 {
 		preview.Surface = string(plan.Pack.Surfaces[0])
 	}
-	actions := make([]string, 0, len(plan.ProjectEffects)+1)
+	actions := make([]string, 0, len(plan.Effects)+1)
 	for _, deactivation := range []capabilitypack.JSONProjectDeactivationPreview{plan.Deactivation} {
 		if deactivation.Disposition != capabilitypack.ProjectDeactivationConverged {
 			preview.PendingActions = append(preview.PendingActions, fmt.Sprintf("Personal activation consent on %s must be removed as part of this uninstall", deactivation.Surface))
@@ -891,7 +962,7 @@ func projectUninstallPreviewForTUI(plan capabilitypack.ProjectPackUninstallPrevi
 			preview.Blockers = append(preview.Blockers, tui.PreviewBlocker{Kind: blocker.Code, Subject: blocker.Resource.String(), Detail: blocker.Detail + "; " + blocker.Remediation})
 		}
 	}
-	for _, effect := range plan.ProjectEffects {
+	for _, effect := range plan.Effects {
 		preview.Effects = append(preview.Effects, tui.PreviewEffect{Kind: effect.Kind, Target: effect.Target, Description: effect.Description})
 		if effect.Change == "removed" {
 			preview.Diff.Removed = append(preview.Diff.Removed, effect.Target)

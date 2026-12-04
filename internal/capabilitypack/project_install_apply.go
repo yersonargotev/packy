@@ -33,11 +33,15 @@ func BeginProjectApply(ctx context.Context, packyHome string, plan ProjectInstal
 	if adapter == nil || plan.projectRoot == "" || packyHome == "" {
 		return nil, errors.New("project installation Apply requires the exact preview, adapter, and Packy Home")
 	}
-	guard, err := acquireProjectInstallGuard(ctx, plan.projectRoot)
+	return beginProjectApply(ctx, packyHome, plan.projectRoot, adapter)
+}
+
+func beginProjectApply(ctx context.Context, packyHome, projectRoot string, adapter SurfaceAdapter) (*ProjectApply, error) {
+	guard, err := acquireProjectInstallGuard(ctx, projectRoot)
 	if err != nil {
 		return nil, err
 	}
-	if err := checkPendingProjectApply(packyHome, plan.projectRoot); err != nil {
+	if err := checkPendingProjectApply(packyHome, projectRoot); err != nil {
 		guard.Close()
 		return nil, err
 	}
@@ -127,8 +131,8 @@ func (a *ProjectApply) WriteInstall(ctx context.Context, contract projectcontrac
 	return nil
 }
 
-// Restore rolls back what WriteInstall wrote and reports cause as a
-// ProjectMutationError whose rollback was verified.
+// Restore rolls back what WriteInstall or WriteUninstall wrote and reports
+// cause as a ProjectMutationError whose rollback was verified.
 func (a *ProjectApply) Restore(ctx context.Context, cause error) error {
 	return rollbackProjectMutation(ctx, a.adapter, a.rollback, cause)
 }

@@ -210,3 +210,109 @@ func TestUpdateMovesTheProjectToTheCurrentCatalogVersion(t *testing.T) {
 		t.Fatalf("manifest after update = %s; want version %s", manifest, candidate.CurrentVersion())
 	}
 }
+
+func (p project) install(t *testing.T) {
+	t.Helper()
+	plan := p.preview(t, capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll})
+	if _, err := projectinstall.Apply(context.Background(), p.deps, plan, projectinstall.Approve(plan, false)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p project) previewUninstall(t *testing.T, force bool) capabilitypack.ProjectUninstallPlan {
+	t.Helper()
+	plan, err := projectinstall.PreviewUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, ProjectRoot: p.root, Force: force})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+func TestUninstallRemovesThePackAndThenConverges(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	plan := p.previewUninstall(t, false)
+	if plan.Disposition != capabilitypack.ProjectInstallPreviewable || plan.Scope != capabilitypack.ProjectUninstallPack || p.contractFile(t, projectcontract.Lock) == "" {
+		t.Fatalf("preview = %s scope %s; want a previewable complete uninstall that writes nothing", plan.Disposition, plan.Scope)
+	}
+	result, err := projectinstall.ApplyUninstall(context.Background(), p.deps, plan, projectinstall.ApproveUninstall(plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != projectinstall.Verified || result.Projections != 1 || result.Observation != plan.Observation {
+		t.Fatalf("apply = %+v; want one verified removal of the approved plan", result)
+	}
+	for _, name := range []projectcontract.Name{projectcontract.Manifest, projectcontract.Lock, projectcontract.Notices} {
+		if content := p.contractFile(t, name); content != "" {
+			t.Fatalf("uninstall kept %s:\n%s", name, content)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(p.root, ".agents")); !os.IsNotExist(err) {
+		t.Fatalf("uninstall left the projection or its empty parents: %v", err)
+	}
+	if again := p.previewUninstall(t, false); again.Disposition != capabilitypack.ProjectInstallConverged {
+		t.Fatalf("preview after uninstall = %s; want converged", again.Disposition)
+	}
+}
+
+func TestUninstallRequiresConsentToTheExactPlan(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	plan := p.previewUninstall(t, false)
+	other := plan
+	other.Observation = "another preview"
+	lock := p.contractFile(t, projectcontract.Lock)
+	if _, err := projectinstall.ApplyUninstall(context.Background(), p.deps, plan, projectinstall.ApproveUninstall(other)); err == nil {
+		t.Fatal("uninstall accepted consent to another preview")
+	}
+	if p.contractFile(t, projectcontract.Lock) != lock {
+		t.Fatal("uninstall without consent changed the lock")
+	}
+}
+
+func TestUninstallRefusesAPlanTheProjectNoLongerMatches(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	plan := p.previewUninstall(t, false)
+	skill := filepath.Join(p.root, ".agents", "skills", "guide", "SKILL.md")
+	if err := os.WriteFile(skill, []byte("operator edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lock := p.contractFile(t, projectcontract.Lock)
+	_, err := projectinstall.ApplyUninstall(context.Background(), p.deps, plan, projectinstall.ApproveUninstall(plan))
+	var stale capabilitypack.StalePlanError
+	if !errors.As(err, &stale) {
+		t.Fatalf("uninstall after the project changed = %v; want a stale plan", err)
+	}
+	if got, _ := os.ReadFile(skill); string(got) != "operator edit\n" || p.contractFile(t, projectcontract.Lock) != lock {
+		t.Fatalf("refused uninstall changed the project: %q", got)
+	}
+}
+
+func TestUninstallRemovesDriftOnlyWithForce(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	skill := filepath.Join(p.root, ".agents", "skills", "guide", "SKILL.md")
+	if err := os.WriteFile(skill, []byte("operator edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	blocked := p.previewUninstall(t, false)
+	_, err := projectinstall.ApplyUninstall(context.Background(), p.deps, blocked, projectinstall.ApproveUninstall(blocked))
+	var notActionable capabilitypack.ProjectUninstallNotActionableError
+	if blocked.Disposition != capabilitypack.ProjectInstallBlocked || !errors.As(err, &notActionable) {
+		t.Fatalf("drifted uninstall = %s, %v; want a blocked plan that Apply refuses", blocked.Disposition, err)
+	}
+	if got, _ := os.ReadFile(skill); string(got) != "operator edit\n" {
+		t.Fatalf("refused uninstall changed the drifted projection: %q", got)
+	}
+	forced := p.previewUninstall(t, true)
+	if forced.Disposition != capabilitypack.ProjectInstallPreviewable || len(forced.ForcedRemovals) != 1 {
+		t.Fatalf("forced preview = %s with %d forced removals; want one", forced.Disposition, len(forced.ForcedRemovals))
+	}
+	if _, err := projectinstall.ApplyUninstall(context.Background(), p.deps, forced, projectinstall.ApproveUninstall(forced)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(skill); !os.IsNotExist(err) || p.contractFile(t, projectcontract.Lock) != "" {
+		t.Fatalf("forced uninstall kept the drifted projection or the lock: %v", err)
+	}
+}
