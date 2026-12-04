@@ -107,15 +107,6 @@ func cloneRuntimeModeResults(values []RuntimeModeResult) []RuntimeModeResult {
 	return result
 }
 
-func sortedRuntimeModeResults(values []RuntimeModeResult) []RuntimeModeResult {
-	result := cloneRuntimeModeResults(values)
-	sort.Slice(result, func(i, j int) bool {
-		return runtimeModeEvidenceKey(result[i].ResourceID, result[i].ModeID) <
-			runtimeModeEvidenceKey(result[j].ResourceID, result[j].ModeID)
-	})
-	return result
-}
-
 func cloneRuntimeEvidence(value RuntimeEvidence) RuntimeEvidence {
 	value.Requirements = append([]RuntimeRequirementObservation{}, value.Requirements...)
 	value.Authorities = append([]RuntimeAuthorityObservation{}, value.Authorities...)
