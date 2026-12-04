@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestFacadeShowReturnsCanonicalDescriptiveResourceInventory(t *testing.T) {
+func TestShowReturnsCanonicalDescriptiveResourceInventory(t *testing.T) {
 	pack := Pack{
 		ID:          "example",
 		Version:     "1.0.0",
@@ -18,12 +18,9 @@ func TestFacadeShowReturnsCanonicalDescriptiveResourceInventory(t *testing.T) {
 			{Kind: "asset", ID: "rubric", Description: "Provides the review rubric."},
 		},
 	}
-	facade := NewFacade(
-		Catalog{packs: []Pack{pack}, entries: []catalogEntry{{ID: pack.ID}}},
-		WithActivation(&fakeActivationStore{}, nil),
-	)
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}, entries: []catalogEntry{{ID: pack.ID}}}, Receipts: &fakeActivationStore{}}
 
-	report, err := facade.Show(context.Background(), pack.ID)
+	report, err := Show(context.Background(), deps, pack.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

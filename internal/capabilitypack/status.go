@@ -193,35 +193,53 @@ type ActiveIntentObservation struct {
 	Failures       map[Surface]string
 }
 
-// Facade is the single capability-pack use-case boundary consumed by the CLI.
-type Facade struct {
-	catalog            Catalog
-	activation         *activationDependencies
-	controlledChecks   ControlledCheckEvidenceStore
-	clock              func() time.Time
-	registeredCatalogs []string
-	contract           projectcontract.Store
+// Deps are what the Pack use cases read and write. Each use case reads only
+// the dependencies it needs.
+type Deps struct {
+	Catalog Catalog
+	// RegisteredCatalogs, when not nil, names the registered catalog
+	// repositories so receipts are inspected without any Catalog Snapshot.
+	RegisteredCatalogs []string
+	// Contract stores every Project Pack contract; nil reads and writes files.
+	Contract projectcontract.Store
+	// Receipts stores the installed Pack receipts of Packy Home.
+	Receipts ActivationStore
+	// Adapters project the catalog onto the workstation, one per surface.
+	Adapters  map[Surface]SurfaceAdapter
+	Tools     ExecutableResolver
+	Acquirers map[SurfaceCapabilityType]ExecutableAcquirer
+	Executor  ExternalExecutor
+	// ControlledChecks keeps the controlled check evidence of Packy Home.
+	ControlledChecks ControlledCheckEvidenceStore
+	// Clock is the observation clock; nil reads the wall clock.
+	Clock func() time.Time
 }
 
-func NewFacade(catalog Catalog, options ...FacadeOption) Facade {
-	facade := Facade{catalog: catalog, clock: time.Now, contract: projectcontract.Files{}}
-	for _, option := range options {
-		option(&facade)
+// engine runs the Pack use cases over one set of Deps.
+type engine Deps
+
+func newEngine(deps Deps) engine {
+	if deps.Clock == nil {
+		deps.Clock = time.Now
 	}
-	return facade
+	if deps.Contract == nil {
+		deps.Contract = projectcontract.Files{}
+	}
+	return engine(deps)
 }
 
-func (f Facade) observationTime() time.Time {
-	return f.clock().UTC().Truncate(time.Second)
+func (f engine) observationTime() time.Time {
+	return f.Clock().UTC().Truncate(time.Second)
 }
 
-func (f Facade) Status(ctx context.Context, request StatusRequest) (StatusReport, error) {
+func Status(ctx context.Context, deps Deps, request StatusRequest) (StatusReport, error) {
+	f := newEngine(deps)
 	if request.Surface != "" {
 		if err := ValidateSurface(request.Surface); err != nil {
 			return StatusReport{}, err
 		}
 	}
-	return withCatalogObservation(ctx, f, func(locked Facade) (StatusReport, error) {
+	return withCatalogObservation(ctx, f, func(locked engine) (StatusReport, error) {
 		return locked.status(ctx, request)
 	})
 }
@@ -229,8 +247,8 @@ func (f Facade) Status(ctx context.Context, request StatusRequest) (StatusReport
 // ActiveStatus reports fresh status only for explicitly active pack intents.
 // It is the read-only summary seam used by Doctor; inactive catalog entries are
 // deliberately not inspected.
-func (f Facade) ActiveStatus(ctx context.Context) (StatusReport, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (StatusReport, error) {
+func ActiveStatus(ctx context.Context, deps Deps) (StatusReport, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (StatusReport, error) {
 		return locked.activeStatus(ctx)
 	})
 }
@@ -288,8 +306,8 @@ func statusSurfaces() []Surface {
 	return SupportedSurfaces()
 }
 
-func (f Facade) activeStatus(ctx context.Context) (StatusReport, error) {
-	if f.activation == nil || f.activation.store == nil {
+func (f engine) activeStatus(ctx context.Context) (StatusReport, error) {
+	if f.Receipts == nil {
 		return StatusReport{}, fmt.Errorf("surface inspection is not configured")
 	}
 	type target struct {
@@ -300,7 +318,7 @@ func (f Facade) activeStatus(ctx context.Context) (StatusReport, error) {
 	var targets []target
 	var report StatusReport
 	for _, surface := range statusSurfaces() {
-		state, err := f.activation.store.LoadSnapshot(ctx, surface)
+		state, err := f.Receipts.LoadSnapshot(ctx, surface)
 		if err != nil {
 			report.ObservationFailures = append(report.ObservationFailures, surface)
 			continue
@@ -320,10 +338,10 @@ func (f Facade) activeStatus(ctx context.Context) (StatusReport, error) {
 	})
 
 	for _, target := range targets {
-		pack, current := f.catalog.currentFor(target.intent.PackID, target.intent.CatalogRef)
+		pack, current := f.Catalog.currentFor(target.intent.PackID, target.intent.CatalogRef)
 		var err error
 		if !current {
-			pack, err = f.catalog.resolveIntentPackAt(ctx, target.intent.PackID, target.intent.Version, target.intent.CatalogRef)
+			pack, err = f.Catalog.resolveIntentPackAt(ctx, target.intent.PackID, target.intent.Version, target.intent.CatalogRef)
 			if err != nil {
 				report.Entries = append(report.Entries, failedActiveStatusEntry(target.intent, target.surface))
 				continue
@@ -378,7 +396,7 @@ func failedActiveStatusEntry(intent ActivationIntent, surface Surface) StatusEnt
 	}
 }
 
-func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport, error) {
+func (f engine) status(ctx context.Context, request StatusRequest) (StatusReport, error) {
 	if request.Resource != "" && (request.PackID == "" || request.Surface == "") {
 		return StatusReport{}, fmt.Errorf("a pack and --surface are required when a resource is specified")
 	}
@@ -393,7 +411,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 			return StatusReport{}, fmt.Errorf("invalid resource %q: %w", request.Resource, err)
 		}
 	}
-	packs := f.catalog.List()
+	packs := f.Catalog.List()
 	currentPacks := make(map[string]bool, len(packs))
 	knownPacks := make(map[string]bool, len(packs))
 	for _, pack := range packs {
@@ -405,17 +423,17 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 		if state, ok := states[surface]; ok {
 			return state, nil
 		}
-		if f.activation == nil || f.activation.store == nil {
+		if f.Receipts == nil {
 			return ActivationState{}, fmt.Errorf("surface inspection is not configured")
 		}
-		state, err := f.activation.store.LoadSnapshot(ctx, surface)
+		state, err := f.Receipts.LoadSnapshot(ctx, surface)
 		if err == nil {
 			states[surface] = state
 		}
 		return state, err
 	}
 	if request.PackID != "" {
-		pack, current := f.catalog.catalogMetadataIfPresent(request.PackID)
+		pack, current := f.Catalog.catalogMetadataIfPresent(request.PackID)
 		if !current {
 			found := false
 			for _, surface := range statusSurfaces() {
@@ -430,7 +448,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 				if !installed || !intent.Active {
 					continue
 				}
-				pack, err = f.catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+				pack, err = f.Catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, err
 				}
@@ -462,7 +480,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 				if !intent.Active || knownPacks[intent.PackID] {
 					continue
 				}
-				pack, err := f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+				pack, err := f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, fmt.Errorf("inspect withdrawn pack %q on %s: %w", intent.PackID, surface, err)
 				}
@@ -502,7 +520,7 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 				if !installed || !intent.Active {
 					continue
 				}
-				inspectionPack, err = f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+				inspectionPack, err = f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 				if err != nil {
 					return StatusReport{}, fmt.Errorf("inspect withdrawn pack %q on %s: %w", pack.ID, surface, err)
 				}
@@ -578,12 +596,12 @@ func (f Facade) status(ctx context.Context, request StatusRequest) (StatusReport
 	return report, nil
 }
 
-func (f Facade) statusEntryWithState(ctx context.Context, pack Pack, surface Surface, state ActivationState) (StatusEntry, error) {
+func (f engine) statusEntryWithState(ctx context.Context, pack Pack, surface Surface, state ActivationState) (StatusEntry, error) {
 	return f.statusEntryWithStateAt(ctx, pack, surface, state, "")
 }
 
-func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface Surface, state ActivationState, packyHome string) (StatusEntry, error) {
-	adapter := f.activation.adapters[surface]
+func (f engine) statusEntryWithStateAt(ctx context.Context, pack Pack, surface Surface, state ActivationState, packyHome string) (StatusEntry, error) {
+	adapter := f.Adapters[surface]
 	if adapter == nil {
 		return StatusEntry{}, fmt.Errorf("no activation adapter configured for CLI surface %q", surface)
 	}
@@ -604,7 +622,7 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 		entry.IntentPresent = true
 		entry.UpdateAvailable = intent.Version != pack.Version
 		if entry.UpdateAvailable {
-			evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
+			evidencePack, err = f.Catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return f.receiptStatusEntry(ctx, entry, intent, state, adapter)
 			}
@@ -618,12 +636,12 @@ func (f Facade) statusEntryWithStateAt(ctx context.Context, pack Pack, surface S
 			return StatusEntry{}, fmt.Errorf("installed receipt surface %q is absent from matching catalog Pack %s@%s", surface, contractPack.ID, contractPack.Version)
 		}
 		if evidencePack.ID == "" {
-			evidencePack, err = f.catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
+			evidencePack, err = f.Catalog.resolveIntentPackAt(ctx, pack.ID, intent.Version, intent.CatalogRef)
 		}
 		if err != nil {
 			return StatusEntry{}, err
 		}
-	} else if evidencePack, err = f.catalog.Show(ctx, pack.ID); err != nil {
+	} else if evidencePack, err = f.Catalog.Show(ctx, pack.ID); err != nil {
 		return StatusEntry{}, err
 	}
 	if entry.Contract.AuthorityDisclosure == "" {
@@ -802,7 +820,7 @@ func addProjectionHealth(summary *ProjectionSummary, health ProjectionHealth) {
 
 // statusEvidencePack excludes unrelated active packs while retaining the
 // requested pack's dependency closure and its recorded surface aliases.
-func (f Facade) statusEvidencePack(pack Pack, surface Surface, aliases []SurfaceAlias) (Pack, error) {
+func (f engine) statusEvidencePack(pack Pack, surface Surface, aliases []SurfaceAlias) (Pack, error) {
 	composition, err := f.composeProject(pack, ActivationState{}, surface, aliases)
 	if err != nil {
 		return Pack{}, err

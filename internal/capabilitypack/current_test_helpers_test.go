@@ -100,16 +100,16 @@ func testCapabilityBindings(name string) []Binding {
 	return []Binding{{Surface: SurfaceAgents, Projection: "skill", Name: name, Mode: "native", Sharing: "exclusive"}}
 }
 
-func updateFixture(packs []Pack, state ActivationState, observations ...SurfaceInspection) (Facade, *fakeSurfaceAdapter, *fakeActivationStore) {
+func updateFixture(packs []Pack, state ActivationState, observations ...SurfaceInspection) (Deps, *fakeSurfaceAdapter, *fakeActivationStore) {
 	adapter := &fakeSurfaceAdapter{observations: observations}
 	store := &fakeActivationStore{state: state}
-	facade := NewFacade(Catalog{packs: packs}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}))
-	return facade, adapter, store
+	deps := Deps{Catalog: Catalog{packs: packs}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	return deps, adapter, store
 }
 
-func deactivationFixture(packs []Pack, state ActivationState, observations ...SurfaceInspection) (Facade, *fakeSurfaceAdapter, *fakeActivationStore) {
+func deactivationFixture(packs []Pack, state ActivationState, observations ...SurfaceInspection) (Deps, *fakeSurfaceAdapter, *fakeActivationStore) {
 	adapter := &fakeSurfaceAdapter{observations: observations}
 	store := &fakeActivationStore{state: state}
-	facade := NewFacade(Catalog{packs: packs}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}))
-	return facade, adapter, store
+	deps := Deps{Catalog: Catalog{packs: packs}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
+	return deps, adapter, store
 }

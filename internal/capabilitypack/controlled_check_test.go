@@ -25,32 +25,32 @@ func TestProjectControlledCheckResourcesAreScopedToTheReceiptSurface(t *testing.
 	}
 }
 
-func TestFacadeControlledCheckRecordsCurrentResultsAndGatesUsability(t *testing.T) {
+func TestControlledCheckRecordsCurrentResultsAndGatesUsability(t *testing.T) {
 	pack := controlledCheckTestPack("app")
 	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
 	observation := controlledCheckTestObservation("agents-v1", "1.2.3")
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 	home := t.TempDir()
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(NewFileControlledCheckStore(home)))
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
 	request := ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home}
-	preview, err := facade.PreviewControlledCheck(context.Background(), request)
+	preview, err := PreviewControlledCheck(context.Background(), deps, request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if preview.CurrentEvidence.State != ControlledCheckUnknown || preview.AdapterVersion != "agents/v2" || preview.HostVersion != "1.2.3" || len(preview.Resources) != 1 || len(preview.Instructions) == 0 {
 		t.Fatalf("preview = %#v", preview)
 	}
-	unknown, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
+	unknown, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if unknown.Focused == nil || unknown.Focused.Readiness.Usable != ReadinessUnknown || unknown.Requirement.Satisfied || !unknown.Entries[0].ControlledCheckActionAvailable || !hasReadinessReason(unknown.Focused.Conditions, ReasonRuntimeUnobservable) {
 		t.Fatalf("unknown controlled check did not fail focused strict gate: %#v %#v", unknown.Focused, unknown.Requirement)
 	}
-	if _, err := facade.RecordControlledCheck(context.Background(), preview, ReadinessTrue); err != nil {
+	if _, err := RecordControlledCheck(context.Background(), deps, preview, ReadinessTrue); err != nil {
 		t.Fatal(err)
 	}
-	report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,24 +58,24 @@ func TestFacadeControlledCheckRecordsCurrentResultsAndGatesUsability(t *testing.
 	if entry.ControlledCheck.State != ControlledCheckCurrent || entry.ControlledCheck.Result != ReadinessTrue || !report.Requirement.Satisfied || entry.Readiness.Usable != ReadinessTrue || entry.ControlledCheckActionAvailable {
 		t.Fatalf("positive controlled check did not satisfy strict gate: %#v %#v", entry, report.Requirement)
 	}
-	focused, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
+	focused, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if focused.Focused == nil || focused.Focused.Readiness.Usable != ReadinessTrue || !focused.Requirement.Satisfied || !hasReadinessReason(focused.Focused.Conditions, ReasonRuntimeConfirmed) {
 		t.Fatalf("positive controlled check did not satisfy focused strict gate: %#v %#v", focused.Focused, focused.Requirement)
 	}
-	if _, err := facade.RecordControlledCheck(context.Background(), preview, ReadinessFalse); err != nil {
+	if _, err := RecordControlledCheck(context.Background(), deps, preview, ReadinessFalse); err != nil {
 		t.Fatal(err)
 	}
-	report, err = facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+	report, err = Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if report.Entries[0].Readiness.Usable != ReadinessFalse || report.Requirement.Satisfied || !report.Entries[0].ControlledCheckActionAvailable {
 		t.Fatalf("negative controlled check did not fail strict gate: %#v %#v", report.Entries[0], report.Requirement)
 	}
-	focused, err = facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
+	focused, err = Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestFacadeControlledCheckRecordsCurrentResultsAndGatesUsability(t *testing.
 	}
 }
 
-func TestFacadeControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t *testing.T) {
+func TestControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t *testing.T) {
 	for _, test := range []struct {
 		name         string
 		instructions []string
@@ -103,10 +103,10 @@ func TestFacadeControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t
 					home := t.TempDir()
 					adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
 					request := ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home, Adapter: adapter}
-					var facade Facade
+					var deps Deps
 					if scope == ControlledCheckGlobal {
 						state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
-						facade = NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}))
+						deps = Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 					} else {
 						project := t.TempDir()
 						projectObservation := observation
@@ -118,15 +118,15 @@ func TestFacadeControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t
 						adapter = &fakeSurfaceAdapter{observations: []SurfaceInspection{projectObservation}}
 						request.Adapter = adapter
 						request.ProjectRoot = project
-						facade = NewFacade(Catalog{packs: []Pack{pack}})
-						install, err := facade.PreviewProjectInstall(context.Background(), ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: home, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+						deps = Deps{Catalog: Catalog{packs: []Pack{pack}}}
+						install, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: home, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 						if err != nil {
 							t.Fatal(err)
 						}
 						writeControlledCheckProjectInstallation(t, project, install)
 					}
 
-					preview, err := facade.PreviewControlledCheck(context.Background(), request)
+					preview, err := PreviewControlledCheck(context.Background(), deps, request)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -135,7 +135,7 @@ func TestFacadeControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t
 					}
 					validity := preview.ValidityIdentity
 					preview.Instructions[0] = "mutated by caller"
-					repeated, err := facade.PreviewControlledCheck(context.Background(), request)
+					repeated, err := PreviewControlledCheck(context.Background(), deps, request)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -148,39 +148,39 @@ func TestFacadeControlledCheckPreviewNormalizesInstructionsForGlobalAndProject(t
 	}
 }
 
-func TestFacadeControlledCheckRejectsStalePreviewAndReportsStaleEvidence(t *testing.T) {
+func TestControlledCheckRejectsStalePreviewAndReportsStaleEvidence(t *testing.T) {
 	pack := controlledCheckTestPack("app")
 	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
 	ownDrift := controlledCheckTestObservation("agents-v1", "1.2.3")
 	ownDrift.Projections[0].ObservedFingerprint = "drifted"
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{ownDrift, controlledCheckTestObservation("agents-v1", "1.2.3")}}
 	home := t.TempDir()
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(NewFileControlledCheckStore(home)))
-	preview, err := facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
+	preview, err := PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := facade.RecordControlledCheck(context.Background(), preview, ReadinessTrue); err == nil || !strings.Contains(err.Error(), "stale") {
+	if _, err := RecordControlledCheck(context.Background(), deps, preview, ReadinessTrue); err == nil || !strings.Contains(err.Error(), "stale") {
 		t.Fatalf("stale preview error = %v", err)
 	}
 	// Record a current identity, then make only the host identity stale.
 	adapter.observations = []SurfaceInspection{controlledCheckTestObservation("agents-v2", "1.2.3")}
-	preview, err = facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
+	preview, err = PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := facade.RecordControlledCheck(context.Background(), preview, ReadinessTrue); err != nil {
+	if _, err := RecordControlledCheck(context.Background(), deps, preview, ReadinessTrue); err != nil {
 		t.Fatal(err)
 	}
 	adapter.observations = []SurfaceInspection{controlledCheckTestObservation("agents-v2", "1.2.4")}
-	report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if report.Entries[0].ControlledCheck.State != ControlledCheckStale || report.Entries[0].Readiness.Usable != ReadinessUnknown || report.Requirement.Satisfied || !report.Entries[0].ControlledCheckActionAvailable || !hasReadinessReason(report.Entries[0].Conditions, ReasonRuntimeCheckStale) {
 		t.Fatalf("stale controlled check = %#v", report.Entries[0])
 	}
-	focused, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
+	focused, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, Resource: "skill:guide", RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestFacadeControlledCheckRejectsStalePreviewAndReportsStaleEvidence(t *test
 	}
 }
 
-func TestFacadeControlledCheckActionRequiresConfiguredRuntimeObligation(t *testing.T) {
+func TestControlledCheckActionRequiresConfiguredRuntimeObligation(t *testing.T) {
 	for _, test := range []struct {
 		name        string
 		obligations []ReadinessObligation
@@ -207,8 +207,8 @@ func TestFacadeControlledCheckActionRequiresConfiguredRuntimeObligation(t *testi
 				observation.Projections[0].Exists = false
 				observation.Projections[0].ObservedFingerprint = ""
 			}
-			facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}}))
-			report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
+			deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}}}
+			report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -302,23 +302,23 @@ func hasReadinessReason(conditions []ReadinessCondition, reason ReadinessReason)
 	return false
 }
 
-func TestFacadeControlledCheckRecordsAtTheFacadeClock(t *testing.T) {
+func TestControlledCheckRecordsAtTheInjectedClock(t *testing.T) {
 	pack := controlledCheckTestPack("app")
 	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: true, Revision: 1, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}, Ownership: []ProjectionOwnership{{ID: "skill:guide", ProjectionID: "skill:guide", PackID: pack.ID, Surface: SurfaceAgents, Fingerprint: "exact"}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{controlledCheckTestObservation("agents-v1", "1.2.3")}}
 	home := t.TempDir()
 	clock := func() time.Time { return time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC) }
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithClock(clock), WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(NewFileControlledCheckStore(home)))
-	preview, err := facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Clock: clock, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: NewFileControlledCheckStore(home)}
+	preview, err := PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: home})
 	if err != nil {
 		t.Fatal(err)
 	}
-	recorded, err := facade.RecordControlledCheck(context.Background(), preview, ReadinessTrue)
+	recorded, err := RecordControlledCheck(context.Background(), deps, preview, ReadinessTrue)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if recorded.ObservedAt != "2026-12-01T00:00:00Z" {
-		t.Fatalf("controlled check observed_at = %q, want the facade clock", recorded.ObservedAt)
+		t.Fatalf("controlled check observed_at = %q, want the injected clock", recorded.ObservedAt)
 	}
 }
 
@@ -332,16 +332,16 @@ func (alwaysCurrentPositiveEvidence) Record(context.Context, ControlledCheckIden
 	return ControlledCheckStatus{}, errors.New("unexpected record")
 }
 
-func TestFacadeControlledCheckRequiresAnActivePackAndItsEvidenceCannotMakeAnInactivePackUsable(t *testing.T) {
+func TestControlledCheckRequiresAnActivePackAndItsEvidenceCannotMakeAnInactivePackUsable(t *testing.T) {
 	pack := controlledCheckTestPack("app")
 	state := ActivationState{Intent: ActivationIntent{PackID: pack.ID, Version: pack.Version, Surface: SurfaceAgents, Active: false, Revision: 2, Selection: ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}}}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{controlledCheckTestObservation("agents-v1", "1.2.3")}}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithControlledCheckEvidence(alwaysCurrentPositiveEvidence{}))
-	_, err := facade.PreviewControlledCheck(context.Background(), ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: t.TempDir()})
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, ControlledChecks: alwaysCurrentPositiveEvidence{}}
+	_, err := PreviewControlledCheck(context.Background(), deps, ControlledCheckRequest{PackID: pack.ID, Surface: SurfaceAgents, PackyHome: t.TempDir()})
 	if failurecode.Of(err) != failurecode.NotInstalled || !strings.Contains(err.Error(), "packy activate app --surface agents") {
 		t.Fatalf("inactive Pack preview error = %v", err)
 	}
-	report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}

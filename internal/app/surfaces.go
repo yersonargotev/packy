@@ -142,8 +142,9 @@ func (a App) ProjectInstall(composition Composition, snapshot workstation.Snapsh
 	}
 }
 
-// ProjectUninstall is the dependencies of project uninstall with snapshot's
-// Packy Home. Uninstall removes what the project lock records, so it needs no
+// ProjectUninstall is the dependencies of project uninstall, and of the
+// recovery of an interrupted project Apply, with snapshot's Packy Home. Both
+// work from what the project lock and the undo journal record, so they need no
 // catalog.
 func (a App) ProjectUninstall(snapshot workstation.Snapshot) projectinstall.Deps {
 	return projectinstall.Deps{Contract: a.options.ProjectContract, Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: ProjectOfflineAdapters()}
@@ -264,22 +265,14 @@ func (a App) projectStatusAdapters(ctx context.Context, snapshot workstation.Sna
 	return adapters
 }
 
-// ProjectOfflineAdapter is the surface adapter that removes or recovers
-// project projections without any catalog, or every surface's adapter when
-// surface is empty.
-func ProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
-	if surface != "" {
-		return discoveryAdapter(surface, nativeProjectOfflineAdapter(surface), "", "")
-	}
-	return capabilitypack.NewProjectSurfaceAdapterSet(ProjectOfflineAdapters())
-}
-
-// ProjectOfflineAdapters are the offline adapters of every surface.
+// ProjectOfflineAdapters are the surface adapters that remove or recover
+// project projections without any catalog, one per surface.
 func ProjectOfflineAdapters() map[capabilitypack.Surface]capabilitypack.SurfaceAdapter {
-	return map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceAgents: ProjectOfflineAdapter(capabilitypack.SurfaceAgents),
-		capabilitypack.SurfaceClaude: ProjectOfflineAdapter(capabilitypack.SurfaceClaude),
+	adapters := make(map[capabilitypack.Surface]capabilitypack.SurfaceAdapter, 2)
+	for _, surface := range []capabilitypack.Surface{capabilitypack.SurfaceAgents, capabilitypack.SurfaceClaude} {
+		adapters[surface] = discoveryAdapter(surface, nativeProjectOfflineAdapter(surface), "", "")
 	}
+	return adapters
 }
 
 func nativeProjectOfflineAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {

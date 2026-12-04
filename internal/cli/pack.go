@@ -1704,7 +1704,7 @@ func recoverProjectApply(cmd *cobra.Command, a app.App, snapshot workstation.Sna
 	if dryRun {
 		return capabilitypack.CheckInterruptedProjectApply(snapshot.PackyHome(), projectRoot)
 	}
-	recovery, err := capabilitypack.RecoverProjectApply(cmd.Context(), capabilitypack.ProjectRecoveryRequest{ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: app.ProjectOfflineAdapter(""), Contract: a.ProjectContract()})
+	recovery, err := projectinstall.Recover(cmd.Context(), a.ProjectUninstall(snapshot), projectRoot)
 	if err != nil || recovery.Operation == "" {
 		return err
 	}

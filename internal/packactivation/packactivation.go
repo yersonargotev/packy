@@ -34,17 +34,17 @@ type Consent struct {
 
 // Preview plans the activation of request.
 func Preview(ctx context.Context, deps Deps, request capabilitypack.ActivationRequest) (capabilitypack.ReconciliationPlan, error) {
-	return deps.engine().Preview(ctx, request)
+	return capabilitypack.Preview(ctx, deps.core(), request)
 }
 
 // PreviewUpdate plans the update of request to the catalog-current version.
 func PreviewUpdate(ctx context.Context, deps Deps, request capabilitypack.UpdateRequest) (capabilitypack.ReconciliationPlan, error) {
-	return deps.engine().PreviewUpdate(ctx, request)
+	return capabilitypack.PreviewUpdate(ctx, deps.core(), request)
 }
 
 // PreviewDeactivate plans the deactivation of request.
 func PreviewDeactivate(ctx context.Context, deps Deps, request capabilitypack.DeactivationRequest) (capabilitypack.ReconciliationPlan, error) {
-	return deps.engine().PreviewDeactivate(ctx, request)
+	return capabilitypack.PreviewDeactivate(ctx, deps.core(), request)
 }
 
 // Approve records consent to plan when approved names exactly its
@@ -66,13 +66,9 @@ func Approve(plan capabilitypack.ReconciliationPlan, approved []capabilitypack.C
 
 // Apply runs plan with consent and verifies the surface converged.
 func Apply(ctx context.Context, deps Deps, plan capabilitypack.ReconciliationPlan, consent Consent) (capabilitypack.ApplyResult, error) {
-	return deps.engine().Apply(ctx, capabilitypack.ApplyRequest{Plan: plan, Approvals: consent.approvals})
+	return capabilitypack.Apply(ctx, deps.core(), capabilitypack.ApplyRequest{Plan: plan, Approvals: consent.approvals})
 }
 
-func (d Deps) engine() capabilitypack.Facade {
-	return capabilitypack.NewFacade(d.Catalog,
-		capabilitypack.WithClock(d.Clock),
-		capabilitypack.WithActivation(d.Receipts, d.Adapters),
-		capabilitypack.WithExternalEffects(d.Tools, d.Acquirers, d.Executor),
-	)
+func (d Deps) core() capabilitypack.Deps {
+	return capabilitypack.Deps{Catalog: d.Catalog, Receipts: d.Receipts, Adapters: d.Adapters, Tools: d.Tools, Acquirers: d.Acquirers, Executor: d.Executor, Clock: d.Clock}
 }

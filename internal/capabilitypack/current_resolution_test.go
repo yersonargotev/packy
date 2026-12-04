@@ -256,12 +256,12 @@ func TestActivationRefusesAReceiptFromAnotherCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	pack := Pack{ID: "app", Version: "1.0.0", CatalogRef: official, Surfaces: []Surface{SurfaceAgents}, Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide.md", Bindings: testCapabilityBindings("guide")}}}
-	facade := NewFacade(Catalog{snapshots: []SelectedSnapshot{{Ref: official}}, packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}))
+	deps := Deps{Catalog: Catalog{snapshots: []SelectedSnapshot{{Ref: official}}, packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: &fakeSurfaceAdapter{}}}
 
-	if _, err := facade.Preview(ctx, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "installed from catalog someone/catalog") {
+	if _, err := Preview(ctx, deps, ActivationRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "installed from catalog someone/catalog") {
 		t.Fatalf("activate over a receipt from another catalog = %v", err)
 	}
-	if _, err := facade.PreviewUpdate(ctx, UpdateRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "installed from catalog someone/catalog") {
+	if _, err := PreviewUpdate(ctx, deps, UpdateRequest{PackID: "app", Surface: SurfaceAgents}); err == nil || !strings.Contains(err.Error(), "installed from catalog someone/catalog") {
 		t.Fatalf("update over a receipt from another catalog = %v", err)
 	}
 }

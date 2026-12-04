@@ -55,11 +55,11 @@ func (c composition) combinedPack() Pack {
 	return clonePack(c.packs[0])
 }
 
-func (f Facade) compose(requested Pack, state ActivationState, surface Surface, useRequestedIntent bool) (composition, error) {
+func (f engine) compose(requested Pack, state ActivationState, surface Surface, useRequestedIntent bool) (composition, error) {
 	return f.composeProject(requested, state, surface, nil)
 }
 
-func (f Facade) composeProject(requested Pack, state ActivationState, surface Surface, projectAliases []SurfaceAlias) (composition, error) {
+func (f engine) composeProject(requested Pack, state ActivationState, surface Surface, projectAliases []SurfaceAlias) (composition, error) {
 	selection := ResourceSelection{Mode: SelectionAll, Roots: []ResourceIdentity{}}
 	aliases := cloneAliases(projectAliases)
 	var intentFacts []ActivationIntent
@@ -87,7 +87,7 @@ func (f Facade) composeProject(requested Pack, state ActivationState, surface Su
 	return result, nil
 }
 
-func (f Facade) composeWithout(requested Pack, state ActivationState, surface Surface) composition {
+func (f engine) composeWithout(requested Pack, state ActivationState, surface Surface) composition {
 	return composition{requested: requested, surface: surface, packs: []Pack{}, activations: []PlannedActivation{}, intentFacts: []ActivationIntent{}}
 }
 

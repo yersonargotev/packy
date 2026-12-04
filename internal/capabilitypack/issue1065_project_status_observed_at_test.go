@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func TestIssue1065ProjectStatusFreshnessUsesFacadeClockWithoutCatalog(t *testing.T) {
+func TestIssue1065ProjectStatusFreshnessUsesInjectedClockWithoutCatalog(t *testing.T) {
 	observedAt := time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC)
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	installed := Pack{
@@ -18,7 +18,7 @@ func TestIssue1065ProjectStatusFreshnessUsesFacadeClockWithoutCatalog(t *testing
 		Contract:  Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &syntheticRequirementAdapter{target: filepath.Join(project, ".agents", "skills", "guide")}
-	preview, err := NewFacade(Catalog{packs: []Pack{installed}}).PreviewProjectInstall(context.Background(), ProjectInstallRequest{
+	preview, err := PreviewProjectInstall(context.Background(), Deps{Catalog: Catalog{packs: []Pack{installed}}}, ProjectInstallRequest{
 		PackID: installed.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)
 	if err != nil {
@@ -41,7 +41,7 @@ func TestIssue1065ProjectStatusFreshnessUsesFacadeClockWithoutCatalog(t *testing
 	saveIssue797Orphan(t, packyHome, project, "orphan", SurfaceClaude)
 	absentProject := t.TempDir()
 
-	offline := NewFacade(Catalog{}, WithClock(func() time.Time { return observedAt }))
+	offline := Deps{Catalog: Catalog{}, Clock: func() time.Time { return observedAt }}
 	for _, test := range []struct {
 		name    string
 		request ProjectStatusRequest
@@ -51,7 +51,7 @@ func TestIssue1065ProjectStatusFreshnessUsesFacadeClockWithoutCatalog(t *testing
 		{name: "absent", request: ProjectStatusRequest{ProjectRoot: absentProject, PackyHome: packyHome, PackID: installed.ID, Surface: SurfaceAgents}, want: map[ProjectInstallationState]int{ProjectInstallationAbsent: 1}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			report, err := offline.InspectProjectStatus(context.Background(), test.request)
+			report, err := ProjectStatus(context.Background(), offline, test.request)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -66,7 +66,7 @@ func (a *syntheticRequirementAdapter) ApplyProjections(_ context.Context, _ []Pr
 	return nil
 }
 
-func TestFacadeStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T) {
+func TestStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T) {
 	pack := Pack{
 		ID:                   "app",
 		Version:              "1.0.0",
@@ -95,9 +95,9 @@ func TestFacadeStatusPreservesConditionTruthAndAggregatesDimensions(t *testing.T
 		},
 	}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{observation}}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}))
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}}
 
-	report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,7 +208,7 @@ func TestReadinessEvaluationDoesNotDependOnPackOrResourceIdentity(t *testing.T) 
 	}
 }
 
-func TestFacadeProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
+func TestProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
 	var baseline ReadinessStatus
 	for index, identity := range []struct{ pack, resource string }{{"alpha", "guide"}, {"beta", "coordinate"}} {
 		root := t.TempDir()
@@ -224,7 +224,7 @@ func TestFacadeProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
 		adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{
 			Revision: "synthetic-v1", Projections: []ObservedProjection{{ID: projectionID, Goal: ProjectionPresent, DesiredFingerprint: "exact", Action: ProjectionAction{ID: projectionID, Target: filepath.Join(root, ".agents", "skills", identity.resource), PreviewOnly: true}}},
 		}}}
-		preview, err := NewFacade(Catalog{packs: []Pack{pack}}).PreviewProjectInstall(context.Background(), ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: root, PackyHome: filepath.Join(root, ".packy-test"), Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+		preview, err := PreviewProjectInstall(context.Background(), Deps{Catalog: Catalog{packs: []Pack{pack}}}, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: root, PackyHome: filepath.Join(root, ".packy-test"), Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -239,7 +239,7 @@ func TestFacadeProjectLifecycleUsesIdentityAgnosticReadiness(t *testing.T) {
 	}
 }
 
-func TestFacadeStatusDerivesExternalRequirementConditionFromExistingRequirement(t *testing.T) {
+func TestStatusDerivesExternalRequirementConditionFromExistingRequirement(t *testing.T) {
 	pack := Pack{
 		ID: "app", Version: "1.0.0", Surfaces: []Surface{SurfaceAgents},
 		ReadinessObligations: []ReadinessObligation{ReadinessRuntimeUsability, ReadinessSurfaceAuthorization},
@@ -254,12 +254,9 @@ func TestFacadeStatusDerivesExternalRequirementConditionFromExistingRequirement(
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{
 		Revision: "agents-v1", Projections: []ObservedProjection{{ID: "skill:guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/guide"}}},
 	}}}
-	facade := NewFacade(Catalog{packs: []Pack{pack}},
-		WithActivation(&fakeActivationStore{state: state}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}),
-		WithExternalEffects(readinessResolver{}, nil, nil),
-	)
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{state: state}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: readinessResolver{}}
 
-	report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
+	report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +278,7 @@ func TestFacadeStatusDerivesExternalRequirementConditionFromExistingRequirement(
 	}
 }
 
-func TestFacadeStatusObservesDifferentlyNamedExternalRequirementsWithoutToolDispatch(t *testing.T) {
+func TestStatusObservesDifferentlyNamedExternalRequirementsWithoutToolDispatch(t *testing.T) {
 	for _, scenario := range []struct {
 		tool       string
 		path       string
@@ -306,9 +303,9 @@ func TestFacadeStatusObservesDifferentlyNamedExternalRequirementsWithoutToolDisp
 			adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{Revision: "agents-v1", Projections: []ObservedProjection{{ID: "skill:guide", Exists: true, ObservedFingerprint: "exact", DesiredFingerprint: "exact", Action: ProjectionAction{ID: "skill:guide", Target: "/tmp/guide"}}}}}}
 			resolver := &recordingReadinessResolver{paths: map[string]string{scenario.tool: scenario.path}}
 			store := &fakeActivationStore{state: state}
-			facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithExternalEffects(resolver, nil, nil))
+			deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: resolver}
 
-			report, err := facade.Status(context.Background(), StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
+			report, err := Status(context.Background(), deps, StatusRequest{PackID: pack.ID, Surface: SurfaceAgents, RequireUsable: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -343,9 +340,9 @@ func TestExecutableAcquisitionRequiresExplicitReviewedCapability(t *testing.T) {
 		Resources: []Resource{{Kind: "skill", ID: "guide", Source: "guide", Description: "Guide", Requires: []string{}, Conflicts: []string{}, Bindings: []Binding{{Surface: SurfaceAgents, Projection: "skill", Name: "guide", Invocation: "guide", Mode: "native", Sharing: "exclusive", Capabilities: []SurfaceCapability{{Type: SurfaceCapabilityExternalExecutableAcquisition, ExternalExecutableAcquisition: &ExternalExecutableAcquisitionCapability{Tool: "engram"}}}}}, SurfaceExclusions: []SurfaceExclusion{}}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(&fakeActivationStore{}, map[Surface]SurfaceAdapter{SurfaceAgents: adapter}), WithExternalEffects(resolver, map[SurfaceCapabilityType]ExecutableAcquirer{SurfaceCapabilityExternalExecutableAcquisition: acquirer}, nil))
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: &fakeActivationStore{}, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: adapter}, Tools: resolver, Acquirers: map[SurfaceCapabilityType]ExecutableAcquirer{SurfaceCapabilityExternalExecutableAcquisition: acquirer}}
 
-	missing, err := facade.Preview(context.Background(), ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	missing, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +351,7 @@ func TestExecutableAcquisitionRequiresExplicitReviewedCapability(t *testing.T) {
 	}
 
 	resolver.paths["engram"] = "/opt/reviewed/engram"
-	available, err := facade.Preview(context.Background(), ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	available, err := Preview(context.Background(), deps, ActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,14 +365,14 @@ func TestExecutableAcquisitionRequiresExplicitReviewedCapability(t *testing.T) {
 
 func TestExternalPlanDoesNotInventSetupForOrdinaryToolRequirement(t *testing.T) {
 	resolution := ExecutableResolution{Tool: "synthetic-helper", Available: true, Path: "/tmp/synthetic-helper", Origin: "path"}
-	actions, blockers := (Facade{}).externalPlan(OperationActivate, Pack{}, SurfaceAgents, ActivationState{}, []ExecutableResolution{resolution})
+	actions, blockers := engine{}.externalPlan(OperationActivate, Pack{}, SurfaceAgents, ActivationState{}, []ExecutableResolution{resolution})
 	if len(actions) != 0 || len(blockers) != 0 {
 		t.Fatalf("ordinary PATH requirement produced setup policy: actions=%#v blockers=%#v", actions, blockers)
 	}
 
 	resolution.Available = false
 	resolution.Path = ""
-	actions, blockers = (Facade{}).externalPlan(OperationActivate, Pack{}, SurfaceAgents, ActivationState{}, []ExecutableResolution{resolution})
+	actions, blockers = engine{}.externalPlan(OperationActivate, Pack{}, SurfaceAgents, ActivationState{}, []ExecutableResolution{resolution})
 	if len(actions) != 0 || len(blockers) != 1 || !strings.Contains(blockers[0].Detail, "missing from PATH") || blockers[0].Remediation != "install synthetic-helper on PATH, then retry" {
 		t.Fatalf("missing ordinary requirement = actions=%#v blockers=%#v", actions, blockers)
 	}
@@ -395,8 +392,8 @@ func TestSyntheticExternalRequirementsDrivePreviewApplyStatusAndMissingGate(t *t
 	presentAdapter := &syntheticRequirementAdapter{}
 	presentStore := &fakeActivationStore{}
 	presentResolver := &recordingReadinessResolver{paths: map[string]string{"present-helper": "/tmp/present-helper"}}
-	presentFacade := NewFacade(Catalog{packs: []Pack{present}}, WithActivation(presentStore, map[Surface]SurfaceAdapter{SurfaceAgents: presentAdapter}), WithExternalEffects(presentResolver, nil, nil))
-	preview, err := presentFacade.Preview(context.Background(), ActivationRequest{PackID: present.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	presentDeps := Deps{Catalog: Catalog{packs: []Pack{present}}, Receipts: presentStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: presentAdapter}, Tools: presentResolver}
+	preview, err := Preview(context.Background(), presentDeps, ActivationRequest{PackID: present.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -409,14 +406,14 @@ func TestSyntheticExternalRequirementsDrivePreviewApplyStatusAndMissingGate(t *t
 			approvals = append(approvals, preview.Approve(phase.Kind))
 		}
 	}
-	result, err := presentFacade.Apply(context.Background(), ApplyRequest{Plan: preview, Approvals: approvals})
+	result, err := Apply(context.Background(), presentDeps, ApplyRequest{Plan: preview, Approvals: approvals})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !result.Verified || result.Readiness.Usable != ReadinessTrue || presentAdapter.applyCalls != 1 || len(presentStore.saves) == 0 {
 		t.Fatalf("present apply = result=%#v apply_calls=%d saves=%d", result, presentAdapter.applyCalls, len(presentStore.saves))
 	}
-	status, err := presentFacade.Status(context.Background(), StatusRequest{PackID: present.ID, Surface: SurfaceAgents, RequireUsable: true})
+	status, err := Status(context.Background(), presentDeps, StatusRequest{PackID: present.ID, Surface: SurfaceAgents, RequireUsable: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,8 +424,8 @@ func TestSyntheticExternalRequirementsDrivePreviewApplyStatusAndMissingGate(t *t
 	missing := packFor("synthetic-missing", "missing-helper")
 	missingAdapter := &syntheticRequirementAdapter{}
 	missingStore := &fakeActivationStore{}
-	missingFacade := NewFacade(Catalog{packs: []Pack{missing}}, WithActivation(missingStore, map[Surface]SurfaceAdapter{SurfaceAgents: missingAdapter}), WithExternalEffects(&recordingReadinessResolver{paths: map[string]string{}}, nil, nil))
-	blocked, err := missingFacade.Preview(context.Background(), ActivationRequest{PackID: missing.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
+	missingDeps := Deps{Catalog: Catalog{packs: []Pack{missing}}, Receipts: missingStore, Adapters: map[Surface]SurfaceAdapter{SurfaceAgents: missingAdapter}, Tools: &recordingReadinessResolver{paths: map[string]string{}}}
+	blocked, err := Preview(context.Background(), missingDeps, ActivationRequest{PackID: missing.ID, Surface: SurfaceAgents, Selection: ResourceSelection{Mode: SelectionAll}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,8 +445,8 @@ func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 	}
 	adapter := &syntheticRequirementAdapter{target: filepath.Join(project, ".agents", "skills", "guide")}
 	resolver := &recordingReadinessResolver{paths: map[string]string{"project-helper": "/tmp/project-helper"}}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithExternalEffects(resolver, nil, nil))
-	install, err := facade.PreviewProjectInstall(context.Background(), ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Tools: resolver}
+	install, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +471,7 @@ func TestProjectActivationPreviewUsesGenericRequirementResolver(t *testing.T) {
 		t.Fatal(err)
 	}
 	adapter.applied = true
-	preview, err := facade.PreviewProjectActivation(context.Background(), ProjectActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Adapter: adapter})
+	preview, err := PreviewProjectActivation(context.Background(), deps, ProjectActivationRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Adapter: adapter})
 	if err != nil {
 		t.Fatal(err)
 	}

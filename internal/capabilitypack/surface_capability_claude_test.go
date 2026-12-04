@@ -38,8 +38,8 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			}
 			project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 			adapter := claudecode.NewSurfaceAdapter(bundle, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
-			facade := capabilitypack.NewFacade(catalog)
-			install, err := facade.PreviewProjectInstall(context.Background(), capabilitypack.ProjectInstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: packyHome}, adapter)
+			deps := capabilitypack.Deps{Catalog: catalog}
+			install, err := capabilitypack.PreviewProjectInstall(context.Background(), deps, capabilitypack.ProjectInstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: packyHome}, adapter)
 			if err != nil || install.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("install = %#v, err=%v", install, err)
 			}
@@ -61,8 +61,8 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 				t.Fatal(err)
 			}
 			updatedAdapter := claudecode.NewSurfaceAdapter(updatedBundle, claudecode.NewCanonicalLayout(""), "", "", nil, nil)
-			updatedFacade := capabilitypack.NewFacade(updatedCatalog)
-			update, err := updatedFacade.PreviewProjectUpdate(context.Background(), capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: packyHome}, updatedAdapter)
+			updatedDeps := capabilitypack.Deps{Catalog: updatedCatalog}
+			update, err := capabilitypack.PreviewProjectUpdate(context.Background(), updatedDeps, capabilitypack.ProjectUpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: packyHome}, updatedAdapter)
 			if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("update = %#v, err=%v", update, err)
 			}
@@ -87,12 +87,12 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughProjectLi
 			if err := os.WriteFile(agentPath, agentBytes, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			deps := projectUninstallDeps(nil, packyHome, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
-			uninstall, err := projectinstall.PreviewUninstall(context.Background(), deps, projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project})
+			uninstallDeps := projectUninstallDeps(nil, packyHome, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter})
+			uninstall, err := projectinstall.PreviewUninstall(context.Background(), uninstallDeps, projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project})
 			if err != nil || uninstall.Disposition != capabilitypack.ProjectInstallPreviewable {
 				t.Fatalf("uninstall = %#v, err=%v", uninstall, err)
 			}
-			if _, err := projectinstall.ApplyUninstall(context.Background(), deps, uninstall, projectinstall.ApproveUninstall(uninstall)); err != nil {
+			if _, err := projectinstall.ApplyUninstall(context.Background(), uninstallDeps, uninstall, projectinstall.ApproveUninstall(uninstall)); err != nil {
 				t.Fatal(err)
 			}
 			for _, target := range []string{agentPath, filepath.Join(project, ".claude", "skills", "workflow"), filepath.Join(project, ".claude", "assets", "guide", "RESOURCE")} {
@@ -119,19 +119,19 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			store := capabilitypack.NewMemoryActivationStore()
 			ownership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: oldPack, packID + "@1.0.0": oldPack}), layout, bundle)
 			adapter := claudecode.NewSurfaceAdapter(bundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, ownership)
-			facade := capabilitypack.NewFacade(catalog, capabilitypack.WithActivation(store, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}))
+			deps := capabilitypack.Deps{Catalog: catalog, Receipts: store, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: adapter}}
 
-			activation, err := facade.Preview(context.Background(), capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, Selection: capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll}})
+			activation, err := capabilitypack.Preview(context.Background(), deps, capabilitypack.ActivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, Selection: capabilitypack.ResourceSelection{Mode: capabilitypack.SelectionAll}})
 			if err != nil || !activation.Applicable() {
 				t.Fatalf("activation = %#v, err=%v", activation.Blockers(), err)
 			}
 			assertClaudeGuideFact(t, activation.LifecycleContract().ResourceGraph.Resources)
-			activated, err := facade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: activation, Approvals: approvalsFor(t, facade, activation)})
+			activated, err := capabilitypack.Apply(context.Background(), deps, capabilitypack.ApplyRequest{Plan: activation, Approvals: approvalsFor(t, deps, activation)})
 			if err != nil || !activated.Verified {
 				t.Fatalf("activation result = %#v, err=%v", activated, err)
 			}
-			assertClaudeGlobalVerified(t, facade, packID)
-			controlled, err := facade.PreviewControlledCheck(context.Background(), capabilitypack.ControlledCheckRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, PackyHome: t.TempDir()})
+			assertClaudeGlobalVerified(t, deps, packID)
+			controlled, err := capabilitypack.PreviewControlledCheck(context.Background(), deps, capabilitypack.ControlledCheckRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude, PackyHome: t.TempDir()})
 			if err != nil || !containsClaudeGuide(controlled.Resources) {
 				t.Fatalf("controlled check resources = %#v, err=%v", controlled.Resources, err)
 			}
@@ -145,16 +145,16 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			newPack := updatedCatalog.List()[0]
 			updatedOwnership := claudecode.NewCapabilityPackOwnershipProvider(store, claudePackResolver(map[string]capabilitypack.Pack{packID: newPack, packID + "@1.0.0": oldPack, packID + "@1.0.1": newPack}), layout, updatedBundle)
 			updatedAdapter := claudecode.NewSurfaceAdapter(updatedBundle, layout, filepath.Join(root, "state"), "claude", claudeCapabilityRunner{}, updatedOwnership)
-			updatedFacade := capabilitypack.NewFacade(updatedCatalog, capabilitypack.WithActivation(store, map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter}))
-			update, err := updatedFacade.PreviewUpdate(context.Background(), capabilitypack.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
+			updatedDeps := capabilitypack.Deps{Catalog: updatedCatalog, Receipts: store, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{capabilitypack.SurfaceClaude: updatedAdapter}}
+			update, err := capabilitypack.PreviewUpdate(context.Background(), updatedDeps, capabilitypack.UpdateRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
 			if err != nil || !update.Applicable() {
 				t.Fatalf("update = %#v, err=%v", update.Blockers(), err)
 			}
-			updated, err := updatedFacade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: update, Approvals: approvalsFor(t, updatedFacade, update)})
+			updated, err := capabilitypack.Apply(context.Background(), updatedDeps, capabilitypack.ApplyRequest{Plan: update, Approvals: approvalsFor(t, updatedDeps, update)})
 			if err != nil || !updated.Verified {
 				t.Fatalf("update result = %#v, err=%v", updated, err)
 			}
-			assertClaudeGlobalVerified(t, updatedFacade, packID)
+			assertClaudeGlobalVerified(t, updatedDeps, packID)
 
 			agentPath := filepath.Join(layout.AgentsDir, "reviewer.md")
 			agentBytes, err := os.ReadFile(agentPath)
@@ -164,18 +164,18 @@ func TestClaudeCompositionCapabilitiesArePackIdentityIndependentThroughGlobalLif
 			if err := os.WriteFile(agentPath, append(agentBytes, []byte("local drift\n")...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			blocked, err := updatedFacade.PreviewDeactivate(context.Background(), capabilitypack.DeactivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
+			blocked, err := capabilitypack.PreviewDeactivate(context.Background(), updatedDeps, capabilitypack.DeactivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
 			if err != nil || blocked.Applicable() || len(blocked.Blockers()) == 0 {
 				t.Fatalf("drifted deactivation = %#v, err=%v", blocked.Blockers(), err)
 			}
 			if err := os.WriteFile(agentPath, agentBytes, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			deactivation, err := updatedFacade.PreviewDeactivate(context.Background(), capabilitypack.DeactivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
+			deactivation, err := capabilitypack.PreviewDeactivate(context.Background(), updatedDeps, capabilitypack.DeactivationRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
 			if err != nil || !deactivation.Applicable() {
 				t.Fatalf("deactivation = %#v, err=%v", deactivation.Blockers(), err)
 			}
-			deactivated, err := updatedFacade.Apply(context.Background(), capabilitypack.ApplyRequest{Plan: deactivation, Approvals: approvalsFor(t, updatedFacade, deactivation)})
+			deactivated, err := capabilitypack.Apply(context.Background(), updatedDeps, capabilitypack.ApplyRequest{Plan: deactivation, Approvals: approvalsFor(t, updatedDeps, deactivation)})
 			if err != nil || !deactivated.Verified {
 				t.Fatalf("deactivation result = %#v, err=%v", deactivated, err)
 			}
@@ -194,9 +194,9 @@ func (claudeCapabilityRunner) Run(context.Context, claudecode.Command) claudecod
 	return claudecode.Result{Stdout: claudecode.MinimumSupportedVersion}
 }
 
-func assertClaudeGlobalVerified(t *testing.T, facade capabilitypack.Facade, packID string) {
+func assertClaudeGlobalVerified(t *testing.T, deps capabilitypack.Deps, packID string) {
 	t.Helper()
-	status, err := facade.Status(context.Background(), capabilitypack.StatusRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
+	status, err := capabilitypack.Status(context.Background(), deps, capabilitypack.StatusRequest{PackID: packID, Surface: capabilitypack.SurfaceClaude})
 	if err != nil || len(status.Entries) != 1 || status.Entries[0].Projections.Verified == 0 || status.Entries[0].Projections.Missing != 0 || status.Entries[0].Projections.Drifted != 0 || status.Entries[0].Projections.Ambiguous != 0 || status.Entries[0].Projections.Unmanaged != 0 {
 		t.Fatalf("global status = %#v, err=%v", status, err)
 	}

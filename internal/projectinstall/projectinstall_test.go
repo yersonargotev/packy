@@ -316,3 +316,60 @@ func TestUninstallRemovesDriftOnlyWithForce(t *testing.T) {
 		t.Fatalf("forced uninstall kept the drifted projection or the lock: %v", err)
 	}
 }
+
+func TestSurfaceUninstallRemovesTheSurfaceAndItsPersonalActivation(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	request := projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root}
+	plan, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Disposition != capabilitypack.ProjectInstallPreviewable || plan.Pack.ID != packID || plan.Deactivation.Disposition != capabilitypack.ProjectDeactivationConverged || len(plan.Effects) == 0 {
+		t.Fatalf("preview = %s pack %q deactivation %s effects %d; want a previewable uninstall with no personal activation", plan.Disposition, plan.Pack.ID, plan.Deactivation.Disposition, len(plan.Effects))
+	}
+	other := plan
+	other.Uninstall.Observation = "another preview"
+	lock := p.contractFile(t, projectcontract.Lock)
+	if _, err := projectinstall.ApplySurfaceUninstall(context.Background(), p.deps, plan, projectinstall.ApproveSurfaceUninstall(other)); err == nil || p.contractFile(t, projectcontract.Lock) != lock {
+		t.Fatalf("surface uninstall with consent to another preview = %v; want a refusal that writes nothing", err)
+	}
+	result, err := projectinstall.ApplySurfaceUninstall(context.Background(), p.deps, plan, projectinstall.ApproveSurfaceUninstall(plan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Status != projectinstall.Verified || result.Observation != plan.Uninstall.Observation || p.contractFile(t, projectcontract.Lock) != "" {
+		t.Fatalf("apply = %+v; want the verified removal of the approved plan", result)
+	}
+}
+
+func TestSurfaceUninstallRefusesAnUndeclaredPackAndABlockedPlan(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	if _, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: "other", Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root}); err == nil || !strings.Contains(err.Error(), "not declared") {
+		t.Fatalf("undeclared Pack preview = %v; want a refusal", err)
+	}
+	if _, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, ProjectRoot: p.root}); err == nil {
+		t.Fatal("surface uninstall preview accepted a request without a surface")
+	}
+	plan, err := projectinstall.PreviewSurfaceUninstall(context.Background(), p.deps, projectinstall.UninstallRequest{PackID: packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: p.root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.Disposition = capabilitypack.ProjectInstallBlocked
+	lock := p.contractFile(t, projectcontract.Lock)
+	_, err = projectinstall.ApplySurfaceUninstall(context.Background(), p.deps, plan, projectinstall.ApproveSurfaceUninstall(plan))
+	var blocked capabilitypack.ProjectUninstallNotActionableError
+	if !errors.As(err, &blocked) || p.contractFile(t, projectcontract.Lock) != lock {
+		t.Fatalf("blocked surface uninstall = %v; want a not-actionable refusal that writes nothing", err)
+	}
+}
+
+func TestRecoverFindsNoInterruptedApplyAfterAVerifiedInstall(t *testing.T) {
+	p := newProject(t, testsupport.SkillVariants(packID, testsupport.SurfaceAgents))
+	p.install(t)
+	recovery, err := projectinstall.Recover(context.Background(), p.deps, p.root)
+	if err != nil || recovery != (capabilitypack.ProjectRecovery{}) {
+		t.Fatalf("recover = %+v, %v; want nothing pending", recovery, err)
+	}
+}

@@ -37,8 +37,8 @@ func TestValidatedCatalogRevalidatesEveryObservation(t *testing.T) {
 		"list":    func() error { _, err := catalog.ListCurrent(context.Background()); return err },
 		"details": func() error { _, err := catalog.ListDetails(context.Background()); return err },
 		"show":    func() error { _, err := catalog.Show(context.Background(), "missing"); return err },
-		"facade": func() error {
-			_, err := withCatalogObservation(context.Background(), NewFacade(catalog), func(Facade) (bool, error) { t.Fatal("invalid source reached facade"); return false, nil })
+		"observation": func() error {
+			_, err := withCatalogObservation(context.Background(), newEngine(Deps{Catalog: catalog}), func(engine) (bool, error) { t.Fatal("invalid source reached the observation"); return false, nil })
 			return err
 		},
 	} {
@@ -78,12 +78,12 @@ func TestValidatedCatalogKeepsValidationAndConsumptionInOneTransaction(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = withCatalogObservation(context.Background(), NewFacade(catalog), func(facade Facade) (bool, error) {
+	_, err = withCatalogObservation(context.Background(), newEngine(Deps{Catalog: catalog}), func(locked engine) (bool, error) {
 		assertLocked()
-		if facade.catalog.validateSource == nil {
+		if locked.Catalog.validateSource == nil {
 			t.Fatal("refresh dropped source validator")
 		}
-		if _, err := facade.catalog.ListCurrent(context.Background()); err != nil {
+		if _, err := locked.Catalog.ListCurrent(context.Background()); err != nil {
 			return false, err
 		}
 		assertLocked()

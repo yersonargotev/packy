@@ -134,7 +134,7 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := capabilitypack.NewFacade(catalog)
+	deps := capabilitypack.Deps{Catalog: catalog}
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
 		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "skills"), filepath.Join(t.TempDir(), "roles"), ""),
@@ -142,7 +142,7 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 	}
 	for _, step := range installs {
 		adapter := adapters[step.surface]
-		preview, err := facade.PreviewProjectInstall(context.Background(), capabilitypack.ProjectInstallRequest{PackID: step.pack, Surface: step.surface, ProjectRoot: project, PackyHome: packyHome}, adapter)
+		preview, err := capabilitypack.PreviewProjectInstall(context.Background(), deps, capabilitypack.ProjectInstallRequest{PackID: step.pack, Surface: step.surface, ProjectRoot: project, PackyHome: packyHome}, adapter)
 		if err != nil || preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 			t.Fatalf("install %s on %s = %s blockers=%#v err=%v", step.pack, step.surface, preview.Disposition, preview.Blockers, err)
 		}

@@ -16,8 +16,8 @@ func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.
 		ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	facade := NewFacade(Catalog{packs: []Pack{pack}})
-	preview, err := facade.PreviewProjectInstall(context.Background(), ProjectInstallRequest{
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}}
+	preview, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{
 		PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)
 	if err != nil || preview.Disposition != ProjectInstallPreviewable {
@@ -41,7 +41,7 @@ func TestIssue797ProjectInstallApplyRejectsOrphanCreatedAfterPreview(t *testing.
 		t.Fatal(err)
 	}
 
-	fresh, err := facade.RepreviewProjectInstall(context.Background(), preview, adapter)
+	fresh, err := RepreviewProjectInstall(context.Background(), deps, preview, adapter)
 	if err != nil || fresh.Observation == preview.Observation || fresh.Disposition != ProjectInstallBlocked {
 		t.Fatalf("the Preview Apply confirms accepted an orphan created after Preview: %s, %v", fresh.Disposition, err)
 	}
@@ -59,8 +59,8 @@ func TestIssue797FocusedProjectStatusIgnoresUnrelatedOrphan(t *testing.T) {
 		Contract:  Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &syntheticRequirementAdapter{target: filepath.Join(project, ".agents", "skills", "guide")}
-	facade := NewFacade(Catalog{packs: []Pack{installed}})
-	preview, err := facade.PreviewProjectInstall(context.Background(), ProjectInstallRequest{
+	deps := Deps{Catalog: Catalog{packs: []Pack{installed}}}
+	preview, err := PreviewProjectInstall(context.Background(), deps, ProjectInstallRequest{
 		PackID: installed.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll},
 	}, adapter)
 	if err != nil {

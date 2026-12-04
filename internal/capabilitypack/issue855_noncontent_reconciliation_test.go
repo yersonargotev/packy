@@ -32,16 +32,16 @@ func TestIssue855NonContentReconciliationSchedulesAndVerifiesAdapterAction(t *te
 		{Revision: "source-b", Projections: []ObservedProjection{converged}},
 	}}
 	store := &fakeActivationStore{state: state}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceClaude: adapter}))
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
 
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if plan.NoOp() || len(plan.Phases()) != 1 || len(plan.Phases()[0].Actions) != 1 {
 		t.Fatalf("non-content reconciliation was not actionable: disposition=%s phases=%+v", plan.Disposition(), plan.Phases())
 	}
-	result, err := facade.Apply(context.Background(), ApplyRequest{
+	result, err := Apply(context.Background(), deps, ApplyRequest{
 		Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)},
 	})
 	if err != nil || !result.Verified {
@@ -71,12 +71,12 @@ func TestIssue855NonContentReconciliationMustClearDuringVerification(t *testing.
 	}
 	adapter := &fakeSurfaceAdapter{observations: []SurfaceInspection{{Revision: "source-a", Projections: []ObservedProjection{projection}}}}
 	store := &fakeActivationStore{state: state}
-	facade := NewFacade(Catalog{packs: []Pack{pack}}, WithActivation(store, map[Surface]SurfaceAdapter{SurfaceClaude: adapter}))
-	plan, err := facade.PreviewUpdate(context.Background(), UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
+	deps := Deps{Catalog: Catalog{packs: []Pack{pack}}, Receipts: store, Adapters: map[Surface]SurfaceAdapter{SurfaceClaude: adapter}}
+	plan, err := PreviewUpdate(context.Background(), deps, UpdateRequest{PackID: pack.ID, Surface: SurfaceClaude})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = facade.Apply(context.Background(), ApplyRequest{
+	_, err = Apply(context.Background(), deps, ApplyRequest{
 		Plan: plan, Approvals: []ApprovalReceipt{plan.Approve(ConsentReversibleLocal)},
 	})
 	if !errors.Is(err, ErrVerificationFailed) || !strings.Contains(err.Error(), "adapter reconciliation still pending") {

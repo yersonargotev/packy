@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/yersonargotev/packy/internal/failurecode"
-	"github.com/yersonargotev/packy/internal/projectcontract"
 )
 
 var (
@@ -149,7 +148,7 @@ type ExecutableAcquirer interface {
 }
 
 // ExternalExecutor is the only side-effect seam for executable/external
-// actions. The facade supplies exact sealed actions; it never asks the
+// actions. The use case supplies exact sealed actions; it never asks the
 // executor to discover or construct a command.
 type ExternalExecutor interface {
 	Execute(context.Context, ProjectionAction) error
@@ -378,74 +377,11 @@ func saveActivationState(ctx context.Context, store ActivationStore, surface Sur
 	return err
 }
 
-type activationDependencies struct {
-	store     ActivationStore
-	adapters  map[Surface]SurfaceAdapter
-	resolver  ExecutableResolver
-	acquirers map[SurfaceCapabilityType]ExecutableAcquirer
-	executor  ExternalExecutor
-}
-
-type FacadeOption func(*Facade)
-
-// WithClock supplies the observation clock shared by facade use cases.
-func WithClock(clock func() time.Time) FacadeOption {
-	return func(f *Facade) {
-		if clock != nil {
-			f.clock = clock
-		}
+func (f engine) catalogRegistered(repository string) bool {
+	if f.RegisteredCatalogs == nil || repository == "" {
+		return f.Catalog.registers(repository)
 	}
-}
-
-func WithActivation(store ActivationStore, adapters map[Surface]SurfaceAdapter) FacadeOption {
-	return func(f *Facade) {
-		var resolver ExecutableResolver
-		var acquirers map[SurfaceCapabilityType]ExecutableAcquirer
-		var executor ExternalExecutor
-		if f.activation != nil {
-			resolver = f.activation.resolver
-			acquirers = f.activation.acquirers
-			executor = f.activation.executor
-		}
-		f.activation = &activationDependencies{store: store, adapters: adapters, resolver: resolver, acquirers: acquirers, executor: executor}
-	}
-}
-
-func WithExternalEffects(resolver ExecutableResolver, acquirers map[SurfaceCapabilityType]ExecutableAcquirer, executor ExternalExecutor) FacadeOption {
-	return func(f *Facade) {
-		if f.activation == nil {
-			f.activation = &activationDependencies{}
-		}
-		f.activation.resolver = resolver
-		f.activation.acquirers = acquirers
-		f.activation.executor = executor
-	}
-}
-
-// WithControlledCheckEvidence injects workstation-local controlled runtime
-// evidence. It lets all facade reads, including Doctor's ActiveStatus, use
-// the same personal store without coupling them to a CLI path convention.
-func WithControlledCheckEvidence(store ControlledCheckEvidenceStore) FacadeOption {
-	return func(f *Facade) { f.controlledChecks = store }
-}
-
-// WithProjectContract supplies the store of every Project Pack contract the
-// facade reads or writes.
-func WithProjectContract(store projectcontract.Store) FacadeOption {
-	return func(f *Facade) { f.contract = store }
-}
-
-// WithRegisteredCatalogs names the registered catalog repositories for a
-// Facade that inspects receipts without loading any Catalog Snapshot.
-func WithRegisteredCatalogs(repositories []string) FacadeOption {
-	return func(f *Facade) { f.registeredCatalogs = append([]string{}, repositories...) }
-}
-
-func (f Facade) catalogRegistered(repository string) bool {
-	if f.registeredCatalogs == nil || repository == "" {
-		return f.catalog.registers(repository)
-	}
-	return slices.Contains(f.registeredCatalogs, repository)
+	return slices.Contains(f.RegisteredCatalogs, repository)
 }
 
 type PlanPhase struct {
@@ -624,19 +560,19 @@ type ApplyResult struct {
 	PendingHumanActions []string
 }
 
-func (f Facade) Preview(ctx context.Context, request ActivationRequest) (ReconciliationPlan, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (ReconciliationPlan, error) {
+func Preview(ctx context.Context, deps Deps, request ActivationRequest) (ReconciliationPlan, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ReconciliationPlan, error) {
 		return locked.preview(ctx, request, OperationActivate, "", false)
 	})
 }
 
-func (f Facade) PreviewUpdate(ctx context.Context, request UpdateRequest) (ReconciliationPlan, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (ReconciliationPlan, error) {
+func PreviewUpdate(ctx context.Context, deps Deps, request UpdateRequest) (ReconciliationPlan, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ReconciliationPlan, error) {
 		return locked.previewUpdate(ctx, request)
 	})
 }
 
-func (f Facade) previewUpdate(ctx context.Context, request UpdateRequest) (ReconciliationPlan, error) {
+func (f engine) previewUpdate(ctx context.Context, request UpdateRequest) (ReconciliationPlan, error) {
 	activation := ActivationRequest{PackID: request.PackID, Surface: request.Surface, Aliases: request.Aliases}
 	_, _, state, err := f.activationInputsForOperation(ctx, activation, OperationUpdate)
 	if err != nil {
@@ -646,11 +582,11 @@ func (f Facade) previewUpdate(ctx context.Context, request UpdateRequest) (Recon
 	if !ok || !intent.Active {
 		return ReconciliationPlan{}, failurecode.Error{Code: failurecode.NotInstalled, Message: fmt.Sprintf("capability pack %q is not active on %s", request.PackID, request.Surface)}
 	}
-	current, err := f.catalog.catalogMetadata(request.PackID)
+	current, err := f.Catalog.catalogMetadata(request.PackID)
 	if err != nil {
 		return ReconciliationPlan{}, err
 	}
-	if err := f.catalog.validateUpdateRoute(request.PackID, intent.Version, current.Version, request.Surface); err != nil {
+	if err := f.Catalog.validateUpdateRoute(request.PackID, intent.Version, current.Version, request.Surface); err != nil {
 		return ReconciliationPlan{}, err
 	}
 	selection := intent.Selection
@@ -696,13 +632,13 @@ func (f Facade) previewUpdate(ctx context.Context, request UpdateRequest) (Recon
 	return plan, nil
 }
 
-func (f Facade) PreviewDeactivate(ctx context.Context, request DeactivationRequest) (ReconciliationPlan, error) {
-	return withCatalogObservation(ctx, f, func(locked Facade) (ReconciliationPlan, error) {
+func PreviewDeactivate(ctx context.Context, deps Deps, request DeactivationRequest) (ReconciliationPlan, error) {
+	return withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ReconciliationPlan, error) {
 		return locked.previewDeactivate(ctx, request)
 	})
 }
 
-func (f Facade) previewDeactivate(ctx context.Context, request DeactivationRequest) (ReconciliationPlan, error) {
+func (f engine) previewDeactivate(ctx context.Context, request DeactivationRequest) (ReconciliationPlan, error) {
 	activation := ActivationRequest{PackID: request.PackID, Surface: request.Surface}
 	requested, adapter, state, err := f.activationInputsForOperation(ctx, activation, OperationDeactivate)
 	if err != nil {
@@ -734,7 +670,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 	oldVersion := requested.Version
 	if active && intent.Version != "" {
 		oldVersion = intent.Version
-		requested, err = f.catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+		requested, err = f.Catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return ReconciliationPlan{}, err
 		}
@@ -812,7 +748,7 @@ func (f Facade) previewDeactivate(ctx context.Context, request DeactivationReque
 	return plan, nil
 }
 
-func (f Facade) previewPartialDeactivate(ctx context.Context, request DeactivationRequest, requested Pack, state ActivationState, previousSelection, selection ResourceSelection) (ReconciliationPlan, error) {
+func (f engine) previewPartialDeactivate(ctx context.Context, request DeactivationRequest, requested Pack, state ActivationState, previousSelection, selection ResourceSelection) (ReconciliationPlan, error) {
 	previousPack, err := selectPackResourcesForSurface(requested, previousSelection, request.Surface)
 	if err != nil {
 		return ReconciliationPlan{}, err
@@ -841,7 +777,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 	if err != nil {
 		return ReconciliationPlan{}, err
 	}
-	adapter := f.activation.adapters[request.Surface]
+	adapter := f.Adapters[request.Surface]
 	observation, err := inspectSurface(ctx, adapter, surfaceTransitionFacts(request.Surface, previousSelection.Client, OperationDeactivate, combinedBefore, combined, state.Ownership, resolutions, f.observationTime()))
 	if err != nil {
 		return ReconciliationPlan{}, fmt.Errorf("inspect partial deactivation of pack %q on %s: %w", requested.ID, request.Surface, err)
@@ -926,7 +862,7 @@ func (f Facade) previewPartialDeactivate(ctx context.Context, request Deactivati
 	return plan, nil
 }
 
-func (f Facade) preview(ctx context.Context, request ActivationRequest, operation Operation, oldVersion string, force bool) (ReconciliationPlan, error) {
+func (f engine) preview(ctx context.Context, request ActivationRequest, operation Operation, oldVersion string, force bool) (ReconciliationPlan, error) {
 	requested, adapter, state, err := f.activationInputsForOperation(ctx, request, operation)
 	if err != nil {
 		return ReconciliationPlan{}, err
@@ -1129,7 +1065,7 @@ func (f Facade) preview(ctx context.Context, request ActivationRequest, operatio
 		pendingHumanActions = append(pendingHumanActions, reportSafeObservationText(action, observation.Projections))
 	}
 	sort.Strings(pendingHumanActions)
-	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.documentRevision, oldVersion: oldVersion, aliases: cloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: cloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: cloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, contractBaselineFacts: contractBaselineFacts, force: force, catalog: f.catalog.Disclosure(requested.CatalogRef)}
+	plan := ReconciliationPlan{pack: requested, operation: operation, surface: request.Surface, intentRevision: state.Intent.Revision, documentRevision: state.documentRevision, oldVersion: oldVersion, aliases: cloneAliases(aliases), previousAliases: previousAliases, selection: selection, previousSelection: previousSelection, selectionValidity: selectionValidity, observationFingerprint: observationDigest(observation), resolutions: resolutions, runtimeModeResults: cloneRuntimeModeResults(observation.RuntimeModeResults), readiness: readiness, conditions: conditions, observedEvidence: observedEvidence, pendingEvidence: pendingEvidence, pendingHumanActions: pendingHumanActions, noOp: noOp, activations: composition.activations, blockers: composition.blockers, compositionFacts: composition.packs, intentFacts: composition.intentFacts, beforeIntentFacts: beforeIntentFacts, ownershipFacts: cloneOwnership(state.Ownership), beforeCompositionFacts: beforeCompositionFacts, contractBaselineFacts: contractBaselineFacts, force: force, catalog: f.Catalog.Disclosure(requested.CatalogRef)}
 	for _, resource := range pack.Resources {
 		plan.portable = append(plan.portable, PortableOutcome{Kind: resource.Kind, ID: resource.ID})
 	}
@@ -1222,14 +1158,14 @@ func (p ReconciliationPlan) Approve(kind ConsentKind) ApprovalReceipt {
 	return ApprovalReceipt{}
 }
 
-func (f Facade) Apply(ctx context.Context, request ApplyRequest) (ApplyResult, error) {
-	result, err := withCatalogObservation(ctx, f, func(locked Facade) (ApplyResult, error) {
+func Apply(ctx context.Context, deps Deps, request ApplyRequest) (ApplyResult, error) {
+	result, err := withCatalogObservation(ctx, newEngine(deps), func(locked engine) (ApplyResult, error) {
 		return locked.apply(ctx, request)
 	})
 	return result, ReportSafeError(err, &request.Plan)
 }
 
-func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, error) {
+func (f engine) apply(ctx context.Context, request ApplyRequest) (ApplyResult, error) {
 	if !request.Plan.Applicable() {
 		return ApplyResult{}, PlanNotActionableError{Disposition: request.Plan.Disposition()}
 	}
@@ -1264,7 +1200,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 	}
 	pack, adapter, state := preflight.pack, preflight.adapter, preflight.state
 	_, combined, resolutions := preflight.composition, preflight.combined, preflight.resolutions
-	if hasExternalCommand(request.Plan.phases) && f.activation.executor == nil {
+	if hasExternalCommand(request.Plan.phases) && f.Executor == nil {
 		return ApplyResult{}, fmt.Errorf("external effects are not configured")
 	}
 
@@ -1374,7 +1310,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 	for _, action := range externalActions {
 		var actionErr error
 		if action.Kind == ActionExternalCommand {
-			actionErr = f.activation.executor.Execute(ctx, action)
+			actionErr = f.Executor.Execute(ctx, action)
 		} else if err := rollback.apply(ctx, adapter, []ProjectionAction{action}); err != nil {
 			actionErr = err
 		}
@@ -1452,7 +1388,7 @@ func (f Facade) apply(ctx context.Context, request ApplyRequest) (ApplyResult, e
 		state.Ownership = append(state.Ownership, owner)
 	}
 	sort.Slice(state.Ownership, func(i, j int) bool { return state.Ownership[i].ID < state.Ownership[j].ID })
-	if err := saveActivationState(ctx, f.activation.store, request.Plan.surface, &state); err != nil {
+	if err := saveActivationState(ctx, f.Receipts, request.Plan.surface, &state); err != nil {
 		return fail(err)
 	}
 	fresh := verified.Readiness
@@ -1613,7 +1549,7 @@ func priorCombinedPack(plan ReconciliationPlan, requested Pack) Pack {
 	}.combinedPack()
 }
 
-func (f Facade) preflightPlan(ctx context.Context, plan ReconciliationPlan) (planPreflight, error) {
+func (f engine) preflightPlan(ctx context.Context, plan ReconciliationPlan) (planPreflight, error) {
 	pack, adapter, state, err := f.activationInputsForOperation(ctx, ActivationRequest{PackID: plan.pack.ID, Surface: plan.surface, Selection: plan.selection}, plan.operation)
 	if err != nil {
 		return planPreflight{}, err
@@ -1628,7 +1564,7 @@ func (f Facade) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	if digestJSON(pack) != digestJSON(plan.pack) {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog-current pack changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
-	if plan.operation != OperationDeactivate && digestJSON(f.catalog.Disclosure(pack.CatalogRef)) != digestJSON(plan.catalog) {
+	if plan.operation != OperationDeactivate && digestJSON(f.Catalog.Disclosure(pack.CatalogRef)) != digestJSON(plan.catalog) {
 		return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("catalog trust policy changed after Preview; rerun %s to preview a fresh plan", plan.operation)}
 	}
 	loadedIntentRevision := state.Intent.Revision
@@ -1652,7 +1588,7 @@ func (f Facade) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	if plan.operation == OperationDeactivate {
 		intent, ok := intentForPack(state, plan.pack.ID, plan.surface)
 		if ok && intent.Version != "" {
-			pack, err = f.catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
+			pack, err = f.Catalog.resolveIntentPackAt(ctx, intent.PackID, intent.Version, intent.CatalogRef)
 			if err != nil {
 				return planPreflight{}, StalePlanError{Precondition: fmt.Sprintf("historical artifact changed after Preview: %v; rerun deactivate to preview a fresh plan", err)}
 			}
@@ -1747,34 +1683,34 @@ func (f Facade) preflightPlan(ctx context.Context, plan ReconciliationPlan) (pla
 	return planPreflight{pack: pack, adapter: adapter, state: state, composition: current, combined: combined, resolutions: resolutions}, nil
 }
 
-func (f Facade) activationInputsForOperation(ctx context.Context, request ActivationRequest, operation Operation) (Pack, SurfaceAdapter, ActivationState, error) {
-	if f.activation == nil || f.activation.store == nil {
+func (f engine) activationInputsForOperation(ctx context.Context, request ActivationRequest, operation Operation) (Pack, SurfaceAdapter, ActivationState, error) {
+	if f.Receipts == nil {
 		return Pack{}, nil, ActivationState{}, fmt.Errorf("activation is not configured")
 	}
 	if err := ValidateSurface(request.Surface); err != nil {
 		return Pack{}, nil, ActivationState{}, err
 	}
-	adapter := f.activation.adapters[request.Surface]
+	adapter := f.Adapters[request.Surface]
 	if adapter == nil {
 		return Pack{}, nil, ActivationState{}, fmt.Errorf("no activation adapter configured for CLI surface %q", request.Surface)
 	}
-	state, err := loadActivationState(ctx, f.activation.store, request.Surface)
+	state, err := loadActivationState(ctx, f.Receipts, request.Surface)
 	if err != nil {
 		return Pack{}, nil, ActivationState{}, err
 	}
 	intent, hasIntent := intentForPack(state, request.PackID, request.Surface)
 	if operation == OperationDeactivate && hasIntent {
-		pack, err := f.catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
+		pack, err := f.Catalog.resolveIntentPackAt(ctx, request.PackID, intent.Version, intent.CatalogRef)
 		if err != nil {
 			return Pack{}, nil, ActivationState{}, err
 		}
 		return pack, adapter, state, nil
 	}
-	pack, current := f.catalog.catalogMetadataIfPresent(request.PackID)
+	pack, current := f.Catalog.catalogMetadataIfPresent(request.PackID)
 	if !current {
 		return Pack{}, nil, ActivationState{}, failurecode.Error{Code: failurecode.UnknownPack, Message: fmt.Sprintf("unknown capability pack %q in the current catalog; run `packy list` to see available packs", request.PackID)}
 	}
-	if hasIntent && intent.Active && f.catalog.bound() && intent.CatalogRef == (CatalogRef{}) {
+	if hasIntent && intent.Active && f.Catalog.bound() && intent.CatalogRef == (CatalogRef{}) {
 		return Pack{}, nil, ActivationState{}, unboundReceiptError(request.PackID)
 	}
 	if hasIntent && intent.Active && intent.CatalogRef.Repository != "" && pack.CatalogRef.Repository != "" && intent.CatalogRef.Repository != pack.CatalogRef.Repository {
@@ -1783,7 +1719,7 @@ func (f Facade) activationInputsForOperation(ctx context.Context, request Activa
 	if operation == OperationActivate && hasIntent && intent.Active && intent.Version != pack.Version {
 		return Pack{}, nil, ActivationState{}, fmt.Errorf("capability pack %q is active at %s on %s; use explicit pack update to target catalog current %s", request.PackID, intent.Version, request.Surface, pack.Version)
 	}
-	pack, err = f.catalog.Show(ctx, request.PackID)
+	pack, err = f.Catalog.Show(ctx, request.PackID)
 	if err != nil {
 		return Pack{}, nil, ActivationState{}, err
 	}
@@ -2385,7 +2321,7 @@ func stateWithSelection(state ActivationState, packID string, surface Surface, v
 	return state
 }
 
-func (f Facade) externalPlan(operation Operation, pack Pack, surface Surface, state ActivationState, resolutions []ExecutableResolution) ([]ProjectionAction, []PlanBlocker) {
+func (f engine) externalPlan(operation Operation, pack Pack, surface Surface, state ActivationState, resolutions []ExecutableResolution) ([]ProjectionAction, []PlanBlocker) {
 	var actions []ProjectionAction
 	var blockers []PlanBlocker
 	for _, resolution := range resolutions {
@@ -2712,24 +2648,24 @@ func cloneResolutions(values []ExecutableResolution) []ExecutableResolution {
 	return result
 }
 
-func (f Facade) resolveExecutables(ctx context.Context, pack Pack, surface Surface, includeAcquisition bool) ([]ExecutableResolution, error) {
+func (f engine) resolveExecutables(ctx context.Context, pack Pack, surface Surface, includeAcquisition bool) ([]ExecutableResolution, error) {
 	if len(pack.Requires.Tools) == 0 {
 		return nil, nil
 	}
-	if f.activation == nil || f.activation.resolver == nil {
+	if f.Tools == nil {
 		return nil, fmt.Errorf("pack %q requires an executable resolver", pack.ID)
 	}
 	result := make([]ExecutableResolution, 0, len(pack.Requires.Tools))
 	for _, tool := range pack.Requires.Tools {
-		resolution, err := f.activation.resolver.Resolve(ctx, tool)
+		resolution, err := f.Tools.Resolve(ctx, tool)
 		if err != nil {
 			return nil, fmt.Errorf("resolve required executable %q: %w", tool, err)
 		}
 		resolution.Tool = tool
 		if capability, ok := pack.externalToolCapability(surface, tool); ok {
 			resolution.Capability = capability
-			if includeAcquisition && !resolution.Available && f.activation.acquirers != nil {
-				if acquirer := f.activation.acquirers[capability]; acquirer != nil {
+			if includeAcquisition && !resolution.Available && f.Acquirers != nil {
+				if acquirer := f.Acquirers[capability]; acquirer != nil {
 					acquisition, acquisitionErr := acquirer.ResolveAcquisition(ctx)
 					if acquisitionErr != nil {
 						return nil, fmt.Errorf("resolve acquisition for required executable %q: %w", tool, acquisitionErr)
