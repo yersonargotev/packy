@@ -10,10 +10,12 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 type projectInstallFixture struct {
 	facade         capabilitypack.Facade
+	catalog        capabilitypack.Catalog
 	adapter        capabilitypack.SurfaceAdapter
 	project        string
 	packyHome      string
@@ -39,7 +41,7 @@ func newProjectInstallFixture(t *testing.T) projectInstallFixture {
 	project := t.TempDir()
 	adapter := agents.NewSurfaceAdapter(bundle, filepath.Join(t.TempDir(), "global-skills"), filepath.Join(t.TempDir(), "roles"), "")
 	return projectInstallFixture{
-		facade: capabilitypack.NewFacade(catalog), adapter: adapter, project: project,
+		facade: capabilitypack.NewFacade(catalog), catalog: catalog, adapter: adapter, project: project,
 		packyHome: filepath.Join(t.TempDir(), ".packy"),
 		packID:    fixture.ID(), resource: resource,
 		currentVersion: fixture.CurrentVersion(), candidate: fixture.Candidate(),
@@ -58,7 +60,7 @@ func TestProjectUpdateFreshnessReplaysTheExactSurfaceUpdate(t *testing.T) {
 	if install.Pack.Version != fixture.currentVersion {
 		t.Fatalf("installed fixture version = %q, want current %q", install.Pack.Version, fixture.currentVersion)
 	}
-	if _, err := fixture.facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: install, PackyHome: fixture.packyHome, Adapter: fixture.adapter}); err != nil {
+	if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(fixture.catalog, nil, fixture.packyHome, fixture.adapter), install, projectinstall.Approve(install, false)); err != nil {
 		t.Fatal(err)
 	}
 	updatedBundle := t.TempDir()
@@ -78,12 +80,12 @@ func TestProjectUpdateFreshnessReplaysTheExactSurfaceUpdate(t *testing.T) {
 	if preview.Pack.Version != fixture.candidate.CurrentVersion() {
 		t.Fatalf("updated fixture version = %q, want candidate %q", preview.Pack.Version, fixture.candidate.CurrentVersion())
 	}
-	again, err := updatedFacade.PreviewProjectUpdate(context.Background(), capabilitypack.ProjectUpdateRequest{PackID: fixture.packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: fixture.project, PackyHome: fixture.packyHome}, updatedAdapter)
+	fresh, err := updatedFacade.RepreviewProjectInstall(context.Background(), preview, updatedAdapter)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Observation != preview.Observation || again.Disposition != capabilitypack.ProjectInstallPreviewable || len(again.Blockers) != 0 {
-		t.Fatalf("unchanged surface update preview = %s %#v; want the sealed preview", again.Disposition, again.Blockers)
+	if fresh.Observation != preview.Observation || fresh.Disposition != capabilitypack.ProjectInstallPreviewable || len(fresh.Blockers) != 0 {
+		t.Fatalf("unchanged surface update repreview = %s %#v; want the sealed preview", fresh.Disposition, fresh.Blockers)
 	}
 }
 
@@ -104,7 +106,7 @@ func TestProjectActivationIsNotRequiredForDeclarativeOnlyInstallation(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fixture.facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: install, PackyHome: fixture.packyHome, Adapter: fixture.adapter}); err != nil {
+	if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(fixture.catalog, nil, fixture.packyHome, fixture.adapter), install, projectinstall.Approve(install, false)); err != nil {
 		t.Fatalf("apply synthetic project install: %v; preview=%+v", err, install)
 	}
 	preview, err := fixture.facade.PreviewProjectActivation(context.Background(), capabilitypack.ProjectActivationRequest{PackID: fixture.packID, Surface: capabilitypack.SurfaceAgents, ProjectRoot: fixture.project, PackyHome: fixture.packyHome, Adapter: fixture.adapter})

@@ -36,7 +36,7 @@ func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *
 	if err != nil {
 		t.Fatalf("JSON preview: %v\n%s", err, structured)
 	}
-	var report capabilitypack.JSONProjectInstallPreview
+	var report projectInstallPreviewReport
 	if err := json.Unmarshal([]byte(structured), &report); err != nil {
 		t.Fatalf("decode JSON preview: %v\n%s", err, structured)
 	}
@@ -46,7 +46,7 @@ func TestIssue451SyntheticAgentsProjectInstallPreviewIsCompleteAndEffectFree(t *
 			notices++
 		}
 	}
-	if report.SchemaVersion != capabilitypack.ProjectInstallPreviewSchemaVersion || report.Report != "project-install-preview" || !report.DryRun || report.ProjectRoot != "<project-root>" || report.Pack.ID != manifest.ID || report.Pack.Version != pack.CurrentVersion() || report.Surface != capabilitypack.SurfaceAgents || report.Selection.Mode != capabilitypack.SelectionAll || len(report.Selection.Resources) != len(manifest.Resources) || len(report.Projections) == 0 || report.Manifest.Path != "packy.json" || report.Lock.SchemaVersion != 2 || len(report.Lock.Receipts) != 1 || report.Notices.Path != "PACKY-NOTICES.md" || len(report.Notices.Contributions) != notices || len(report.Blockers) != 0 || report.Disposition != capabilitypack.ProjectInstallPreviewable || report.ExpectedReadiness.Configured != capabilitypack.ReadinessTrue || report.ExpectedReadiness.Usable != capabilitypack.ReadinessUnknown || len(report.Conditions) == 0 {
+	if report.SchemaVersion != projectInstallPreviewSchemaVersion || report.Report != "project-install-preview" || !report.DryRun || report.ProjectRoot != "<project-root>" || report.Pack.ID != manifest.ID || report.Pack.Version != pack.CurrentVersion() || report.Surface != capabilitypack.SurfaceAgents || report.Selection.Mode != capabilitypack.SelectionAll || len(report.Selection.Resources) != len(manifest.Resources) || len(report.Projections) == 0 || report.Manifest.Path != "packy.json" || report.Lock.SchemaVersion != 2 || len(report.Lock.Receipts) != 1 || report.Notices.Path != "PACKY-NOTICES.md" || len(report.Notices.Contributions) != notices || len(report.Blockers) != 0 || report.Disposition != capabilitypack.ProjectInstallPreviewable || report.ExpectedReadiness.Configured != capabilitypack.ReadinessTrue || report.ExpectedReadiness.Usable != capabilitypack.ReadinessUnknown || len(report.Conditions) == 0 {
 		t.Fatalf("incomplete JSON preview: %#v", report)
 	}
 

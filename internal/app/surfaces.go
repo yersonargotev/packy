@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/engrambin"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/skilldiscovery"
 	"github.com/yersonargotev/packy/internal/skilllayout"
 	"github.com/yersonargotev/packy/internal/toolbin"
@@ -84,22 +85,22 @@ func (a App) ProjectFacade(composition Composition) capabilitypack.Facade {
 	)
 }
 
-// InstallAdapter is the surface adapter that projects composition's catalog
-// into a project, or every surface's adapter when surface is empty.
-func (c Composition) InstallAdapter(surface capabilitypack.Surface) capabilitypack.SurfaceAdapter {
-	skillsRoot := c.skills.Root()
+// ProjectInstall is the dependencies of project installation and update over
+// composition's catalog, with snapshot's Packy Home.
+func (a App) ProjectInstall(composition Composition, snapshot workstation.Snapshot) projectinstall.Deps {
+	skillsRoot := composition.skills.Root()
 	home := filepath.Dir(filepath.Dir(skillsRoot))
 	adapters := map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{
-		capabilitypack.SurfaceClaude: claudeProjectAdapter(c.catalogRoot),
-		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(c.catalogRoot, skillsRoot, c.agents.RolesDir(), ""),
+		capabilitypack.SurfaceClaude: claudeProjectAdapter(composition.catalogRoot),
+		capabilitypack.SurfaceAgents: agents.NewSurfaceAdapter(composition.catalogRoot, skillsRoot, composition.agents.RolesDir(), ""),
 	}
 	for host, adapter := range adapters {
 		adapters[host] = discoveryAdapter(host, adapter, home, "")
 	}
-	if surface == "" {
-		return capabilitypack.NewProjectSurfaceAdapterSet(adapters)
+	return projectinstall.Deps{
+		Catalog: composition.Catalog, Contract: a.options.ProjectContract, Tools: composition.tools,
+		Clock: a.options.Clock, PackyHome: snapshot.PackyHome(), Adapters: adapters,
 	}
-	return adapters[surface]
 }
 
 // ProjectActivationFacade inspects project receipts against the registered

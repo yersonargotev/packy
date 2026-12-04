@@ -98,7 +98,7 @@ func TestIssue457ClaudeProjectDryRunDoesNotChangeGlobalActivation(t *testing.T) 
 	if err != nil {
 		t.Fatalf("preview Claude project install: %v\n%s", err, out)
 	}
-	var preview capabilitypack.JSONProjectInstallPreview
+	var preview projectInstallPreviewReport
 	if err := json.Unmarshal([]byte(out), &preview); err != nil || preview.Surface != capabilitypack.SurfaceClaude {
 		t.Fatalf("Claude preview = %#v, err=%v", preview, err)
 	}

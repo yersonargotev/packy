@@ -14,6 +14,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/catalogstore"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 	"github.com/yersonargotev/packy/internal/setuphealth"
 	"github.com/yersonargotev/packy/internal/tui"
 	"github.com/yersonargotev/packy/internal/workstation"
@@ -344,10 +345,9 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 		if selectionErr != nil {
 			return tui.Preview{}, selectionErr
 		}
-		adapter := composition.InstallAdapter(surface)
-		preview, previewErr := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{
-			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection,
-		}, adapter)
+		preview, previewErr := projectinstall.Preview(ctx, b.app.ProjectInstall(composition, snapshot), projectinstall.InstallRequest{
+			PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, Selection: selection,
+		})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
 		}
@@ -361,8 +361,7 @@ func (b *tuiBackend) previewProject(ctx context.Context, request tui.PreviewRequ
 			}
 			selection = &selected
 		}
-		adapter := composition.InstallAdapter(surface)
-		preview, previewErr := facade.PreviewProjectUpdate(ctx, capabilitypack.ProjectUpdateRequest{PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection}, adapter)
+		preview, previewErr := projectinstall.PreviewUpdate(ctx, b.app.ProjectInstall(composition, snapshot), projectinstall.UpdateRequest{PackID: request.PackID, Surface: surface, ProjectRoot: projectRoot, Selection: selection})
 		if previewErr != nil {
 			return tui.Preview{}, previewErr
 		}
@@ -492,8 +491,8 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 		if selectionErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, selectionErr
 		}
-		adapter := composition.InstallAdapter(surface)
-		fresh, previewErr := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection}, adapter)
+		deps := b.app.ProjectInstall(composition, snapshot)
+		fresh, previewErr := projectinstall.Preview(ctx, deps, projectinstall.InstallRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, Selection: selection})
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
 		}
@@ -505,12 +504,12 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			return tui.ApplyResult{Stage: "approval"}, err
 		}
 		progress(tui.ApplyProgress{Phase: "apply"})
-		applied, applyErr := facade.ApplyProjectInstall(ctx, capabilitypack.ProjectInstallApplyRequest{Preview: fresh, PackyHome: snapshot.PackyHome(), Adapter: adapter})
+		applied, applyErr := projectinstall.Apply(ctx, deps, fresh, projectinstall.Approve(fresh, false))
 		if applyErr != nil {
 			return tui.ApplyResult{Stage: "apply", Summary: "Project installation stopped before verification"}, applyErr
 		}
 		progress(tui.ApplyProgress{Phase: "verification"})
-		result := tui.ApplyResult{Stage: "verification", Verified: applied.Status == "verified" || applied.Status == "no-op", Summary: fmt.Sprintf("Installed %s in the current project", request.Preview.PackID), Details: []string{"Project installation verified separately from personal runtime activation"}, RuntimeActivation: "not required"}
+		result := tui.ApplyResult{Stage: "verification", Verified: applied.Status == projectinstall.Verified || applied.Status == projectinstall.NoOp, Summary: fmt.Sprintf("Installed %s in the current project", request.Preview.PackID), Details: []string{"Project installation verified separately from personal runtime activation"}, RuntimeActivation: "not required"}
 		if capabilitypack.ProjectPackRequiresActivation(fresh.Lock, request.Preview.PackID, surface) {
 			activation, activationErr := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: b.app.ProjectRuntimeAdapter(ctx, surface, snapshot)})
 			if activationErr != nil {
@@ -538,8 +537,8 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			}
 			selection = &selected
 		}
-		adapter := composition.InstallAdapter(capabilitypack.Surface(request.Preview.Surface))
-		fresh, previewErr := facade.PreviewProjectUpdate(ctx, capabilitypack.ProjectUpdateRequest{PackID: request.Preview.PackID, Surface: capabilitypack.Surface(request.Preview.Surface), ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Selection: selection}, adapter)
+		deps := b.app.ProjectInstall(composition, snapshot)
+		fresh, previewErr := projectinstall.PreviewUpdate(ctx, deps, projectinstall.UpdateRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, Selection: selection})
 		if previewErr != nil {
 			return tui.ApplyResult{Stage: "revalidation"}, previewErr
 		}
@@ -551,15 +550,12 @@ func (b *tuiBackend) applyProject(ctx context.Context, request tui.ApplyRequest,
 			return tui.ApplyResult{Stage: "approval"}, err
 		}
 		progress(tui.ApplyProgress{Phase: "apply"})
-		applied, applyErr := facade.ApplyProjectInstall(ctx, capabilitypack.ProjectInstallApplyRequest{
-			Preview: fresh, PackyHome: snapshot.PackyHome(), Adapter: adapter,
-			DestructiveCleanupApproved: slices.Contains(request.ApprovedPhases, "destructive-cleanup"),
-		})
+		applied, applyErr := projectinstall.Apply(ctx, deps, fresh, projectinstall.Approve(fresh, slices.Contains(request.ApprovedPhases, "destructive-cleanup")))
 		if applyErr != nil {
 			return tui.ApplyResult{Stage: "apply", Summary: "Project update stopped before verification"}, applyErr
 		}
 		progress(tui.ApplyProgress{Phase: "verification"})
-		return tui.ApplyResult{Stage: "verification", Verified: applied.Status == "verified" || applied.Status == "no-op", Summary: fmt.Sprintf("%s %s in the current project", lifecyclePastTense(request.Preview.Operation), request.Preview.PackID), Details: []string{"Reviewed project intent and personal runtime activation remain separate"}}, nil
+		return tui.ApplyResult{Stage: "verification", Verified: applied.Status == projectinstall.Verified || applied.Status == projectinstall.NoOp, Summary: fmt.Sprintf("%s %s in the current project", lifecyclePastTense(request.Preview.Operation), request.Preview.PackID), Details: []string{"Reviewed project intent and personal runtime activation remain separate"}}, nil
 	case "activate":
 		adapter := b.app.ProjectRuntimeAdapter(ctx, surface, snapshot)
 		fresh, previewErr := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{PackID: request.Preview.PackID, Surface: surface, ProjectRoot: projectRoot, PackyHome: snapshot.PackyHome(), Adapter: adapter})
@@ -782,7 +778,7 @@ func globalPreviewForTUI(report capabilitypack.JSONLifecyclePlan) tui.Preview {
 	return preview
 }
 
-func projectPreviewForTUI(report capabilitypack.JSONProjectInstallPreview, projectRoot, operation string) tui.Preview {
+func projectPreviewForTUI(report capabilitypack.ProjectInstallPlan, projectRoot, operation string) tui.Preview {
 	surface := string(report.Surface)
 	preview := tui.Preview{
 		ResourceDefinitions: definitionSummaries(report.ResourceDefinitions),

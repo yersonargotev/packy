@@ -149,7 +149,7 @@ func TestIssue973ProjectUpdateReplacesResourceSelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("repeated reselection as JSON: %v\n%s", err, out)
 	}
-	var result capabilitypack.ProjectInstallApplyResult
+	var result projectInstallApplyReport
 	if json.Unmarshal([]byte(out), &result) != nil || result.Report != "project-install-apply" || result.Status != "no-op" {
 		t.Fatalf("repeated reselection JSON is not one no-op result:\n%s", out)
 	}
@@ -232,7 +232,7 @@ func issue973InstallBlockers(t *testing.T, p issue973Project, args ...string) []
 		t.Fatalf("install %v was not blocked\n%s", args, out)
 	}
 	var failure struct {
-		Preview capabilitypack.JSONProjectInstallPreview `json:"preview"`
+		Preview projectInstallPreviewReport `json:"preview"`
 	}
 	if decodeErr := json.Unmarshal([]byte(out), &failure); decodeErr != nil {
 		t.Fatalf("decode install failure report: %v\n%s", decodeErr, out)

@@ -24,7 +24,7 @@ func TestIssue455ProjectInstallPersistsExplicitRootsAndAliases(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview selected project resources: %v\n%s", err, out)
 	}
-	var report capabilitypack.JSONProjectInstallPreview
+	var report projectInstallPreviewReport
 	if err := json.Unmarshal([]byte(out), &report); err != nil {
 		t.Fatalf("decode preview: %v\n%s", err, out)
 	}

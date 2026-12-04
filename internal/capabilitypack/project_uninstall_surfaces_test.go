@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/claudecode"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 const sharedSurfacePack = "shared-surfaces"
@@ -145,7 +146,7 @@ func installSharedSurfaceProject(t *testing.T, others ...testsupport.Fixture) (s
 		if err != nil || preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 			t.Fatalf("install %s on %s = %s blockers=%#v err=%v", step.pack, step.surface, preview.Disposition, preview.Blockers, err)
 		}
-		if _, err := facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter}); err != nil {
+		if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(catalog, nil, packyHome, adapter), preview, projectinstall.Approve(preview, false)); err != nil {
 			t.Fatalf("install %s on %s: %v", step.pack, step.surface, err)
 		}
 	}

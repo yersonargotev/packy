@@ -12,6 +12,7 @@ import (
 	"github.com/yersonargotev/packy/internal/agents"
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 // testObservedAt is the fixed injected-clock instant of test inspections.
@@ -42,7 +43,7 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 				if preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 					t.Fatalf("%s install disposition = %s, blockers = %#v", packID, preview.Disposition, preview.Blockers)
 				}
-				if _, err := facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter}); err != nil {
+				if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(catalog, nil, packyHome, adapter), preview, projectinstall.Approve(preview, false)); err != nil {
 					t.Fatal(err)
 				}
 				status, err := capabilitypack.InspectProjectStatus(context.Background(), capabilitypack.ProjectStatusRequest{Contract: projectcontract.Files{}, ObservedAt: testObservedAt, ProjectRoot: project, PackID: packID, Surface: surface, RequireInstalled: true, PackyHome: packyHome, Adapters: map[capabilitypack.Surface]capabilitypack.SurfaceAdapter{surface: adapter}})
@@ -89,7 +90,7 @@ func TestProjectInstructionCapabilityIsPackIdentityIndependent(t *testing.T) {
 				if err != nil || update.Disposition != capabilitypack.ProjectInstallPreviewable {
 					t.Fatalf("%s update = %#v, err=%v", packID, update, err)
 				}
-				if _, err := facade.ApplyProjectInstall(context.Background(), capabilitypack.ProjectInstallApplyRequest{Preview: update, PackyHome: packyHome, Adapter: adapter}); err != nil {
+				if _, err := projectinstall.Apply(context.Background(), projectInstallDeps(updatedCatalog, nil, packyHome, adapter), update, projectinstall.Approve(update, false)); err != nil {
 					t.Fatal(err)
 				}
 				updatedDocument, err := os.ReadFile(filepath.Join(project, "AGENTS.md"))

@@ -61,7 +61,7 @@ func TestProjectInstallPreviewDisclosesAndSealsCatalogTrust(t *testing.T) {
 		ReadinessObligations: []ReadinessObligation{}, Requires: Requirements{Tools: []string{}}, Resources: []Resource{}, Contract: Contract{OptionalModes: []OptionalMode{}},
 	}
 	adapter := &fakeSurfaceAdapter{}
-	preview := func(facade Facade) JSONProjectInstallPreview {
+	preview := func(facade Facade) ProjectInstallPlan {
 		t.Helper()
 		report, err := facade.PreviewProjectInstall(ctx, ProjectInstallRequest{PackID: pack.ID, Surface: SurfaceAgents, ProjectRoot: project, PackyHome: packyHome, Selection: ResourceSelection{Mode: SelectionAll}}, adapter)
 		if err != nil || report.Disposition != ProjectInstallPreviewable {
@@ -74,7 +74,7 @@ func TestProjectInstallPreviewDisclosesAndSealsCatalogTrust(t *testing.T) {
 	}
 	attested, accessControlled := facade("attested"), facade("access-controlled")
 	attestedPreview, accessControlledPreview := preview(attested), preview(accessControlled)
-	for report, want := range map[*JSONProjectInstallPreview]string{&attestedPreview: "attested", &accessControlledPreview: "access-controlled"} {
+	for report, want := range map[*ProjectInstallPlan]string{&attestedPreview: "attested", &accessControlledPreview: "access-controlled"} {
 		if report.Catalog == nil || *report.Catalog != (CatalogDisclosure{Repository: "acme/packs", Trust: want}) {
 			t.Fatalf("project install preview catalog = %+v, want acme/packs (%s)", report.Catalog, want)
 		}

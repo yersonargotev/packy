@@ -10,6 +10,7 @@ import (
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/capabilitypack/testsupport"
 	"github.com/yersonargotev/packy/internal/projectcontract"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 // contractGuardAdapter fails the test when a surface adapter receives an
@@ -35,15 +36,16 @@ func TestProjectLifecycleWritesTheContractOnlyThroughItsStore(t *testing.T) {
 	ctx := context.Background()
 	project, packyHome := t.TempDir(), filepath.Join(t.TempDir(), ".packy")
 	contract := projectcontract.NewMemory(project)
-	facade, adapter := journalCatalog(t, contract, testsupport.SkillVariants(journalAlpha, testsupport.SurfaceAgents))
+	catalog, adapter := journalCatalog(t, testsupport.SkillVariants(journalAlpha, testsupport.SurfaceAgents))
 	batches := 0
 	guarded := contractGuardAdapter{SurfaceAdapter: adapter, t: t, project: project, batches: &batches}
 
-	preview, err := facade.PreviewProjectInstall(ctx, capabilitypack.ProjectInstallRequest{PackID: journalAlpha, Surface: capabilitypack.SurfaceAgents, ProjectRoot: project, PackyHome: packyHome}, guarded)
+	deps := projectInstallDeps(catalog, contract, packyHome, guarded)
+	preview, err := projectinstall.Preview(ctx, deps, projectinstall.InstallRequest{PackID: journalAlpha, Surface: capabilitypack.SurfaceAgents, ProjectRoot: project})
 	if err != nil || preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		t.Fatalf("install preview = %s, %v", preview.Disposition, err)
 	}
-	if _, err := facade.ApplyProjectInstall(ctx, capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: guarded}); err != nil {
+	if _, err := projectinstall.Apply(ctx, deps, preview, projectinstall.Approve(preview, false)); err != nil {
 		t.Fatal(err)
 	}
 	if batches == 0 {
@@ -107,7 +109,7 @@ func TestProjectInstallOverADanglingNoticesLinkChangesNothing(t *testing.T) {
 	if err != nil || preview.Disposition != capabilitypack.ProjectInstallPreviewable {
 		t.Fatalf("install preview = %s %#v, %v", preview.Disposition, preview.Blockers, err)
 	}
-	_, err = facade.ApplyProjectInstall(ctx, capabilitypack.ProjectInstallApplyRequest{Preview: preview, PackyHome: packyHome, Adapter: adapter})
+	_, err = projectinstall.Apply(ctx, projectInstallDeps(catalog, nil, packyHome, adapter), preview, projectinstall.Approve(preview, false))
 	var mutation capabilitypack.ProjectMutationError
 	if want := "apply projection project-contract:notices: target changed after preflight: expected missing, observed broken"; !errors.As(err, &mutation) || mutation.Error() != want || !mutation.RollbackVerified {
 		t.Fatalf("install over a dangling notices link = %v; want %q", err, want)

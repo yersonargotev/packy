@@ -22,7 +22,7 @@ func TestProjectNoticesTreatADanglingLinkAsMissingAndADirectoryAsAnError(t *test
 			if err := test.place(filepath.Join(root, "PACKY-NOTICES.md")); err != nil {
 				t.Fatal(err)
 			}
-			preview := JSONProjectInstallPreview{projectRoot: root, Pack: ProjectManifestPack{ID: "synthetic", Version: "1.0.0"}, Surface: SurfaceAgents, Notices: ProjectNoticesProposal{Path: "PACKY-NOTICES.md"}}
+			preview := ProjectInstallPlan{projectRoot: root, Pack: ProjectManifestPack{ID: "synthetic", Version: "1.0.0"}, Surface: SurfaceAgents, Notices: ProjectNoticesProposal{Path: "PACKY-NOTICES.md"}}
 			_, _, before, _, blockers, err := planProjectNotices(projectcontract.Files{}, preview, false, false, "")
 			if test.readable && (err != nil || before != "missing" || len(blockers) != 0) {
 				t.Fatalf("install notices plan = before %q, blockers %#v, %v; want a missing target", before, blockers, err)

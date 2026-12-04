@@ -9,6 +9,7 @@ import (
 
 	"github.com/yersonargotev/packy/internal/capabilitypack"
 	"github.com/yersonargotev/packy/internal/claudecode"
+	"github.com/yersonargotev/packy/internal/projectinstall"
 )
 
 func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalComposition(t *testing.T) {
@@ -65,7 +66,7 @@ func TestClaudeRoleProjectReceiptPreservesReviewedContractAcrossGlobalCompositio
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := facade.ApplyProjectInstall(ctx, capabilitypack.ProjectInstallApplyRequest{Preview: install, PackyHome: home, Adapter: adapter}); err != nil {
+	if _, err := projectinstall.Apply(ctx, projectInstallDeps(catalog, nil, home, adapter), install, projectinstall.Approve(install, false)); err != nil {
 		t.Fatal(err)
 	}
 	preview, err := facade.PreviewProjectActivation(ctx, capabilitypack.ProjectActivationRequest{PackID: pack.ID, Surface: capabilitypack.SurfaceClaude, ProjectRoot: project, PackyHome: home, Adapter: adapter})
